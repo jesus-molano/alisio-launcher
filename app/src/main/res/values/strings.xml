@@ -790,4 +790,9 @@
     <string name="settings_hidden_reveal">See the list</string>
     <string name="settings_hidden_lock_note">Only Alisio asks. From Recents, a notification or another app, a hidden app opens as usual. One unlock lasts until you leave the Home screen.</string>
     <string name="search_app_locked">Hidden · asks for fingerprint</string>
+    <!-- Forma de los iconos (E12) -->
+    <string name="settings_icon_shape">Shape</string>
+    <string name="icon_shape_rounded">Rounded</string>
+    <string name="icon_shape_soft">Soft</string>
+    <string name="icon_shape_circle">Circle</string>
 </resources>

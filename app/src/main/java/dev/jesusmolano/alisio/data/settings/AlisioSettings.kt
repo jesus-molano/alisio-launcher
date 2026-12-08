@@ -28,6 +28,7 @@ import dev.jesusmolano.alisio.core.glance.formatGlance
 import dev.jesusmolano.alisio.core.glance.parseGlance
 import dev.jesusmolano.alisio.core.glance.raiseGlance as raisedGlance
 import dev.jesusmolano.alisio.core.glance.toggleGlance as toggledGlance
+import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.lock.HIDDEN_LOCK_KEY
 import dev.jesusmolano.alisio.core.pause.DEFAULT_PAUSE_SECONDS
@@ -193,7 +194,9 @@ data class Prefs(
     val musicApp: String? = null,
     val lastMusicApp: String? = null,
     // Candado de apps ocultas (E11).
-    val hiddenLock: Boolean = false
+    val hiddenLock: Boolean = false,
+    // Forma de los iconos (fase 7, E12).
+    val iconShape: IconShape = IconShape.ROUNDED,
 ) {
     /** Si el dock enseña los nombres bajo los iconos ([dockLabelsShown]). */
     val dockLabels: Boolean get() = dockLabelsShown(dockLabelsChoice, dockSlots)
@@ -302,7 +305,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         musicApp = stored[MUSIC_APP],
         lastMusicApp = stored[LAST_MUSIC_APP],
         // Candado de apps ocultas (E11).
-        hiddenLock = stored[HIDDEN_LOCK] ?: false
+        hiddenLock = stored[HIDDEN_LOCK] ?: false,
+        iconShape = IconShape.parse(stored[ICON_SHAPE]),
     )
 
     /** Borra las claves guardadas con un tipo distinto del que Alisio espera para ellas. */
@@ -353,6 +357,13 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         prefs.map { it?.musicApp }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
 
     fun setIconStyle(style: IconStyle) = write { it[ICON_STYLE] = style.id }
+
+    // Forma de los iconos (E12). Aparte de [prefs], como [iconStyle]: los iconos solo se vuelven a
+    // dibujar cuando cambia la forma, no con cada preferencia.
+    val iconShape: StateFlow<IconShape?> =
+        prefs.map { it?.iconShape }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
+
+    fun setIconShape(shape: IconShape) = write { it[ICON_SHAPE] = shape.id }
 
     fun setAccent(index: Int) {
         accentDraft.value = null
@@ -747,5 +758,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
         // Candado de apps ocultas (E11).
         val HIDDEN_LOCK = bool(HIDDEN_LOCK_KEY)
+
+        // Forma de los iconos (E12).
+        val ICON_SHAPE = text("icon_shape")
     }
 }

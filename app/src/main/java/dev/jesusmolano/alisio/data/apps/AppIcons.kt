@@ -12,22 +12,26 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withClip
+import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
+import dev.jesusmolano.alisio.core.icons.PathOp
 import dev.jesusmolano.alisio.core.icons.centerSquare
 
 /** Lado de los iconos de app tal como se dibujan y se guardan: el del dock (`AlisioTokens.DockIconSize`). */
 internal const val ICON_SIZE_DP = 52
 
 /**
- * Dibuja el icono de una app según [style].
+ * Dibuja el icono de una app según [style], recortado a [shape].
  *
- * @param packIcon el icono que el paquete de iconos tiene para esta app, si lo hay; manda sobre [style].
+ * @param packIcon el icono que el paquete de iconos tiene para esta app, si lo hay; manda sobre [style]
+ *   y no se recorta.
  * @param tint color de la capa monocroma; [surface] es el fondo donde hace falta uno.
  */
 internal fun renderIcon(
     drawable: Drawable,
     packIcon: Drawable?,
     style: IconStyle,
+    shape: IconShape,
     sizePx: Int,
     tint: Int,
     surface: Int
@@ -38,11 +42,13 @@ internal fun renderIcon(
         // Los paquetes traen el icono ya con su forma: se dibuja tal cual.
         packIcon != null -> drawWhole(canvas, packIcon, sizePx)
 
-        style == IconStyle.System -> drawWhole(canvas, drawable, sizePx)
+        // El dibujo del sistema ya viene con la máscara de One UI; se recorta además a la forma
+        // elegida para que no desentone con los iconos propios y las pilas, que sí la siguen.
+        style == IconStyle.System -> canvas.withClip(shapePath(shape, sizePx)) { drawWhole(this, drawable, sizePx) }
 
-        style == IconStyle.Monochrome -> drawMonochrome(canvas, drawable, sizePx, tint, surface)
+        style == IconStyle.Monochrome -> drawMonochrome(canvas, drawable, shape, sizePx, tint, surface)
 
-        else -> drawUniform(canvas, drawable, sizePx, surface)
+        else -> drawUniform(canvas, drawable, shape, sizePx, surface)
     }
     return bitmap
 }
@@ -55,21 +61,31 @@ internal fun renderPackIcon(packIcon: Drawable, sizePx: Int): Bitmap {
 }
 
 /**
- * Una imagen de la galería como icono: su cuadrado central, a [sizePx] y recortado a la forma común
- * de los iconos ([roundedSquare]), para que no desentone junto a los demás.
+ * Una imagen de la galería como icono: su cuadrado central, a [sizePx] y sin recortar. Se guarda así
+ * para poder recortarla a cualquier forma ([clipToShape]) al leerla: la forma se puede cambiar después.
  */
 internal fun renderImageIcon(image: Bitmap, sizePx: Int): Bitmap {
     val square = centerSquare(image.width, image.height)
     val bitmap = createBitmap(sizePx, sizePx)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    Canvas(bitmap).withClip(roundedSquare(sizePx)) {
-        drawBitmap(
-            image,
-            Rect(square.left, square.top, square.left + square.size, square.top + square.size),
-            Rect(0, 0, sizePx, sizePx),
-            paint
-        )
-    }
+    Canvas(bitmap).drawBitmap(
+        image,
+        Rect(square.left, square.top, square.left + square.size, square.top + square.size),
+        Rect(0, 0, sizePx, sizePx),
+        paint
+    )
+    return bitmap
+}
+
+/**
+ * Una copia de [icon] recortada a [shape], para que una imagen propia no desentone junto a los
+ * demás iconos. Las imágenes guardadas antes de poder elegir forma ya venían con el cuadrado
+ * redondeado; recortarlas otra vez solo puede quitar, nunca devolver lo que se recortó entonces.
+ */
+internal fun clipToShape(icon: Bitmap, shape: IconShape): Bitmap {
+    val bitmap = createBitmap(icon.width, icon.height)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    Canvas(bitmap).withClip(shapePath(shape, icon.width, icon.height)) { drawBitmap(icon, 0f, 0f, paint) }
     return bitmap
 }
 
@@ -78,9 +94,9 @@ private fun drawWhole(canvas: Canvas, drawable: Drawable, sizePx: Int) {
     drawable.draw(canvas)
 }
 
-/** Los adaptativos se recortan al cuadrado redondeado; los antiguos, con silueta propia, se encajan sobre [surface]. */
-private fun drawUniform(canvas: Canvas, drawable: Drawable, sizePx: Int, surface: Int) {
-    canvas.withClip(roundedSquare(sizePx)) {
+/** Los adaptativos se recortan a la forma; los antiguos, con silueta propia, se encajan sobre [surface]. */
+private fun drawUniform(canvas: Canvas, drawable: Drawable, shape: IconShape, sizePx: Int, surface: Int) {
+    canvas.withClip(shapePath(shape, sizePx)) {
         if (drawable is AdaptiveIconDrawable) {
             listOfNotNull(drawable.background, drawable.foreground).forEach { drawLayer(this, it, sizePx) }
         } else {
@@ -92,7 +108,7 @@ private fun drawUniform(canvas: Canvas, drawable: Drawable, sizePx: Int, surface
     }
 }
 
-private fun drawMonochrome(canvas: Canvas, drawable: Drawable, sizePx: Int, tint: Int, surface: Int) {
+private fun drawMonochrome(canvas: Canvas, drawable: Drawable, shape: IconShape, sizePx: Int, tint: Int, surface: Int) {
     val monochrome =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && drawable is AdaptiveIconDrawable) {
             drawable.monochrome
@@ -100,7 +116,7 @@ private fun drawMonochrome(canvas: Canvas, drawable: Drawable, sizePx: Int, tint
             null
         }
     if (monochrome != null) {
-        canvas.withClip(roundedSquare(sizePx)) {
+        canvas.withClip(shapePath(shape, sizePx)) {
             drawPaint(Paint().apply { color = surface })
             drawLayer(this, monochrome.mutate().apply { setTint(tint) }, sizePx)
         }
@@ -108,7 +124,7 @@ private fun drawMonochrome(canvas: Canvas, drawable: Drawable, sizePx: Int, tint
     }
     // Sin capa temática: el icono a color pasado a grises, para que no desentone con los demás.
     val color = createBitmap(sizePx, sizePx)
-    drawUniform(Canvas(color), drawable, sizePx, surface)
+    drawUniform(Canvas(color), drawable, shape, sizePx, surface)
     val gray = Paint().apply { colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }) }
     canvas.drawBitmap(color, 0f, 0f, gray)
 }
@@ -120,12 +136,20 @@ private fun drawLayer(canvas: Canvas, layer: Drawable, sizePx: Int) {
     layer.draw(canvas)
 }
 
-private fun roundedSquare(sizePx: Int): Path {
-    val size = sizePx.toFloat()
-    val radius = size * CORNER_FRACTION
-    return Path().apply { addRoundRect(0f, 0f, size, size, radius, radius, Path.Direction.CW) }
+/**
+ * La silueta de [shape] como `Path` de Android. Sale de `IconShape.outline`, la misma geometría que
+ * usa la forma de Compose (`IconOutlineShape`): así el bitmap y su fondo o su anillo casan.
+ */
+private fun shapePath(shape: IconShape, widthPx: Int, heightPx: Int = widthPx): Path = Path().apply {
+    shape.outline(widthPx.toFloat(), heightPx.toFloat()).forEach { op ->
+        when (op) {
+            is PathOp.MoveTo -> moveTo(op.x, op.y)
+            is PathOp.LineTo -> lineTo(op.x, op.y)
+            is PathOp.CubicTo -> cubicTo(op.x1, op.y1, op.x2, op.y2, op.x, op.y)
+            PathOp.Close -> close()
+        }
+    }
 }
 
-private const val CORNER_FRACTION = 0.33f
 private const val LAYER_OVERDRAW = 0.25f
 private const val LEGACY_INSET = 0.12f

@@ -7,6 +7,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.util.Log
 import dev.jesusmolano.alisio.core.icons.CustomIcon
+import dev.jesusmolano.alisio.core.icons.IconShape
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -14,20 +15,26 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
 /**
  * Imágenes de la galería convertidas en icono (de una app o de una pila). Se guardan en el
- * almacenamiento interno de Alisio, ya recortadas a la forma común: la imagen original no se vuelve
+ * almacenamiento interno de Alisio, ya cuadradas y a tamaño de icono: la imagen original no se vuelve
  * a leer, así que no hace falta ningún permiso de almacenamiento después de elegirla.
+ *
+ * @param shape la forma elegida para los iconos: [load] recorta cada imagen a la que haya al leerla.
  */
-class CustomImages(context: Context) {
+class CustomImages(context: Context, private val shape: StateFlow<IconShape?>) {
     private val appContext = context.applicationContext
     private val dir = File(appContext.filesDir, DIRECTORY)
     private val sizePx = (ICON_SIZE_DP * appContext.resources.displayMetrics.density).roundToInt()
 
-    // Se leen al pintar cada icono: una vez decodificada, cada imagen se queda en memoria.
+    // Se leen al pintar cada icono: una vez decodificada, cada imagen se queda en memoria, sin recortar.
     private val cache = ConcurrentHashMap<String, Bitmap>()
+
+    // Lo que devuelve [load]: cada imagen recortada a una forma, por nombre y forma.
+    private val clipped = ConcurrentHashMap<String, Bitmap>()
 
     /**
      * Lee la imagen que ha dado el selector de fotos del sistema, la recorta y la guarda. Devuelve
@@ -70,10 +77,20 @@ class CustomImages(context: Context) {
         }
     }
 
-    /** La imagen guardada con ese nombre, o `null` si ya no está. Se llama fuera del hilo principal. */
+    /**
+     * La imagen guardada con ese nombre, recortada a la forma de iconos de ahora, o `null` si ya no
+     * está. Se llama fuera del hilo principal. Quien la pinta vuelve a pedirla al cambiar la forma:
+     * `AppsRepository` recarga las apps y el dock (`HomeViewModel.resolveSlots`) se recalcula con ellas.
+     */
     fun load(name: String): Bitmap? {
         if (!CustomIcon.isImageName(name)) return null
-        cache[name]?.let { return it }
+        val current = shape.value ?: IconShape.ROUNDED
+        clipped[name + "|" + current.id]?.let { return it }
+        val raw = cache[name] ?: decode(name) ?: return null
+        return clipToShape(raw, current).also { clipped[name + "|" + current.id] = it }
+    }
+
+    private fun decode(name: String): Bitmap? {
         val file = File(dir, name)
         if (!file.isFile) return null
         return BitmapFactory.decodeFile(file.path)?.also { cache[name] = it }
@@ -101,6 +118,7 @@ class CustomImages(context: Context) {
             dir.mkdirs()
             File(dir, name).writeBytes(bytes)
             cache.remove(name)
+            IconShape.entries.forEach { clipped.remove(name + "|" + it.id) }
             true
         } catch (e: IOException) {
             Log.w(TAG, "No se ha podido escribir una imagen de la copia", e)

@@ -775,4 +775,9 @@
     <string name="settings_hidden_reveal">Ver la lista</string>
     <string name="settings_hidden_lock_note">Solo lo pide Alisio. Desde Recientes, una notificación u otra app, una app oculta se abre como siempre. Un desbloqueo dura hasta que sales del Inicio.</string>
     <string name="search_app_locked">Oculta · pide la huella</string>
+    <!-- Forma de los iconos (E12) -->
+    <string name="settings_icon_shape">Forma</string>
+    <string name="icon_shape_rounded">Redondeada</string>
+    <string name="icon_shape_soft">Suave</string>
+    <string name="icon_shape_circle">Círculo</string>
 </resources>

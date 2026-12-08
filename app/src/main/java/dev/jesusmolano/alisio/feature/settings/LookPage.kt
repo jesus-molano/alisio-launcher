@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.dock.DOCK_ITEM_SPARE_DP
 import dev.jesusmolano.alisio.core.icons.CustomIcon
+import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
@@ -149,6 +150,9 @@ internal fun IconsPage(context: SettingsContext, home: HomeViewModel) {
     // La primera opción de la página va sin aire encima, como la primera fila de las demás.
     SectionLabel(stringResource(R.string.settings_icon_style), first = true)
     IconStyleChoices(context, home)
+
+    SectionLabel(stringResource(R.string.settings_icon_shape))
+    IconShapeChoices(context, home)
 
     SectionLabel(stringResource(R.string.settings_live_icons))
     LiveIconChoices(context)
@@ -361,11 +365,7 @@ private fun Modifier.sampleStripes(colors: List<Color>): Modifier = drawBehind {
 private fun IconStyleChoices(context: SettingsContext, home: HomeViewModel) {
     val android = LocalContext.current
     val packs = remember { installedIconPacks(android) }
-    // Las apps que el usuario ve a diario; si el dock tiene menos de cuatro, se completa con otras.
-    val sample =
-        remember(context.apps, context.dock) {
-            (context.dock.dockApps() + context.apps).distinctBy { it.key }.take(STYLE_APPS)
-        }
+    val sample = rememberSampleApps(context)
     // La fila abre con el estilo elegido a la vista, aunque sea un paquete del final.
     val chosen =
         when (val style = context.prefs.iconStyle) {
@@ -402,20 +402,61 @@ private fun IconStyleChoice(
     home: HomeViewModel,
     modifier: Modifier = Modifier
 ) {
-    // Mientras se dibujan (fuera del hilo principal) la tesela guarda su sitio vacía.
-    val icons by produceState(emptyList<Bitmap>(), style, sample) { value = home.previewIcons(style, sample) }
+    // Con la forma elegida: cada tesela enseña el estilo tal como quedará, no con la forma de serie.
+    val shape = context.prefs.iconShape
     PreviewChoice(
         label = label,
         selected = style == context.prefs.iconStyle,
         onClick = { context.settings.setIconStyle(style) },
         modifier = modifier,
         previewHeight = StyleIconSize * 2 + StyleIconGap
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(StyleIconGap)) {
-            icons.chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(StyleIconGap)) {
-                    row.forEach { AppIcon(it, StyleIconSize) }
-                }
+    ) { SampleIcons(style, shape, sample, home) }
+}
+
+/**
+ * Las formas de icono, cada una con las apps de muestra dibujadas en el estilo elegido y esa forma.
+ * Una forma por tesela, sin paquetes: los dibujos de un paquete traen su propia silueta.
+ */
+@Composable
+private fun IconShapeChoices(context: SettingsContext, home: HomeViewModel) {
+    val sample = rememberSampleApps(context)
+    val style = context.prefs.iconStyle
+    ChoiceRow(IconShape.entries.size) { tile ->
+        IconShape.entries.forEach { shape ->
+            PreviewChoice(
+                label = stringResource(shape.label()),
+                selected = shape == context.prefs.iconShape,
+                onClick = { context.settings.setIconShape(shape) },
+                modifier = tile,
+                previewHeight = StyleIconSize * 2 + StyleIconGap
+            ) { SampleIcons(style, shape, sample, home) }
+        }
+    }
+}
+
+private fun IconShape.label(): Int = when (this) {
+    IconShape.ROUNDED -> R.string.icon_shape_rounded
+    IconShape.SOFT -> R.string.icon_shape_soft
+    IconShape.CIRCLE -> R.string.icon_shape_circle
+}
+
+/** Las apps que el usuario ve a diario; si el dock tiene menos de cuatro, se completa con otras. */
+@Composable
+private fun rememberSampleApps(context: SettingsContext): List<AppEntry> = remember(context.apps, context.dock) {
+    (context.dock.dockApps() + context.apps).distinctBy { it.key }.take(STYLE_APPS)
+}
+
+/** Las apps de muestra dibujadas con [style] y [shape], en dos filas de dos. */
+@Composable
+private fun SampleIcons(style: IconStyle, shape: IconShape, sample: List<AppEntry>, home: HomeViewModel) {
+    // Mientras se dibujan (fuera del hilo principal) la tesela guarda su sitio vacía.
+    val icons by produceState(emptyList<Bitmap>(), style, shape, sample) {
+        value = home.previewIcons(style, shape, sample)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(StyleIconGap)) {
+        icons.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(StyleIconGap)) {
+                row.forEach { AppIcon(it, StyleIconSize) }
             }
         }
     }

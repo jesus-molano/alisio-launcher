@@ -61,6 +61,7 @@ import dev.jesusmolano.alisio.ui.components.TitleTextField
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalIconShape
 
 private val GridCell = 64.dp
 private val GridIconSize = 48.dp
@@ -241,7 +242,7 @@ internal fun ColumnScope.IconStep(app: AppEntry, look: AppLook, onDone: () -> Un
 private fun PackCell(pack: String, name: String, selected: Boolean, look: AppLook, onClick: () -> Unit) {
     val icon by produceState<Bitmap?>(null, pack, name) { value = look.icon(pack, name) }
     val title = drawableTitle(name)
-    val shape = AlisioTokens.DockIconShape
+    val shape = LocalIconShape.current
     Box(
         Modifier
             .size(GridCell)

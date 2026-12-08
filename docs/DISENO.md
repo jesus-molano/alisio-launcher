@@ -62,9 +62,11 @@ Toque mínimo: 48 dp.
 | `PillShape` | 28 dp | Campos, botones, chips, esquinas superiores de hojas y del cuerpo de ajustes |
 | `CardShape` | 22 dp | Placas (Ahora, islas) y teselas de vista previa |
 | `RowShape` | 20 dp | Fila pulsada, relleno del destino de Enter |
-| `DockIconShape` | 17 dp | Iconos de app, carpeta de pila, hueco vacío y carátula del reproductor |
+| `LocalIconShape` | la forma elegida | Iconos de app, carpeta de pila, hueco vacío, caras de los iconos vivos, carátula del reproductor y anillos de elección de icono |
 
 Avatares en círculo. `Shapes.small` pasa a `RowShape`. No hay un quinto radio.
+
+**Excepción, elegida por el dueño (fase 7, E12):** la forma de los iconos no es un radio fijo. Ajustes → Iconos → Forma ofrece Redondeada (0,33 del lado; 17 dp en el icono de 52 dp, el `DockIconShape` de antes y la de serie), Suave (superelipse de exponente 4) y Círculo. La geometría está una sola vez en `core/icons/IconShape.kt`: de ahí salen el recorte de los bitmaps (`AppIcons`) y la `Shape` de Compose (`IconOutlineShape`, que provee `AlisioTheme` como `LocalIconShape`), así que el dibujo, su placa y su anillo casan. Se recortan los iconos a color, monocromos y del sistema, los iconos propios y las imágenes de pila; los dibujos de un paquete de iconos van tal cual, con su silueta.
 
 ### 2.4 Color y superficies
 
@@ -256,11 +258,11 @@ Arriba:
 Abajo, de abajo arriba, con `PlateGap` entre piezas:
 
 1. **Píldora:** placa `PillShape`, `heightIn(min = 56.dp)`, `Outset` a cada lado. `ic_search` de 20 dp en `TextSecondary` a 20 dp del borde de la placa, y el texto en `TextSecondary`.
-2. **Dock:** seis huecos con `Arrangement.SpaceBetween` dentro del filo. Icono de 52 dp, `DockIconShape`; `DockLabel` con sombra 6 dp debajo si `dockLabels`.
+2. **Dock:** seis huecos con `Arrangement.SpaceBetween` dentro del filo. Icono de 52 dp, `LocalIconShape`; `DockLabel` con sombra 6 dp debajo si `dockLabels`.
    - Punto de no leído y marca de deslizar: como hoy, en acento.
-   - **Hueco vacío:** placa `DockIconShape` de 52 dp con `ic_add` de 24 dp en `TextSecondary`. Sin etiqueta. `contentDescription` «Hueco vacío del dock», `onClickLabel` «Elegir una app».
-   - **Pila:** placa `DockIconShape` de 52 dp con rejilla 2 × 2 de iconos de 20 dp y 4 dp de separación, o la primera app, o el símbolo del dueño. Sin borde.
-3. **Reproductor** (si suena algo y está encendido): placa `PillShape`, `heightIn(min = 64.dp)`, `Outset`. Carátula de 44 dp `DockIconShape`, título `titleMedium`, app en `bodyMedium`, y dos `RoundIconButton` (pausa o reproducir, y siguiente; `iconSize` 26 dp). Tocar la placa abre la app. Deslizarla en horizontal la oculta hasta que algo vuelva a sonar; acción de TalkBack «Ocultar reproductor». El alto real se mide y se pasa al índice de Trazo.
+   - **Hueco vacío:** placa `LocalIconShape` de 52 dp con `ic_add` de 24 dp en `TextSecondary`. Sin etiqueta. `contentDescription` «Hueco vacío del dock», `onClickLabel` «Elegir una app».
+   - **Pila:** placa `LocalIconShape` de 52 dp con rejilla 2 × 2 de iconos de 20 dp y 4 dp de separación, o la primera app, o el símbolo del dueño. Sin borde.
+3. **Reproductor** (si suena algo y está encendido): placa `PillShape`, `heightIn(min = 64.dp)`, `Outset`. Carátula de 44 dp `LocalIconShape`, título `titleMedium`, app en `bodyMedium`, y dos `RoundIconButton` (pausa o reproducir, y siguiente; `iconSize` 26 dp). Tocar la placa abre la app. Deslizarla en horizontal la oculta hasta que algo vuelva a sonar; acción de TalkBack «Ocultar reproductor». El alto real se mide y se pasa al índice de Trazo.
 4. **Ahora** (si hay sugerencia): placa `CardShape`, `heightIn(min = 68.dp)`, `Outset`, relleno 12 dp. Icono de la app de 44 dp sin tesela, nombre en `titleMedium`, motivo en `bodyMedium`, `RoundIconButton(ic_close)`. Sin la etiqueta «Ahora»: va en el `contentDescription` del conjunto. Al descartar: `UndoBar` «Oculta 6 h · Deshacer»; al tercer descarte, «No volverá a sugerirse · Deshacer». Al volver al Inicio la placa espera en su sitio con alfa 0 (sus botones no atienden; los gestos del Inicio sí pasan) hasta el cálculo nuevo y entra con `Standard`, solo alfa; si ya no hay sugerencia, se quita.
 
 Píldora, reproductor y Ahora tienen el mismo ancho y el mismo material.
@@ -464,7 +466,7 @@ Si falta algún permiso que una opción encendida necesita, la fila Permisos sub
 
 ## 8. Fuera de esta guía
 
-- Elegir tipografía, icono por app e imagen para una pila: hecho en las fases 6 y 7 (ver `docs/PLAN.md` §11). El icono elegido y la imagen van recortados a la forma de `DockIconShape`, sin caja alrededor.
+- Elegir tipografía, icono por app e imagen para una pila: hecho en las fases 6 y 7 (ver `docs/PLAN.md` §11). El icono elegido y la imagen van recortados a la forma de iconos elegida (§2.3), sin caja alrededor.
 - Acento propio (fase 7): un quinto círculo junto a los cuatro de la paleta abre el editor bajo ellos. Texto sobre el acento: `Background`, con aviso por debajo de 4,5:1. El tono de noche propio usa el mismo editor sin aviso: su círculo y su muestra enseñan el color ya hecho legible, que es el que se aplica.
 - `error += "UnusedResources"` en lint: lo decide el dueño.
 
@@ -491,7 +493,7 @@ Lo que existe en el código tras el paso 1 (fundamentos). Antes de crear algo, s
 | --- | --- |
 | Color | `Background`, `Surface`, `Text`, `TextSecondary`, `TextTertiary`, `Fill`, `Plate`, `ZonesVeil`, `Scrim`, `Accents`, `Accent`, `AccentSoft`, `DISABLED_ALPHA` (0,38) |
 | Espaciado | `Edge` 24, `Outset` 12, `IconSlot` 44, `IconGap` 16, `RowMinHeight` 56, `GroupGap` 28, `LabelGap` 8, `TitleGap` 24, `SheetTitleGap` 20, `PlateGap` 12, `MinTouch` 48, `InfoRow` 32 (renglones bajo la hora), `DockIconSize` 52 |
-| Radios | `PillShape`, `CardShape`, `RowShape`, `DockIconShape`, `SheetShape` (esquinas superiores de hoja) |
+| Radios | `PillShape`, `CardShape`, `RowShape`, `SheetShape` (esquinas superiores de hoja); los iconos, `LocalIconShape` |
 | Tipografía propia | `Clock`, `Numeral`, `SectionLabel`, `DockLabel`, `RailLetter`. Son propiedades `@Composable`: leen la familia elegida |
 
 - Ranuras de Material (`MaterialTheme.typography`): `headlineLarge` (título de pantalla), `headlineSmall` (título de hoja), `titleMedium` (título de fila), `bodyLarge`, `bodyMedium`, `labelLarge`.
