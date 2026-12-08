@@ -946,6 +946,14 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 - **Sin aplicar:** `traversalIndex` en las etiquetas de sección, hasta comprobar con TalkBack que hace falta.
 - **Por probar en el S26:** TalkBack en la fila de cálculo, la de una nota y la de respaldo («Intro hace esto») y la acción «Hacer lo de Intro» del campo. Deslizar hacia abajo al final de la lista: la lista no se estira mientras la barra baja. Volver a bajar el dedo mientras la barra regresa: no salta. Las tres teselas con sus tres miniaturas a la letra 1,0 y 2,0.
 
+**E4 · La miniatura enseña lo que eliges** (capturas `14_look2` a `16_look4`: con Aspecto bajado solo se veían la hora y la fecha mientras se elegían las placas, el acento y la letra).
+
+- **Anclaje por página.** `SettingsDestination.previewAnchor` (`PreviewAnchor.TOP` de serie; `BOTTOM` en Aspecto e Iconos). `previewOffset(contentHeight, visibleHeight, anchor, collapse)` (`core/settings/PreviewWindow.kt`, con `PreviewWindowTest`) da cuánto sube el contenido: crece en línea con el pliegue, así que el pie sube pegado al cuerpo y la hora sale por arriba, sin umbral ni salto.
+- **Cuánto queda a la vista.** En las páginas ancladas abajo, el pliegue se detiene cuando queda el pie entero (Ahora, reproductor, dock y píldora, con su aire), y nunca menos de los 96 dp de siempre. `HomePreview` mide el pie y lo devuelve en `onContentHeight(content, footer)`.
+- **Desviación del plan.** `HomePreview` no recibe `anchor`: recibe `contentOffset: () -> Float`, ya calculado por `SettingsScreen`, que es quien conoce el pliegue. Se lee en `graphicsLayer`, sin recomponer la miniatura en cada evento del dedo. Lo que sube se recorta bajo la barra de estado (`clipToBounds`), no junto a la cámara. Con 96 dp solo cabían la píldora y medio dock, por eso el mínimo del pie es su alto medido.
+- **Resumen de la portada.** Aspecto nombra las placas cuando no son opacas (`settings_plate_medium` y `settings_plate_low`, reutilizados) y enseña tres piezas como mucho.
+- **Por probar en el S26:** en Aspecto e Iconos, plegar y desplegar despacio: el pie sube pegado al cuerpo, sin saltos, y la hora no asoma junto a la cámara. Con la página bajada, tocar una placa, un acento y una letra: la miniatura cambia a la vista. Con Ahora, reproductor y la letra a 2,0, cuánto sitio les queda a las opciones. La portada e Inicio siguen plegando hasta la hora. El resumen de Aspecto con placas translúcidas y fondos que rotan.
+
 ## 12. Referencias
 
 - [LauncherApps](https://developer.android.com/reference/android/content/pm/LauncherApps): quién puede leer los accesos directos de otras apps.

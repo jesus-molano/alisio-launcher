@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -88,8 +90,11 @@ private const val SAMPLE_LIVE_MILLIS = 12 * 60_000L
  * @param notificationsGranted sin el acceso a notificaciones el Inicio real no tiene reproductor ni
  *   puntos, y la miniatura tampoco los enseña aunque estén encendidos.
  * @param onContentHeight recibe el alto que necesita la miniatura para que nada se pise, medido;
- *   quien la pone le da ese alto (más la barra de estado).
+ *   quien la pone le da ese alto (más la barra de estado). Recibe también el del pie (Ahora, el
+ *   reproductor, el dock y la píldora, con su aire), para saber cuánto dejar a la vista al plegarla.
  * @param musicLabel el nombre de la app de música por defecto, para la pieza «Música».
+ * @param contentOffset cuánto sube el contenido dentro de la ventana, en píxeles (`previewOffset`):
+ *   así el pie sigue a la vista cuando los ajustes tapan la parte de abajo. Se lee al dibujar.
  */
 @Composable
 fun HomePreview(
@@ -101,8 +106,9 @@ fun HomePreview(
     glance: GlanceData,
     modifier: Modifier = Modifier,
     notes: List<HomeNote> = emptyList(),
-    onContentHeight: ((Dp) -> Unit)? = null,
-    musicLabel: String? = null
+    onContentHeight: ((content: Dp, footer: Dp) -> Unit)? = null,
+    musicLabel: String? = null,
+    contentOffset: () -> Float = { 0f }
 ) {
     val context = LocalContext.current
     val description = stringResource(R.string.settings_preview)
@@ -126,7 +132,8 @@ fun HomePreview(
     var bottomPx by remember { mutableIntStateOf(0) }
     if (onContentHeight != null && topPx > 0 && bottomPx > 0) {
         val content = with(density) { (topPx + bottomPx).toDp() } + PreviewTopGap + PreviewBottomGap + PreviewMiddleGap
-        LaunchedEffect(content) { onContentHeight(content) }
+        val footer = with(density) { bottomPx.toDp() } + PreviewMiddleGap + PreviewBottomGap
+        LaunchedEffect(content, footer) { onContentHeight(content, footer) }
     }
     Box(
         modifier
@@ -138,6 +145,9 @@ fun HomePreview(
                 .align(Alignment.TopCenter)
                 // Como el Inicio: con la barra de estado oculta la miniatura no sube hasta la cámara.
                 .windowInsetsPadding(stableStatusBars())
+                // Lo que sube con contentOffset se corta bajo la barra de estado, no junto a la cámara.
+                .clipToBounds()
+                .graphicsLayer { translationY = -contentOffset() }
                 .padding(top = PreviewTopGap, bottom = PreviewBottomGap)
                 .width(width)
                 .fillMaxHeight()

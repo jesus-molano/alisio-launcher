@@ -7,14 +7,22 @@ package dev.jesusmolano.alisio.core.settings
  * @param id lo que distingue a cada página en el historial de la barra; no cambia aunque cambie
  *   el nombre del valor.
  * @param hasPreview la página enseña arriba el Inicio en miniatura, porque sus opciones lo cambian.
+ * @param previewAnchor la parte de la miniatura que sigue a la vista al plegarla: la que cambian sus
+ *   opciones.
  */
-enum class SettingsDestination(val id: String, val hasPreview: Boolean) {
+enum class SettingsDestination(
+    val id: String,
+    val hasPreview: Boolean,
+    val previewAnchor: PreviewAnchor = PreviewAnchor.TOP
+) {
     COVER("cover", hasPreview = true),
-    LOOK("look", hasPreview = true),
+
+    // Las placas, el acento y la letra se ven en Ahora, el reproductor, el dock y la píldora.
+    LOOK("look", hasPreview = true, previewAnchor = PreviewAnchor.BOTTOM),
 
     // Iconos y Gestos salen de Aspecto y de Inicio, que con la fase 7 ya no cabían en una página.
     // Los iconos se ven en el dock de la miniatura; los gestos no tienen nada que enseñar en ella.
-    ICONS("icons", hasPreview = true),
+    ICONS("icons", hasPreview = true, previewAnchor = PreviewAnchor.BOTTOM),
     HOME("home", hasPreview = true),
     GESTURES("gestures", hasPreview = false),
     SEARCH("search", hasPreview = false),

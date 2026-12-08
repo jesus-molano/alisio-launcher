@@ -25,6 +25,7 @@ import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.settings.blockingAccess
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
+import dev.jesusmolano.alisio.core.theme.PlateOpacity
 import dev.jesusmolano.alisio.data.apps.installedIconPacks
 import dev.jesusmolano.alisio.feature.home.openNoteLink
 import dev.jesusmolano.alisio.feature.search.appLabel
@@ -148,6 +149,9 @@ private fun SettingsContext.blockingAccess(): Set<Access> = blockingAccess(
 // Lo que cabe en el resumen de una fila antes de que se corte: las primeras cosas encendidas.
 private const val SUMMARY_ITEMS = 4
 
+// En Aspecto los nombres son largos («Color del día», «Translúcidas»): con cuatro ya no caben.
+private const val LOOK_SUMMARY_ITEMS = 3
+
 /** El vector de cada sección: el mismo en la portada y en los resultados de la barra. */
 @DrawableRes
 internal fun SettingsDestination.icon(): Int = when (this) {
@@ -175,10 +179,16 @@ private fun summary(page: SettingsDestination, context: SettingsContext, zones: 
             listOfNotNull(
                 stringResource(if (prefs.dayAccent) R.string.settings_day_accent else accentName(prefs.accent)),
                 stringResource(prefs.font.label()),
+                // Las placas solo se nombran si no son las de serie.
+                when (prefs.plateOpacity) {
+                    PlateOpacity.SOLID -> null
+                    PlateOpacity.MEDIUM -> stringResource(R.string.settings_plate_medium)
+                    PlateOpacity.LOW -> stringResource(R.string.settings_plate_low)
+                },
                 stringResource(R.string.settings_wallpaper_rotation).takeIf {
                     prefs.wallpaperRotation && prefs.wallpaperFolder != null
                 }
-            ).joinToString(separator)
+            ).take(LOOK_SUMMARY_ITEMS).joinToString(separator)
 
         SettingsDestination.ICONS -> {
             val style =

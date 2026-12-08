@@ -50,7 +50,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.settings.Access
+import dev.jesusmolano.alisio.core.settings.PreviewAnchor
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
+import dev.jesusmolano.alisio.core.settings.previewOffset
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
@@ -85,7 +87,7 @@ private const val TITLE_STEP_SCALE = 0.05f
 private val PageBottom = 88.dp
 
 // Lo que queda de la miniatura bajo la barra de estado con el cuerpo subido del todo: la hora y la
-// primera línea bajo ella.
+// primera línea bajo ella o, en las páginas ancladas abajo, al menos esto del pie.
 private val PreviewMinVisible = 96.dp
 
 /**
@@ -237,6 +239,9 @@ fun SettingsScreen(
     // las caras y el dock cambian con cada opción, con la letra y con el tamaño de la hora). Hasta la
     // primera medida vale el alto de siempre.
     var measured by remember { mutableStateOf<Dp?>(null) }
+    // Lo que mide su pie (Ahora, el reproductor, el dock y la píldora): las páginas ancladas abajo lo
+    // dejan entero a la vista al plegar, porque es lo que cambian sus opciones.
+    var footer by remember { mutableStateOf(0.dp) }
     // La ventana incluye la barra de estado: el fondo de pantalla llega hasta arriba, como en el Inicio.
     val window by animateDpAsState(
         targetValue = if (page.hasPreview) statusBar + (measured ?: PreviewHeight) else 0.dp,
@@ -246,10 +251,14 @@ fun SettingsScreen(
     val density = LocalDensity.current
     val rise = with(density) { AlisioMotion.Rise.roundToPx() }
     // Con la línea, las notas y las caras la miniatura llega a pasar de media pantalla: al desplazar la
-    // página, el cuerpo sube sobre ella como una hoja (hasta dejar la hora a la vista) y baja al volver
-    // arriba. Así las opciones tienen sitio sin quitar la vista previa.
+    // página, el cuerpo sube sobre ella como una hoja y baja al volver arriba. Así las opciones tienen
+    // sitio sin quitar la vista previa. Lo que queda a la vista depende de la página (previewAnchor):
+    // la hora, o el pie, que sube con el cuerpo.
+    val anchor = page.previewAnchor
+    val foldedVisible = if (anchor == PreviewAnchor.BOTTOM) maxOf(PreviewMinVisible, footer) else PreviewMinVisible
+    val contentPx = with(density) { (window - statusBar).coerceAtLeast(0.dp).toPx() }
     val maxCollapse =
-        with(density) { (window - statusBar - PreviewMinVisible).coerceAtLeast(0.dp).toPx() }
+        with(density) { (window - statusBar - foldedVisible).coerceAtLeast(0.dp).toPx() }
     val collapse = remember { mutableFloatStateOf(0f) }
     val limit by rememberUpdatedState(maxCollapse)
     LaunchedEffect(page) { collapse.floatValue = 0f }
@@ -272,8 +281,16 @@ fun SettingsScreen(
                 glance = glance,
                 modifier = Modifier.fillMaxWidth().height(window),
                 notes = notes,
-                onContentHeight = { measured = it },
-                musicLabel = musicApp?.label
+                onContentHeight = { content, bottom ->
+                    measured = content
+                    footer = bottom
+                },
+                musicLabel = musicApp?.label,
+                // Se lee al dibujar: el pliegue cambia en cada evento del dedo.
+                contentOffset = {
+                    val fold = if (maxCollapse > 0f) collapse.floatValue.coerceAtMost(maxCollapse) / maxCollapse else 0f
+                    previewOffset(contentPx, contentPx - maxCollapse, anchor, fold)
+                }
             )
         }
         Column(
