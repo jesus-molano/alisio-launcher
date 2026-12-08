@@ -78,6 +78,18 @@ class NowViewTest {
     }
 
     @Test
+    fun `una sugerencia sin app se enseña y espera igual que las demas`() {
+        // «Comer cerca» sin app de mapas a la vista: lo que la acompaña es `null`.
+        val nearbyInput = input.copy(openings = emptyMap(), nearby = NowNearby(NearbyKind.FOOD, null))
+        val food: Pair<NowSuggestion, String?> = suggest(nearbyInput)!! to null
+        assertEquals(NowRule.NEARBY, food.first.rule)
+        val shown = nextNowView(NowView<String?>(null, fresh = false), food, nearbyInput, 2, 2, now)
+        assertEquals(NowView(food, fresh = true), shown)
+        assertEquals(NowView(food, fresh = false), nextNowView(shown, null, nearbyInput, 2, 3, now))
+        assertEquals(shown, nextNowView(shown, food, nearbyInput, 3, 3, now + 30 * minute))
+    }
+
+    @Test
     fun `una lectura que acaba tarde no pisa a otra mas nueva`() {
         val newer = SeenApps(mapOf("gym" to now), generation = 3)
         val older = SeenApps(emptyMap(), generation = 2)
