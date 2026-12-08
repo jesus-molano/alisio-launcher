@@ -252,7 +252,7 @@ Arriba:
 - **Línea bajo la hora** (fase 7): con alguna pieza que decir, la fecha abre una línea de texto con su misma letra y las piezas detrás (`GlanceLine`, `feature/home/Glance.kt`): vector de `GlanceIconSize` (18 dp) en `Text`, 6 dp y el texto; 16 dp entre piezas; renglones de `InfoRow` (32 dp), como la fecha y las notas, más juntos que el toque mínimo por elección del dueño; hasta tres renglones. Sin caja, sin acento. La hora se escala con `AlisioTokens.clockScale` (tamaño elegido) y sigue el formato elegido.
 - **Dock** (fase 7): de 0 a 8 huecos; con 7 u 8 el icono encoge (`dockIconSize`) y, si el dueño no ha elegido, los nombres se ocultan.
 - Índice de Trazo a la derecha, centrado a 24 dp del borde, `RailLetter` con sombra. Para TalkBack: nombre «Índice alfabético de apps» y acción «Abrir Zonas».
-- **Escenas** (fase 7, `feature/home/Scenes.kt`): mientras manda una, su pieza del motivo («En el coche», con su vector) va la primera de la línea bajo la hora, con la misma letra y sin acento; TalkBack la lee y ofrece «Ver la escena». Un toque abre una hoja con el porqué en `Note`, `PrimaryButton` «Salir hasta la próxima vez» y `TextAction` «Ajustes de escenas». Con Coche el reproductor va antes que Ahora, y el dock es el del coche: hasta cuatro iconos con el mismo `DockIcon`, sin hueco vacío ni pilas.
+- **Escenas** (fase 7, `feature/home/Scenes.kt`): mientras manda una, su pieza del motivo («En el coche», con su vector) va la primera de la línea bajo la hora, con la misma letra y sin acento; TalkBack la lee y ofrece «Ver la escena». Un toque abre una hoja con el porqué en `Note`, `PrimaryButton` «Salir hasta la próxima vez» y `TextAction` «Ajustes de escenas». Con Coche o Auriculares el reproductor va antes que Ahora (con Auriculares, Ahora puede proponer «Reanudar» con el nombre del dispositivo como motivo); con Coche el dock es el del coche: hasta cuatro iconos con el mismo `DockIcon`, sin hueco vacío ni pilas.
 
 Abajo, de abajo arriba, con `PlateGap` entre piezas:
 
@@ -382,7 +382,7 @@ Gestos, sin cambio: deslizar arriba o tocar la píldora abre la barra; pellizcar
 | Aspecto | `ic_palette` | «Turquesa · Original · Fondos que rotan» (o «Color del día») |
 | Iconos | `ic_apps` | «A color · Iconos vivos · 2 iconos propios» |
 | Inicio | `ic_home` | «6 huecos · Sugerencia · Notas · Reproductor» |
-| Escenas | `ic_tune` | «Coche · Noche» o «Apagadas» |
+| Escenas | `ic_tune` | «Coche · Noche · Auriculares» o «Apagadas» |
 | Gestos | `ic_gesture` | «Dibujar la inicial · Pellizcar · Deslizar sobre el dock» |
 | Búsqueda | `ic_search` | «Gemini · Portapapeles · Personas · Órdenes» |
 | Zonas | `ic_zones` | «1 isla propia» |
@@ -419,6 +419,7 @@ Si falta algún permiso que una opción encendida necesita, la fila Permisos sub
 - `Note` con lo que hacen («Al volver al Inicio, se adapta…») y una `ChoiceRow` de `PreviewChoice` (Normal, Coche, Noche) con el vector de cada escena: solo cambian lo que enseña la miniatura, no guardan nada. Encender una escena la enseña en la miniatura.
 - «Coche»: fila con interruptor (`ic_car`); «Bluetooth del coche» (`ic_bluetooth`) con el nombre elegido como secundario o «Permitir» sin el permiso, y una hoja con los enlazados (`ItemRow` con `selected`); «Dock del coche»: `Note` y `AppGrid` con las apps elegidas (insignia de quitar, como en Pausa) y la tesela `ic_add`, que abre el `AppPicker` múltiple.
 - «Noche»: fila con interruptor (`ic_bedtime`); «Desde» (21, 22, 23 y 0 h) y «Hasta» (6, 7 y 8 h) como `Chip` de elección con el formato de hora elegido; «Ocultar islas en Zonas» con un `Chip` por isla que se puede ocultar (Dev, pilas y propias). La tesela Noche pinta la miniatura en calma.
+- «Auriculares»: fila con interruptor (`ic_headphones`) y, sin el permiso de Bluetooth, una fila `ic_bluetooth` con «Permitir».
 - **Calma de noche.** Los iconos de app van en grises (`LocalCalm`, filtro de saturación 0 en `AppIcon`) en el Inicio, Zonas y la barra, nunca en los ajustes. El acento no pasa a gris: es el tono de la noche (`nightAccent`) con un 35 % de su saturación y pasado por `legibleAccent`, así el texto `Background` sobre él sigue en 4,5:1 (§2.5 y §8). Prioridad: borrador del editor > calma > color del día > acento elegido.
 
 **Búsqueda:**

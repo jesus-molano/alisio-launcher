@@ -849,6 +849,14 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 - **Ajustes → Escenas.** Tesela Noche (la miniatura en grises), interruptor, chips «Desde» (21, 22, 23, 0 h) y «Hasta» (6, 7, 8 h) con el formato de hora elegido, y un chip por isla ocultable. La hoja de la escena dice «De 23:00 a 7:00: …».
 - **Por probar en el S26:** pasadas las 23:00, al volver al Inicio, iconos del dock, Zonas y la barra en grises y el acento apagado pero legible; las islas elegidas fuera de Zonas; que la calma no se sume mal con el Modo Dormir de One UI (que ya pone la pantalla en grises); abrir Trazo y Zonas en release sin tirones con el filtro; «Salir hasta la próxima vez» de noche y que vuelva la noche siguiente.
 
+**Escenas: Auriculares** (E13c).
+
+- **Cuándo.** `Prefs.sceneHeadphones` (apagada). Cuenta cualquier audio conectado que no sea el coche elegido (`headphonesSince`; con varios, el último en conectarse); no se distingue por la clase del dispositivo, así que un altavoz Bluetooth también cuenta. Prioridad: Coche > Noche > Auriculares.
+- **Qué cambia.** El reproductor va antes que Ahora y, si no suena nada, Ahora propone «Reanudar» la app de música sin costumbre previa (`NowMusic.headphonesSince`, en `core/now/NowEngine.kt`, con tests): solo en los 15 min siguientes a conectarlos (`BLUETOOTH_SUGGEST_MILLIS`, la misma ventana que la regla de Bluetooth), sin música en la última hora y respetando los descartes. El motivo es «‹Buds› conectado» (`now_reason_bluetooth`) y esa sugerencia no abre el porqué: no se aprende, no hay nada que olvidar. La propuesta sigue a la escena: salir de ella la quita.
+- **Ajustes → Escenas.** Interruptor «Auriculares»; si falta el permiso de Bluetooth, una fila con «Permitir» y Permisos cuenta «Falta 1».
+- **Se deja para más tarde:** auriculares con cable o USB, el disparador «No molestar», un reproductor más grande y docks por escena en Room.
+- **Por probar en el S26:** con los Buds y nada sonando, al volver al Inicio, «Con auriculares», el reproductor primero y «Reanudar» con el nombre de los Buds; que el toque ponga la música; con los Buds puestos 20 min ya no sale; con el coche y los Buds a la vez gana el coche; LE Audio en One UI 9 (los Buds pueden conectar solo por LE Audio).
+
 ## 12. Referencias
 
 - [LauncherApps](https://developer.android.com/reference/android/content/pm/LauncherApps): quién puede leer los accesos directos de otras apps.

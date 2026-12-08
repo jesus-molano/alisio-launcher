@@ -692,7 +692,7 @@
     <string name="scene_exit">Salir hasta la próxima vez</string>
     <string name="scene_settings">Ajustes de escenas</string>
     <string name="settings_scenes">Escenas</string>
-    <string name="settings_scenes_hint">Al volver al Inicio, se adapta al coche o a la noche. Cada escena solo actúa si la enciendes.</string>
+    <string name="settings_scenes_hint">Al volver al Inicio, se adapta al coche, a la noche o a los auriculares. Cada escena solo actúa si la enciendes.</string>
     <string name="settings_scene_preview_normal">Normal</string>
     <string name="settings_scene_car">Coche</string>
     <string name="settings_scene_night">Noche</string>
@@ -716,4 +716,7 @@
     <string name="settings_night_hidden">Ocultar islas en Zonas</string>
     <string name="settings_night_hidden_hint">Siguen en la barra y en el índice de letras.</string>
     <string name="settings_night_hidden_none">No hay islas que ocultar: se pueden ocultar Dev, las pilas y tus islas.</string>
+    <string name="scene_why_headphones">Mientras %1$s esté conectado, el reproductor va primero y Ahora propone reanudar tu música.</string>
+    <string name="settings_scene_headphones_hint">Cualquier audio que no sea el coche: reproductor primero y Reanudar en Ahora</string>
+    <string name="settings_headphones_permission">Permite los dispositivos cercanos para saber cuándo se conectan</string>
 </resources>

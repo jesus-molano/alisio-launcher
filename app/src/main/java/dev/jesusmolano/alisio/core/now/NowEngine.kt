@@ -63,13 +63,17 @@ class NowApp(val key: String, val updatedAt: Long)
  *   se toma por «aún no ha sonado».
  * @param watching si se escuchan las sesiones. Sin ello [playing] y [lastPlayedAt] no dicen nada:
  *   la regla callaría la costumbre de días anteriores y propondría reanudar lo que ya suena.
+ * @param headphonesSince con la escena Auriculares, cuándo se conectaron ([headphones] es su nombre):
+ *   al poco de conectarlos se propone reanudar sin costumbre previa (`core/scene`).
  */
 class NowMusic(
     val appKey: String,
     val starts: List<Long>,
     val playing: Boolean,
     val lastPlayedAt: Long? = null,
-    val watching: Boolean = true
+    val watching: Boolean = true,
+    val headphonesSince: Long? = null,
+    val headphones: String? = null
 )
 
 /** Descartes de una sugerencia concreta (regla y app). */
@@ -154,6 +158,12 @@ private fun music(input: NowInput): NowSuggestion? {
     val starts = if (since == null) music.starts else music.starts.filter { it >= since }
     val recent = listOfNotNull(music.lastPlayedAt) + starts
     if (recent.any { input.now - it in 0 until MUSIC_RECENT_MILLIS }) return null
+    // Recién puestos los auriculares, lo esperable es la música: no hace falta costumbre. La misma
+    // ventana que la regla de Bluetooth, para no proponerlo durante horas con ellos puestos.
+    val headphones = music.headphonesSince
+    if (headphones != null && input.now - headphones in 0 until BLUETOOTH_SUGGEST_MILLIS) {
+        return NowSuggestion(NowRule.MUSIC, key, device = music.headphones)
+    }
     val days = matchingDays(starts, input)
     return if (days >= HABIT_MIN_DAYS) NowSuggestion(NowRule.MUSIC, key, evidence = days) else null
 }

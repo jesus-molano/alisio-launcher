@@ -59,11 +59,12 @@ private val SceneTileIcon = 40.dp
 /** Las escenas encendidas, por su nombre (recursos de texto): el resumen de la portada. */
 internal fun sceneNames(prefs: Prefs): List<Int> = listOfNotNull(
     R.string.settings_scene_car.takeIf { prefs.sceneCar },
-    R.string.settings_scene_night.takeIf { prefs.sceneNight }
+    R.string.settings_scene_night.takeIf { prefs.sceneNight },
+    R.string.settings_scene_headphones.takeIf { prefs.sceneHeadphones }
 )
 
 /**
- * Escenas: el Inicio se adapta al coche al volver a él (`core/scene`). Todas vienen apagadas y cada
+ * Escenas: el Inicio se adapta al coche, la noche o los auriculares al volver a él (`core/scene`). Todas vienen apagadas y cada
  * una dice qué usa. Arriba, las teselas cambian solo lo que enseña la miniatura: así se ve cada
  * escena sin esperar a que ocurra.
  *
@@ -123,6 +124,27 @@ internal fun ScenesPage(
     )
     NightHours(context)
     NightIslands(context, zones)
+
+    SectionLabel(stringResource(R.string.settings_scene_headphones))
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_scene_headphones)),
+        leadingIcon = R.drawable.ic_headphones,
+        subtitle = stringResource(R.string.settings_scene_headphones_hint),
+        subtitleLines = 2,
+        checked = prefs.sceneHeadphones,
+        onClick = { settings.toggleSceneHeadphones() }
+    )
+    // Sin el permiso no se sabe qué hay conectado: la escena encendida no haría nada.
+    if (prefs.sceneHeadphones && !context.access.bluetooth) {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_bluetooth)),
+            leadingIcon = R.drawable.ic_bluetooth,
+            subtitle = stringResource(R.string.settings_headphones_permission),
+            subtitleLines = 2,
+            trailing = stringResource(R.string.settings_allow),
+            onClick = context.access.onBluetooth
+        )
+    }
 }
 
 // Las horas que se ofrecen: las noches de verdad empiezan y acaban por aquí. Más finas no hacen falta.

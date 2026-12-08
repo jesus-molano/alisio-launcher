@@ -124,6 +124,8 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   medianoche) el Inicio entra en calma: iconos en grises, acento apagado y [nightHiddenZones] ocultas.
  * @param nightHiddenZones las islas que no se ven en Zonas de noche (`ZoneId.encode()`). Solo cuentan
  *   Dev, las pilas y las propias (`hideableAtNight`).
+ * @param sceneHeadphones si, con cualquier audio conectado que no es el coche, el reproductor va
+ *   primero y Ahora propone «Reanudar» al poco de conectarlo, sin costumbre previa.
  */
 data class Prefs(
     val iconStyle: IconStyle = IconStyle.Color,
@@ -182,7 +184,8 @@ data class Prefs(
     val sceneNight: Boolean = false,
     val nightFrom: Int = DEFAULT_NIGHT_FROM,
     val nightUntil: Int = DEFAULT_NIGHT_UNTIL,
-    val nightHiddenZones: Set<String> = emptySet()
+    val nightHiddenZones: Set<String> = emptySet(),
+    val sceneHeadphones: Boolean = false
 ) {
     /** Si el dock enseña los nombres bajo los iconos ([dockLabelsShown]). */
     val dockLabels: Boolean get() = dockLabelsShown(dockLabelsChoice, dockSlots)
@@ -192,7 +195,7 @@ data class Prefs(
         weatherPlace == null && (GlanceItem.WEATHER in glance || GlanceItem.SUN in glance)
 
     /** Hay encendida una escena que depende del audio Bluetooth conectado: sin su permiso no actúa. */
-    fun usesBluetoothScene(): Boolean = sceneCar
+    fun usesBluetoothScene(): Boolean = sceneCar || sceneHeadphones
 }
 
 /** X y YouTube llevan pausa de entrada (§3 «Opcional»); si no están instaladas, no pintan nada. */
@@ -298,7 +301,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         sceneNight = stored[SCENE_NIGHT] ?: false,
         nightFrom = stored[NIGHT_FROM]?.takeIf { it in 0 until MINUTES_PER_DAY } ?: DEFAULT_NIGHT_FROM,
         nightUntil = stored[NIGHT_UNTIL]?.takeIf { it in 0 until MINUTES_PER_DAY } ?: DEFAULT_NIGHT_UNTIL,
-        nightHiddenZones = stored[NIGHT_HIDDEN_ZONES].orEmpty()
+        nightHiddenZones = stored[NIGHT_HIDDEN_ZONES].orEmpty(),
+        sceneHeadphones = stored[SCENE_HEADPHONES] ?: false
     )
 
     /** Borra las claves guardadas con un tipo distinto del que Alisio espera para ellas. */
@@ -619,6 +623,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         it[NIGHT_HIDDEN_ZONES] = if (zone in hidden) hidden - zone else hidden + zone
     }
 
+    fun toggleSceneHeadphones() = write { it[SCENE_HEADPHONES] = !(it[SCENE_HEADPHONES] ?: false) }
+
     private fun write(change: (MutablePreferences) -> Unit) {
         scope.launch {
             try {
@@ -723,5 +729,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val NIGHT_FROM = whole("night_from")
         val NIGHT_UNTIL = whole("night_until")
         val NIGHT_HIDDEN_ZONES = texts("night_hidden_zones")
+        val SCENE_HEADPHONES = bool("scene_headphones")
     }
 }

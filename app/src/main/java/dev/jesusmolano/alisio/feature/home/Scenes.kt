@@ -77,10 +77,8 @@ internal fun SceneSheet(
     AlisioSheet(onDismiss = onDismiss, expanded = false) {
         SheetTitle(stringResource(scene.kind.reason()))
         Column(Modifier.padding(horizontal = AlisioTokens.Outset)) {
-            sceneWhy(scene, prefs)?.let {
-                Note(it)
-                Spacer(Modifier.height(16.dp))
-            }
+            Note(sceneWhy(scene, prefs))
+            Spacer(Modifier.height(16.dp))
             PrimaryButton(
                 text = stringResource(R.string.scene_exit),
                 onClick = onExit,
@@ -98,7 +96,7 @@ internal fun SceneSheet(
 
 /** Por qué manda la escena, con el dispositivo que la ha activado. */
 @Composable
-private fun sceneWhy(scene: ActiveScene, prefs: Prefs): String? = when (scene.kind) {
+private fun sceneWhy(scene: ActiveScene, prefs: Prefs): String = when (scene.kind) {
     SceneKind.CAR -> stringResource(R.string.scene_why_car, scene.device.orEmpty())
 
     SceneKind.NIGHT ->
@@ -108,7 +106,7 @@ private fun sceneWhy(scene: ActiveScene, prefs: Prefs): String? = when (scene.ki
             minuteText(prefs.nightUntil, prefs.clockFormat)
         )
 
-    else -> null
+    SceneKind.HEADPHONES -> stringResource(R.string.scene_why_headphones, scene.device.orEmpty())
 }
 
 /** Un minuto del día («23:00», «11:00 p. m.») con el formato de hora elegido. */

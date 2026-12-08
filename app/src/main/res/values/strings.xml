@@ -704,7 +704,7 @@
     <string name="scene_exit">Leave until next time</string>
     <string name="scene_settings">Scene settings</string>
     <string name="settings_scenes">Scenes</string>
-    <string name="settings_scenes_hint">When you return to it, Home adapts to the car or the night. Each scene only works if you turn it on.</string>
+    <string name="settings_scenes_hint">When you return to it, Home adapts to the car, the night or your headphones. Each scene only works if you turn it on.</string>
     <string name="settings_scene_preview_normal">Normal</string>
     <string name="settings_scene_car">Car</string>
     <string name="settings_scene_night">Night</string>
@@ -728,4 +728,7 @@
     <string name="settings_night_hidden">Hide islands in Zones</string>
     <string name="settings_night_hidden_hint">They are still in search and in the letter index.</string>
     <string name="settings_night_hidden_none">No islands to hide: Dev, stacks and your own islands can be hidden.</string>
+    <string name="scene_why_headphones">While %1$s is connected, the player comes first and Now offers to resume your music.</string>
+    <string name="settings_scene_headphones_hint">Any audio that is not the car: player first and Resume in Now</string>
+    <string name="settings_headphones_permission">Allow nearby devices so Alisio knows when they connect</string>
 </resources>

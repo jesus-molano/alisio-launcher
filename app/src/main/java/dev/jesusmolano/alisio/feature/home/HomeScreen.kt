@@ -623,7 +623,13 @@ fun HomeScreen(
                                     )
                                 undo.show(message, dismissal.undo)
                             },
-                            onExplain = if (suggestion.rule.learned) ({ explaining = suggestion to app }) else null,
+                            // «Reanudar» por los auriculares no se aprende (lleva el dispositivo): no hay nada que olvidar.
+                            onExplain =
+                                if (suggestion.rule.learned && !(resumesMusic && suggestion.device != null)) {
+                                    { explaining = suggestion to app }
+                                } else {
+                                    null
+                                },
                             modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                         )
                         Spacer(Modifier.height(AlisioTokens.PlateGap))
@@ -1928,7 +1934,10 @@ internal fun NowCard(
 
             NowRule.BLUETOOTH -> stringResource(R.string.now_reason_bluetooth, suggestion.device.orEmpty())
 
-            NowRule.MUSIC -> stringResource(R.string.now_reason_music)
+            // Con los auriculares recién puestos el motivo es la conexión, no la costumbre.
+            NowRule.MUSIC ->
+                suggestion.device?.let { stringResource(R.string.now_reason_bluetooth, it) }
+                    ?: stringResource(R.string.now_reason_music)
 
             NowRule.HABIT -> stringResource(R.string.now_reason_habit)
         }

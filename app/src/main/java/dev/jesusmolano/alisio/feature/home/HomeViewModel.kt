@@ -35,8 +35,10 @@ import dev.jesusmolano.alisio.core.people.openingsByPerson
 import dev.jesusmolano.alisio.core.people.orderedChannels
 import dev.jesusmolano.alisio.core.scene.ActiveScene
 import dev.jesusmolano.alisio.core.scene.SceneInput
+import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.scene.activeScene
 import dev.jesusmolano.alisio.core.scene.carDockKeys
+import dev.jesusmolano.alisio.core.scene.headphonesSince
 import dev.jesusmolano.alisio.core.search.Usage
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.core.zones.ZoneId as IslandId
@@ -168,6 +170,9 @@ class HomeViewModel(
 
     // Si hay un toque en la pieza o en «Reanudar» esperando a que la app suene (playMusic).
     private val musicStarting = MutableStateFlow(false)
+
+    // La escena que manda ([scene]). Va aquí arriba porque la regla de música la lee al construirse.
+    private val _scene = MutableStateFlow<ActiveScene?>(null)
 
     /**
      * Si se enseña la pieza «Música»: solo sin nada sonando, y con el margen de [musicPieceDelay] para
@@ -437,18 +442,44 @@ class HomeViewModel(
     // La app de música y lo que suena, para la regla de música; sus horas de empezar a sonar están
     // en el historial y se leen con él. Un toque en «Reanudar» cuenta ya como sonando: la placa se
     // va con el toque y no espera a que la app suene, como la pieza «Música» (musicPieceShown).
+    // Con la escena Auriculares, la regla de música propone «Reanudar» sin costumbre previa: desde
+    // cuándo están conectados y su nombre, para el motivo. Sigue a la escena, así que salir de ella
+    // también quita la propuesta.
+    private val headphonesNow =
+        _scene.map { scene ->
+            if (scene?.kind != SceneKind.HEADPHONES) return@map null
+            val since = headphonesSince(bluetoothAudio.all.value, settings.prefs.value?.carDevice) ?: return@map null
+            since to scene.device
+        }
+
     private val musicInput =
         combine(
             musicApp,
             mediaSessions.playingApps,
             music.lastPlayedAt,
             mediaSessions.watching,
-            musicStarting
-        ) { app, playing, lastPlayed, watching, starting ->
-            app?.let { MusicNow(it, playing.isNotEmpty() || starting, lastPlayed, watching) }
+            combine(musicStarting, headphonesNow, ::Pair)
+        ) { app, playing, lastPlayed, watching, (starting, headphones) ->
+            app?.let {
+                MusicNow(
+                    it,
+                    playing.isNotEmpty() || starting,
+                    lastPlayed,
+                    watching,
+                    headphones?.first,
+                    headphones?.second
+                )
+            }
         }
 
-    private class MusicNow(val app: AppEntry, val playing: Boolean, val lastPlayedAt: Long?, val watching: Boolean)
+    private class MusicNow(
+        val app: AppEntry,
+        val playing: Boolean,
+        val lastPlayedAt: Long?,
+        val watching: Boolean,
+        val headphonesSince: Long?,
+        val headphones: String?
+    )
 
     private val nowInputs =
         combine(
@@ -511,7 +542,9 @@ class HomeViewModel(
                                 starts = openings[musicKey(it.app.component.packageName)].orEmpty(),
                                 playing = it.playing,
                                 lastPlayedAt = it.lastPlayedAt,
-                                watching = it.watching
+                                watching = it.watching,
+                                headphonesSince = it.headphonesSince,
+                                headphones = it.headphones
                             )
                         }
                 )
@@ -540,8 +573,6 @@ class HomeViewModel(
     // hasta otra conexión u otra noche, y guardarlo en Prefs lo llevaría a la copia de la configuración.
     private val dismissedScenes = MutableStateFlow<Set<String>>(emptySet())
 
-    private val _scene = MutableStateFlow<ActiveScene?>(null)
-
     /**
      * La escena que manda en el Inicio (`core/scene`), o `null`. Solo cambia al volver al Inicio
      * ([refreshNow], [refreshScene]), al tocar una opción de escenas o al salir de ella: nada se
@@ -567,6 +598,7 @@ class HomeViewModel(
                 carAddress = prefs.carDevice,
                 carOn = prefs.sceneCar,
                 nightOn = prefs.sceneNight,
+                headphonesOn = prefs.sceneHeadphones,
                 date = now.toLocalDate(),
                 minuteOfDay = now.hour * 60 + now.minute,
                 nightFrom = prefs.nightFrom,
@@ -789,4 +821,5 @@ class HomeViewModel(
 }
 
 /** Las opciones de Prefs que deciden la escena: si cambia alguna, la escena se vuelve a decidir. */
-private fun Prefs.sceneOptions(): List<Any?> = listOf(sceneCar, carDevice, sceneNight, nightFrom, nightUntil)
+private fun Prefs.sceneOptions(): List<Any?> =
+    listOf(sceneCar, carDevice, sceneNight, nightFrom, nightUntil, sceneHeadphones)
