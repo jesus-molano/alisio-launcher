@@ -55,7 +55,11 @@ internal fun MusicSearchRow(
     ItemRow(
         title = AnnotatedString(stringResource(R.string.search_music_play, quick.query, first.app.label)),
         icon = first.app.icon,
-        subtitle = stringResource(R.string.search_music_play_hint),
+        // Si la app no sabe poner lo buscado, el toque solo abre su búsqueda (`playMusicSearch`).
+        subtitle =
+            stringResource(
+                if (first.playsFromSearch) R.string.search_music_play_hint else R.string.search_music_search_hint
+            ),
         // El título lleva lo escrito: con la letra grande, en una línea se cortaría.
         titleLines = 2,
         enterTarget = enter,

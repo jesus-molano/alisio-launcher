@@ -5,15 +5,32 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Process
 import android.provider.ContactsContract
 import android.util.Log
 import androidx.core.net.toUri
 import dev.jesusmolano.alisio.core.people.Channel
+import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.Person
 import dev.jesusmolano.alisio.data.contacts.whatsappMimeType
 
 private const val TAG = "Contact"
 const val WHATSAPP_PACKAGE = "com.whatsapp"
+
+/**
+ * Si el canal abre WhatsApp. Quien llama a [contact] lo pasa entonces por la puerta de las apps
+ * (`LaunchPause.open`): con WhatsApp oculta y el candado encendido, pide la huella como abrirla.
+ */
+internal val Channel.opensWhatsApp: Boolean
+    get() = this == Channel.WHATSAPP_CHAT || this == Channel.WHATSAPP_CALL || this == Channel.WHATSAPP_VIDEO
+
+/** El nombre de la pausa si WhatsApp no está entre las apps leídas: es una marca, no se traduce. */
+internal const val WHATSAPP_FALLBACK_LABEL = "WhatsApp"
+
+/** WhatsApp del perfil principal, donde se abren los intents de [contact]; `null` si no está. */
+internal fun whatsappApp(apps: List<AppEntry>?): AppEntry? = apps?.firstOrNull {
+    it.component.packageName == WHATSAPP_PACKAGE && it.user == Process.myUserHandle()
+}
 
 /**
  * Contacta con la persona por ese canal (§5.4). Devuelve `false` si no hay quien atienda el intent.

@@ -57,7 +57,8 @@ internal fun Context.askAssistant(packageName: String, text: String): Boolean {
 internal fun Context.searchWeb(packageName: String?, text: String): Boolean {
     if (packageName == null) return open(webSearch(text))
     return open(webSearch(text).setPackage(packageName)) ||
-        open(Intent(Intent.ACTION_VIEW, googleSearch(text)).setPackage(packageName)) ||
+        // Lo escrito va en la URI: con `secret`, para que un fallo no lo lleve al registro.
+        open(Intent(Intent.ACTION_VIEW, googleSearch(text)).setPackage(packageName), secret = true) ||
         // La app elegida ya no está: se usa la del sistema.
         open(webSearch(text))
 }
@@ -66,11 +67,14 @@ private fun webSearch(text: String) = Intent(Intent.ACTION_WEB_SEARCH).putExtra(
 
 private fun googleSearch(text: String): Uri = "https://www.google.com/search?q=${Uri.encode(text)}".toUri()
 
-/** Busca en Play Store; si no hay quien abra `market://`, en la web de Play. */
+/**
+ * Busca en Play Store; si no hay quien abra `market://`, en la web de Play. Lo escrito va en la URI:
+ * con `secret`.
+ */
 internal fun Context.searchPlayStore(text: String): Boolean {
     val query = Uri.encode(text)
-    return open(Intent(Intent.ACTION_VIEW, "market://search?q=$query&c=apps".toUri())) ||
-        open(Intent(Intent.ACTION_VIEW, "https://play.google.com/store/search?q=$query&c=apps".toUri()))
+    return open(Intent(Intent.ACTION_VIEW, "market://search?q=$query&c=apps".toUri()), secret = true) ||
+        open(Intent(Intent.ACTION_VIEW, "https://play.google.com/store/search?q=$query&c=apps".toUri()), secret = true)
 }
 
 /** La ficha de una app en Play Store, para instalar la que falta tras cargar una copia. */

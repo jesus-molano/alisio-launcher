@@ -706,6 +706,7 @@
     <string name="search_music_hint">Sigue donde lo dejaste, sin abrirla</string>
     <string name="search_music_play">Poner «%1$s» en %2$s</string>
     <string name="search_music_play_hint">Lo busca en la app y lo pone</string>
+    <string name="search_music_search_hint">Lo busca en la app</string>
     <string name="search_music_in">Buscar en %1$s</string>
     <string name="welcome_step">%1$d de %2$d</string>
     <string name="welcome_skip">Saltar</string>

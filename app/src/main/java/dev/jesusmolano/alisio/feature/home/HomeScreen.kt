@@ -416,11 +416,13 @@ fun HomeScreen(
      */
     fun contactPerson(person: Person, direct: Boolean) {
         val channel = viewModel.channelsOf(person).firstOrNull()
-        if (channel != null && context.contact(person, channel, direct)) {
-            viewModel.recordContact(person, channel)
-        } else {
-            launchFailed(person.name)
-        }
+        // Apuntar va dentro: con pausa o candado (WhatsApp), solo cuenta si al final se abre.
+        val opened =
+            channel != null &&
+                viewModel.openChannel(channel) {
+                    context.contact(person, channel, direct).also { if (it) viewModel.recordContact(person, channel) }
+                }
+        if (!opened) launchFailed(person.name)
     }
 
     fun openInitial(item: InitialItem) {
@@ -905,15 +907,11 @@ fun HomeScreen(
             channels = remember(person) { viewModel.channelsOf(person) },
             onContact = { channel ->
                 channelsOf = null
-                if (context.contact(
-                        person,
-                        channel
-                    )
-                ) {
-                    viewModel.recordContact(person, channel)
-                } else {
-                    launchFailed(person.name)
-                }
+                val opened =
+                    viewModel.openChannel(channel) {
+                        context.contact(person, channel).also { if (it) viewModel.recordContact(person, channel) }
+                    }
+                if (!opened) launchFailed(person.name)
             },
             onOpenContact = {
                 channelsOf = null

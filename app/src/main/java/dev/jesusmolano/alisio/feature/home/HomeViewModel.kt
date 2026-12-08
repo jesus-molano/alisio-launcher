@@ -104,6 +104,10 @@ import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.data.usage.UsageAccess
 import dev.jesusmolano.alisio.data.zones.ZonesRepository
+import dev.jesusmolano.alisio.feature.people.WHATSAPP_FALLBACK_LABEL
+import dev.jesusmolano.alisio.feature.people.WHATSAPP_PACKAGE
+import dev.jesusmolano.alisio.feature.people.opensWhatsApp
+import dev.jesusmolano.alisio.feature.people.whatsappApp
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
@@ -997,6 +1001,17 @@ class HomeViewModel(
      * dispositivo dejan de contar hasta que se vuelvan a aprender. Devuelve cómo deshacerlo.
      */
     fun forgetNow(suggestion: NowSuggestion): () -> Unit = forgotten.forget(suggestion.rule.id, suggestion.appKey)
+
+    /**
+     * Contacta por [channel] con [action]. Los canales de WhatsApp pasan por la puerta de WhatsApp
+     * (`LaunchPause.open`, perfil principal, donde se abre el intent): con la app oculta y el
+     * candado encendido, el canal de una persona pide la huella como abrir la app.
+     */
+    fun openChannel(channel: Channel, action: () -> Boolean): Boolean {
+        if (!channel.opensWhatsApp) return action()
+        val app = whatsappApp(appsRepository.apps.value)
+        return pause.open(WHATSAPP_PACKAGE, user = null, app?.label ?: WHATSAPP_FALLBACK_LABEL, app?.icon, action)
+    }
 
     /** Abre lo que está en curso por su propia pantalla, con la pausa de su app si la lleva. */
     fun openLive(live: LiveNow, label: String, icon: Bitmap?, send: () -> Boolean): Boolean =

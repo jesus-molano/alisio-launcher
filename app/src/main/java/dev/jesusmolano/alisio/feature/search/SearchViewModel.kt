@@ -75,6 +75,10 @@ import dev.jesusmolano.alisio.data.settings.SYSTEM_SETTINGS
 import dev.jesusmolano.alisio.data.settings.SystemSetting
 import dev.jesusmolano.alisio.data.system.PhoneControls
 import dev.jesusmolano.alisio.data.system.PhoneResult
+import dev.jesusmolano.alisio.feature.people.WHATSAPP_FALLBACK_LABEL
+import dev.jesusmolano.alisio.feature.people.WHATSAPP_PACKAGE
+import dev.jesusmolano.alisio.feature.people.opensWhatsApp
+import dev.jesusmolano.alisio.feature.people.whatsappApp
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -224,7 +228,10 @@ class QuickOptions(
     val agenda: Boolean,
     val answers: Boolean,
     val currency: Boolean,
-    val musicSearch: Boolean
+    val musicSearch: Boolean,
+    // El idioma de las cifras del cálculo: el de la configuración, el mismo que usan las respuestas
+    // (`answerText`). Con la app y el sistema en idiomas distintos, `Locale.getDefault()` podría no serlo.
+    val numberLocale: Locale = Locale.getDefault()
 )
 
 /** @param music dónde buscar música, con la app de música por defecto delante ([musicDestinations]). */
@@ -363,10 +370,11 @@ class SearchViewModel(
 
     // Del perfil principal, como la app de música por defecto (`MusicStarter.app`). Si cada destino
     // sabe poner lo pedido se pregunta aquí, fuera del hilo principal: son consultas al sistema.
+    // Sin las ocultas: la oferta sale con cualquier consulta y enseñaría su nombre y su icono.
     private val musicDestinations =
         combine(appsRepository.apps, music.app) { apps, musicApp ->
             musicDestinations(
-                apps.orEmpty().filter { it.user == Process.myUserHandle() },
+                apps.orEmpty().filter { it.user == Process.myUserHandle() && !it.hidden },
                 musicApp?.component?.packageName
             ).map { MusicDestination(it.target, it.app, playsFromSearch(it.app.component.packageName)) }
         }.flowOn(Dispatchers.Default)
@@ -424,7 +432,7 @@ class SearchViewModel(
                 )
             }
         }
-        val calculation = calculate(query, NumberSymbols.of(Locale.getDefault()))
+        val calculation = calculate(query, NumberSymbols.of(options.numberLocale))
         // Una conversión de divisas escrita con el interruptor encendido: la pantalla pide los tipos
         // con [requestRates]. Buscar solo lee: la pantalla llama a [search] durante la composición.
         val currency =
@@ -565,6 +573,16 @@ class SearchViewModel(
      */
     fun openPaused(packageName: String, label: String, icon: Bitmap?, action: () -> Boolean): Boolean =
         pause.open(packageName, user = null, label, icon, action)
+
+    /**
+     * Contacta por [channel] con [action]. Los canales de WhatsApp pasan por la puerta de WhatsApp
+     * ([openPaused]): con la app oculta y el candado, el botón de una persona no se la salta.
+     */
+    fun openChannel(channel: Channel, action: () -> Boolean): Boolean {
+        if (!channel.opensWhatsApp) return action()
+        val app = whatsappApp(appsRepository.apps.value)
+        return openPaused(WHATSAPP_PACKAGE, app?.label ?: WHATSAPP_FALLBACK_LABEL, app?.icon, action)
+    }
 
     /** Da una orden al teléfono y dice cómo ha ido. */
     suspend fun runPhone(command: PhoneCommand): PhoneResult = phone.run(command)

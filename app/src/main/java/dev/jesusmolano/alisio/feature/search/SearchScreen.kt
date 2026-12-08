@@ -221,6 +221,8 @@ fun SearchScreen(
     // Las salidas llevan el icono de la app a la que mandan, para reconocerlas sin leer.
     val assistantIcon = remember(source, prefs.assistantPackage) { source.appIcon(prefs.assistantPackage) }
     val playIcon = remember(source) { source.appIcon(PLAY_STORE_PACKAGE) }
+    // Las cifras del cálculo, en el idioma de la configuración, como las respuestas (`answerText`).
+    val numberLocale = resources.configuration.locales[0]
     val quickOptions =
         remember(
             prefs.homeNotes,
@@ -228,7 +230,8 @@ fun SearchScreen(
             prefs.naturalAgenda,
             prefs.inlineAnswers,
             prefs.currencyRates,
-            prefs.musicSearch
+            prefs.musicSearch,
+            numberLocale
         ) {
             QuickOptions(
                 notes = prefs.homeNotes,
@@ -236,7 +239,8 @@ fun SearchScreen(
                 agenda = prefs.naturalAgenda,
                 answers = prefs.inlineAnswers,
                 currency = prefs.currencyRates,
-                musicSearch = prefs.musicSearch
+                musicSearch = prefs.musicSearch,
+                numberLocale = numberLocale
             )
         }
     val rates by viewModel.rates.collectAsStateWithLifecycle()
@@ -326,8 +330,9 @@ fun SearchScreen(
     }
     // Al cambiar los resultados la lista vuelve al que está pegado a la barra, que es el que abre Enter;
     // si no, conservaría la posición del elemento que estaba primero antes. Lo mismo cuando llega la
-    // acción del portapapeles, que se coloca ahí.
-    LaunchedEffect(state, clip) { listState.scrollToItem(0) }
+    // acción del portapapeles, que se coloca ahí. Con las claves de `state` menos `minute`: el cambio de
+    // minuto solo pone al día la fila de la agenda y no debe subir la lista que se está mirando.
+    LaunchedEffect(query, source, whatsappWithoutRows, quickOptions, rates, clip) { listState.scrollToItem(0) }
 
     fun finish(opened: Boolean, failureLabel: String) {
         if (opened) {
@@ -366,8 +371,11 @@ fun SearchScreen(
 
     /** @param direct `false` cuando no se ha tocado el botón del canal: una llamada pasa por el marcador. */
     fun contact(person: Person, channel: Channel, direct: Boolean = true) {
-        val opened = context.contact(person, channel, direct)
-        if (opened) viewModel.recordContact(person, channel)
+        // Apuntar va dentro: con pausa o candado, solo cuenta si al final se abre.
+        val opened =
+            viewModel.openChannel(channel) {
+                context.contact(person, channel, direct).also { if (it) viewModel.recordContact(person, channel) }
+            }
         finish(opened, person.name)
     }
 
@@ -526,11 +534,12 @@ fun SearchScreen(
 
     // Las cifras para wa.me de un teléfono copiado. `null` si no hay WhatsApp o si el prefijo del país
     // no es seguro (internationalDigits): entonces el botón no sale, para no abrir el chat de otro.
+    // Sobre el texto copiado y no sobre `number`, que ya no lleva el «(0)» que internationalDigits quita.
     val clipWhatsapp =
         remember(clip) {
             (clip as? ClipContent.Phone)
                 ?.takeIf { whatsappInstalled }
-                ?.let { internationalDigits(it.number, context.phoneCountryIso()) }
+                ?.let { internationalDigits(it.text, context.phoneCountryIso()) }
         }
 
     fun runClipWhatsapp(digits: String) {

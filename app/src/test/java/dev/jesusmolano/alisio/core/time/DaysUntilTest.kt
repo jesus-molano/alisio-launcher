@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio.core.time
 
+import dev.jesusmolano.alisio.core.agenda.parseDay
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -89,6 +90,15 @@ class DaysUntilTest {
         assertEquals(16L, days("dias para nochebuena"))
         assertEquals(23L, days("dias hasta nochevieja"))
         assertEquals(29L, days("dias hasta reyes"))
+    }
+
+    @Test
+    fun `lee las fechas igual que la agenda`() {
+        // El mismo lector (parseDay): lo que entiende la agenda vale aquí sin otra lista de palabras.
+        listOf("12 de enero", "jan 12th", "el viernes", "pasado mañana", "el 20").forEach { words ->
+            assertEquals(words, parseDay(words, today), daysUntil("dias hasta $words", today)?.date)
+        }
+        assertEquals(12L, days("dias hasta el 20"))
     }
 
     @Test

@@ -18,6 +18,14 @@ class InternationalDigitsTest {
     }
 
     @Test
+    fun `del portapapeles el cero del Reino Unido se quita sobre el texto copiado`() {
+        // La barra pasa el texto copiado, no `number`: en él ya no queda el «(0)» que hay que quitar.
+        val phone = detectClip("+44 (0)20 7946 0000") as ClipContent.Phone
+        assertEquals("442079460000", internationalDigits(phone.text, null))
+        assertEquals("+4402079460000", phone.number)
+    }
+
+    @Test
     fun `un numero nacional recibe el prefijo del pais`() {
         assertEquals("34612345678", internationalDigits("612 34 56 78", "ES"))
         assertEquals("34612345678", internationalDigits("612345678", "es"))

@@ -721,6 +721,7 @@
     <string name="search_music_hint">Picks up where you left off, without opening it</string>
     <string name="search_music_play">Play “%1$s” in %2$s</string>
     <string name="search_music_play_hint">Searches it in the app and plays it</string>
+    <string name="search_music_search_hint">Searches it in the app</string>
     <string name="search_music_in">Search in %1$s</string>
     <string name="welcome_step">%1$d of %2$d</string>
     <string name="welcome_skip">Skip</string>
