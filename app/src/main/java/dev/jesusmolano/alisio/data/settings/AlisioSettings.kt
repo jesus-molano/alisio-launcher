@@ -29,6 +29,7 @@ import dev.jesusmolano.alisio.core.glance.parseGlance
 import dev.jesusmolano.alisio.core.glance.raiseGlance as raisedGlance
 import dev.jesusmolano.alisio.core.glance.toggleGlance as toggledGlance
 import dev.jesusmolano.alisio.core.icons.IconStyle
+import dev.jesusmolano.alisio.core.lock.HIDDEN_LOCK_KEY
 import dev.jesusmolano.alisio.core.pause.DEFAULT_PAUSE_SECONDS
 import dev.jesusmolano.alisio.core.pause.normalizePauseSeconds
 import dev.jesusmolano.alisio.core.people.formatFavorites
@@ -110,6 +111,8 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param favoritePeople las personas que salen al abrir la barra, por su clave de persona y en su orden.
  * @param musicApp la app de música elegida (paquete); `null` es «la última que sonó», [lastMusicApp].
  * @param lastMusicApp la última app de música que sonó. No se elige: Alisio la apunta al verla sonar.
+ * @param hiddenLock si las apps ocultas y su lista piden la huella o el PIN al abrirse desde Alisio
+ *   (`data/lock/AppLock`). Es del teléfono: la copia ni lo lleva ni lo cambia.
  */
 data class Prefs(
     val iconStyle: IconStyle = IconStyle.Color,
@@ -159,7 +162,9 @@ data class Prefs(
     val wallpaperFolder: String? = null,
     val favoritePeople: List<String> = emptyList(),
     val musicApp: String? = null,
-    val lastMusicApp: String? = null
+    val lastMusicApp: String? = null,
+    // Candado de apps ocultas (E11).
+    val hiddenLock: Boolean = false
 ) {
     /** Si el dock enseña los nombres bajo los iconos ([dockLabelsShown]). */
     val dockLabels: Boolean get() = dockLabelsShown(dockLabelsChoice, dockSlots)
@@ -259,7 +264,9 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         wallpaperFolder = stored[WALLPAPER_FOLDER],
         favoritePeople = parseFavorites(stored[FAVORITE_PEOPLE]),
         musicApp = stored[MUSIC_APP],
-        lastMusicApp = stored[LAST_MUSIC_APP]
+        lastMusicApp = stored[LAST_MUSIC_APP],
+        // Candado de apps ocultas (E11).
+        hiddenLock = stored[HIDDEN_LOCK] ?: false
     )
 
     /** Borra las claves guardadas con un tipo distinto del que Alisio espera para ellas. */
@@ -450,6 +457,9 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         it[WALLPAPER_ROTATION] = true
     }
 
+    // Candado de apps ocultas (E11). Solo se llama tras autenticarse (AppLock, LockAction.TOGGLE_LOCK).
+    fun toggleHiddenLock() = write { it[HIDDEN_LOCK] = !(it[HIDDEN_LOCK] ?: false) }
+
     /**
      * Pone o quita una persona de las favoritas. Devuelve `false` si ya hay cinco y se pide otra; la
      * comprobación se hace con lo que hay ahora, y la escritura vuelve a mirarlo por si cambió.
@@ -615,7 +625,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val RETIRED_KEYS = setOf("expense_template")
 
         // Estado del teléfono, no configuración: ni viaja en la copia ni la copia lo pisa.
-        val DEVICE_KEYS = setOf(WELCOME_DONE.name, ONBOARDING_SKIPPED.name)
+        // El candado también: una copia que lo apagara se saltaría la huella (HIDDEN_LOCK_KEY).
+        val DEVICE_KEYS = setOf(WELCOME_DONE.name, ONBOARDING_SKIPPED.name, HIDDEN_LOCK_KEY)
         val LIVE_NOW = bool("live_now")
         val PAUSE_STATS = bool("pause_stats")
         val DOCK_SLOTS = whole("dock_slots")
@@ -640,5 +651,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val FAVORITE_PEOPLE = text("favorite_people")
         val MUSIC_APP = text("music_app")
         val LAST_MUSIC_APP = text("last_music_app")
+
+        // Candado de apps ocultas (E11).
+        val HIDDEN_LOCK = bool(HIDDEN_LOCK_KEY)
     }
 }

@@ -4,6 +4,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
+import android.os.UserHandle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
  *
  * @param countdownTo fin de la cuenta atrás (hora del reloj), si la notificación cuenta hacia abajo.
  * @param open lo que abre la notificación al tocarla; `null` si no abre nada.
+ * @param user el perfil de la app que la publica: el candado distingue un clon de la app principal.
  */
 class LiveNow(
     val key: String,
@@ -20,7 +22,8 @@ class LiveNow(
     val title: String,
     val text: String?,
     val countdownTo: Long?,
-    val open: PendingIntent?
+    val open: PendingIntent?,
+    val user: UserHandle? = null
 )
 
 /**

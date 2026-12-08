@@ -40,6 +40,7 @@ import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.data.contacts.Person
 import dev.jesusmolano.alisio.data.db.Forgotten
 import dev.jesusmolano.alisio.data.history.LaunchHistory
+import dev.jesusmolano.alisio.data.lock.AppLock
 import dev.jesusmolano.alisio.data.media.MusicStarter
 import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
@@ -55,6 +56,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -159,6 +161,7 @@ class SearchViewModel(
     private val notes: NotesRepository,
     private val phone: PhoneControls,
     private val music: MusicStarter,
+    appLock: AppLock,
     private val text: (Int) -> String
 ) : ViewModel() {
     private val usage = MutableStateFlow(Usage.NONE)
@@ -197,20 +200,35 @@ class SearchViewModel(
             )
     }
 
+    // Solo si está encendido: desbloquear no debe rehacer el índice.
+    private val lockOn = appLock.state.map { it.enabled }.distinctUntilChanged()
+
     private val index =
         combine(
             appsRepository.apps,
             appsRepository.shortcuts,
             contacts.people,
-            settingItems
-        ) { apps, shortcuts, people, settingItems ->
+            settingItems,
+            lockOn
+        ) { apps, shortcuts, people, settingItems, lockOn ->
             // Una conversación con alguien de la agenda es esa persona: solo sale su tarjeta. Las demás
             // conversaciones (un grupo, alguien sin guardar) van con las personas, no con las acciones.
             val (conversations, actions) = shortcuts.partition { it.isConversation }
+            // Con el candado, los accesos directos de una app oculta se tratan como ella: solo salen
+            // con su nombre entero. Si no, una búsqueda a medias delataría la app escondida.
+            fun exact(shortcut: ShortcutEntry) = lockOn && shortcut.app.hidden
             people.map { IndexItem<Target>(personKey(it.lookupKey), it.name, Target.Contact(it)) } +
                 conversations
                     .withoutContacts(people.map { it.name }) { it.label }
-                    .map { IndexItem<Target>(it.key, it.label, Target.Shortcut(it), weight = CONVERSATION_WEIGHT) } +
+                    .map {
+                        IndexItem<Target>(
+                            it.key,
+                            it.label,
+                            Target.Shortcut(it),
+                            weight = CONVERSATION_WEIGHT,
+                            exactOnly = exact(it)
+                        )
+                    } +
                 apps.orEmpty().map { app ->
                     // El nombre de la app sigue encontrándola aunque se vea con otro. Una oculta solo sale con
                     // uno de los dos nombres entero.
@@ -222,7 +240,15 @@ class SearchViewModel(
                         exactOnly = app.hidden
                     )
                 } +
-                actions.map { IndexItem<Target>(it.key, it.label, Target.Shortcut(it), weight = SHORTCUT_WEIGHT) } +
+                actions.map {
+                    IndexItem<Target>(
+                        it.key,
+                        it.label,
+                        Target.Shortcut(it),
+                        weight = SHORTCUT_WEIGHT,
+                        exactOnly = exact(it)
+                    )
+                } +
                 settingItems
         }
 
@@ -507,7 +533,8 @@ class SearchViewModel(
                     R.string.settings_islands,
                     listOf(
                         "islas propias", "nueva isla", "your islands", "new island", "ajustes de zonas",
-                        "apps ocultas", "hidden apps", "ocultar apps", "hide apps"
+                        "apps ocultas", "hidden apps", "ocultar apps", "hide apps",
+                        "huella", "fingerprint", "candado", "app lock"
                     )
                 ),
                 AlisioPage(
@@ -546,6 +573,7 @@ class SearchViewModel(
                     container.notes,
                     container.phoneControls,
                     container.music,
+                    container.appLock,
                     // El contexto de la aplicación: sus recursos siguen el idioma actual del sistema.
                     context::getString
                 )

@@ -555,7 +555,8 @@ fun SearchScreen(
                         onAppMenu = onAppMenu,
                         onCopy = ::copyCalculation,
                         onQuick = ::runQuick,
-                        onFallback = ::fallback
+                        onFallback = ::fallback,
+                        hiddenLock = prefs.hiddenLock
                     ) { person -> PersonActions(person, ::channelsOf, whatsappIcon, ::contact) }
                 }
             }
@@ -680,6 +681,7 @@ private fun LazyListScope.results(
     onCopy: (String) -> Unit,
     onQuick: (Quick) -> Unit,
     onFallback: (String) -> Unit,
+    hiddenLock: Boolean,
     personActions: @Composable RowScope.(Person) -> Unit
 ) {
     val quick = state.quick
@@ -737,12 +739,24 @@ private fun LazyListScope.results(
 
                         else -> null
                     },
+                // Con el candado, lo de una app oculta lleva el candado: abrirlo pedirá la huella.
+                titleMark =
+                    R.drawable.ic_lock.takeIf {
+                        hiddenLock &&
+                            when (target) {
+                                is Target.App -> target.app.hidden
+                                is Target.Shortcut -> target.shortcut.app.hidden
+                                else -> false
+                            }
+                    },
                 subtitle =
                     when (target) {
                         // Oculta: se dice, porque no sale en ningún otro sitio. Renombrada y encontrada por su
                         // nombre de siempre: se dice ese nombre, que es lo que se ha escrito.
                         is Target.App ->
                             when {
+                                target.app.hidden && hiddenLock -> stringResource(R.string.search_app_locked)
+
                                 target.app.hidden -> stringResource(R.string.search_app_hidden)
 
                                 target.app.renamed && result.positions.isEmpty() ->

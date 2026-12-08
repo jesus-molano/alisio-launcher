@@ -103,7 +103,8 @@ class AlisioNotificationListener : NotificationListenerService() {
             title = title,
             text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() },
             countdownTo = notification.`when`.takeIf { countdown },
-            open = notification.contentIntent
+            open = notification.contentIntent,
+            user = user
         )
     }
 

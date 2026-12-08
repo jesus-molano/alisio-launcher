@@ -28,6 +28,7 @@ import dev.jesusmolano.alisio.data.glance.GlanceRepository
 import dev.jesusmolano.alisio.data.history.LaunchHistory
 import dev.jesusmolano.alisio.data.home.HomeConfigRepository
 import dev.jesusmolano.alisio.data.home.IconGestureRepository
+import dev.jesusmolano.alisio.data.lock.AppLock
 import dev.jesusmolano.alisio.data.media.MediaSessions
 import dev.jesusmolano.alisio.data.media.MusicStarter
 import dev.jesusmolano.alisio.data.media.NotificationAccess
@@ -118,7 +119,8 @@ class AppContainer(context: Context) {
     val music = MusicStarter(context, mediaSessions, settings, appsRepository.apps, launchHistory, clock, appScope)
     val zones = ZonesRepository(database.zones(), appScope)
     val systemApps = SystemApps(context)
-    val launchPause = LaunchPause(settings.prefs)
+    val appLock = AppLock(context, settings.prefs, appsRepository.apps, appScope)
+    val launchPause = LaunchPause(settings.prefs, appLock)
     val globalActions = GlobalActions(context)
     val notes = NotesRepository(database.homeNotes(), clock, appScope)
     val phoneControls = PhoneControls(context)

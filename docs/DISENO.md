@@ -423,6 +423,7 @@ Si falta algún permiso que una opción encendida necesita, la fila Permisos sub
 
 - Fila `ic_zones` «Ver Zonas».
 - «Islas propias»: una fila por isla (`ic_edit` al final; abre la hoja de isla) y fila `ic_add` «Nueva isla».
+- «Apps ocultas» (fase 7, candado): primero la fila con interruptor `ic_lock` «Abrir con huella» (`DependentSwitch`; sin huella fuerte ni bloqueo de pantalla sale desactivada y lo dice en su secundario), después la fila `ic_play` «Probar», que es su vista previa (el diálogo real del sistema, sin abrir nada), y una `Note` con lo que no cubre. Con el candado encendido y sin desbloquear, la lista y «Ocultar apps» se sustituyen por la fila `ic_lock` «Ver la lista». Desbloqueada, o con el candado apagado, la lista de siempre: una fila por app con «Mostrar» y la fila `ic_visibility_off` «Ocultar apps».
 - La opción «Nombres en Zonas» vive en Aspecto.
 
 **Pausa:**

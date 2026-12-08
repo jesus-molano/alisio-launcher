@@ -38,9 +38,15 @@ fun rememberAppLook(viewModel: HomeViewModel): AppLook {
                 undo.show(resources.getString(R.string.undo_renamed, shown), restore)
             },
             onHide = { app, hidden ->
-                val restore = viewModel.setAppHidden(app, hidden)
-                // Ocultar quita la app de varios sitios a la vez: se puede deshacer. Volver a enseñarla no pierde nada.
-                if (hidden) undo.show(resources.getString(R.string.undo_hidden, app.label), restore)
+                if (hidden) {
+                    // Ocultar quita la app de varios sitios a la vez: se puede deshacer.
+                    val restore = viewModel.setAppHidden(app, true)
+                    undo.show(resources.getString(R.string.undo_hidden, app.label), restore)
+                } else {
+                    // Volver a enseñarla no pierde nada, pero con el candado pide antes la huella: si
+                    // no, mostrarla sería la forma de saltárselo.
+                    viewModel.unhideApp(app) {}
+                }
             }
         )
     }
