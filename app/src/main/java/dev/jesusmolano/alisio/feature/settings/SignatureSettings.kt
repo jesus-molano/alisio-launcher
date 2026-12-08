@@ -61,6 +61,7 @@ import dev.jesusmolano.alisio.core.theme.DAY_MINUTES
 import dev.jesusmolano.alisio.core.theme.accentPhase
 import dev.jesusmolano.alisio.core.theme.accentsDiffer
 import dev.jesusmolano.alisio.core.theme.dayStrip
+import dev.jesusmolano.alisio.core.theme.nightAccentIndex
 import dev.jesusmolano.alisio.core.theme.sunMinutes
 import dev.jesusmolano.alisio.data.contacts.Person
 import dev.jesusmolano.alisio.data.settings.Prefs
@@ -369,6 +370,10 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
     // Cerrado al entrar aunque el propio sea el elegido: con el editor del acento de día abierto encima,
     // dos editores seguidos alargarían la página. Tocar el círculo propio lo abre.
     var editingNight by remember { mutableStateOf(false) }
+    // Se marca el tono que de verdad se usa: sin color propio guardado manda el de serie.
+    val chosenNight = nightAccentIndex(prefs.nightAccent, customNight, AlisioTokens.Accents.size)
+    // El propio se pinta ya legible, como lo aplica nightAccent: un marino oscuro se ve aclarado.
+    val customShown = customNight?.let { nightAccentColor(CUSTOM_ACCENT, it).toArgb() }
     Note(stringResource(R.string.settings_day_accent_night))
     Row(Modifier.padding(horizontal = AlisioTokens.Outset - (AlisioTokens.MinTouch - AccentSwatchSize) / 2)) {
         AlisioTokens.Accents.forEachIndexed { index, color ->
@@ -377,7 +382,7 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
             val name = stringResource(accentName(index))
             AccentSwatch(
                 name = if (distinct) name else stringResource(R.string.settings_day_accent_same, name),
-                chosen = index == prefs.nightAccent,
+                chosen = index == chosenNight,
                 onClick = {
                     editingNight = false
                     context.settings.setNightAccent(index)
@@ -386,21 +391,29 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
             ) { Box(Modifier.size(AccentSwatchSize).background(color, CircleShape)) }
         }
         // El propio siempre responde, aunque hoy se parezca al de día: tocarlo abre el editor para cambiarlo.
+        // Solo el nombre avisa del parecido.
+        val customName = stringResource(R.string.accent_custom)
         AccentSwatch(
-            name = stringResource(R.string.accent_custom),
-            chosen = prefs.nightAccent == CUSTOM_ACCENT && customNight != null,
+            name =
+                if (customShown == null || accentsDiffer(customShown, day.toArgb())) {
+                    customName
+                } else {
+                    stringResource(R.string.settings_day_accent_same, customName)
+                },
+            chosen = chosenNight == CUSTOM_ACCENT,
             onClick = {
                 editingNight = true
                 if (customNight != null) context.settings.setCustomNightAccent(customNight)
             }
-        ) { CustomSwatch(customNight) }
+        ) { CustomSwatch(customShown) }
     }
     if (editingNight) {
         CustomAccentEditor(
             start = customNight ?: night.toArgb(),
             onPreview = { context.settings.nightDraft.value = it },
             onCommit = context.settings::setCustomNightAccent,
-            onClose = { context.settings.nightDraft.value = null }
+            onClose = { context.settings.nightDraft.value = null },
+            autoLegible = true
         )
     }
     val minute = now.hour * 60 + now.minute

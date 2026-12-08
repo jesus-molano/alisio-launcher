@@ -379,7 +379,10 @@ fun accentColor(index: Int, custom: Int?): Color = when {
  * propio [custom], ya legible con el texto de los botones encima ([nightAccent]).
  */
 fun nightAccentColor(index: Int, custom: Int?): Color =
-    Color(nightAccent(index, custom, AlisioTokens.Accents.map { it.toArgb() }, AlisioTokens.Background.toArgb()))
+    Color(nightAccent(index, custom, AccentArgbs, AlisioTokens.Background.toArgb()))
+
+// Se llama en cada recomposición del Inicio y en cada paso del deslizador: la lista se crea una vez.
+private val AccentArgbs = AlisioTokens.Accents.map { it.toArgb() }
 
 /**
  * El color del día: el acento elegido de día y [night] de noche ([nightAccentColor]), con el paso

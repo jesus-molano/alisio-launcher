@@ -59,6 +59,7 @@ import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SectionLabel
 import dev.jesusmolano.alisio.ui.components.SheetTitle
+import dev.jesusmolano.alisio.ui.components.clockAutoSize
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
@@ -102,11 +103,15 @@ internal fun ClockChoices(context: SettingsContext) {
                 onClick = { context.settings.setClockWeight(weight) },
                 modifier = tile
             ) {
+                val style = clock.copy(fontWeight = AlisioTokens.clockWeight(weight)).scaled(SIZE_TILE_RATIO)
+                // SIZE_TILE_RATIO se midió con el peso fino: en SemiBold y letra grande la cifra es más
+                // ancha y se encoge antes que cortarse.
                 Text(
                     text = formatClock(now, prefs.clockFormat),
-                    style = clock.copy(fontWeight = AlisioTokens.clockWeight(weight)).scaled(SIZE_TILE_RATIO),
+                    style = style,
                     color = AlisioTokens.Text,
                     maxLines = 1,
+                    autoSize = clockAutoSize(style),
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
             }

@@ -118,10 +118,21 @@ const val DEFAULT_NIGHT_ACCENT = 2
  * así que pasa por [legibleAccent]. Sin color propio guardado, o con un índice fuera de rango, es el
  * de serie ([DEFAULT_NIGHT_ACCENT]).
  */
-fun nightAccent(index: Int, custom: Int?, palette: List<Int>, text: Int): Int = when {
-    index == CUSTOM_ACCENT && custom != null -> legibleAccent(custom, text)
-    index in palette.indices -> legibleAccent(palette[index], text)
-    else -> legibleAccent(palette[DEFAULT_NIGHT_ACCENT.coerceAtMost(palette.lastIndex)], text)
+fun nightAccent(index: Int, custom: Int?, palette: List<Int>, text: Int): Int =
+    when (val effective = nightAccentIndex(index, custom, palette.size)) {
+        CUSTOM_ACCENT -> legibleAccent(checkNotNull(custom), text)
+        else -> legibleAccent(palette[effective], text)
+    }
+
+/**
+ * El tono de noche que de verdad se usa: [CUSTOM_ACCENT] solo con color propio guardado, el índice si
+ * cabe en una paleta de [size] tonos y, si no, el de serie. Los ajustes marcan este círculo, no el
+ * guardado: tras una copia incompleta el guardado puede no existir.
+ */
+fun nightAccentIndex(index: Int, custom: Int?, size: Int): Int = when {
+    index == CUSTOM_ACCENT && custom != null -> CUSTOM_ACCENT
+    index in 0 until size -> index
+    else -> DEFAULT_NIGHT_ACCENT.coerceAtMost(size - 1)
 }
 
 private fun smoothstep(x: Float): Float {

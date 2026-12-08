@@ -461,7 +461,7 @@ Si falta algún permiso que una opción encendida necesita, la fila Permisos sub
 ## 8. Fuera de esta guía
 
 - Elegir tipografía, icono por app e imagen para una pila: hecho en las fases 6 y 7 (ver `docs/PLAN.md` §11). El icono elegido y la imagen van recortados a la forma de `DockIconShape`, sin caja alrededor.
-- Acento propio (fase 7): un quinto círculo junto a los cuatro de la paleta abre el editor bajo ellos. Texto sobre el acento: `Background`, con aviso por debajo de 4,5:1.
+- Acento propio (fase 7): un quinto círculo junto a los cuatro de la paleta abre el editor bajo ellos. Texto sobre el acento: `Background`, con aviso por debajo de 4,5:1. El tono de noche propio usa el mismo editor sin aviso: su círculo y su muestra enseñan el color ya hecho legible, que es el que se aplica.
 - `error += "UnusedResources"` en lint: lo decide el dueño.
 
 ## 9. Orden de aplicación

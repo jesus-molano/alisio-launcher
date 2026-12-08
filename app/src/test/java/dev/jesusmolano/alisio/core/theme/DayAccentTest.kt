@@ -116,7 +116,7 @@ class DayAccentTest {
 
     @Test
     fun `el tono de noche propio ilegible se vuelve legible`() {
-        val palette = listOf(teal, amber, 0xFFB79CF2.toInt(), 0xFFF29C9C.toInt())
+        val palette = listOf(teal, 0xFF8FB4FF.toInt(), amber, 0xFFC9A7FF.toInt())
         val navy = 0xFF1A237E.toInt()
         val night = nightAccent(CUSTOM_ACCENT, navy, palette, text)
         assertTrue(isLegibleAccent(night, text))
@@ -127,11 +127,20 @@ class DayAccentTest {
 
     @Test
     fun `el propio sin color o un indice raro cae en el de serie`() {
-        val palette = listOf(teal, amber, 0xFFB79CF2.toInt(), 0xFFF29C9C.toInt())
-        val fallback = palette[DEFAULT_NIGHT_ACCENT]
-        assertEquals(fallback, nightAccent(CUSTOM_ACCENT, null, palette, text))
-        assertEquals(fallback, nightAccent(9, null, palette, text))
-        assertEquals(amber, nightAccent(1, 0xFF1A237E.toInt(), palette, text))
+        // El orden real de la paleta: turquesa, azul, ámbar y lila; el de serie es el ámbar.
+        val palette = listOf(teal, 0xFF8FB4FF.toInt(), amber, 0xFFC9A7FF.toInt())
+        assertEquals(amber, palette[DEFAULT_NIGHT_ACCENT])
+        assertEquals(amber, nightAccent(CUSTOM_ACCENT, null, palette, text))
+        assertEquals(amber, nightAccent(9, null, palette, text))
+        assertEquals(amber, nightAccent(2, 0xFF1A237E.toInt(), palette, text))
+    }
+
+    @Test
+    fun `el circulo marcado de noche es el que se usa`() {
+        assertEquals(CUSTOM_ACCENT, nightAccentIndex(CUSTOM_ACCENT, 0xFF1A237E.toInt(), 4))
+        assertEquals(DEFAULT_NIGHT_ACCENT, nightAccentIndex(CUSTOM_ACCENT, null, 4))
+        assertEquals(DEFAULT_NIGHT_ACCENT, nightAccentIndex(9, null, 4))
+        assertEquals(1, nightAccentIndex(1, 0xFF1A237E.toInt(), 4))
     }
 
     @Test

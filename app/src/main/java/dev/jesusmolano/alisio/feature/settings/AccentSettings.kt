@@ -107,7 +107,7 @@ internal fun AccentChoices(context: SettingsContext) {
     }
 }
 
-/** El dibujo del círculo del color propio: el color guardado o, sin él todavía, la paleta. */
+/** El dibujo del círculo del color propio: el color que se aplica o, sin él todavía, la paleta. */
 @Composable
 internal fun CustomSwatch(custom: Int?) {
     // Sin color propio todavía, el círculo es la paleta: dice qué pasa al tocarlo.
@@ -167,15 +167,24 @@ internal fun AccentSwatch(
  * se lee sobre él, lo dice y ofrece el más cercano que sí se lee.
  *
  * @param onClose al salir de la página: lo que se pinta vuelve a ser lo guardado.
+ * @param autoLegible si quien lo usa ya hace legible el color al aplicarlo (el tono de noche, con
+ *   [legibleAccent] dentro de nightAccent): la muestra enseña el color corregido y no hay aviso.
  */
 @Composable
-internal fun CustomAccentEditor(start: Int, onPreview: (Int) -> Unit, onCommit: (Int) -> Unit, onClose: () -> Unit) {
+internal fun CustomAccentEditor(
+    start: Int,
+    onPreview: (Int) -> Unit,
+    onCommit: (Int) -> Unit,
+    onClose: () -> Unit,
+    autoLegible: Boolean = false
+) {
     // Se lleva en tono, saturación y brillo, no en ARGB: un gris no tiene tono y, si se derivara del
     // color, el deslizador del tono saltaría a 0 al bajar la saturación.
     var hsv by remember { mutableStateOf(hsvOf(start)) }
     val argb = hsv.toArgb()
     val onAccent = AlisioTokens.Background.toArgb()
-    val legible = isLegibleAccent(argb, onAccent)
+    val legible = autoLegible || isLegibleAccent(argb, onAccent)
+    val shown = if (autoLegible) legibleAccent(argb, onAccent) else argb
     DisposableEffect(Unit) { onDispose(onClose) }
 
     fun move(next: Hsv) {
@@ -190,7 +199,7 @@ internal fun CustomAccentEditor(start: Int, onPreview: (Int) -> Unit, onCommit: 
     }
 
     Spacer(Modifier.height(AlisioTokens.LabelGap))
-    AccentSample(argb, contrastRatio(argb, onAccent))
+    AccentSample(shown, contrastRatio(shown, onAccent))
     Spacer(Modifier.height(AlisioTokens.LabelGap))
     val commit = { onCommit(hsv.toArgb()) }
     ColorSlider(
