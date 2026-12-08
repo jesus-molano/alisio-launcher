@@ -114,6 +114,8 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   hizo y Ahora sugiere lo que se suele abrir en ese sitio.
  * @param nowNearby «Sitios cercanos»: en la franja de comida o de cena (o con el coche) Ahora propone
  *   dónde comer (o repostar). Para dar el nombre pregunta a OpenStreetMap por la zona de ~300 m.
+ * @param nowCallBack «Devolver llamadas»: Ahora lee el registro de llamadas al abrir el Inicio y
+ *   propone llamar a un contacto con una llamada perdida o rechazada de las últimas dos horas.
  */
 data class Prefs(
     val iconStyle: IconStyle = IconStyle.Color,
@@ -167,7 +169,8 @@ data class Prefs(
     // Reglas de Ahora que usan el sitio o las llamadas. Apagadas de serie: cada una pide su permiso
     // al encenderse y explica qué usa (docs/PLAN.md §7).
     val nowPlace: Boolean = false,
-    val nowNearby: Boolean = false
+    val nowNearby: Boolean = false,
+    val nowCallBack: Boolean = false
 ) {
     /** Si el dock enseña los nombres bajo los iconos ([dockLabelsShown]). */
     val dockLabels: Boolean get() = dockLabelsShown(dockLabelsChoice, dockSlots)
@@ -269,7 +272,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         musicApp = stored[MUSIC_APP],
         lastMusicApp = stored[LAST_MUSIC_APP],
         nowPlace = stored[NOW_PLACE] ?: false,
-        nowNearby = stored[NOW_NEARBY] ?: false
+        nowNearby = stored[NOW_NEARBY] ?: false,
+        nowCallBack = stored[NOW_CALL_BACK] ?: false
     )
 
     /** Borra las claves guardadas con un tipo distinto del que Alisio espera para ellas. */
@@ -555,6 +559,14 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun setNowNearby(on: Boolean) = write { it[NOW_NEARBY] = on }
 
+    fun setNowCallBack(on: Boolean) = write { it[NOW_CALL_BACK] = on }
+
+    /** Aparte de [prefs]: si hay que leer el registro de llamadas al volver al Inicio. */
+    val callBackWanted: StateFlow<Boolean> =
+        prefs.map { it != null && it.nowEnabled && it.nowCallBack }
+            .distinctUntilChanged()
+            .stateIn(scope, SharingStarted.Eagerly, false)
+
     /** Aparte de [prefs]: si alguna regla de Ahora necesita saber dónde está el teléfono. */
     val placeWanted: StateFlow<Boolean> =
         prefs.map { it != null && it.nowEnabled && (it.nowPlace || it.nowNearby) }
@@ -665,5 +677,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         // Reglas de Ahora con el sitio y las llamadas.
         val NOW_PLACE = bool("now_place")
         val NOW_NEARBY = bool("now_nearby")
+        val NOW_CALL_BACK = bool("now_call_back")
     }
 }

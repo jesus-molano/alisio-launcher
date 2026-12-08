@@ -699,4 +699,17 @@
     <string name="settings_now_nearby">Sitios cercanos</string>
     <string name="settings_now_nearby_hint">A la hora de comer o cenar, fuera de casa, propone dónde comer; con el coche conectado, una gasolinera. Para dar el nombre envía a OpenStreetMap el centro de una zona de 300 m y el tipo de sitio, como mucho cada 30 min.</string>
     <string name="settings_now_nearby_imprecise">Sin la ubicación precisa no hay nombres: abre la búsqueda del mapa.</string>
+    <!-- Ahora: devolver llamadas -->
+    <string name="now_call_back_title">Devolver la llamada a %1$s</string>
+    <plurals name="now_call_back_missed">
+        <item quantity="one">Llamada perdida</item>
+        <item quantity="many">%1$d llamadas perdidas</item>
+        <item quantity="other">%1$d llamadas perdidas</item>
+    </plurals>
+    <string name="now_call_back_minutes">hace %1$d min</string>
+    <string name="now_call_back_hours">hace %1$d h</string>
+    <string name="settings_now_call_back">Devolver llamadas</string>
+    <string name="settings_now_call_back_hint">Lee el registro de llamadas al abrir Alisio y propone llamar a un contacto que te ha llamado sin respuesta en las últimas 2 horas. Nunca sale del teléfono.</string>
+    <string name="settings_now_call_back_permission">Necesita el acceso al registro de llamadas.</string>
+    <string name="settings_preview_caller">Laura</string>
 </resources>

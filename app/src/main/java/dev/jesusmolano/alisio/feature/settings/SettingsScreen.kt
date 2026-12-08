@@ -161,7 +161,10 @@ class SettingsAccess(
     // cómo pedirlo al encender una; el aviso de después solo llega si se concede.
     val placeLocation: Boolean = false,
     val preciseLocation: Boolean = false,
-    val onPlaceLocation: (onGranted: () -> Unit) -> Unit = {}
+    val onPlaceLocation: (onGranted: () -> Unit) -> Unit = {},
+    // Igual para «Devolver llamadas» con el registro de llamadas.
+    val callLog: Boolean = false,
+    val onCallLog: (onGranted: () -> Unit) -> Unit = {}
 ) {
     val granted: Set<Access> =
         buildSet {

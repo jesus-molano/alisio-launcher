@@ -189,6 +189,7 @@ class MainActivity : ComponentActivity() {
             nowRequestPending = false
             val container = (application as AlisioApp).container
             container.places.onPermissionChanged()
+            container.callLog.onPermissionChanged()
             container.glance.refresh()
             val then = onNowGranted
             onNowGranted = null
@@ -733,6 +734,7 @@ class MainActivity : ComponentActivity() {
         val locationGranted by container.glance.locationGranted.collectAsStateWithLifecycle()
         val placeGranted by container.places.granted.collectAsStateWithLifecycle()
         val preciseGranted by container.places.precise.collectAsStateWithLifecycle()
+        val callLogGranted by container.callLog.granted.collectAsStateWithLifecycle()
         return SettingsAccess(
             homeRole = isDefaultHome,
             onHomeRole = { if (isDefaultHome) openHomeSettings() else requestHomeRole() },
@@ -771,7 +773,9 @@ class MainActivity : ComponentActivity() {
                     arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
                     onGranted
                 )
-            }
+            },
+            callLog = callLogGranted,
+            onCallLog = { onGranted -> askNowPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), onGranted) }
         )
     }
 

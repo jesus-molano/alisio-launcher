@@ -15,6 +15,7 @@ import dev.jesusmolano.alisio.data.apps.IconPackCatalog
 import dev.jesusmolano.alisio.data.apps.SystemApps
 import dev.jesusmolano.alisio.data.backup.BackupRepository
 import dev.jesusmolano.alisio.data.bluetooth.BluetoothAudio
+import dev.jesusmolano.alisio.data.calls.CallLogSource
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.data.db.AlisioDatabase
 import dev.jesusmolano.alisio.data.db.MIGRATION_2_3
@@ -133,6 +134,7 @@ class AppContainer(context: Context) {
     val music = MusicStarter(context, mediaSessions, settings, appsRepository.apps, launchHistory, clock, appScope)
     val zones = ZonesRepository(database.zones(), appScope)
     val nearby = NearbySource(clock, appScope)
+    val callLog = CallLogSource(context, clock, appScope, settings.callBackWanted)
     val systemApps = SystemApps(context)
     val launchPause = LaunchPause(settings.prefs)
     val globalActions = GlobalActions(context)

@@ -711,4 +711,16 @@
     <string name="settings_now_nearby">Places nearby</string>
     <string name="settings_now_nearby_hint">At lunch or dinner time away from home, suggests where to eat; with the car connected, a gas station. To name the place it sends OpenStreetMap the center of a 300 m area and the kind of place, at most every 30 min.</string>
     <string name="settings_now_nearby_imprecise">Without precise location there are no names: it opens a map search.</string>
+    <!-- Ahora: devolver llamadas -->
+    <string name="now_call_back_title">Call %1$s back</string>
+    <plurals name="now_call_back_missed">
+        <item quantity="one">Missed call</item>
+        <item quantity="other">%1$d missed calls</item>
+    </plurals>
+    <string name="now_call_back_minutes">%1$d min ago</string>
+    <string name="now_call_back_hours">%1$d h ago</string>
+    <string name="settings_now_call_back">Return calls</string>
+    <string name="settings_now_call_back_hint">Reads the call log when you open Alisio and suggests calling back a contact you missed in the last 2 hours. It never leaves the phone.</string>
+    <string name="settings_now_call_back_permission">Needs access to the call log.</string>
+    <string name="settings_preview_caller">Laura</string>
 </resources>

@@ -18,6 +18,7 @@ import dev.jesusmolano.alisio.core.media.PlayerSeen
 import dev.jesusmolano.alisio.core.media.hiddenAfter
 import dev.jesusmolano.alisio.core.media.musicKey
 import dev.jesusmolano.alisio.core.media.musicPieceDelay
+import dev.jesusmolano.alisio.core.now.CallRecord
 import dev.jesusmolano.alisio.core.now.ConnectedAudio
 import dev.jesusmolano.alisio.core.now.DISMISSALS_TO_SILENCE
 import dev.jesusmolano.alisio.core.now.NowApp
@@ -33,6 +34,7 @@ import dev.jesusmolano.alisio.core.now.bluetoothCases
 import dev.jesusmolano.alisio.core.now.homeCell
 import dev.jesusmolano.alisio.core.now.nearbyKind
 import dev.jesusmolano.alisio.core.now.nowNearby
+import dev.jesusmolano.alisio.core.now.sameNumber
 import dev.jesusmolano.alisio.core.now.suggest
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.channelKey
@@ -52,6 +54,7 @@ import dev.jesusmolano.alisio.data.apps.PackIcon
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
 import dev.jesusmolano.alisio.data.apps.SystemApps
 import dev.jesusmolano.alisio.data.bluetooth.BluetoothAudio
+import dev.jesusmolano.alisio.data.calls.CallLogSource
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.data.contacts.Person
@@ -162,7 +165,8 @@ class HomeViewModel(
     private val places: PlaceSource,
     private val nearby: NearbySource,
     private val systemApps: SystemApps,
-    prefs: StateFlow<Prefs?>
+    prefs: StateFlow<Prefs?>,
+    private val callLog: CallLogSource
 ) : ViewModel() {
     /** La app de música por defecto; la usan la pieza «Música» y la sugerencia «Reanudar». */
     val musicApp: StateFlow<AppEntry?> = music.app
@@ -489,15 +493,26 @@ class HomeViewModel(
 
     private class NearbyRaw(val on: Boolean, val here: Here?, val car: Boolean, val handlers: NowHandlers)
 
+    // Las llamadas leídas al volver al Inicio. Una sin contacto en el registro (guardado después, o
+    // un registro que no apuntó la clave) se reconoce por el número si se puede leer la agenda.
+    private val callInput =
+        combine(callLog.recent, contacts.people) { recent, people ->
+            recent.calls.map { call ->
+                if (call.contactKey != null) return@map call
+                val key = people.firstOrNull { person -> person.phone?.let { sameNumber(it, call.number) } == true }
+                key?.let { CallRecord(call.number, it.lookupKey, call.kind, call.at) } ?: call
+            }
+        }
+
     private val nowInputs =
         combine(
             homeConfig.dock,
             nowFeedback.feedback,
             bluetoothInput,
             learnedInput,
-            combine(musicInput, nearbyInput, ::Pair)
-        ) { slots, feedback, bt, extras, (musicNow, nearbyRaw) ->
-            NowInputs(slots, feedback, bt.first, bt.second, extras, musicNow, nearbyRaw)
+            combine(musicInput, nearbyInput, callInput, ::Triple)
+        ) { slots, feedback, bt, extras, (musicNow, nearbyRaw, calls) ->
+            NowInputs(slots, feedback, bt.first, bt.second, extras, musicNow, nearbyRaw, calls)
         }
 
     private class NowInputs(
@@ -507,8 +522,20 @@ class HomeViewModel(
         val bluetoothOpenings: Map<String, Map<String, Int>>,
         val extras: NowExtras,
         val music: MusicNow?,
-        val nearby: NearbyRaw
+        val nearby: NearbyRaw,
+        val calls: List<CallRecord>
     )
+
+    /**
+     * La persona de «Devolver la llamada», con el número que llamó: la de la agenda (con su foto) si
+     * se puede leer y, si no, el nombre que el registro guardó con la llamada.
+     */
+    fun callBackPerson(suggestion: NowSuggestion): Person {
+        val number = suggestion.number.orEmpty()
+        val known = contacts.people.value.firstOrNull { it.lookupKey == suggestion.appKey }
+        val name = known?.name ?: callLog.recent.value.names[suggestion.appKey] ?: number
+        return Person(suggestion.appKey, name, number, known?.whatsappRows.orEmpty(), known?.photoUri)
+    }
 
     /**
      * Lo que «Sitios cercanos» propone ahora: el tipo de sitio ([nearbyKind]) y, con la ubicación
@@ -599,13 +626,17 @@ class HomeViewModel(
                                 watching = it.watching
                             )
                         },
-                    nearby = nearbyNow(inputs.nearby, inputs.extras.placedOpenings, nowMillis, zone)
+                    nearby = nearbyNow(inputs.nearby, inputs.extras.placedOpenings, nowMillis, zone),
+                    calls = inputs.calls
                 )
             val handlers = inputs.nearby.handlers
             suggest(input)?.let { suggestion ->
                 when (suggestion.rule) {
                     // No es una app: lleva el icono de la app de mapas, si está a la vista.
                     NowRule.NEARBY -> suggestion to shown.firstOrNull { it.component.packageName == handlers.maps }
+
+                    // Una persona: la placa lleva su foto o sus iniciales; la app es el marcador.
+                    NowRule.CALL_BACK -> suggestion to shown.firstOrNull { it.component.packageName == handlers.dialer }
 
                     else -> byKey[suggestion.appKey]?.let { suggestion to it }
                 }
@@ -620,6 +651,8 @@ class HomeViewModel(
         history.refresh()
         // Solo lee la ubicación si una regla encendida la necesita; llega después y recalcula Ahora.
         places.refresh()
+        // El registro de llamadas, igual: solo con su regla encendida y solo ahora, al volver.
+        callLog.refresh()
         nowTick.value++
         viewModelScope.launch {
             handlers.value =
@@ -812,7 +845,8 @@ class HomeViewModel(
                     container.places,
                     container.nearby,
                     container.systemApps,
-                    container.settings.prefs
+                    container.settings.prefs,
+                    container.callLog
                 )
             }
         }

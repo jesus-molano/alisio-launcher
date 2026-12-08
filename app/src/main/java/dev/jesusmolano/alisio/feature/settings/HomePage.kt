@@ -99,6 +99,7 @@ internal fun HomePage(context: SettingsContext, home: HomeViewModel) {
     )
     NowPlaceOption(context)
     NowNearbyOption(context)
+    NowCallBackOption(context)
     // Una sugerencia descartada tres veces no vuelve sola: aquí se le da otra oportunidad.
     if (silenced.isNotEmpty()) SilencedApps(silenced, home::restoreSuggestion)
 
@@ -280,6 +281,34 @@ private fun NowNearbyOption(context: SettingsContext) {
         onClick = {
             context.settings.setNowNearby(!on)
             if (!on && !access.placeLocation) access.onPlaceLocation {}
+        }
+    )
+}
+
+/**
+ * «Devolver llamadas»: como «Apps de cada sitio», encenderla pide el registro de llamadas y solo se
+ * enciende si se concede; sin el permiso se ve apagada.
+ */
+@Composable
+private fun NowCallBackOption(context: SettingsContext) {
+    val access = context.access
+    val on = context.prefs.nowCallBack && access.callLog
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_now_call_back)),
+        leadingIcon = R.drawable.ic_channel_call,
+        subtitle =
+            stringResource(
+                if (access.callLog) R.string.settings_now_call_back_hint else R.string.settings_now_call_back_permission
+            ),
+        subtitleLines = 3,
+        checked = on.takeIf { context.prefs.nowEnabled },
+        enabled = context.prefs.nowEnabled,
+        onClick = {
+            if (on) {
+                context.settings.setNowCallBack(false)
+            } else {
+                access.onCallLog { context.settings.setNowCallBack(true) }
+            }
         }
     )
 }

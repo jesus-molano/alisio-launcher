@@ -149,6 +149,7 @@ Alisio no trabaja en segundo plano: no arranca servicios propios ni programa tra
   1. App instalada o actualizada hace menos de 24 h, solo si tiene icono de inicio. Motivo: «Versión nueva instalada hace 2 h».
   2. Dispositivo de audio Bluetooth conectado: la app que más se abre en los 5 minutos siguientes a conectar ese dispositivo, con un mínimo de 3 casos. Motivo: «Coche conectado».
   3. App que se abre a esta hora (±30 min) en al menos 3 de los últimos 5 días del mismo tipo (laborable o fin de semana), que aún no se ha abierto hoy y que no está en el dock.
+  - Fase 7, justo tras Bluetooth: «Devolver la llamada a <persona>», una llamada perdida o rechazada de un contacto en las últimas 2 h sin otra llamada con esa persona después (interruptor propio, apagado de serie).
   - Fase 7, entre Bluetooth y la costumbre horaria: «Sueles abrirla aquí», una app fuera del dock abierta en la celda aproximada de ahora (~300 m) en al menos 3 de los últimos 14 días, sin contar hoy (interruptor propio, apagado de serie).
   - Fase 7, la última: «Comer cerca» en la franja de comida (13–16 h) o de cena (20–23 h) fuera de casa, o «Gasolinera cerca» con el coche conectado, con el sitio más cercano de OpenStreetMap si se conoce (interruptor propio, apagado de serie).
 - Descartar oculta la sugerencia 6 h. Tres descartes de la misma regla y app la silencian para siempre.
@@ -240,6 +241,7 @@ Los textos de la interfaz siguen el idioma del sistema: inglés por defecto (`va
 | `READ_CALENDAR` | 7 | El próximo evento junto a la hora | Solo con esa pieza |
 | `ACCESS_COARSE_LOCATION` | 7 | El tiempo y el sol sin una ciudad fijada | No; sin él, una ciudad escrita a mano |
 | `ACCESS_FINE_LOCATION` | 7 | «Sueles abrirla aquí» en Ahora (la celda de ~300 m de cada apertura, que nunca sale del teléfono) y la distancia de «Sitios cercanos», que se mide en el teléfono | No; se pide junto a la aproximada al encender la regla y el sistema deja elegir. Con la aproximada la regla funciona peor (Android la mueve a una rejilla de unos 2 km) |
+| `READ_CALL_LOG` | 7 | «Devolver la llamada» en Ahora: las llamadas de las 2 últimas horas, leídas al volver al Inicio; nada sale del teléfono | No; se pide al encender la regla |
 | `SET_WALLPAPER` | 7 | Fondos que rotan | Se concede al instalar |
 | `WRITE_SETTINGS` | 7 | «brillo 40» y «rotación» en la barra | No; se da en los ajustes del sistema y sin él la orden abre el ajuste |
 | `ACCESS_NOTIFICATION_POLICY` | 7 | «no molestar» en la barra | No; se da en los ajustes del sistema y sin él la orden abre el ajuste |
@@ -849,6 +851,15 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 - **Descartes.** Ocultan 6 h y no silencian para siempre: la clave (`food`, `fuel`) no es una app que se pueda devolver desde los ajustes, y para no verla está el interruptor.
 - **Decisiones frente al encargo.** (1) Con el interruptor apagado no sale nada: el encargo decía que entonces la placa ofreciera «Comer cerca» con la búsqueda, pero eso habría encendido de serie una sugerencia nueva en cada comida. Encendido y sin red sí sale la búsqueda. (2) No se manda una ubicación redondeada a ~500 m sino el centro de la celda de ~300 m (la consulta preparada en `core`); dista como mucho ~210 m del teléfono. (3) La lista de tipos de cena no incluye cafeterías (`MealTime.DINNER`).
 - **Por probar en el S26:** encender la regla, elegir ubicación precisa y abrir el Inicio fuera de casa a las 13:30: primero «Buscar en el mapa» y, al llegar la respuesta, el nombre y la distancia; tocar abre la ficha del sitio en Maps; sin datos móviles, la búsqueda; con el coche conectado, «Gasolinera cerca»; que no se consulte más de una vez cada 30 min (`adb logcat -s NearbySource`).
+
+**Ahora sugiere devolver llamadas (E14c)** («Devolver llamadas», Ajustes → Inicio, bajo «Sitios cercanos»).
+
+- **Regla.** `callBack` (`core/now/CallBack.kt`, con tests): la perdida o rechazada más reciente de un contacto en las últimas 2 h, sin una entrante contestada ni una saliente con esa persona después (por clave o por las 9 últimas cifras). En el motor (`NowRule.CALL_BACK`, id `call-back`) va justo tras Bluetooth: es lo único urgente. Tests del motor en `NowCallBackRuleTest` (devuelta, sin contacto, antigüedad, descartes y orden).
+- **Descartes.** Descartar da por vista esa llamada: no vuelve hasta otra perdida posterior de esa persona. No silencia a nadie para siempre (la clave es un contacto, que no se puede devolver desde la lista de silenciadas).
+- **Datos.** `data/calls/CallLogSource`: con la regla encendida y `READ_CALL_LOG`, al volver al Inicio lee `CallLog.Calls` de las 2 últimas horas (número, tipo, hora, `CACHED_LOOKUP_URI` y `CACHED_NAME`) en un hilo aparte. La clave del contacto sale de `CACHED_LOOKUP_URI`; si falta y hay permiso de contactos, se busca por el número en la agenda. Solo en memoria.
+- **Placa.** «Devolver la llamada a Laura», con su foto si la agenda la tiene y las fotos están encendidas (`ContactPhotos`, como en `PersonCard`) o sus iniciales (`Avatar`). Motivo: «Llamada perdida · hace 20 min» o «3 llamadas perdidas · hace 1 h». Un toque llama al número que llamó con `contact(…, Channel.CALL)`: directo con `CALL_PHONE`, si no el marcador; y se apunta como canal usado de esa persona.
+- **Permiso.** Al encenderla se pide `READ_CALL_LOG` y solo se enciende si se concede; sin él se ve apagada (§7). Play restringe este permiso a apps de teléfono; Alisio no se publica en Play, pero conviene saberlo.
+- **Por probar en el S26:** encender la regla y aceptar el permiso; perder una llamada de un contacto y volver al Inicio: sale con su foto y «hace N min»; devolverla desde la placa (llama sin pasar por el marcador con `CALL_PHONE`); que al volver ya no salga; una perdida de un número sin guardar no sale; descartar y que no vuelva hasta otra perdida.
 
 ## 12. Referencias
 

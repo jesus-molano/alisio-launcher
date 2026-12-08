@@ -33,13 +33,19 @@ enum class NowRule(val id: String) {
      * Un sitio cercano ([NearbyKind]): dónde comer en la franja de comida o de cena, o una gasolinera
      * con el coche conectado. [NowSuggestion.appKey] es el [NearbyKind.id], no una app.
      */
-    NEARBY("nearby");
+    NEARBY("nearby"),
+
+    /**
+     * Devolver una llamada perdida o rechazada de un contacto ([callBack]). [NowSuggestion.appKey] es
+     * el `LOOKUP_KEY` del contacto, no una app.
+     */
+    CALL_BACK("call-back");
 
     /** Lo aprende del historial y, por eso, se puede olvidar en el sitio (docs/IDEAS.md §2.6). */
     val learned: Boolean get() = this == BLUETOOTH || this == MUSIC || this == HABIT || this == PLACE
 
     /** Si [NowSuggestion.appKey] es una app; si no, la placa abre otra cosa (el mapa). */
-    val opensApp: Boolean get() = this != NEARBY
+    val opensApp: Boolean get() = this != NEARBY && this != CALL_BACK
 
     companion object {
         fun parse(id: String): NowRule? = entries.firstOrNull { it.id == id }
@@ -56,6 +62,8 @@ enum class NowRule(val id: String) {
  *   los días de los últimos [PLACE_HABIT_DAYS] con apertura en esta celda ([NowRule.PLACE]).
  * @param spot para [NowRule.NEARBY], el sitio más cercano; `null` si no se conoce y la placa busca
  *   en el mapa.
+ * @param number para [NowRule.CALL_BACK], el número al que llamar; [since] es la última perdida y
+ *   [evidence], cuántas lleva sin devolver.
  */
 data class NowSuggestion(
     val rule: NowRule,
@@ -63,7 +71,8 @@ data class NowSuggestion(
     val since: Long = 0,
     val device: String? = null,
     val evidence: Int = 0,
-    val spot: NowSpot? = null
+    val spot: NowSpot? = null,
+    val number: String? = null
 )
 
 /** App con icono de inicio y la hora de su última instalación o actualización. */
@@ -110,6 +119,7 @@ class NowFeedback(val dismissals: Int, val lastDismissedAt: Long)
  * @param placedOpenings por app, las aperturas que llevan la celda donde se hicieron.
  * @param nearby el sitio cercano que toca proponer ([nearbyKind], [nowNearby]); `null` si ninguno o
  *   con «Sitios cercanos» apagado.
+ * @param calls el registro de llamadas de las últimas horas; vacío con «Devolver llamadas» apagado.
  */
 class NowInput(
     val now: Long,
@@ -126,7 +136,8 @@ class NowInput(
     val music: NowMusic? = null,
     val here: PlaceCell? = null,
     val placedOpenings: Map<String, List<PlacedOpening>> = emptyMap(),
-    val nearby: NowNearby? = null
+    val nearby: NowNearby? = null,
+    val calls: List<CallRecord> = emptyList()
 ) {
     /** Abierta desde Alisio o vista por el sistema en [from] o después. */
     fun usedSince(key: String, from: Long): Boolean =
@@ -170,7 +181,26 @@ const val MUSIC_RECENT_MILLIS = HOUR_MILLIS
 
 /** La primera regla que tenga algo que proponer; `null` si ninguna (el hueco se queda vacío). */
 fun suggest(input: NowInput): NowSuggestion? =
-    newVersion(input) ?: bluetooth(input) ?: place(input) ?: music(input) ?: habit(input) ?: nearby(input)
+    newVersion(input) ?: bluetooth(input) ?: returnCall(input) ?: place(input) ?: music(input) ?: habit(input)
+        ?: nearby(input)
+
+/**
+ * Devolver una llamada: tras Bluetooth, que solo dura los minutos de conectar, y antes de todo lo
+ * aprendido, porque es lo único urgente. Descartarla da por vista esa llamada: no vuelve hasta otra
+ * perdida posterior de esa persona, y nunca se silencia a alguien para siempre.
+ */
+private fun returnCall(input: NowInput): NowSuggestion? {
+    if (input.calls.isEmpty()) return null
+    val calls =
+        input.calls.filterNot { call ->
+            val missed = call.kind == CallKind.MISSED || call.kind == CallKind.REJECTED
+            val dismissedAt = call.contactKey?.let { input.feedback[NowRule.CALL_BACK to it]?.lastDismissedAt }
+            missed && dismissedAt != null && call.at <= dismissedAt
+        }
+    return callBack(input.now, calls)?.let {
+        NowSuggestion(NowRule.CALL_BACK, it.contactKey, since = it.at, evidence = it.count, number = it.number)
+    }
+}
 
 /**
  * El sitio cercano va el último: es lo menos personal y ocupa el hueco solo si nada aprendido tiene

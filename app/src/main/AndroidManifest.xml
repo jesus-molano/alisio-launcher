@@ -31,6 +31,12 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
 
+    <!--
+        «Devolver la llamada» de Ahora (docs/PLAN.md §7): se pide al encender su interruptor y se lee
+        solo al volver al Inicio, las llamadas de las dos últimas horas. Nada sale del teléfono.
+    -->
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+
     <!-- Qué dispositivo de audio está conectado, para la regla Bluetooth de Ahora (docs/PLAN.md §5.5). -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
