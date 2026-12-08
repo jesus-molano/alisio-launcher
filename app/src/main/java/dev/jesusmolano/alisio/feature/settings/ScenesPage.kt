@@ -34,6 +34,7 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.scene.CAR_DOCK_MAX
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.scene.hideableAtNight
+import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.icon
@@ -52,6 +53,7 @@ import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.nightAccentColor
 
 // El dibujo de cada tesela de la vista previa: la escena se ve en la miniatura de arriba.
 private val SceneTileIcon = 40.dp
@@ -84,8 +86,8 @@ internal fun ScenesPage(
 
     Note(stringResource(R.string.settings_scenes_hint))
     Spacer(Modifier.height(8.dp))
-    val kinds = listOf(null, SceneKind.CAR, SceneKind.NIGHT)
-    ChoiceRow(count = kinds.size) { tile ->
+    val kinds = listOf(null, SceneKind.CAR, SceneKind.NIGHT, SceneKind.HEADPHONES)
+    ChoiceRow(count = kinds.size, shown = kinds.indexOf(preview).coerceAtLeast(0)) { tile ->
         kinds.forEach { kind ->
             PreviewChoice(
                 label = stringResource(kind?.title() ?: R.string.settings_scene_preview_normal),
@@ -123,6 +125,7 @@ internal fun ScenesPage(
         }
     )
     NightHours(context)
+    NightTone(context)
     NightIslands(context, zones)
 
     SectionLabel(stringResource(R.string.settings_scene_headphones))
@@ -132,7 +135,10 @@ internal fun ScenesPage(
         subtitle = stringResource(R.string.settings_scene_headphones_hint),
         subtitleLines = 2,
         checked = prefs.sceneHeadphones,
-        onClick = { settings.toggleSceneHeadphones() }
+        onClick = {
+            if (!prefs.sceneHeadphones) onPreview(SceneKind.HEADPHONES)
+            settings.toggleSceneHeadphones()
+        }
     )
     // Sin el permiso no se sabe qué hay conectado: la escena encendida no haría nada.
     if (prefs.sceneHeadphones && !context.access.bluetooth) {
@@ -145,6 +151,22 @@ internal fun ScenesPage(
             onClick = context.access.onBluetooth
         )
     }
+}
+
+/**
+ * El tono de la noche, que la calma de la escena apaga (`calmAccent`, MainActivity). Es el mismo que
+ * el del color del día ([NightToneChooser]); aquí sale también con el color del día apagado, porque
+ * si no la escena usaría un tono que no se puede ver ni cambiar. Solo con la escena encendida.
+ */
+@Composable
+private fun NightTone(context: SettingsContext) {
+    val prefs = context.prefs
+    if (!prefs.sceneNight) return
+    val nightDraft by context.settings.nightDraft.collectAsStateWithLifecycle()
+    val night = nightDraft?.let { nightAccentColor(CUSTOM_ACCENT, it) }
+        ?: nightAccentColor(prefs.nightAccent, prefs.customNightAccent)
+    Note(stringResource(R.string.settings_scene_night_tone))
+    NightToneChooser(context, accentColorOf(prefs), night)
 }
 
 // Las horas que se ofrecen: las noches de verdad empiezan y acaban por aquí. Más finas no hacen falta.

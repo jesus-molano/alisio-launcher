@@ -270,13 +270,8 @@ fun SettingsScreen(
     // sitio sin quitar la vista previa. Lo que queda a la vista depende de la página (previewAnchor):
     // la hora, o el pie, que sube con el cuerpo.
     val anchor = page.previewAnchor
-    val foldedVisible = if (anchor ==
-        PreviewAnchor.BOTTOM
-    ) {
-        maxOf(PreviewMinVisible, footerAnimated)
-    } else {
-        PreviewMinVisible
-    }
+    val foldedVisible =
+        if (anchor == PreviewAnchor.BOTTOM) maxOf(PreviewMinVisible, footerAnimated) else PreviewMinVisible
     val contentPx = with(density) { (window - statusBar).coerceAtLeast(0.dp).toPx() }
     val maxCollapse =
         with(density) { (window - statusBar - foldedVisible).coerceAtLeast(0.dp).toPx() }

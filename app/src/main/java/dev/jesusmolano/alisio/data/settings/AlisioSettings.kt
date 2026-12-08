@@ -252,9 +252,6 @@ val DEFAULT_PAUSED_APPS: Set<String> = setOf("com.twitter.android", "com.google.
 /** X viene con el punto apagado (§5.5): lo suyo rara vez es algo pendiente de leer. */
 val DEFAULT_UNREAD_MUTED: Set<String> = setOf("com.twitter.android")
 
-/** Ámbar: un tono cálido para la noche frente al turquesa de día que viene de serie. */
-const val DEFAULT_NIGHT_ACCENT = 2
-
 /** La noche de la escena Noche, de serie: de 23:00 a 7:00. */
 const val DEFAULT_NIGHT_FROM = 23 * 60
 const val DEFAULT_NIGHT_UNTIL = 7 * 60

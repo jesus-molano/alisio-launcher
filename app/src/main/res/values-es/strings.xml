@@ -809,6 +809,7 @@
     <string name="settings_summary_scenes_none">Apagadas</string>
     <string name="scene_why_night">De %1$s a %2$s: iconos en grises, acento más suave y las islas elegidas ocultas en Zonas.</string>
     <string name="settings_scene_night_hint">Iconos en grises, acento más suave y menos islas</string>
+    <string name="settings_scene_night_tone">Tono de la noche: la escena lo suaviza. Es el mismo que el de Color del día.</string>
     <string name="settings_night_from">Desde</string>
     <string name="settings_night_until">Hasta</string>
     <string name="settings_night_hidden">Ocultar islas en Zonas</string>

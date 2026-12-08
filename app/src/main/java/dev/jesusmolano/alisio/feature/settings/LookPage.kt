@@ -415,12 +415,15 @@ private fun IconStyleChoice(
 
 /**
  * Las formas de icono, cada una con las apps de muestra dibujadas en el estilo elegido y esa forma.
- * Una forma por tesela, sin paquetes: los dibujos de un paquete traen su propia silueta.
+ * Una forma por tesela, sin paquetes: los dibujos de un paquete traen su propia silueta y se pintan
+ * sin recortar (`renderIcon`), así que con un paquete elegido las tres teselas saldrían iguales. Con
+ * él, la muestra usa los colores de la app: la forma sí cambia las imágenes propias, las placas y la
+ * carátula, y eso es lo que se ve.
  */
 @Composable
 private fun IconShapeChoices(context: SettingsContext, home: HomeViewModel) {
     val sample = rememberSampleApps(context)
-    val style = context.prefs.iconStyle
+    val style = context.prefs.iconStyle.takeUnless { it is IconStyle.Pack } ?: IconStyle.Color
     ChoiceRow(IconShape.entries.size) { tile ->
         IconShape.entries.forEach { shape ->
             PreviewChoice(

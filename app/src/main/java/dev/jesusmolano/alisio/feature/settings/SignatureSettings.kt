@@ -339,41 +339,17 @@ internal fun LiveIconChoices(context: SettingsContext) {
 }
 
 /**
- * El color del día: el interruptor y, encendido, el tono de la noche (los cuatro de la paleta o uno
- * propio, con el mismo editor que el acento: [CustomAccentEditor]) y la
- * franja de las 24 horas con el acento de cada tramo, la hora de ahora marcada y, debajo, la escala de
- * horas, qué tono manda ahora y hasta cuándo, y la salida y la puesta del sol de este sitio.
+ * El tono de la noche: los cuatro de la paleta y uno propio con [CustomAccentEditor]. Lo usan el
+ * color del día y la escena Noche, que apaga este tono para la calma (`calmAccent`). El tono en
+ * elección (`nightDraft`) se ve en toda la app a cualquier hora (MainActivity).
+ *
+ * @param day el acento de día: un tono igual no cambiaría nada y se ve apagado.
+ * @param night el tono de noche que se ve ahora, para abrir el editor desde él.
  */
 @Composable
-internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
+internal fun NightToneChooser(context: SettingsContext, day: Color, night: Color) {
     val prefs = context.prefs
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_day_accent)),
-        leadingIcon = R.drawable.ic_twilight,
-        subtitle = stringResource(R.string.settings_day_accent_hint),
-        subtitleLines = 2,
-        checked = prefs.dayAccent,
-        onClick = { context.settings.toggleDayAccent() }
-    )
-    if (!prefs.dayAccent) return
-    val glance by home.glance.collectAsStateWithLifecycle()
-    val now = rememberNow()
-    val zone = ZoneId.systemDefault()
-    val latitude = prefs.weatherPlace?.latitude ?: glance.location?.latitude
-    val longitude = prefs.weatherPlace?.longitude ?: glance.location?.longitude
-    val sun =
-        remember(now.toLocalDate(), latitude, longitude) { sunMinutes(now.toLocalDate(), zone, latitude, longitude) }
-    // El acento de día es el elegido arriba, sin el paso del día encima.
-    val day = accentColorOf(prefs)
     val customNight = prefs.customNightAccent
-    // Mientras se mueve un deslizador del tono propio, la franja pinta el del dedo, aún sin guardar.
-    val nightDraft by context.settings.nightDraft.collectAsStateWithLifecycle()
-    val night = nightDraft?.let { nightAccentColor(CUSTOM_ACCENT, it) }
-        ?: nightAccentColor(prefs.nightAccent, customNight)
-    val strip =
-        remember(day, night, sun) {
-            dayStrip(day.toArgb(), night.toArgb(), sun, AlisioTokens.Background.toArgb(), step = STRIP_STEP_MINUTES)
-        }
     // Cerrado al entrar aunque el propio sea el elegido: con el editor del acento de día abierto encima,
     // dos editores seguidos alargarían la página. Tocar el círculo propio lo abre.
     var editingNight by remember { mutableStateOf(false) }
@@ -381,7 +357,6 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
     val chosenNight = nightAccentIndex(prefs.nightAccent, customNight, AlisioTokens.Accents.size)
     // El propio se pinta ya legible, como lo aplica nightAccent: un marino oscuro se ve aclarado.
     val customShown = customNight?.let { nightAccentColor(CUSTOM_ACCENT, it).toArgb() }
-    Note(stringResource(R.string.settings_day_accent_night))
     Row(Modifier.padding(horizontal = AlisioTokens.Outset - (AlisioTokens.MinTouch - AccentSwatchSize) / 2)) {
         AlisioTokens.Accents.forEachIndexed { index, color ->
             // El mismo tono que el de día no tendría nada que cambiar: se ve apagado y lo dice.
@@ -423,6 +398,46 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
             autoLegible = true
         )
     }
+}
+
+/**
+ * El color del día: el interruptor y, encendido, el tono de la noche (los cuatro de la paleta o uno
+ * propio, con el mismo editor que el acento: [CustomAccentEditor]) y la
+ * franja de las 24 horas con el acento de cada tramo, la hora de ahora marcada y, debajo, la escala de
+ * horas, qué tono manda ahora y hasta cuándo, y la salida y la puesta del sol de este sitio.
+ */
+@Composable
+internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
+    val prefs = context.prefs
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_day_accent)),
+        leadingIcon = R.drawable.ic_twilight,
+        subtitle = stringResource(R.string.settings_day_accent_hint),
+        subtitleLines = 2,
+        checked = prefs.dayAccent,
+        onClick = { context.settings.toggleDayAccent() }
+    )
+    if (!prefs.dayAccent) return
+    val glance by home.glance.collectAsStateWithLifecycle()
+    val now = rememberNow()
+    val zone = ZoneId.systemDefault()
+    val latitude = prefs.weatherPlace?.latitude ?: glance.location?.latitude
+    val longitude = prefs.weatherPlace?.longitude ?: glance.location?.longitude
+    val sun =
+        remember(now.toLocalDate(), latitude, longitude) { sunMinutes(now.toLocalDate(), zone, latitude, longitude) }
+    // El acento de día es el elegido arriba, sin el paso del día encima.
+    val day = accentColorOf(prefs)
+    val customNight = prefs.customNightAccent
+    // Mientras se mueve un deslizador del tono propio, la franja pinta el del dedo, aún sin guardar.
+    val nightDraft by context.settings.nightDraft.collectAsStateWithLifecycle()
+    val night = nightDraft?.let { nightAccentColor(CUSTOM_ACCENT, it) }
+        ?: nightAccentColor(prefs.nightAccent, customNight)
+    val strip =
+        remember(day, night, sun) {
+            dayStrip(day.toArgb(), night.toArgb(), sun, AlisioTokens.Background.toArgb(), step = STRIP_STEP_MINUTES)
+        }
+    Note(stringResource(R.string.settings_day_accent_night))
+    NightToneChooser(context, day, night)
     val minute = now.hour * 60 + now.minute
     Canvas(
         Modifier
@@ -496,7 +511,7 @@ private fun StripHourMarks(prefs: Prefs) {
 }
 
 /** El acento elegido en la paleta o el propio, sin el color del día: es el tono de día. */
-private fun accentColorOf(prefs: Prefs): Color = accentColor(prefs.accent, prefs.customAccent)
+internal fun accentColorOf(prefs: Prefs): Color = accentColor(prefs.accent, prefs.customAccent)
 
 /**
  * Fondos que rotan: la carpeta (elegirla enciende el cambio diario), el interruptor y la vista
