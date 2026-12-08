@@ -102,6 +102,7 @@ import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.initials
 import dev.jesusmolano.alisio.core.people.personKey
 import dev.jesusmolano.alisio.core.search.FallbackTarget
+import dev.jesusmolano.alisio.core.search.SearchRecents
 import dev.jesusmolano.alisio.core.search.highlightRuns
 import dev.jesusmolano.alisio.core.search.visibleOutputs
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
@@ -285,6 +286,9 @@ fun SearchScreen(
         viewModel.onOpened()
         val openedAt = SystemClock.uptimeMillis()
         TouchTrace.mark("barra abierta")
+        // Sin teclado al abrir, el campo tampoco recibe el foco: con él, Compose sacaría el teclado
+        // igualmente. Un toque en el campo da el foco y saca el teclado.
+        if (!prefs.searchKeyboardOnOpen) return@LaunchedEffect
         focusRequester.requestFocus()
         // Sin el foco de la ventana el sistema descarta la petición del teclado. Justo al volver al
         // Inicio la barra puede abrirse antes de que la ventana lo recupere: se pide al tenerlo.
@@ -666,7 +670,7 @@ fun SearchScreen(
                             )
                         }
                     }
-                    recents(state, photos, onOpen = ::open, onAppMenu = onAppMenu) { person ->
+                    recents(state, prefs.searchRecents, photos, onOpen = ::open, onAppMenu = onAppMenu) { person ->
                         PersonActions(person, ::channelsOf, whatsappIcon, ::contact)
                     }
                     if (!contactsGranted) {
@@ -870,15 +874,19 @@ private fun SearchSource.appIcon(packageName: String): Bitmap? = index.firstNotN
     (item.payload as? Target.App)?.app?.takeIf { it.component.packageName == packageName }?.icon
 }
 
+/** Lo que la barra enseña con el campo vacío; [mode] dice si salen las apps, las personas o nada. */
 private fun LazyListScope.recents(
     state: SearchState,
+    mode: SearchRecents,
     photos: ContactPhotos?,
     onOpen: (Target) -> Unit,
     onAppMenu: (AppEntry) -> Unit,
     personActions: @Composable RowScope.(Person) -> Unit
 ) {
-    items(state.recents.size, key = { state.recents[it].key.toString() }) { index ->
-        val app = state.recents[index]
+    val apps = if (mode.showsApps) state.recents else emptyList()
+    val people = if (mode.showsPeople) state.recentPeople else emptyList()
+    items(apps.size, key = { apps[it].key.toString() }) { index ->
+        val app = apps[index]
         ItemRow(
             title = AnnotatedString(app.label),
             icon = app.icon,
@@ -887,9 +895,9 @@ private fun LazyListScope.recents(
             onClick = { onOpen(Target.App(app)) }
         )
     }
-    if (state.recents.isNotEmpty()) item { SectionLabel(stringResource(R.string.search_section_recents)) }
-    items(state.recentPeople.size, key = { personKey(state.recentPeople[it].lookupKey) }) { index ->
-        val person = state.recentPeople[index]
+    if (apps.isNotEmpty()) item { SectionLabel(stringResource(R.string.search_section_recents)) }
+    items(people.size, key = { personKey(people[it].lookupKey) }) { index ->
+        val person = people[index]
         ItemRow(
             title = AnnotatedString(person.name),
             icon = rememberContactPhoto(person, photos),
@@ -898,7 +906,7 @@ private fun LazyListScope.recents(
             onClick = { onOpen(Target.Contact(person)) }
         )
     }
-    if (state.recentPeople.isNotEmpty()) item { SectionLabel(stringResource(R.string.search_section_people)) }
+    if (people.isNotEmpty()) item { SectionLabel(stringResource(R.string.search_section_people)) }
 }
 
 private fun LazyListScope.results(

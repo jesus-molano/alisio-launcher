@@ -255,6 +255,15 @@
     <string name="search_outputs_typing">Al escribir</string>
     <string name="search_outputs_always">Siempre</string>
     <string name="search_outputs_none">Sin resultados</string>
+    <string name="settings_search_recents">Con la barra vacía</string>
+    <string name="recents_apps_people">Apps y personas</string>
+    <string name="recents_people">Personas</string>
+    <string name="recents_none">Nada</string>
+    <string name="settings_recents_skip_dock">Sin las apps del dock</string>
+    <string name="settings_recents_skip_dock_hint">Ya están a un toque en el Inicio, así que su sitio lo ocupan las siguientes</string>
+    <string name="settings_search_keyboard">Teclado al abrir</string>
+    <string name="search_keyboard_open">Al momento</string>
+    <string name="search_keyboard_tap">Al tocar el campo</string>
     <string name="search_section_recents">Recientes</string>
     <string name="search_section_shortcuts">Acciones de apps</string>
     <string name="search_section_settings">Ajustes</string>

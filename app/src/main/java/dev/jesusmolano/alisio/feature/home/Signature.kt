@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.jesusmolano.alisio.R
-import dev.jesusmolano.alisio.core.dock.DOCK_ITEM_SPARE_DP
 import dev.jesusmolano.alisio.core.media.timerRemaining
 import dev.jesusmolano.alisio.core.media.trackProgress
 import dev.jesusmolano.alisio.core.notes.VISIBLE_NOTES
@@ -116,10 +115,14 @@ private const val TIMER_TICK_MILLIS = 10_000L
 
 private val NoteIconGap = 6.dp
 private val FavoriteSize = 44.dp
+
+// Ancho de cada cara con su nombre: con el del dock (52 dp) un nombre de pila como «Samuel» o uno
+// con emoji se cortaba. Las cinco favoritas (MAX_FAVORITES) caben en 384 dp.
+private val FavoriteCellWidth = 72.dp
 private val ChooserLetterGap = 16.dp
 
-/** El borde de la fila de caras: el mismo que el del dock, para que la primera caiga en el filo. */
-private val FavoritesInset = AlisioTokens.Edge - (DockItemWidth - AlisioTokens.DockIconSize) / 2
+/** El borde de la fila de caras: el mismo que el del dock, para que la primera cara caiga en el filo. */
+private val FavoritesInset = AlisioTokens.Edge - (FavoriteCellWidth - FavoriteSize) / 2
 
 /**
  * Las notas del Inicio bajo la hora (bloque «Seña propia»): las dos más recientes y, si hay más,
@@ -266,7 +269,7 @@ internal fun FavoritesRow(
                 onWallpaper = true,
                 modifier =
                     Modifier
-                        .width(FavoriteSize + DOCK_ITEM_SPARE_DP.dp)
+                        .width(FavoriteCellWidth)
                         .then(
                             if (interactive) {
                                 Modifier.combinedClickable(

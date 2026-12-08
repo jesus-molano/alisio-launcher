@@ -35,6 +35,7 @@ import dev.jesusmolano.alisio.core.people.formatFavorites
 import dev.jesusmolano.alisio.core.people.parseFavorites
 import dev.jesusmolano.alisio.core.people.toggleFavorite as toggledFavorites
 import dev.jesusmolano.alisio.core.search.SearchOutputs
+import dev.jesusmolano.alisio.core.search.SearchRecents
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.DEFAULT_NIGHT_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
@@ -111,6 +112,9 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param musicSearch si «pon godsmack» busca y pone eso en la app de música, y si se ofrece ponerlo
  *   cuando la barra no encuentra nada. No usa la red de Alisio: lo hace la app de música.
  * @param searchOutputs cuándo enseña la barra sus salidas (el asistente, Web y Play Store).
+ * @param searchRecents qué recientes enseña la barra con el campo vacío.
+ * @param recentsSkipDock si las apps del dock no salen en esos recientes: ya están a un toque.
+ * @param searchKeyboardOnOpen si la barra pide el teclado al abrirse; apagado, lo saca tocar el campo.
  * @param drawInitial si dibujar una letra en una zona vacía del Inicio abre la app o la persona más
  *   usada con esa inicial.
  * @param hideStatusBar si Alisio oculta la barra de estado; se ve un momento al deslizar desde arriba.
@@ -169,6 +173,9 @@ data class Prefs(
     val currencyRates: Boolean = false,
     val musicSearch: Boolean = true,
     val searchOutputs: SearchOutputs = SearchOutputs.WHILE_TYPING,
+    val searchRecents: SearchRecents = SearchRecents.APPS_AND_PEOPLE,
+    val recentsSkipDock: Boolean = false,
+    val searchKeyboardOnOpen: Boolean = true,
     // Apagado de serie: reconocer una letra abre una app al momento, y un arco o un deslizar curvo
     // podría tomarse por letra (IDEAS §0, que no se abra nada sin querer).
     val drawInitial: Boolean = false,
@@ -275,6 +282,9 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         currencyRates = stored[CURRENCY_RATES] ?: false,
         musicSearch = stored[MUSIC_SEARCH] ?: true,
         searchOutputs = SearchOutputs.parse(stored[SEARCH_OUTPUTS]),
+        searchRecents = SearchRecents.parse(stored[SEARCH_RECENTS]),
+        recentsSkipDock = stored[RECENTS_SKIP_DOCK] ?: false,
+        searchKeyboardOnOpen = stored[SEARCH_KEYBOARD_ON_OPEN] ?: true,
         drawInitial = stored[DRAW_INITIAL] ?: false,
         liveIcons = stored[LIVE_ICONS] ?: false,
         hideStatusBar = stored[HIDE_STATUS_BAR] ?: false,
@@ -483,6 +493,12 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     fun toggleMusicSearch() = write { it[MUSIC_SEARCH] = !(it[MUSIC_SEARCH] ?: true) }
 
     fun setSearchOutputs(outputs: SearchOutputs) = write { it[SEARCH_OUTPUTS] = outputs.id }
+
+    fun setSearchRecents(recents: SearchRecents) = write { it[SEARCH_RECENTS] = recents.id }
+
+    fun toggleRecentsSkipDock() = write { it[RECENTS_SKIP_DOCK] = !(it[RECENTS_SKIP_DOCK] ?: false) }
+
+    fun toggleSearchKeyboardOnOpen() = write { it[SEARCH_KEYBOARD_ON_OPEN] = !(it[SEARCH_KEYBOARD_ON_OPEN] ?: true) }
 
     // Sin guardar vale apagado, como al leerlo: con «?: true» el primer toque no la encendía.
     fun toggleDrawInitial() = write { it[DRAW_INITIAL] = !(it[DRAW_INITIAL] ?: false) }
@@ -703,6 +719,9 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val CURRENCY_RATES = bool("currency_rates")
         val MUSIC_SEARCH = bool("music_search")
         val SEARCH_OUTPUTS = text("search_outputs")
+        val SEARCH_RECENTS = text("search_recents")
+        val RECENTS_SKIP_DOCK = bool("recents_skip_dock")
+        val SEARCH_KEYBOARD_ON_OPEN = bool("search_keyboard_on_open")
         val DRAW_INITIAL = bool("draw_initial")
         val LIVE_ICONS = bool("live_icons")
         val HIDE_STATUS_BAR = bool("hide_status_bar")

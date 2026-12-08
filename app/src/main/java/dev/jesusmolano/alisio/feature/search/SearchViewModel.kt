@@ -47,6 +47,7 @@ import dev.jesusmolano.alisio.core.people.withoutContacts
 import dev.jesusmolano.alisio.core.search.IndexItem
 import dev.jesusmolano.alisio.core.search.Usage
 import dev.jesusmolano.alisio.core.search.mostRecentKeys
+import dev.jesusmolano.alisio.core.search.recentApps
 import dev.jesusmolano.alisio.core.search.search
 import dev.jesusmolano.alisio.core.search.toSections
 import dev.jesusmolano.alisio.core.search.withoutRepeated
@@ -63,6 +64,8 @@ import dev.jesusmolano.alisio.data.contacts.Person
 import dev.jesusmolano.alisio.data.currency.CurrencyRatesSource
 import dev.jesusmolano.alisio.data.db.Forgotten
 import dev.jesusmolano.alisio.data.history.LaunchHistory
+import dev.jesusmolano.alisio.data.home.SlotConfig
+import dev.jesusmolano.alisio.data.home.dockAppKeys
 import dev.jesusmolano.alisio.data.media.MusicStarter
 import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
@@ -77,10 +80,12 @@ import java.time.ZonedDateTime
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -243,7 +248,9 @@ class SearchViewModel(
     private val music: MusicStarter,
     private val currencyRates: CurrencyRatesSource,
     private val text: (Int) -> String,
-    private val playsFromSearch: (packageName: String) -> Boolean
+    private val playsFromSearch: (packageName: String) -> Boolean,
+    dock: Flow<List<SlotConfig>?>,
+    recentsSkipDock: Flow<Boolean>
 ) : ViewModel() {
     /** Los tipos de cambio guardados; la pantalla los pasa a [search] y vuelve a buscar si cambian. */
     val rates: StateFlow<DatedRates?> = currencyRates.rates
@@ -315,12 +322,12 @@ class SearchViewModel(
         }
 
     private val recents =
-        combine(appsRepository.apps, history.openings) { apps, openings ->
+        combine(appsRepository.apps, history.openings, dock, recentsSkipDock) { apps, openings, slots, skipDock ->
             // Una app oculta no sale en Recientes aunque se haya abierto, ni una que el sistema pide no
             // sugerir (docs/IDEAS.md §2.8).
             val byKey =
                 apps.orEmpty().filterNot { it.hidden || it.hideFromSuggestions }.associateBy { it.key.toString() }
-            openings.mostRecentKeys().mapNotNull(byKey::get).take(RECENT_APPS)
+            recentApps(openings, byKey, slots.orEmpty().dockAppKeys(), skipDock, RECENT_APPS)
         }
 
     private val recentPeople =
@@ -757,7 +764,10 @@ class SearchViewModel(
                     container.currencyRates,
                     // El contexto de la aplicación: sus recursos siguen el idioma actual del sistema.
                     context::getString,
-                    context::supportsPlayFromSearch
+                    context::supportsPlayFromSearch,
+                    container.homeConfig.dock,
+                    // Sin leer aún las preferencias vale su valor de serie: Recientes no espera al disco.
+                    container.settings.prefs.map { it?.recentsSkipDock ?: false }.distinctUntilChanged()
                 )
             }
         }

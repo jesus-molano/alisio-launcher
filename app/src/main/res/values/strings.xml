@@ -258,6 +258,15 @@
     <string name="search_outputs_typing">While typing</string>
     <string name="search_outputs_always">Always</string>
     <string name="search_outputs_none">When nothing matches</string>
+    <string name="settings_search_recents">When empty</string>
+    <string name="recents_apps_people">Apps and people</string>
+    <string name="recents_people">People</string>
+    <string name="recents_none">Nothing</string>
+    <string name="settings_recents_skip_dock">Skip dock apps</string>
+    <string name="settings_recents_skip_dock_hint">They are already one tap away on Home, so the next ones take their place</string>
+    <string name="settings_search_keyboard">Keyboard on open</string>
+    <string name="search_keyboard_open">Right away</string>
+    <string name="search_keyboard_tap">On tapping the field</string>
     <string name="search_section_recents">Recent</string>
     <string name="search_section_apps" translatable="false">Apps</string>
     <string name="search_section_shortcuts">App actions</string>

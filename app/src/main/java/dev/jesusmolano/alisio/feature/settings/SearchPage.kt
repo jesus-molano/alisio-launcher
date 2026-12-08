@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -29,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.search.FallbackTarget
 import dev.jesusmolano.alisio.core.search.SearchOutputs
+import dev.jesusmolano.alisio.core.search.SearchRecents
 import dev.jesusmolano.alisio.core.search.visibleOutputs
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
@@ -119,6 +122,23 @@ internal fun SearchPage(context: SettingsContext, contacts: ContactsRepository) 
         onClick = { settings.toggleClipboardActions() }
     )
     ClipboardPreview()
+
+    SectionLabel(stringResource(R.string.settings_search_recents))
+    RecentsChoices(prefs.searchRecents, settings::setSearchRecents)
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_recents_skip_dock)),
+        leadingIcon = R.drawable.ic_home,
+        subtitle = stringResource(R.string.settings_recents_skip_dock_hint),
+        subtitleLines = 2,
+        checked = prefs.recentsSkipDock,
+        // Sin apps en Recientes no hay nada que saltar.
+        enabled = prefs.searchRecents.showsApps,
+        onClick = { settings.toggleRecentsSkipDock() }
+    )
+    Note(stringResource(R.string.settings_search_keyboard))
+    KeyboardChoices(prefs.searchKeyboardOnOpen) { show ->
+        if (show != prefs.searchKeyboardOnOpen) settings.toggleSearchKeyboardOnOpen()
+    }
 
     SectionLabel(stringResource(R.string.settings_section_people))
     if (!access.contacts) {
@@ -300,6 +320,114 @@ private fun MiniBar(case: MiniCase, chips: Int, modifier: Modifier = Modifier) {
 }
 
 private const val OUTPUT_COUNT = 3
+
+private val RecentsPreviewHeight = 64.dp
+private val MiniIconSize = 8.dp
+private val MiniKeyboardHeight = 22.dp
+private const val MINI_ROWS = 2
+private const val MINI_KEY_ROWS = 3
+private const val MINI_KEYS = 6
+
+/**
+ * Qué enseña la barra con el campo vacío. Cada tesela la dibuja a escala, de arriba abajo como sale
+ * (la lista va anclada al campo): personas (iconos redondos), apps (iconos cuadrados) y el campo.
+ */
+@Composable
+private fun RecentsChoices(current: SearchRecents, onChoose: (SearchRecents) -> Unit) {
+    ChoiceRow(SearchRecents.entries.size, shown = current.ordinal) { tile ->
+        SearchRecents.entries.forEach { mode ->
+            PreviewChoice(
+                label =
+                    stringResource(
+                        when (mode) {
+                            SearchRecents.APPS_AND_PEOPLE -> R.string.recents_apps_people
+                            SearchRecents.PEOPLE -> R.string.recents_people
+                            SearchRecents.NONE -> R.string.recents_none
+                        }
+                    ),
+                selected = mode == current,
+                onClick = { onChoose(mode) },
+                modifier = tile,
+                previewHeight = RecentsPreviewHeight,
+                backdrop = Modifier.background(AlisioTokens.Background)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().height(RecentsPreviewHeight),
+                    verticalArrangement = Arrangement.spacedBy(MiniGap, Alignment.Bottom)
+                ) {
+                    if (mode.showsPeople) repeat(MINI_ROWS) { MiniRecentRow(CircleShape) }
+                    if (mode.showsApps) repeat(MINI_ROWS) { MiniRecentRow(MiniRowShape) }
+                    MiniField()
+                }
+            }
+        }
+    }
+}
+
+/** Una fila de Recientes en miniatura: el icono con [iconShape] y un trazo donde iría el nombre. */
+@Composable
+private fun MiniRecentRow(iconShape: Shape) {
+    Row(
+        Modifier.fillMaxWidth().height(MiniRowHeight).padding(horizontal = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(MiniIconSize).background(AlisioTokens.TextTertiary, iconShape))
+        Box(Modifier.fillMaxWidth(0.6f).height(2.dp).background(AlisioTokens.TextSecondary))
+    }
+}
+
+@Composable
+private fun MiniField() {
+    Box(Modifier.fillMaxWidth().height(MiniFieldHeight).background(AlisioTokens.Fill, AlisioTokens.PillShape))
+}
+
+/**
+ * Si la barra saca el teclado al abrirse. Las dos teselas dibujan la barra vacía a escala: con el
+ * teclado debajo o sin él, con la lista bajada hasta el pie.
+ */
+@Composable
+private fun KeyboardChoices(current: Boolean, onChoose: (Boolean) -> Unit) {
+    ChoiceRow(2) { tile ->
+        listOf(true, false).forEach { show ->
+            PreviewChoice(
+                label =
+                    stringResource(if (show) R.string.search_keyboard_open else R.string.search_keyboard_tap),
+                selected = show == current,
+                onClick = { onChoose(show) },
+                modifier = tile,
+                previewHeight = RecentsPreviewHeight,
+                backdrop = Modifier.background(AlisioTokens.Background)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().height(RecentsPreviewHeight),
+                    verticalArrangement = Arrangement.spacedBy(MiniGap, Alignment.Bottom)
+                ) {
+                    repeat(MINI_ROWS) { MiniRecentRow(MiniRowShape) }
+                    MiniField()
+                    if (show) MiniKeyboard()
+                }
+            }
+        }
+    }
+}
+
+/** El teclado en miniatura: unas filas de teclas. */
+@Composable
+private fun MiniKeyboard() {
+    Column(
+        Modifier.fillMaxWidth().height(MiniKeyboardHeight),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        repeat(MINI_KEY_ROWS) {
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                repeat(MINI_KEYS) {
+                    Box(Modifier.weight(1f).fillMaxHeight().background(AlisioTokens.Fill, MiniRowShape))
+                }
+            }
+        }
+    }
+}
 
 /**
  * El avatar de una persona: su foto de la agenda o sus iniciales. La tesela «Foto» enseña la de la

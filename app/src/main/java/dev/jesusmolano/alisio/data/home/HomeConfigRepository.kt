@@ -29,6 +29,15 @@ sealed interface SlotConfig {
     ) : SlotConfig
 }
 
+/** Las claves de todas las apps del dock, también las de dentro de una pila: las que están a un toque. */
+fun List<SlotConfig>.dockAppKeys(): Set<String> = flatMapTo(HashSet()) { slot ->
+    when (slot) {
+        SlotConfig.Empty -> emptyList()
+        is SlotConfig.App -> listOf(slot.appKey)
+        is SlotConfig.Stack -> slot.appKeys
+    }
+}
+
 /** Cómo se dibuja el icono de una pila. [id] es lo que se guarda. */
 enum class StackIcon(val id: String) {
     /** Como una carpeta: sus cuatro primeras apps en miniatura. */

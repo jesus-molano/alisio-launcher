@@ -1015,6 +1015,14 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 
 **E9 · Correcciones de la revisión.** El correo dentro de una frase solo se busca hasta 300 caracteres, el mismo tope que un aviso de envío: un párrafo con una firma «… ana@empresa.es» vuelve a ofrecer preguntar al asistente. SEUR ya no toma por código un número con forma de teléfono español (9 cifras desde 6, 7, 8 o 9). TalkBack anuncia la acción de la fila del portapapeles: «Preguntar» con un texto largo, «Escribir» con un correo, «Llamar» con un teléfono y «Abrir» en el resto. El teléfono de la vista previa de Ajustes («600 12 34 56») se deja con formato español a propósito: el dueño vive en España. **Pendiente para E11:** decidir si preguntar al asistente por un texto largo pasa por `pause.open` o se acepta fuera de la pausa, y apuntarlo en su lista de rutas. **Por probar en el S26:** con TalkBack, la fila de un texto largo dice «Preguntar»; copiar un párrafo largo con un correo al final ofrece preguntar, no escribir.
 
+**E10 · Barra vacía a tu manera.**
+
+- **Qué hace:** tres opciones en Búsqueda → «Con la barra vacía». `searchRecents` (apps y personas, de serie; solo personas; nada), `recentsSkipDock` (apagado: las apps del dock, también las de una pila, no salen en Recientes y dejan sitio a las siguientes) y `searchKeyboardOnOpen` (encendido). Las tres con vista previa en teselas: la barra a escala y el teclado en miniatura.
+- **Lógica pura:** `core/search/RecentApps.kt` (`recentApps`, `SearchRecents`), con `RecentAppsTest`. `SlotConfig.dockAppKeys()` (`HomeConfigRepository.kt`) junta las claves del dock y la usan Ahora (`HomeViewModel`) y Recientes (`SearchViewModel`, que recibe el dock y el interruptor como `Flow`).
+- **Teclado:** apagado, la barra no pide el foco al abrir: con el foco Compose sacaría el teclado igualmente. El resto de la lógica de P1 (esperar al foco de la ventana y un reintento) no cambia y solo corre con la opción encendida.
+- **Favoritas:** la celda de cada cara pasa de 52 a 72 dp (`FavoriteCellWidth`, `Signature.kt`), y el borde se recalcula para que la primera cara siga en el filo del dock. No se usó `DockLabel` en dos líneas: con el ancho basta para un nombre de pila y no cambia el alto de la fila.
+- **Por probar en el S26:** la captura 01_empty con cada modo; «Samuel» o un nombre con emoji entero bajo su cara, con cinco favoritas en 384 dp; sin teclado al abrir, un toque en el campo lo saca a la primera (teclado de Samsung) y Enter con el campo vacío no hace nada raro; con «Sin las apps del dock», ninguna app del dock ni de una pila sale en Recientes.
+
 ## 12. Referencias
 
 - [LauncherApps](https://developer.android.com/reference/android/content/pm/LauncherApps): quién puede leer los accesos directos de otras apps.

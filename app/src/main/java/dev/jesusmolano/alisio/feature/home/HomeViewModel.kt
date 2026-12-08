@@ -64,6 +64,7 @@ import dev.jesusmolano.alisio.data.home.IconGestureRepository
 import dev.jesusmolano.alisio.data.home.SlotConfig
 import dev.jesusmolano.alisio.data.home.StackIcon
 import dev.jesusmolano.alisio.data.home.SwipeTarget
+import dev.jesusmolano.alisio.data.home.dockAppKeys
 import dev.jesusmolano.alisio.data.media.LiveNow
 import dev.jesusmolano.alisio.data.media.MediaSessions
 import dev.jesusmolano.alisio.data.media.MusicStarter
@@ -567,14 +568,7 @@ class HomeViewModel(
             // una en pausa por Bienestar digital ni una que el sistema pide no sugerir (docs/IDEAS.md §2.8).
             val shown = apps.filterNot { it.hidden || it.suspended || it.hideFromSuggestions }
             val byKey = shown.associateBy { it.key.toString() }
-            val dockKeys =
-                slots.flatMapTo(HashSet()) { slot ->
-                    when (slot) {
-                        SlotConfig.Empty -> emptyList()
-                        is SlotConfig.App -> listOf(slot.appKey)
-                        is SlotConfig.Stack -> slot.appKeys
-                    }
-                }
+            val dockKeys = slots.dockAppKeys()
             val input =
                 NowInput(
                     now = clock.now(),
