@@ -3,7 +3,6 @@ package dev.jesusmolano.alisio.data.now
 import dev.jesusmolano.alisio.core.now.DISMISSALS_FORGET_MILLIS
 import dev.jesusmolano.alisio.core.now.NowFeedback
 import dev.jesusmolano.alisio.core.now.NowRule
-import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.data.db.SuggestionFeedbackDao
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -13,11 +12,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Descartes de las sugerencias de Ahora: con ellos el motor oculta o silencia cada una (§5.5). */
-class NowFeedbackRepository(
-    private val dao: SuggestionFeedbackDao,
-    private val clock: Clock,
-    private val scope: CoroutineScope
-) {
+class NowFeedbackRepository(private val dao: SuggestionFeedbackDao, private val scope: CoroutineScope) {
     val feedback: StateFlow<Map<Pair<NowRule, String>, NowFeedback>> =
         dao.all()
             .map { rows ->
@@ -30,13 +25,14 @@ class NowFeedbackRepository(
             .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     /**
-     * Apunta un descarte más de esa sugerencia, con la hora de ahora; si el anterior es de hace más
-     * de un mes, cuenta como el primero (`nextDismissals`). Devuelve cómo deshacerlo: el
-     * contador y la hora vuelven a lo que había, y la sugerencia puede salir otra vez.
+     * Apunta un descarte más de esa sugerencia a la hora [at]; si el anterior es de hace más de un
+     * mes, cuenta como el primero (`nextDismissals`). [at] la pone quien llama, la misma con la que
+     * cuenta si el descarte silencia. Devuelve cómo deshacerlo: el contador y la hora vuelven a lo
+     * que había, y la sugerencia puede salir otra vez.
      */
-    fun dismiss(rule: NowRule, key: String): () -> Unit {
+    fun dismiss(rule: NowRule, key: String, at: Long): () -> Unit {
         val before = feedback.value[rule to key]
-        scope.launch { dao.addDismissal(rule.id, key, clock.now(), DISMISSALS_FORGET_MILLIS) }
+        scope.launch { dao.addDismissal(rule.id, key, at, DISMISSALS_FORGET_MILLIS) }
         return {
             scope.launch {
                 if (before == null) {

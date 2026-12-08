@@ -109,7 +109,7 @@ class AppContainer(context: Context) {
     val usageAccess = UsageAccess(context, clock)
     val glance = GlanceRepository(context, settings.prefs, usageAccess, clock, appScope)
     val contacts = ContactsRepository(context, appScope)
-    val nowFeedback = NowFeedbackRepository(database.suggestionFeedback(), clock, appScope)
+    val nowFeedback = NowFeedbackRepository(database.suggestionFeedback(), appScope)
     val forgotten = ForgottenRepository(database.forgotten(), clock, appScope)
     val backup = BackupRepository(context, database.backup(), settings, customImages, appsRepository)
     val notificationAccess = NotificationAccess(context)

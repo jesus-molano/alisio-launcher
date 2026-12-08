@@ -602,8 +602,9 @@ fun HomeScreen(
                 now?.let { (suggestion, app) ->
                     val musicArt by viewModel.musicArt.collectAsStateWithLifecycle()
                     val resumesMusic = suggestion.rule == NowRule.MUSIC
-                    NowFade(fresh = nowFresh) {
+                    NowFade(fresh = nowFresh) { fresh ->
                         NowCard(
+                            enabled = fresh,
                             suggestion = suggestion,
                             app = app,
                             // Solo la carátula de esa app: la de otra diría que se reanuda otra cosa.
@@ -1815,37 +1816,27 @@ private fun StackOrder(apps: List<AppEntry>, onReorder: (List<AppEntry>) -> Unit
 
 /**
  * La placa de Ahora al volver al Inicio. Mientras [fresh] es falso (la sugerencia es la de antes de
- * salir y aún no se ha mirado qué se abrió fuera), se queda en su sitio con alfa 0, sin toques ni
- * TalkBack, para no enseñar la vieja ni mover el reproductor y el dock. Con el cálculo nuevo aparece
- * con un fundido; si ya no hay sugerencia, quien la llama la quita. La alfa va en `graphicsLayer`: el
- * fundido no recompone ni vuelve a medir (docs/IDEAS.md §3.1).
+ * salir y aún no se ha mirado qué se abrió fuera), se queda en su sitio con alfa 0 y sin TalkBack,
+ * para no enseñar la vieja ni mover el reproductor y el dock; [content] recibe si ya está al día para
+ * apagar sus toques, y así un gesto del Inicio que empiece ahí sigue llegando a su sitio. Con el
+ * cálculo nuevo aparece con un fundido; si ya no hay sugerencia, quien la llama la quita. La alfa va
+ * en `graphicsLayer`: el fundido no recompone ni vuelve a medir (docs/IDEAS.md §3.1).
  */
 @Composable
-private fun NowFade(fresh: State<Boolean>, content: @Composable () -> Unit) {
+private fun NowFade(fresh: State<Boolean>, content: @Composable (fresh: Boolean) -> Unit) {
     val isFresh = fresh.value
     val alpha = remember { Animatable(if (isFresh) 1f else 0f) }
     LaunchedEffect(isFresh) {
         if (isFresh) alpha.animateTo(1f, AlisioMotion.standard()) else alpha.snapTo(0f)
     }
-    val waiting =
-        if (isFresh) {
-            Modifier
-        } else {
-            Modifier
-                .clearAndSetSemantics {}
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-                    }
-                }
-        }
-    Box(Modifier.graphicsLayer { this.alpha = alpha.value }.then(waiting)) { content() }
+    val waiting = if (isFresh) Modifier else Modifier.clearAndSetSemantics {}
+    Box(Modifier.graphicsLayer { this.alpha = alpha.value }.then(waiting)) { content(isFresh) }
 }
 
 /**
  * Placa de Ahora: una sola sugerencia con su motivo. Tocarla abre la app; el aspa la oculta seis
  * horas (la app, con cualquier regla), y al tercer descarte no vuelve a salir. No lleva la palabra
- * «Ahora» a la vista: va en lo que lee TalkBack.
+ * «Ahora» a la vista: va en lo que lee TalkBack. Con [enabled] apagado no atiende toques.
  */
 @Composable
 internal fun NowCard(
@@ -1855,7 +1846,8 @@ internal fun NowCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     onExplain: (() -> Unit)? = null,
-    art: Bitmap? = null
+    art: Bitmap? = null,
+    enabled: Boolean = true
 ) {
     val reason =
         when (suggestion.rule) {
@@ -1889,14 +1881,16 @@ internal fun NowCard(
         reason = reason,
         onOpen = onOpen,
         onLongPress = onExplain,
-        modifier = modifier
+        modifier = modifier,
+        enabled = enabled
     ) {
         RoundIconButton(
             R.drawable.ic_close,
             stringResource(R.string.now_dismiss),
             LocalHomePlate.current.secondary,
             onDismiss,
-            iconSize = 20.dp
+            iconSize = 20.dp,
+            enabled = enabled
         )
     }
 }
@@ -1951,6 +1945,7 @@ private fun NowPlate(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
     onLongPress: (() -> Unit)? = null,
+    enabled: Boolean = true,
     trailing: @Composable () -> Unit = {}
 ) {
     val shape = AlisioTokens.CardShape
@@ -1963,6 +1958,7 @@ private fun NowPlate(
                 .clip(shape)
                 .background(LocalHomePlate.current.fill, shape)
                 .combinedClickable(
+                    enabled = enabled,
                     role = Role.Button,
                     onLongClickLabel = stringResource(R.string.now_why),
                     onLongClick = onLongPress,

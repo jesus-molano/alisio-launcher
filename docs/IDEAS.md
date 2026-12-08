@@ -106,6 +106,11 @@ El orden va de más valor por esfuerzo a menos. Todas pasan las dos críticas, a
 - **Trazo con segundo eje (A8):** subir dentro de la rejilla ya significa «la app de arriba». Se confunde, nadie lo encuentra sin explicación y aumenta los errores en un gesto que se hace sin mirar.
 - **Dial sobre la cifra (A17):** escribir «temporizador 10» es más rápido y exacto. El dial choca con el desplazamiento y con el teclado abierto.
 - **Iconos sin capa adaptativa con tono dominante (P3):** `AppIcons.drawUniform` ya aplica `LEGACY_INSET` sobre una placa y recorta a la forma común. El tono dominante solo añadiría colores fuera de la paleta.
+- **La carga como señal de Ahora (fase 7, N2):** enchufar el móvil no dice qué app se quiere abrir. Solo añadiría ruido a las reglas.
+- **La Wi‑Fi o la ubicación como señal de Ahora (fase 7, N2):** saber la red o el sitio pide permiso de ubicación (privacidad). Seguir sus cambios sería trabajo continuo en segundo plano (batería, §7). Bluetooth ya cubre el caso del coche.
+- **Rotar sugerencias en Ahora (fase 7, N2):** cambiar de placa con el Inicio a la vista es ruido y pondría otra cosa bajo el dedo. El tic de minuto solo retira lo que caduca.
+- **Guardar en disco el uso visto fuera de Alisio (fase 7, N2):** lo visto en primer plano se lee al volver y vive solo en memoria (privacidad). Leerlo otra vez cuesta poco.
+- **Un ajuste de confianza para Ahora (fase 7, N2):** no es una preferencia: el mínimo de casos (3 de 5 días, 3 conexiones) es parte de la regla. Si acierta poco o molesta, se arregla la regla, y descartar ya sirve para lo demás.
 
 ## 5. Fuentes
 

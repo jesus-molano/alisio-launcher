@@ -158,6 +158,7 @@ fun TextAction(
  *
  * @param container color de un círculo de fondo; sin él, el dibujo va suelto.
  * @param state lo que TalkBack añade tras el nombre cuando el relleno dice algo («Principal»).
+ * @param enabled apagado no atiende toques, pero deja pasar los gestos a quien lo contiene.
  */
 @Composable
 fun RoundIconButton(
@@ -168,13 +169,14 @@ fun RoundIconButton(
     modifier: Modifier = Modifier,
     iconSize: Dp = 24.dp,
     container: Color? = null,
-    state: String? = null
+    state: String? = null,
+    enabled: Boolean = true
 ) {
     Box(
         modifier
             .size(AlisioTokens.MinTouch)
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = description
                 if (state != null) stateDescription = state

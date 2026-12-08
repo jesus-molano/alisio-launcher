@@ -297,6 +297,14 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     val playerEnabled: StateFlow<Boolean?> =
         prefs.map { it?.playerEnabled }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** Si el Inicio enseña Ahora; `null` hasta leer el disco. Lo usa el tic de minuto de la placa. */
+    val nowEnabled: StateFlow<Boolean?> =
+        prefs.map { it?.nowEnabled }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Si Ahora enseña lo que está en curso antes que la sugerencia; `null` hasta leer el disco. */
+    val liveNowEnabled: StateFlow<Boolean?> =
+        prefs.map { it?.liveNow }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
+
     /** La app de música elegida a mano: solo esa gana a otros audios en el reproductor. */
     val chosenMusicApp: StateFlow<String?> =
         prefs.map { it?.musicApp }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)

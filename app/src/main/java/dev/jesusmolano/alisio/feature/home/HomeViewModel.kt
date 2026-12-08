@@ -26,9 +26,12 @@ import dev.jesusmolano.alisio.core.now.NowInput
 import dev.jesusmolano.alisio.core.now.NowMusic
 import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.now.NowSuggestion
+import dev.jesusmolano.alisio.core.now.NowView
+import dev.jesusmolano.alisio.core.now.SeenApps
 import dev.jesusmolano.alisio.core.now.bluetoothCases
+import dev.jesusmolano.alisio.core.now.latestSeen
 import dev.jesusmolano.alisio.core.now.nextDismissals
-import dev.jesusmolano.alisio.core.now.stillSuggested
+import dev.jesusmolano.alisio.core.now.nextNowView
 import dev.jesusmolano.alisio.core.now.suggest
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.channelKey
@@ -80,12 +83,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -121,15 +126,6 @@ sealed interface DockSlot {
  */
 class NowDismissal(val silenced: Boolean, val undo: () -> Unit)
 
-/**
- * Lo que enseña la placa de Ahora.
- *
- * @param shown la sugerencia con su app; `null` sin ninguna.
- * @param fresh si ya está calculada con lo visto fuera de Alisio desde la última salida del Inicio.
- *   Mientras no, la placa se pinta invisible en su sitio: la sugerencia es la de antes de salir.
- */
-class NowView(val shown: Pair<NowSuggestion, AppEntry>?, val fresh: Boolean)
-
 /** Las apps del dock, las de las pilas incluidas, en su orden y sin repetir paquete. */
 fun List<DockSlot>.dockApps(): List<AppEntry> = flatMap { slot ->
     when (slot) {
@@ -161,7 +157,10 @@ class HomeViewModel(
     private val notesSource: NotesRepository,
     private val music: MusicStarter,
     // Si el Inicio enseña el reproductor (`Prefs.playerEnabled`); `null` hasta leer las preferencias.
-    private val playerEnabled: StateFlow<Boolean?>
+    private val playerEnabled: StateFlow<Boolean?>,
+    // `Prefs.nowEnabled` y `Prefs.liveNow`, para el tic de minuto de Ahora; `null` hasta leerlas.
+    private val nowEnabled: StateFlow<Boolean?>,
+    private val liveNowEnabled: StateFlow<Boolean?>
 ) : ViewModel() {
     /** La app de música por defecto; la usan la pieza «Música» y la sugerencia «Reanudar». */
     val musicApp: StateFlow<AppEntry?> = music.app
@@ -328,14 +327,8 @@ class HomeViewModel(
     // así ningún cálculo de Ahora lleva la lectura nueva con lo visto de antes (`nowFreshFrom`).
     private val seen = MutableStateFlow(SeenApps(emptyMap(), 0))
 
-    // Cuántas lecturas de `seen` se han pedido. Una que acaba tarde no pisa a otra más nueva.
+    // Cuántas lecturas de `seen` se han pedido. Una que acaba tarde no pisa a otra más nueva (latestSeen).
     private var seenRequests = 0
-
-    /**
-     * @param at por clave de app, la última vez en primer plano.
-     * @param generation el número de la lectura ([seenRequests] al pedirla).
-     */
-    private class SeenApps(val at: Map<String, Long>, val generation: Int)
 
     /** Lo que puede decir la línea bajo la hora; qué se enseña lo decide el Inicio con la hora de cada minuto. */
     val glance: StateFlow<GlanceData> = glanceSource.data
@@ -625,22 +618,24 @@ class HomeViewModel(
      * La sugerencia de Ahora con su app ([NowView.shown]), o `null` si ninguna regla tiene nada que
      * proponer. Se recalcula al volver al Inicio y al cambiar lo que la alimenta (también al conectar
      * o desconectar un dispositivo de audio Bluetooth). Con el Inicio a la vista, el tic de minuto
-     * solo la retira cuando caduca (`stillSuggested`): nunca pone otra bajo el dedo.
+     * solo la retira cuando caduca, y al volver la placa de antes espera sin cambiar ([nextNowView]).
      *
      * También `null` mientras no se sepa qué suena: en frío, proponer antes de escuchar las sesiones
      * sacaría la app que ya suena y la placa se iría al instante.
      */
-    val now: StateFlow<NowView> =
-        combine(nowComputed, nowClock, nowFreshFrom) { computed, at, freshFrom ->
-            val fresh = computed.generation >= freshFrom
-            val input = computed.input
-            // Mientras espera su cálculo nuevo, la placa conserva su sitio: retirarla movería el pie.
-            val shown =
-                computed.shown?.takeIf { (suggestion, _) ->
-                    !fresh || input == null || stillSuggested(input, suggestion, at)
-                }
-            NowView(shown, fresh)
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, NowView(null, fresh = true))
+    val now: StateFlow<NowView<AppEntry>> =
+        combine(nowComputed, nowClock, nowFreshFrom) { computed, at, freshFrom -> Triple(computed, at, freshFrom) }
+            .scan(NowView<AppEntry>(null, fresh = true)) { previous, (computed, at, freshFrom) ->
+                nextNowView(previous, computed.shown, computed.input, computed.generation, freshFrom, at)
+            }.distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.Eagerly, NowView(null, fresh = true))
+
+    // Si el tic de minuto sirve de algo: hay placa de sugerencia y el Inicio la enseña, igual que
+    // HomeScreen (Ahora encendido y, con «En curso» encendido, nada en curso delante).
+    private val nowTickWanted =
+        combine(now, nowEnabled, liveNowEnabled, live) { view, enabled, liveEnabled, current ->
+            view.shown != null && enabled == true && !(liveEnabled == true && current != null)
+        }.distinctUntilChanged()
 
     /**
      * El Inicio vuelve a estar a la vista: se recalcula la sugerencia para la hora de ahora, el
@@ -659,22 +654,26 @@ class HomeViewModel(
                 apps.mapNotNull { app ->
                     byPackage[app.component.packageName]?.let { app.key.toString() to it }
                 }.toMap()
-            seen.update { if (it.generation > generation) it else SeenApps(at, generation) }
+            seen.update { latestSeen(it, SeenApps(at, generation)) }
         }
     }
 
     /**
      * El Inicio se ve (`onStart`): un tic cada minuto en punto retira la sugerencia que caduque con
-     * él a la vista. Solo mientras se ve: Alisio no trabaja en segundo plano (§7).
+     * él a la vista. Solo mientras se ve (Alisio no trabaja en segundo plano, §7) y solo con una
+     * placa que retirar: sin ella, cada tic volvería a calcular la sugerencia para nada.
      */
     fun onHomeStarted() {
         if (nowClockJob?.isActive == true) return
         nowClockJob =
             viewModelScope.launch {
-                while (true) {
-                    val at = clock.now()
-                    nowClock.value = at
-                    delay(MINUTE_MILLIS - at % MINUTE_MILLIS)
+                nowTickWanted.collectLatest { wanted ->
+                    if (!wanted) return@collectLatest
+                    while (true) {
+                        val at = clock.now()
+                        nowClock.value = at
+                        delay(MINUTE_MILLIS - at % MINUTE_MILLIS)
+                    }
                 }
             }
     }
@@ -702,9 +701,11 @@ class HomeViewModel(
     /** Descarta la sugerencia y dice qué pasa con ella, para contarlo junto a «Deshacer». */
     fun dismissNow(suggestion: NowSuggestion): NowDismissal {
         val before = nowFeedback.feedback.value[suggestion.rule to suggestion.appKey]
-        // La misma cuenta que el DAO: un descarte de hace más de un mes ya no suma para el silencio.
-        val dismissals = nextDismissals(before?.dismissals ?: 0, before?.lastDismissedAt, clock.now())
-        val undo = nowFeedback.dismiss(suggestion.rule, suggestion.appKey)
+        // La misma cuenta que el DAO, con la misma hora: un descarte de hace más de un mes ya no suma
+        // para el silencio, y con dos horas distintas el aviso podría no coincidir con lo guardado.
+        val at = clock.now()
+        val dismissals = nextDismissals(before?.dismissals ?: 0, before?.lastDismissedAt, at)
+        val undo = nowFeedback.dismiss(suggestion.rule, suggestion.appKey, at)
         return NowDismissal(silenced = dismissals >= DISMISSALS_TO_SILENCE, undo = undo)
     }
 
@@ -865,7 +866,9 @@ class HomeViewModel(
                     container.contacts,
                     container.notes,
                     container.music,
-                    container.settings.playerEnabled
+                    container.settings.playerEnabled,
+                    container.settings.nowEnabled,
+                    container.settings.liveNowEnabled
                 )
             }
         }
