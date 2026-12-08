@@ -1,7 +1,6 @@
 package dev.jesusmolano.alisio.feature.home
 
 import android.app.PendingIntent
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -2127,7 +2126,8 @@ private fun Context.openNearby(suggestion: NowSuggestion, query: String): Boolea
     return try {
         startActivity(Intent(Intent.ACTION_VIEW, uri.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true
-    } catch (_: ActivityNotFoundException) {
+    } catch (_: RuntimeException) {
+        // Sin app de mapas o una que se niega (SecurityException): que no cierre Alisio, como `open` y `contact`.
         false
     }
 }

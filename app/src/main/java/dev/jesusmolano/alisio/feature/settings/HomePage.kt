@@ -280,7 +280,8 @@ private fun NowNearbyOption(context: SettingsContext) {
         enabled = context.prefs.nowEnabled,
         onClick = {
             context.settings.setNowNearby(!on)
-            if (!on && !access.placeLocation) access.onPlaceLocation {}
+            // También con solo la aproximada: el sistema ofrece pasar a la precisa, que da nombres y distancia.
+            if (!on && !access.preciseLocation) access.onPlaceLocation {}
         }
     )
 }

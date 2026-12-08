@@ -830,9 +830,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val WELCOME_DONE = bool("welcome_done")
         val RETIRED_KEYS = setOf("expense_template")
 
-        // Estado del teléfono, no configuración: ni viaja en la copia ni la copia lo pisa.
-        // El candado también: una copia que lo apagara se saltaría la huella (HIDDEN_LOCK_KEY).
-        val DEVICE_KEYS = setOf(WELCOME_DONE.name, ONBOARDING_SKIPPED.name, HIDDEN_LOCK_KEY)
         val LIVE_NOW = bool("live_now")
         val PAUSE_STATS = bool("pause_stats")
         val DOCK_SLOTS = whole("dock_slots")
@@ -889,5 +886,20 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val NOW_PLACE = bool("now_place")
         val NOW_NEARBY = bool("now_nearby")
         val NOW_CALL_BACK = bool("now_call_back")
+
+        // Estado del teléfono, no configuración: ni viaja en la copia ni la copia lo pisa. Va tras las
+        // claves que nombra (se inicializan en orden).
+        // El candado también: una copia que lo apagara se saltaría la huella (HIDDEN_LOCK_KEY). Y las
+        // reglas de Ahora que usan ubicación o llamadas: cada una se enciende en este teléfono con su
+        // interruptor (PLAN §7), y una copia las encendería sin tocarlo si el permiso ya está dado.
+        val DEVICE_KEYS =
+            setOf(
+                WELCOME_DONE.name,
+                ONBOARDING_SKIPPED.name,
+                HIDDEN_LOCK_KEY,
+                NOW_PLACE.name,
+                NOW_NEARBY.name,
+                NOW_CALL_BACK.name
+            )
     }
 }

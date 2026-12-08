@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.jesusmolano.alisio.core.icons.CustomIcon
+import dev.jesusmolano.alisio.core.lock.LockAction
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
@@ -204,7 +205,8 @@ class MainActivity : ComponentActivity() {
             container.glance.refresh()
             val then = onNowGranted
             onNowGranted = null
-            if (result.values.any { it }) {
+            // Lo que ya estaba concedido cuenta: negar el paso a precisa no apaga lo que va con la aproximada.
+            if (result.keys.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
                 then?.invoke()
             } else if (SystemClock.uptimeMillis() - nowAskedAt < NO_DIALOG_MILLIS) {
                 // Denegado para siempre: sin diálogo, solo queda la ficha de la app.
@@ -302,13 +304,25 @@ class MainActivity : ComponentActivity() {
     /**
      * Guardar y cargar la configuración con el selector de documentos del sistema: sin permisos, el
      * sistema da acceso al archivo elegido y a nada más. Los ajustes siguen abiertos al volver.
+     *
+     * Con el candado de ocultas (E11), las dos piden la huella antes de elegir el archivo: guardar
+     * escribe la lista de ocultas en un archivo (como verla) y cargar una copia donde una app no
+     * estaba oculta la vuelve a mostrar (como mostrarla).
      */
     private val backupActions =
         BackupActions(
-            save = { pickBackupFile { createBackupFile.launch(BACKUP_FILE_NAME) } },
+            save = {
+                (application as AlisioApp).container.appLock.guard(LockAction.SEE_HIDDEN_LIST, null, null) {
+                    pickBackupFile { createBackupFile.launch(BACKUP_FILE_NAME) }
+                    true
+                }
+            },
             load = {
-                pickBackupFile {
-                    openBackupFile.launch(arrayOf(BACKUP_MIME, "text/plain", "application/octet-stream"))
+                (application as AlisioApp).container.appLock.guard(LockAction.UNHIDE_APP, null, null) {
+                    pickBackupFile {
+                        openBackupFile.launch(arrayOf(BACKUP_MIME, "text/plain", "application/octet-stream"))
+                    }
+                    true
                 }
             }
         )
@@ -1034,11 +1048,13 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Pide [permissions] para una regla de Ahora y, si se concede alguno, hace [onGranted] (encender
-     * su interruptor). Si ya hay alguno concedido, lo hace sin preguntar.
+     * Pide [permissions] para una regla de Ahora y, si después hay alguno concedido, hace [onGranted]
+     * (encender su interruptor). Solo se salta el diálogo si ya están todos: con la aproximada
+     * concedida para el tiempo, pedir también la precisa deja al sistema ofrecer «cambiar a precisa»;
+     * sin ella, «Sitios cercanos» nunca daría nombres ni distancia.
      */
     private fun askNowPermissions(permissions: Array<String>, onGranted: () -> Unit) {
-        if (permissions.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
+        if (permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
             onGranted()
             return
         }
