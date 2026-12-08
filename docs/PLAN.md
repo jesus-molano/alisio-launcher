@@ -6,7 +6,7 @@ Launcher minimalista para Android, hecho a medida para un Galaxy S26 Ultra. Este
 
 Alisio sustituye a One UI Home con tres ideas:
 
-1. **Inicio fijo y casi vacío.** Reloj arriba; abajo, al alcance del pulgar: hueco *Ahora*, reproductor, dock y barra. Nada cambia de sitio solo.
+1. **Inicio fijo y casi vacío.** Reloj arriba; abajo, al alcance del pulgar: hueco *Ahora*, reproductor, dock y barra. Nada cambia de sitio solo (salvo las escenas, §3).
 2. **Una barra para todo.** Apps (por su nombre o parte de él), personas con su canal (WhatsApp o teléfono), accesos directos de apps, ajustes, cálculos, comandos y, si nada encaja, Claude.
 3. **Local por diseño.** Sin cuentas ni analítica. La red solo para lo que la necesita (§7).
 
@@ -46,7 +46,7 @@ Hábitos que hay que respetar: una interfaz limpia y abrir apps «dentro de otra
 
 **Cambios de la fase 7 (decisiones del dueño, 8 de diciembre de 2026):**
 
-- **Escenas (Coche, Noche y Auriculares).** Son una excepción consciente a «Nada cambia de sitio solo» (§1) y a «dock que se reordena solo». Con una escena activa, el Inicio cambia el dock, la calma o el orden del pie sin que el dueño toque nada. Se aceptan con tres condiciones: las tres vienen **apagadas** y cada una tiene su interruptor; el cambio solo se aplica al calcular el Inicio (al abrirlo o al pulsar «inicio»), nunca bajo el dedo; y mientras una escena manda, una pieza visible dice cuál es y por qué, con «Salir hasta la próxima vez». No son perfiles: no cambian el Inicio entero ni la configuración guardada.
+- **Escenas (Coche, Noche y Auriculares).** Son una excepción consciente a «Nada cambia de sitio solo» (§1) y a «dock que se reordena solo». Con una escena activa, el Inicio cambia el dock, las zonas visibles, la calma o el orden del pie sin que el dueño toque nada. Se aceptan con tres condiciones: las tres vienen **apagadas** y cada una tiene su interruptor; el cambio solo se aplica al calcular el Inicio (al abrirlo o al pulsar «inicio»), nunca bajo el dedo; y mientras una escena manda, una pieza visible dice cuál es y por qué, con «Salir hasta la próxima vez». No son perfiles: no cambian el Inicio entero ni la configuración guardada.
 - **Conversión de divisas.** Sale de lo descartado: la nueva política de §7 permite la red detrás de un interruptor. Entra en E7 (§8, fase 7).
 
 ## 4. Stack y estructura
@@ -236,7 +236,7 @@ Los textos de la interfaz siguen el idioma del sistema: inglés por defecto (`va
 | `CALL_PHONE` | 2 | Llamar con un toque | No; sin él se abre el marcador |
 | Acceso a uso | 3 | Ranking horario, *Ahora* y uso de hoy | Recomendado |
 | Acceso a notificaciones | 3 | Reproductor y puntos | Recomendado |
-| `BLUETOOTH_CONNECT` | 3 | Saber qué audio está conectado | No |
+| `BLUETOOTH_CONNECT` | 3 | Saber qué audio está conectado y elegir el coche (E13a) | No |
 | `SET_ALARM` | 5 | Comandos de alarma | Se concede al instalar |
 | Accesibilidad | 5 | Bloquear y bajar notificaciones | No |
 | `INTERNET` | 7 | El tiempo junto a la hora y, desde E7, el cambio de divisas | Se concede al instalar |
@@ -246,6 +246,7 @@ Los textos de la interfaz siguen el idioma del sistema: inglés por defecto (`va
 | `WRITE_SETTINGS` | 7 | «brillo 40» y «rotación» en la barra | No; se da en los ajustes del sistema y sin él la orden abre el ajuste |
 | `ACCESS_NOTIFICATION_POLICY` | 7 | «no molestar» en la barra | No; se da en los ajustes del sistema y sin él la orden abre el ajuste |
 | `REQUEST_DELETE_PACKAGES` | 7 | «Desinstalar» en el Interior de app (abre el diálogo del sistema) | Se concede al instalar |
+| `USE_BIOMETRIC` | 7 | Huella o PIN para abrir apps ocultas (E11) | Se concede al instalar |
 
 El dueño levantó en la fase 7 la regla de no usar la red, y el 8 de diciembre de 2026 la amplió: Alisio puede usar cualquier permiso o dato (red, ubicación, contactos, llamadas, calendario…) si le saca partido al teléfono, con una condición: cada uso va detrás de un interruptor que el dueño enciende y que dice qué se usa y para qué. Sin el interruptor encendido no se usa nada. Cada función con red sigue funcionando sin ella (enseña lo último guardado o se oculta). La batería manda: nada de sondeos ni trabajo continuo en segundo plano; se consulta al abrir el Inicio o ante eventos del sistema, y el resultado se guarda un rato. Sin cuentas ni analítica; un servicio externo solo si no pide cuenta o si el dueño la da. Se quitó el task anti-`INTERNET` de Gradle.
 
@@ -337,7 +338,7 @@ Entregas, en este orden:
 - [ ] **E4 · La miniatura enseña lo que eliges.** La vista previa del Inicio en los ajustes refleja cada opción.
 - [ ] **E5 · Eventos y alarmas con nombre.** «mañana 9 dentista» crea un evento y «alarma 7 gimnasio» lleva etiqueta (`core/agenda`, `naturalAgenda`). Admite palabras sin tilde.
 - [ ] **E6 · La hora y la noche a tu gusto.** Grosor y formato de la hora (se apunta en DISENO §2.1).
-- [ ] **E7 · Respuestas al momento.** Unidades, porcentajes, días hasta una fecha, hora en otra ciudad y **divisas** (`inlineAnswers`, con vista previa). Las divisas usan la red: van detrás de su propio interruptor, apagado por defecto, que dice qué servicio se consulta. Ese servicio no pide cuenta y no recibe nada personal, solo el par de monedas. El cambio se pide solo al escribir una conversión, como mucho una vez al día, y se guarda; sin red se usa el último guardado con su fecha, y sin ninguno la fila no sale.
+- [ ] **E7 · Respuestas al momento.** Unidades, porcentajes, días hasta una fecha, hora en otra ciudad y **divisas** (`inlineAnswers`, con vista previa). Las divisas usan la red: van detrás de su propio interruptor, apagado por defecto, que dice qué servicio se consulta. Ese servicio no pide cuenta y no recibe nada personal, solo el par de monedas. El cambio se pide solo al escribir una conversión, como mucho una vez al día, y se guarda; sin red se usa el último guardado con su fecha, y sin ninguno la fila no sale. En la misma entrega se reescriben los textos que aún dicen que Alisio no usa la red o que solo la usa el tiempo (`welcome_access_body`, `accessibility_notice_does_not` y `accessibility_notice_why`, en inglés y en español) y DISENO §6.8: dicen qué funciones usan la red y que cada una tiene su interruptor.
 - [ ] **E8 · Música desde la barra.** «pon …» busca en la app de música (`musicSearch`), sin confundir órdenes del reloj o del teléfono y sin `<queries>` nuevo.
 - [ ] **E9 · Portapapeles que entiende más.** Números de envío, correos y teléfonos internacionales, con el prefijo desde una tabla pura en `core`.
 - [ ] **E10 · Barra vacía a tu manera.** Recientes (`recentApps`, `searchRecents`, `recentsSkipDock`) y `searchKeyboardOnOpen`.
@@ -345,14 +346,14 @@ Entregas, en este orden:
 - [ ] **E12 · Forma de los iconos.** Una sola geometría en `core/icons/IconShape.kt` para los iconos, las imágenes propias y las pilas (se apunta en DISENO §2.3).
 - [ ] **E13a · Escenas: núcleo y Coche.** `core/scene`, `LocalCalm`, `ScenesPage` y el dock del coche, guardado por dirección Bluetooth (§3).
 - [ ] **E13b · Escena Noche.** Rango que cruza la medianoche, zonas ocultas de noche y calma que quita saturación a los iconos.
-- [ ] **E13c · Escena Auriculares.** El reproductor primero y «Reanudar» al conectar unos auriculares Bluetooth.
+- [ ] **E13c · Escena Auriculares.** El reproductor primero y «Reanudar» al conectar unos auriculares Bluetooth; el cambio se aplica la próxima vez que se calcule el Inicio.
 - [ ] **E14a, E14b y E14c · Sin definir.** Reservadas al final de la fase. Su alcance se escribe aquí, con el visto bueno del dueño, antes de empezar la primera.
 
-**Descartado a propósito** (para que no vuelva): barra arriba, píldora cuadrada, tamaño de los iconos del dock, tamaño de letra de la barra, tintes, vidrio o temas de placa, acento tomado del fondo, el tipo «código de un solo uso» del portapapeles, `ACTION_PROCESS_TEXT`, `<queries>` para la música y una orden de evento aparte (`EventCommand`): la agenda en lenguaje natural de E5 la sustituye.
+**Descartado a propósito** (para que no vuelva): barra arriba, píldora cuadrada, tamaño de los iconos del dock, tamaño de letra de la barra, tintes, vidrio o temas de placa, acento tomado del fondo, el tipo «código de un solo uso» del portapapeles, `ACTION_PROCESS_TEXT`, `<queries>` para la música y una orden de evento aparte (`EventCommand`): la agenda en lenguaje natural de E5 la sustituye. En *Ahora*: la carga, la Wi‑Fi o la ubicación como señal, rotar sugerencias, guardar el uso en disco y un ajuste de confianza.
 
 **Para más tarde:** `searchDensity` y `searchAutoOpen`; `MediaSessions.playFromSearch`; auriculares con cable o USB, «No molestar», un reproductor más grande y docks por escena en Room; en *Ahora*, que los descartes caduquen, la costumbre por franja y un tic que retire lo caducado (los tres, con decisión del dueño).
 
-- **Puerta:** cada entrega pasa sus pruebas en el S26 antes de darla por buena; la fase se cierra cuando el dueño lo diga.
+- **Puerta:** una entrega se da por buena cuando pasan sus pruebas pendientes en el S26; hasta entonces su casilla queda sin marcar. La fase se cierra cuando el dueño lo diga.
 
 ## 9. Riesgos
 
@@ -876,6 +877,8 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 **Desinstalar desde el Interior de app** (pedido del dueño: al mantener una app, poder desinstalarla y no solo ocultarla). Última fila de la hoja, aparte: abre `Intent.ACTION_DELETE`, y el diálogo del sistema confirma y desinstala. Desde Android 9 ese diálogo necesita `REQUEST_DELETE_PACKAGES`, un permiso normal (§7). Lo que se ofrece se calcula al cargar las apps, con los flags que ya trae `getActivityList` (`AppEntry.removal`, `core/apps/Removal.kt`, con tests): nada en apps del sistema que nunca se han actualizado (Android no deja quitarlas); «Desinstalar actualizaciones» en las del sistema actualizadas, que es lo que hace el diálogo; nada en las de otro perfil. Esto último es una decisión de alcance: el diálogo admite `EXTRA_USER` de un perfil propio (Launcher3 lo usa con el de trabajo), pero no se ha probado con el perfil de trabajo ni con la Carpeta segura. La hoja se cierra al tocar la fila, antes del diálogo: si se cancela, se vuelve al Inicio. Al irse la app, la lista se recarga. Visto en el emulador: YouTube, del sistema, no la enseña. **Por probar en el S26:** con una app instalada por el usuario.
 
 **Alcance del resto de la fase 7** (8 de diciembre de 2026). §10 pide no salirse del alcance de la fase, y §8 no tenía fase 7: ahora la tiene, con las entregas N1–N2, E1–E13c y E14a–c, lo descartado y lo que queda para más tarde. Decisiones: las escenas son una excepción del dueño a «Nada cambia de sitio solo» y vienen apagadas (§3); las divisas salen de lo descartado y entran en E7 con su interruptor, por la política nueva de §7. N1 y N2 reparten el plan de mejoras de *Ahora*: N1 lleva lo que cambia qué se sugiere y N2 cómo se ve al volver y cómo se descarta. E14a–c no tienen alcance todavía. Solo documentación: no hay nada que probar en el S26.
+
+**Revisión del alcance** (8 de diciembre de 2026). La excepción de las escenas cubre también las zonas ocultas de noche (E13b) y §1 remite a ella. E7 corrige los textos que aún prometen «sin Internet» (bienvenida y aviso de accesibilidad, DISENO §6.8). Lo descartado de *Ahora* (carga, Wi‑Fi o ubicación, rotar sugerencias, uso en disco y ajuste de confianza) pasa a «Descartado a propósito». §7 gana `USE_BIOMETRIC` (E11) y el uso de `BLUETOOTH_CONNECT` para el coche (E13a). La puerta queda en una sola regla: la casilla se marca cuando pasan las pruebas en el S26. E13c aplica «Reanudar» al recalcular el Inicio, nunca bajo el dedo. Solo documentación: no hay nada que probar en el S26.
 
 ## 12. Referencias
 
