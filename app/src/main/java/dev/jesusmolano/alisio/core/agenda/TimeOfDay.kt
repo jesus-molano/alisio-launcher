@@ -17,6 +17,7 @@ internal data class TimeMatch(val time: TimeOfDay, val start: Int, val end: Int)
 // «9», «9:30», «9.30», «9h30», «18h», «9:30h», «6pm», «6p.m.».
 private val CLOCK = Regex("""^(\d{1,2})(?:[:.h](\d{2}))?(h)?(am|pm|a\.m\.|p\.m\.)?$""")
 private val MERIDIEM = setOf("am", "pm", "a.m.", "p.m.")
+private val TWO_DIGITS = Regex("""^\d{2}$""")
 
 // Las más largas primero, para que «a las» no se lea como «a».
 private val PREAMBLES =
@@ -77,9 +78,22 @@ internal fun matchTimeAt(words: List<String>, at: Int): TimeMatch? {
     if (preamble == listOf("a")) return null
     val clock = CLOCK.matchEntire(word) ?: return null
     val hour = clock.groupValues[1].toInt()
-    val minute = clock.groupValues[2].ifEmpty { "0" }.toInt()
-    if (minute > 59) return null
+    var minuteText = clock.groupValues[2]
     var end = index + 1
+    // «7 h» y «7 h 30» con espacios: la «h» suelta marca la hora y, si no había minutos, las dos
+    // cifras que la siguen lo son. Sin esto la «h» acabaría en la etiqueta de la alarma.
+    var spacedH = false
+    if (clock.groupValues[3].isEmpty() && clock.groupValues[4].isEmpty() && words.getOrNull(end) == "h") {
+        spacedH = true
+        end++
+        val next = words.getOrNull(end)
+        if (minuteText.isEmpty() && next != null && TWO_DIGITS.matches(next)) {
+            minuteText = next
+            end++
+        }
+    }
+    val minute = minuteText.ifEmpty { "0" }.toInt()
+    if (minute > 59) return null
     var meridiem = clock.groupValues[4]
     if (meridiem.isEmpty() && words.getOrNull(end) in MERIDIEM) {
         meridiem = words[end]
@@ -96,7 +110,7 @@ internal fun matchTimeAt(words: List<String>, at: Int): TimeMatch? {
             else -> null
         } ?: return null
     val strong =
-        preamble != null || clock.groupValues[2].isNotEmpty() || clock.groupValues[3].isNotEmpty() ||
+        preamble != null || minuteText.isNotEmpty() || clock.groupValues[3].isNotEmpty() || spacedH ||
             meridiem.isNotEmpty() || period != null
     return TimeMatch(TimeOfDay(resolved, minute, strong), at, end)
 }

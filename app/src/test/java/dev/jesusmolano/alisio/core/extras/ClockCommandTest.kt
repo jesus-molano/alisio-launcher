@@ -14,12 +14,14 @@ class ClockCommandTest {
         assertEquals(Alarm(19, 5), parseClockCommand("Alarma 19:05"))
         assertEquals(Alarm(7, 30), parseClockCommand("despertador 7h30"))
         assertEquals(Alarm(0, 0), parseClockCommand("alarma 0:00"))
+        assertEquals(Alarm(7, 30), parseClockCommand("alarma 7 h 30"))
     }
 
     @Test
     fun `alarma en punto`() {
         assertEquals(Alarm(7, 0), parseClockCommand("alarma 7"))
         assertEquals(Alarm(23, 0), parseClockCommand("alarma 23h"))
+        assertEquals(Alarm(7, 0), parseClockCommand("alarma 7 h"))
         assertEquals(Alarm(7, 0), parseClockCommand("alarma a las 7"))
         assertEquals(Alarm(7, 15), parseClockCommand("alarm at 7:15"))
     }

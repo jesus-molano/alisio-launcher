@@ -217,8 +217,11 @@ fun SearchScreen(
         remember(prefs.homeNotes, prefs.phoneCommands, prefs.naturalAgenda) {
             QuickOptions(prefs.homeNotes, prefs.phoneCommands, prefs.naturalAgenda)
         }
+    // La fila de la agenda dice «hoy», «mañana» o «ya ha pasado» según la hora en que se leyó: con la
+    // barra abierta se vuelve a leer cada minuto para que no se quede atrás.
+    val minute = rememberNow()
     val state =
-        remember(query, source, whatsappWithoutRows, quickOptions) {
+        remember(query, source, whatsappWithoutRows, quickOptions, minute) {
             viewModel.search(query, source, quickOptions) { person, channel ->
                 channel in person.channels(whatsappWithoutRows)
             }
@@ -362,15 +365,17 @@ fun SearchScreen(
             }
 
             is AgendaCommand.Alarm -> {
-                val opened = context.setAlarm(command.hour, command.minute, command.label)
+                val label = command.label.ifEmpty { null }
+                val opened = context.setAlarm(command.hour, command.minute, label)
                 // Como la alarma sin nombre: el reloj no enseña su pantalla y el aviso confirma que vale.
                 if (opened) {
+                    val time = context.timeText(command.hour, command.minute)
                     val message =
-                        resources.getString(
-                            R.string.search_alarm_label_set,
-                            context.timeText(command.hour, command.minute),
-                            command.label
-                        )
+                        if (label == null) {
+                            resources.getString(R.string.search_alarm_set, time)
+                        } else {
+                            resources.getString(R.string.search_alarm_label_set, time, label)
+                        }
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                 }
                 finish(opened, resources.getString(R.string.search_clock_app))

@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.jesusmolano.alisio.AppContainer
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
+import dev.jesusmolano.alisio.core.agenda.agendaTakesEnter
 import dev.jesusmolano.alisio.core.agenda.parseAgenda
 import dev.jesusmolano.alisio.core.calc.Calculation
 import dev.jesusmolano.alisio.core.calc.NumberSymbols
@@ -147,11 +148,11 @@ class SearchState(
 ) {
     /**
      * Si [quick] es lo que abre Enter: la alarma y el temporizador empiezan por su palabra, la nota
-     * por «+» y las órdenes del teléfono son la frase entera; las tres son inequívocas. Un evento
-     * débil (la hora es un número suelto) cede ante cualquier resultado: «mañana 9 dentista» no debe
-     * quitarle Enter a una app que se llame así.
+     * por «+» y las órdenes del teléfono son la frase entera; las tres son inequívocas. La agenda
+     * decide con [agendaTakesEnter].
      */
-    val quickFirst: Boolean get() = quick != null && (quick !is Quick.Agenda || quick.strong || sections.isEmpty())
+    val quickFirst: Boolean
+        get() = quick != null && (quick !is Quick.Agenda || agendaTakesEnter(quick.strong, sections.isNotEmpty()))
 
     /** El resultado que abre Enter, si no hay cálculo ni manda [quick]. */
     val best: Result?
@@ -329,7 +330,7 @@ class SearchViewModel(
                 parseClockCommand(query)?.let(Quick::Clock)
                     ?: parsePhoneCommand(query)?.takeIf { options.phone }?.let(Quick::Phone)
                     ?: music.app.value?.takeIf { isMusicCommand(query) }?.let(Quick::Music)
-                    ?: agenda(query)?.takeIf { options.agenda }
+                    ?: if (options.agenda) agenda(query) else null
             } else {
                 null
             }

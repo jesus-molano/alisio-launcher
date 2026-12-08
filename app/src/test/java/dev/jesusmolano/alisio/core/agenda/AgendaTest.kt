@@ -76,6 +76,29 @@ class AgendaTest {
         assertEquals(Alarm(7, 0, "Gimnasio"), parse("alarma gimnasio a las 7"))
         assertEquals(Alarm(6, 45, "Tren"), parse("despertador 6:45 tren"))
         assertEquals(Alarm(7, 0, "Run"), parse("alarm 7am run"))
+        // La «h» suelta es parte de la hora, no de la etiqueta.
+        assertEquals(Alarm(7, 30, "Gimnasio"), parse("alarma 7 h 30 gimnasio"))
+        assertNull(parse("alarma 7 h 30"))
+    }
+
+    @Test
+    fun `alarma para otro día no es un evento`() {
+        // Martes a las 10:00: el lunes a las 7 no es la próxima vez que llegan las 7.
+        assertNull(parse("alarma lunes 7 gimnasio"))
+        assertNull(parse("alarma pasado mañana 7:30"))
+        assertEquals(Alarm(7, 0, "Gimnasio", date(12, 9)), parse("alarma mañana 7 gimnasio"))
+    }
+
+    @Test
+    fun `alarma con día y sin etiqueta`() {
+        assertEquals(Alarm(7, 30, "", date(12, 9)), parse("alarma mañana 7:30"))
+    }
+
+    @Test
+    fun `un evento débil cede Enter si hay resultados`() {
+        assertTrue(agendaTakesEnter(strong = true, hasResults = true))
+        assertTrue(agendaTakesEnter(strong = false, hasResults = false))
+        assertFalse(agendaTakesEnter(strong = false, hasResults = true))
     }
 
     @Test

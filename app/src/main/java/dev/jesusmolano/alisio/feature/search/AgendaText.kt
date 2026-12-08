@@ -24,11 +24,12 @@ internal fun agendaIcon(command: AgendaCommand): Int = when (command) {
 internal fun Context.agendaTitle(command: AgendaCommand): String = when (command) {
     is AgendaCommand.Event -> getString(R.string.search_event_title, command.title)
 
-    is AgendaCommand.Alarm -> getString(
-        R.string.search_alarm_label_title,
-        timeText(command.hour, command.minute),
-        command.label
-    )
+    is AgendaCommand.Alarm ->
+        if (command.label.isEmpty()) {
+            getString(R.string.search_alarm_title, timeText(command.hour, command.minute))
+        } else {
+            getString(R.string.search_alarm_label_title, timeText(command.hour, command.minute), command.label)
+        }
 }
 
 /**
@@ -62,7 +63,9 @@ internal fun Context.agendaSubtitle(command: AgendaCommand, now: ZonedDateTime):
 /** «Mañana, mié 9 dic» cerca de hoy; si no, solo la fecha («Lun 14 dic»). */
 private fun Context.dayText(date: LocalDate, today: LocalDate): String {
     val locale = resources.configuration.locales[0]
-    val pattern = DateFormat.getBestDateTimePattern(locale, "EEEdMMM")
+    // El patrón del sistema trae una coma tras el día de la semana («E, d MMM»); se quita para que el
+    // día relativo sea la única coma: «Mañana, mié 9 dic» y no «Mañana, mié, 9 dic».
+    val pattern = DateFormat.getBestDateTimePattern(locale, "EEEdMMM").replace(",", "")
     val dateText = DateTimeFormatter.ofPattern(pattern, locale).format(date)
     val relative =
         when (relativeDay(date, today)) {

@@ -20,6 +20,7 @@ sealed interface AgendaCommand {
     /**
      * Alarma con etiqueta, en formato de 24 horas. [date] es el día que se escribió, si se escribió;
      * siempre coincide con la próxima vez que llega esa hora, porque el reloj no acepta una fecha.
+     * [label] está vacía si no se escribió ninguna («alarma mañana 7:30»).
      */
     data class Alarm(val hour: Int, val minute: Int, val label: String, val date: LocalDate? = null) :
         AgendaCommand
@@ -73,7 +74,8 @@ private val TITLE_TAILS = setOf("a", "at", "on", "el", "de", "para", "y", "and",
  * Lee «mañana 9 dentista», «dentista el lunes a las 9:30», «remind me bread at 6pm» o «alarma 7:30
  * gimnasio» en español o inglés, con o sin tildes. Sin verbo hace falta fecha, hora y un título con
  * letras, para no robar búsquedas como «12 café» o «la casa de papel 3». Un recordatorio para otro
- * día que no es la próxima vez que llega esa hora pasa a evento, porque el reloj no admite fecha.
+ * día que no es la próxima vez que llega esa hora pasa a evento, porque el reloj no admite fecha; una
+ * alarma para ese día no da nada.
  * [now] lo inyecta quien llama, en la zona del sistema.
  */
 fun parseAgenda(input: String, now: ZonedDateTime): AgendaCommand? {
@@ -120,15 +122,22 @@ fun parseAgenda(input: String, now: ZonedDateTime): AgendaCommand? {
             }
         }
 
-        VerbKind.Reminder, VerbKind.Alarm -> {
+        VerbKind.Alarm -> {
+            // Quien escribe «alarma» quiere el reloj, nunca un evento: si el día no es la próxima vez
+            // que llega esa hora, el reloj no puede cumplirlo y la barra no ofrece nada.
+            val clock = time ?: return null
+            if (day != null && day.date != nextOccurrence(clock.time, now)) return null
+            // Sin etiqueta ni día («alarma 7:30») es de parseClockCommand. Con día («alarma mañana
+            // 7:30») parseClockCommand no la lee, así que la agenda la da con la etiqueta vacía.
+            if (title == null && day == null) return null
+            AgendaCommand.Alarm(clock.time.hour, clock.time.minute, title.orEmpty(), day?.date)
+        }
+
+        VerbKind.Reminder -> {
             val label = title ?: return null
             if (time == null) {
                 // Un recordatorio con día y sin hora solo puede ser un evento de todo el día.
-                return if (verb.kind == VerbKind.Reminder && day != null) {
-                    AgendaCommand.Event(day.date, null, label, true)
-                } else {
-                    null
-                }
+                return day?.let { AgendaCommand.Event(it.date, null, label, true) }
             }
             val next = nextOccurrence(time.time, now)
             if (day == null || day.date == next) {
@@ -139,6 +148,12 @@ fun parseAgenda(input: String, now: ZonedDateTime): AgendaCommand? {
         }
     }
 }
+
+/**
+ * Si la fila de la agenda se queda Enter. Un evento débil (la hora es un número suelto) cede ante
+ * cualquier resultado: «mañana 9 dentista» no debe quitarle Enter a una app que se llame así.
+ */
+fun agendaTakesEnter(strong: Boolean, hasResults: Boolean): Boolean = strong || !hasResults
 
 /** Día en que suena una alarma a esa hora: hoy si aún no ha llegado, si no, mañana. */
 private fun nextOccurrence(time: TimeOfDay, now: ZonedDateTime): LocalDate {
