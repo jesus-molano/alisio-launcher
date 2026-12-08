@@ -15,6 +15,7 @@ import dev.jesusmolano.alisio.data.apps.IconPackCatalog
 import dev.jesusmolano.alisio.data.apps.SystemApps
 import dev.jesusmolano.alisio.data.backup.BackupRepository
 import dev.jesusmolano.alisio.data.bluetooth.BluetoothAudio
+import dev.jesusmolano.alisio.data.calls.CallLogSource
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.data.currency.CurrencyRatesSource
 import dev.jesusmolano.alisio.data.db.AlisioDatabase
@@ -25,16 +26,19 @@ import dev.jesusmolano.alisio.data.db.MIGRATION_5_6
 import dev.jesusmolano.alisio.data.db.MIGRATION_6_7
 import dev.jesusmolano.alisio.data.db.MIGRATION_7_8
 import dev.jesusmolano.alisio.data.db.MIGRATION_8_9
+import dev.jesusmolano.alisio.data.db.MIGRATION_9_10
 import dev.jesusmolano.alisio.data.glance.GlanceRepository
 import dev.jesusmolano.alisio.data.history.LaunchHistory
 import dev.jesusmolano.alisio.data.home.HomeConfigRepository
 import dev.jesusmolano.alisio.data.home.IconGestureRepository
+import dev.jesusmolano.alisio.data.location.PlaceSource
 import dev.jesusmolano.alisio.data.lock.AppLock
 import dev.jesusmolano.alisio.data.media.MediaSessions
 import dev.jesusmolano.alisio.data.media.MusicStarter
 import dev.jesusmolano.alisio.data.media.NotificationAccess
 import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
+import dev.jesusmolano.alisio.data.now.NearbySource
 import dev.jesusmolano.alisio.data.now.NowFeedbackRepository
 import dev.jesusmolano.alisio.data.pause.LaunchPause
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
@@ -82,7 +86,8 @@ class AppContainer(context: Context) {
                 MIGRATION_5_6,
                 MIGRATION_6_7,
                 MIGRATION_7_8,
-                MIGRATION_8_9
+                MIGRATION_8_9,
+                MIGRATION_9_10
             )
             // Si falta una migración se empieza de cero: es de uso personal y aún en desarrollo.
             .fallbackToDestructiveMigration(dropAllTables = true)
@@ -113,7 +118,18 @@ class AppContainer(context: Context) {
             iconPacks
         )
     val bluetoothAudio = BluetoothAudio(context, clock)
-    val launchHistory = LaunchHistory(database.launchEvents(), clock, appScope) { bluetoothAudio.connected.value }
+    val places = PlaceSource(context, clock, appScope, settings.placeWanted)
+    val launchHistory =
+        // La celda solo se guarda con «Sueles abrirla aquí»: «Sitios cercanos» también lee la ubicación,
+        // pero no necesita guardar nada.
+        LaunchHistory(
+            database.launchEvents(),
+            clock,
+            appScope,
+            { at -> if (settings.prefs.value?.nowPlace == true) places.cellForOpening(at) else null }
+        ) {
+            bluetoothAudio.connected.value
+        }
     val homeConfig = HomeConfigRepository(database.homeConfig(), appScope, settings.dockSlots)
     val iconGestures = IconGestureRepository(database.iconGestures(), appScope)
     val usageAccess = UsageAccess(context, clock)
@@ -127,6 +143,8 @@ class AppContainer(context: Context) {
         MediaSessions(context, notificationAccess, settings.mediaWanted, appScope, settings.chosenMusicApp)
     val music = MusicStarter(context, mediaSessions, settings, appsRepository.apps, launchHistory, clock, appScope)
     val zones = ZonesRepository(database.zones(), appScope)
+    val nearby = NearbySource(clock, appScope)
+    val callLog = CallLogSource(context, clock, appScope, settings.callBackWanted)
     val systemApps = SystemApps(context)
     val appLock = AppLock(context, settings.prefs, appsRepository.apps, appScope)
     val launchPause = LaunchPause(settings.prefs, appLock)
@@ -150,6 +168,13 @@ class AppContainer(context: Context) {
                     },
                     PackageManager.DONT_KILL_APP
                 )
+            }
+        }
+        // Con «Sueles abrirla aquí» apagada no queda ninguna celda guardada: ni las de antes de apagarla
+        // ni las de una copia cargada. Con nada guardado, la sentencia no cambia nada.
+        appScope.launch {
+            settings.prefs.filterNotNull().map { it.nowPlace }.distinctUntilChanged().collect { on ->
+                if (!on) launchHistory.clearPlaces()
             }
         }
     }

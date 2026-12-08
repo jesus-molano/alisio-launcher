@@ -7,8 +7,9 @@ const val BLUETOOTH_WINDOW_MILLIS = 5 * 60 * 1000L
  * Dispositivo de audio Bluetooth conectado.
  *
  * @param since cuándo se conectó; si Alisio no estaba vivo en ese momento, cuándo lo vio por primera vez.
+ * @param car si el dispositivo dice ser el audio de un coche o un manos libres (para «Gasolinera cerca»).
  */
-data class ConnectedAudio(val name: String, val since: Long)
+data class ConnectedAudio(val name: String, val since: Long, val car: Boolean = false)
 
 /** Una apertura hecha al poco de conectar [device], tal como queda en el historial. */
 class BluetoothOpening(val device: String, val key: String, val at: Long)

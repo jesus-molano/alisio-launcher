@@ -22,20 +22,28 @@ import dev.jesusmolano.alisio.core.media.PlayerSeen
 import dev.jesusmolano.alisio.core.media.hiddenAfter
 import dev.jesusmolano.alisio.core.media.musicKey
 import dev.jesusmolano.alisio.core.media.musicPieceDelay
+import dev.jesusmolano.alisio.core.now.CallRecord
 import dev.jesusmolano.alisio.core.now.ConnectedAudio
 import dev.jesusmolano.alisio.core.now.DISMISSALS_TO_SILENCE
 import dev.jesusmolano.alisio.core.now.NowApp
 import dev.jesusmolano.alisio.core.now.NowFeedback
 import dev.jesusmolano.alisio.core.now.NowInput
 import dev.jesusmolano.alisio.core.now.NowMusic
+import dev.jesusmolano.alisio.core.now.NowNearby
 import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.now.NowSuggestion
 import dev.jesusmolano.alisio.core.now.NowView
+import dev.jesusmolano.alisio.core.now.PlaceCell
+import dev.jesusmolano.alisio.core.now.PlacedOpening
 import dev.jesusmolano.alisio.core.now.SeenApps
 import dev.jesusmolano.alisio.core.now.bluetoothCases
+import dev.jesusmolano.alisio.core.now.homeCell
 import dev.jesusmolano.alisio.core.now.latestSeen
+import dev.jesusmolano.alisio.core.now.nearbyKind
 import dev.jesusmolano.alisio.core.now.nextDismissals
 import dev.jesusmolano.alisio.core.now.nextNowView
+import dev.jesusmolano.alisio.core.now.nowNearby
+import dev.jesusmolano.alisio.core.now.sameNumber
 import dev.jesusmolano.alisio.core.now.suggest
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.channelKey
@@ -59,8 +67,10 @@ import dev.jesusmolano.alisio.data.apps.IconPackCatalog
 import dev.jesusmolano.alisio.data.apps.IconPackInfo
 import dev.jesusmolano.alisio.data.apps.PackIcon
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
+import dev.jesusmolano.alisio.data.apps.SystemApps
 import dev.jesusmolano.alisio.data.bluetooth.BluetoothAudio
 import dev.jesusmolano.alisio.data.bluetooth.PairedAudio
+import dev.jesusmolano.alisio.data.calls.CallLogSource
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.data.contacts.Person
@@ -76,6 +86,8 @@ import dev.jesusmolano.alisio.data.home.SlotConfig
 import dev.jesusmolano.alisio.data.home.StackIcon
 import dev.jesusmolano.alisio.data.home.SwipeTarget
 import dev.jesusmolano.alisio.data.home.dockAppKeys
+import dev.jesusmolano.alisio.data.location.Here
+import dev.jesusmolano.alisio.data.location.PlaceSource
 import dev.jesusmolano.alisio.data.lock.AppLock
 import dev.jesusmolano.alisio.data.lock.LockState
 import dev.jesusmolano.alisio.data.media.LiveNow
@@ -85,6 +97,7 @@ import dev.jesusmolano.alisio.data.media.NotificationAccess
 import dev.jesusmolano.alisio.data.media.NowPlaying
 import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
+import dev.jesusmolano.alisio.data.now.NearbySource
 import dev.jesusmolano.alisio.data.now.NowFeedbackRepository
 import dev.jesusmolano.alisio.data.pause.LaunchPause
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
@@ -112,6 +125,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Hueco del dock listo para pintar: las claves ya son apps instaladas. */
 sealed interface DockSlot {
@@ -179,7 +193,11 @@ class HomeViewModel(
     private val nowEnabled: StateFlow<Boolean?>,
     private val liveNowEnabled: StateFlow<Boolean?>,
     private val appLock: AppLock,
-    private val settings: AlisioSettings
+    private val settings: AlisioSettings,
+    private val places: PlaceSource,
+    private val nearby: NearbySource,
+    private val systemApps: SystemApps,
+    private val callLog: CallLogSource
 ) : ViewModel() {
     /** La app de música por defecto; la usan la pieza «Música» y la sugerencia «Reanudar». */
     val musicApp: StateFlow<AppEntry?> = music.app
@@ -493,18 +511,27 @@ class HomeViewModel(
             connected to bluetoothCases(kept)
         }
 
-    // Lo que no es el historial ni el dock: las apps de Dev, lo olvidado y lo visto fuera de Alisio.
-    // Cada lectura de `seen` es un valor nuevo, aunque repita lo visto: es el pulso que recalcula la
-    // sugerencia con la hora de ahora al volver al Inicio.
+    // Lo que no es el historial ni el dock: las apps de Dev, lo olvidado, lo visto fuera de Alisio y
+    // el sitio donde está el teléfono con lo que se suele abrir en cada uno. Cada lectura de `seen` es
+    // un valor nuevo, aunque repita lo visto: es el pulso que recalcula la sugerencia con la hora de
+    // ahora al volver al Inicio. La ubicación llega después de esa lectura y vuelve a recalcular.
     private val learnedInput =
-        combine(zones.assignments, forgotten.marks, seen) { assignments, marks, seenApps ->
+        combine(zones.assignments, forgotten.marks, seen, places.here, history.placedOpenings) {
+                assignments,
+                marks,
+                seenApps,
+                here,
+                placed
+            ->
             NowExtras(
                 devKeys = assignments.orEmpty().filterValues { it == IslandId.Dev }.keys,
                 forgotten =
                     marks.mapNotNull { (id, since) -> NowRule.parse(id.first)?.let { (it to id.second) to since } }
                         .toMap(),
                 seenAt = seenApps.at,
-                generation = seenApps.generation
+                generation = seenApps.generation,
+                here = here?.cell,
+                placedOpenings = placed
             )
         }
 
@@ -512,7 +539,9 @@ class HomeViewModel(
         val devKeys: Set<String>,
         val forgotten: Map<Pair<NowRule, String>, Long>,
         val seenAt: Map<String, Long>,
-        val generation: Int
+        val generation: Int,
+        val here: PlaceCell?,
+        val placedOpenings: Map<String, List<PlacedOpening>>
     )
 
     // La app de música y lo que suena, para la regla de música y para no proponer lo que ya suena;
@@ -565,15 +594,50 @@ class HomeViewModel(
         val headphones: String?
     )
 
+    // Las apps que atienden las sugerencias que no son una app (el mapa, el marcador), para su icono.
+    // Se resuelven fuera del hilo principal al volver al Inicio: la predeterminada puede cambiar.
+    private val handlers = MutableStateFlow(NowHandlers(maps = null, dialer = null))
+
+    private class NowHandlers(val maps: String?, val dialer: String?)
+
+    // «Sitios cercanos»: si está encendida, dónde se está, si el coche está conectado y cuándo llega
+    // una respuesta nueva de Overpass. Qué se propone se decide con la hora del recálculo. El coche es
+    // el que se anuncia como tal ([ConnectedAudio.car]) o el elegido en la escena Coche (`carDevice`),
+    // aunque se hayan conectado después unos auriculares.
+    private val nearbyInput =
+        combine(
+            settings.prefs.map { (it?.nowEnabled == true && it.nowNearby) to it?.carDevice }.distinctUntilChanged(),
+            places.here,
+            combine(bluetoothAudio.connected, bluetoothAudio.all, ::Pair),
+            nearby.version,
+            handlers
+        ) { (on, carDevice), here, (connected, all), _, found ->
+            val car = connected?.car == true || (carDevice != null && all.any { it.address == carDevice })
+            NearbyRaw(on, here, car, found)
+        }
+
+    private class NearbyRaw(val on: Boolean, val here: Here?, val car: Boolean, val handlers: NowHandlers)
+
+    // Las llamadas leídas al volver al Inicio. Una sin contacto en el registro (guardado después, o
+    // un registro que no apuntó la clave) se reconoce por el número si se puede leer la agenda.
+    private val callInput =
+        combine(callLog.recent, contacts.people) { recent, people ->
+            recent.calls.map { call ->
+                if (call.contactKey != null) return@map call
+                val key = people.firstOrNull { person -> person.phone?.let { sameNumber(it, call.number) } == true }
+                key?.let { CallRecord(call.number, it.lookupKey, call.kind, call.at) } ?: call
+            }
+        }
+
     private val nowInputs =
         combine(
             homeConfig.dock,
             nowFeedback.feedback,
             bluetoothInput,
             learnedInput,
-            musicInput
-        ) { slots, feedback, bt, extras, musicNow ->
-            NowInputs(slots, feedback, bt.first, bt.second, extras, musicNow)
+            combine(musicInput, nearbyInput, callInput, ::Triple)
+        ) { slots, feedback, bt, extras, (musicNow, nearbyRaw, calls) ->
+            NowInputs(slots, feedback, bt.first, bt.second, extras, musicNow, nearbyRaw, calls)
         }
 
     private class NowInputs(
@@ -582,14 +646,69 @@ class HomeViewModel(
         val bluetooth: ConnectedAudio?,
         val bluetoothOpenings: Map<String, Map<String, Int>>,
         val extras: NowExtras,
-        val music: MusicNow?
+        val music: MusicNow?,
+        val nearby: NearbyRaw,
+        val calls: List<CallRecord>
     )
 
     /**
-     * La sugerencia calculada, con lo que la ha dado: [input] sirve para ver con el tic de minuto si
-     * ha caducado. [generation] es la lectura de lo visto fuera de Alisio con la que se calculó.
+     * La persona de «Devolver la llamada», con el número que llamó: la de la agenda (con su foto) si
+     * se puede leer y, si no, el nombre que el registro guardó con la llamada.
      */
-    private class NowComputed(val input: NowInput?, val shown: Pair<NowSuggestion, AppEntry>?, val generation: Int)
+    fun callBackPerson(suggestion: NowSuggestion): Person {
+        val number = suggestion.number.orEmpty()
+        val known = contacts.people.value.firstOrNull { it.lookupKey == suggestion.appKey }
+        val name = known?.name ?: callLog.recent.value.names[suggestion.appKey] ?: number
+        return Person(suggestion.appKey, name, number, known?.whatsappRows.orEmpty(), known?.photoUri)
+    }
+
+    /**
+     * Lo que «Sitios cercanos» propone ahora: el tipo de sitio ([nearbyKind]) y, con la ubicación
+     * precisa y una respuesta guardada de esta celda, el más cercano ([nowNearby]). La casa sale de
+     * las celdas de «Sueles abrirla aquí»; sin esa regla no se conoce.
+     */
+    private fun nearbyNow(
+        raw: NearbyRaw,
+        placed: Map<String, List<PlacedOpening>>,
+        now: Long,
+        zone: ZoneId
+    ): NowNearby? {
+        if (!raw.on) return null
+        val home = homeCell(now, zone, placed)
+        val kind = nearbyKind(now, zone, raw.here?.cell, home, raw.car) ?: return null
+        val precise = raw.here?.takeIf { it.precise }
+        return nowNearby(
+            now,
+            zone,
+            kind,
+            precise?.latitude,
+            precise?.longitude,
+            precise?.let {
+                nearby.cached(it.cell, kind)
+            }
+        )
+    }
+
+    init {
+        // La consulta a Overpass sale de aquí, cuando llega la ubicación leída al volver al Inicio: solo
+        // con la precisa (con la aproximada la distancia no diría nada) y si toca (`nearbyQueryDue`).
+        viewModelScope.launch {
+            nearbyInput.collect { raw ->
+                val here = raw.here?.takeIf { raw.on && it.precise } ?: return@collect
+                val now = clock.now()
+                val zone = ZoneId.systemDefault()
+                val kind = nearbyKind(now, zone, here.cell, homeCell(now, zone, history.placedOpenings.value), raw.car)
+                if (kind != null) nearby.fetchIfDue(here.cell, kind, zone)
+            }
+        }
+    }
+
+    /**
+     * La sugerencia calculada, con lo que la ha dado: [input] sirve para ver con el tic de minuto si
+     * ha caducado. [generation] es la lectura de lo visto fuera de Alisio con la que se calculó. La
+     * app es `null` en lo que no es una app (un sitio cercano, una llamada) si no hay mapa o marcador.
+     */
+    private class NowComputed(val input: NowInput?, val shown: Pair<NowSuggestion, AppEntry?>?, val generation: Int)
 
     // A partir de qué lectura de `seen` vale la sugerencia: al salir del Inicio pasa a la siguiente,
     // y hasta que llega la placa espera invisible (NowView.fresh).
@@ -613,10 +732,12 @@ class HomeViewModel(
             val shown = apps.filterNot { it.hidden || it.suspended || it.hideFromSuggestions }
             val byKey = shown.associateBy { it.key.toString() }
             val dockKeys = slots.dockAppKeys()
+            val nowMillis = clock.now()
+            val zone = ZoneId.systemDefault()
             val input =
                 NowInput(
-                    now = clock.now(),
-                    zone = ZoneId.systemDefault(),
+                    now = nowMillis,
+                    zone = zone,
                     apps = shown.map { NowApp(it.key.toString(), it.updatedAt) },
                     openings = openings,
                     dockKeys = dockKeys,
@@ -626,6 +747,8 @@ class HomeViewModel(
                     newVersionKeys = inputs.extras.devKeys,
                     seenAt = inputs.extras.seenAt,
                     forgotten = inputs.extras.forgotten,
+                    here = inputs.extras.here,
+                    placedOpenings = inputs.extras.placedOpenings,
                     music =
                         sound.app?.let {
                             NowMusic(
@@ -638,6 +761,8 @@ class HomeViewModel(
                                 headphones = sound.headphones
                             )
                         },
+                    nearby = nearbyNow(inputs.nearby, inputs.extras.placedOpenings, nowMillis, zone),
+                    calls = inputs.calls,
                     inUse =
                         (heard.playingApps + listOfNotNull(heard.playerApp))
                             .flatMapTo(HashSet()) { keysByPackage[it].orEmpty() },
@@ -650,7 +775,20 @@ class HomeViewModel(
                             }
                         }
                 )
-            val result = suggest(input)?.let { suggestion -> byKey[suggestion.appKey]?.let { suggestion to it } }
+            val handlers = inputs.nearby.handlers
+            val result: Pair<NowSuggestion, AppEntry?>? =
+                suggest(input)?.let { suggestion ->
+                    when (suggestion.rule) {
+                        // No es una app: lleva el icono de la app de mapas, si está a la vista.
+                        NowRule.NEARBY -> suggestion to shown.firstOrNull { it.component.packageName == handlers.maps }
+
+                        // Una persona: la placa lleva su foto o sus iniciales; la app es el marcador.
+                        NowRule.CALL_BACK ->
+                            suggestion to shown.firstOrNull { it.component.packageName == handlers.dialer }
+
+                        else -> byKey[suggestion.appKey]?.let { suggestion to it }
+                    }
+                }
             NowComputed(input, result, generation)
         }
 
@@ -663,9 +801,9 @@ class HomeViewModel(
      * También `null` mientras no se sepa qué suena: en frío, proponer antes de escuchar las sesiones
      * sacaría la app que ya suena y la placa se iría al instante.
      */
-    val now: StateFlow<NowView<AppEntry>> =
+    val now: StateFlow<NowView<AppEntry?>> =
         combine(nowComputed, nowClock, nowFreshFrom) { computed, at, freshFrom -> Triple(computed, at, freshFrom) }
-            .scan(NowView<AppEntry>(null, fresh = true)) { previous, (computed, at, freshFrom) ->
+            .scan(NowView<AppEntry?>(null, fresh = true)) { previous, (computed, at, freshFrom) ->
                 nextNowView(previous, computed.shown, computed.input, computed.generation, freshFrom, at)
             }.distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.Eagerly, NowView(null, fresh = true))
@@ -687,6 +825,14 @@ class HomeViewModel(
         history.refresh()
         val generation = ++seenRequests
         refreshScene()
+        // Solo lee la ubicación si una regla encendida la necesita; llega después y recalcula Ahora.
+        places.refresh()
+        // El registro de llamadas, igual: solo con su regla encendida y solo ahora, al volver.
+        callLog.refresh()
+        viewModelScope.launch {
+            handlers.value =
+                withContext(Dispatchers.IO) { NowHandlers(systemApps.mapsPackage(), systemApps.dialerPackage()) }
+        }
         viewModelScope.launch {
             // Sin acceso a uso vuelve vacío sin esperar: la placa no se retrasa.
             val byPackage = usageAccess.lastForeground(clock.now() - SEEN_WINDOW_MILLIS)
@@ -1013,7 +1159,11 @@ class HomeViewModel(
                     container.settings.nowEnabled,
                     container.settings.liveNowEnabled,
                     container.appLock,
-                    container.settings
+                    container.settings,
+                    container.places,
+                    container.nearby,
+                    container.systemApps,
+                    container.callLog
                 )
             }
         }

@@ -139,7 +139,7 @@ class BluetoothAudio(context: Context, private val clock: Clock) {
         val link =
             links[address] ?: run {
                 val name = audioName(device) ?: return
-                Link(address, ConnectedAudio(name, clock.now())).also { links[address] = it }
+                Link(address, ConnectedAudio(name, clock.now(), isCar(device))).also { links[address] = it }
             }
         link.profiles += profile
     }
@@ -190,11 +190,25 @@ class BluetoothAudio(context: Context, private val clock: Clock) {
         null
     }
 
+    /**
+     * Si el dispositivo dice ser el audio de un coche. Los manos libres de coche se anuncian a veces
+     * como tales y no como audio de coche; unos cascos nunca dan ninguna de las dos clases.
+     */
+    private fun isCar(device: BluetoothDevice): Boolean = try {
+        device.bluetoothClass?.deviceClass in CAR_CLASSES
+    } catch (e: SecurityException) {
+        Log.w(TAG, "Sin permiso para leer la clase del dispositivo", e)
+        false
+    }
+
     private fun hasPermission(): Boolean =
         appContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
     private companion object {
         const val TAG = "BluetoothAudio"
+
+        val CAR_CLASSES =
+            setOf(BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO, BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE)
 
         /** Los perfiles de audio y el aviso con el que cada uno anuncia conexiones y desconexiones. */
         val PROFILE_BY_ACTION: Map<String, Int> = buildMap {

@@ -11,10 +11,18 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!--
-        Ubicación aproximada, nunca la precisa, para el tiempo y la salida del sol cuando no se ha
-        fijado una ciudad. Se lee al volver al Inicio, nunca en segundo plano.
+        Ubicación aproximada para el tiempo y la salida del sol cuando no se ha fijado una ciudad. Se
+        lee al volver al Inicio, nunca en segundo plano.
     -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!--
+        Ubicación precisa, solo si el dueño la elige al encender una regla de Ahora que usa el sitio
+        (docs/PLAN.md §7): la aproximada de Android se mueve a una rejilla de unos 2 km y no distingue
+        sitios de 300 m. Se lee al volver al Inicio y solo se guarda la celda de ~300 m. El tiempo la
+        sigue pidiendo aproximada.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
     <!-- El próximo evento de las próximas 12 horas en la línea bajo la hora. Solo lectura. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
@@ -22,6 +30,12 @@
     <!-- Personas en la barra (docs/PLAN.md §5.4). Sin CALL_PHONE, llamar abre el marcador. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
+
+    <!--
+        «Devolver la llamada» de Ahora (docs/PLAN.md §7): se pide al encender su interruptor y se lee
+        solo al volver al Inicio, las llamadas de las dos últimas horas. Nada sale del teléfono.
+    -->
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
 
     <!-- Qué dispositivo de audio está conectado, para la regla Bluetooth de Ahora (docs/PLAN.md §5.5). -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
@@ -87,6 +101,10 @@
     <uses-feature
         android:name="android.hardware.location.network"
         android:required="false" />
+    <!-- La precisa da por hecho que hay GPS; las reglas de Ahora usan la red y el Wi-Fi antes. -->
+    <uses-feature
+        android:name="android.hardware.location.gps"
+        android:required="false" />
 
     <queries>
         <intent>
@@ -105,6 +123,11 @@
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
+        </intent>
+        <!-- La app de mapas que abre «Comer cerca» de Ahora, para pintar su icono en la placa. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
         </intent>
         <!-- Paquetes de iconos (formato de ADW y Nova), también los que no tienen icono de inicio. -->
         <intent>

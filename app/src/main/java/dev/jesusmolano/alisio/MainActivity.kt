@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Bundle
@@ -185,6 +186,30 @@ class MainActivity : ComponentActivity() {
             (application as AlisioApp).container.glance.refresh()
             val answeredWithoutDialog = SystemClock.uptimeMillis() - glanceAskedAt < NO_DIALOG_MILLIS
             if (!granted && answeredWithoutDialog) openAppDetails()
+        }
+
+    // Los permisos de las reglas de Ahora que se piden al encender su interruptor (ubicación, registro
+    // de llamadas). Basta con que se conceda uno de los pedidos: la ubicación se pide precisa y
+    // aproximada a la vez, y el sistema deja elegir. Lo de después se pierde si la actividad se rehace
+    // con el diálogo abierto: el interruptor queda apagado y otro toque lo vuelve a pedir.
+    private var nowAskedAt = 0L
+    private var nowRequestPending = false
+    private var onNowGranted: (() -> Unit)? = null
+    private val requestNowPermissions =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            nowRequestPending = false
+            val container = (application as AlisioApp).container
+            container.places.onPermissionChanged()
+            container.callLog.onPermissionChanged()
+            container.glance.refresh()
+            val then = onNowGranted
+            onNowGranted = null
+            if (result.values.any { it }) {
+                then?.invoke()
+            } else if (SystemClock.uptimeMillis() - nowAskedAt < NO_DIALOG_MILLIS) {
+                // Denegado para siempre: sin diálogo, solo queda la ficha de la app.
+                openAppDetails()
+            }
         }
 
     // A quién va la imagen pedida al selector de fotos. Se guarda con el estado de la actividad: si se
@@ -741,6 +766,9 @@ class MainActivity : ComponentActivity() {
         val usageGranted by homeViewModel.usageGranted.collectAsStateWithLifecycle()
         val calendarGranted by container.glance.calendarGranted.collectAsStateWithLifecycle()
         val locationGranted by container.glance.locationGranted.collectAsStateWithLifecycle()
+        val placeGranted by container.places.granted.collectAsStateWithLifecycle()
+        val preciseGranted by container.places.precise.collectAsStateWithLifecycle()
+        val callLogGranted by container.callLog.granted.collectAsStateWithLifecycle()
         return SettingsAccess(
             homeRole = isDefaultHome,
             onHomeRole = { if (isDefaultHome) openHomeSettings() else requestHomeRole() },
@@ -771,7 +799,17 @@ class MainActivity : ComponentActivity() {
             writeSettings = writeSettingsGranted,
             onWriteSettings = { openSystemScreen(container.phoneControls.writeSettingsIntent()) },
             doNotDisturb = dndGranted,
-            onDoNotDisturb = { openSystemScreen(container.phoneControls.dndAccessIntent()) }
+            onDoNotDisturb = { openSystemScreen(container.phoneControls.dndAccessIntent()) },
+            placeLocation = placeGranted,
+            preciseLocation = preciseGranted,
+            onPlaceLocation = { onGranted ->
+                askNowPermissions(
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                    onGranted
+                )
+            },
+            callLog = callLogGranted,
+            onCallLog = { onGranted -> askNowPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), onGranted) }
         )
     }
 
@@ -993,6 +1031,23 @@ class MainActivity : ComponentActivity() {
         glanceRequestPending = true
         glanceAskedAt = SystemClock.uptimeMillis()
         requestGlancePermission.launch(permission)
+    }
+
+    /**
+     * Pide [permissions] para una regla de Ahora y, si se concede alguno, hace [onGranted] (encender
+     * su interruptor). Si ya hay alguno concedido, lo hace sin preguntar.
+     */
+    private fun askNowPermissions(permissions: Array<String>, onGranted: () -> Unit) {
+        if (permissions.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
+            onGranted()
+            return
+        }
+        // Igual que en [askContacts]: un segundo toque no debe parecer un «denegado para siempre».
+        if (nowRequestPending) return
+        nowRequestPending = true
+        nowAskedAt = SystemClock.uptimeMillis()
+        onNowGranted = onGranted
+        requestNowPermissions.launch(permissions)
     }
 
     /** Una pantalla del sistema donde se concede algo; si este sistema no la tiene, la ficha de Alisio. */

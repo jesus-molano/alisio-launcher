@@ -816,4 +816,33 @@
     <string name="scene_why_headphones">Mientras %1$s esté conectado, el reproductor va primero y Ahora propone reanudar tu música.</string>
     <string name="settings_scene_headphones_hint">Cualquier audio que no sea el coche: reproductor primero y Reanudar en Ahora</string>
     <string name="settings_headphones_permission">Permite los dispositivos cercanos para saber cuándo se conectan</string>
+    <!-- Ahora: «Sueles abrirla aquí» -->
+    <string name="now_reason_place">Sueles abrirla aquí</string>
+    <string name="now_why_place">La abres por aquí %1$d de los últimos %2$d días.</string>
+    <string name="settings_now_place">Apps de cada sitio</string>
+    <string name="settings_now_place_hint">Usa la ubicación al abrir Alisio y guarda solo una zona de 300 m con cada app que abres. Nunca sale del teléfono.</string>
+    <string name="settings_now_place_permission">Necesita la ubicación. Mejor la precisa; solo se guarda la zona.</string>
+    <!-- Ahora: sitios cercanos -->
+    <string name="now_nearby_food">Comer cerca</string>
+    <string name="now_nearby_fuel">Gasolinera cerca</string>
+    <string name="now_nearby_spot">%1$s, a %2$d m</string>
+    <string name="now_nearby_search">Buscar en el mapa</string>
+    <string name="now_nearby_search_food">restaurantes</string>
+    <string name="now_nearby_search_fuel">gasolineras</string>
+    <string name="settings_now_nearby">Sitios cercanos</string>
+    <string name="settings_now_nearby_hint">A la hora de comer o cenar, fuera de casa, propone dónde comer; con el coche conectado, una gasolinera. Para dar el nombre envía a OpenStreetMap el centro de una zona de 300 m y el tipo de sitio, como mucho cada 30 min.</string>
+    <string name="settings_now_nearby_imprecise">Sin la ubicación precisa no hay nombres: abre la búsqueda del mapa.</string>
+    <!-- Ahora: devolver llamadas -->
+    <string name="now_call_back_title">Devolver la llamada a %1$s</string>
+    <plurals name="now_call_back_missed">
+        <item quantity="one">Llamada perdida</item>
+        <item quantity="many">%1$d llamadas perdidas</item>
+        <item quantity="other">%1$d llamadas perdidas</item>
+    </plurals>
+    <string name="now_call_back_minutes">hace %1$d min</string>
+    <string name="now_call_back_hours">hace %1$d h</string>
+    <string name="settings_now_call_back">Devolver llamadas</string>
+    <string name="settings_now_call_back_hint">Lee el registro de llamadas al abrir Alisio y propone llamar a un contacto que te ha llamado sin respuesta en las últimas 2 horas. Nunca sale del teléfono.</string>
+    <string name="settings_now_call_back_permission">Necesita el acceso al registro de llamadas.</string>
+    <string name="settings_preview_caller">Laura</string>
 </resources>

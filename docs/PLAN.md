@@ -157,6 +157,9 @@ Alisio no trabaja en segundo plano: no arranca servicios propios ni programa tra
   1. App instalada o actualizada hace menos de 24 h, solo si tiene icono de inicio. Motivo: «Versión nueva instalada hace 2 h».
   2. Dispositivo de audio Bluetooth conectado: la app que más se abre en los 5 minutos siguientes a conectar ese dispositivo, con un mínimo de 3 casos. Motivo: «Coche conectado».
   3. App que se abre a esta hora (±30 min) en al menos 3 de los últimos 5 días del mismo tipo (laborable o fin de semana), que aún no se ha abierto hoy y que no está en el dock.
+  - Fase 7, justo tras Bluetooth: «Devolver la llamada a <persona>», una llamada perdida o rechazada de un contacto en las últimas 2 h sin otra llamada con esa persona después (interruptor propio, apagado de serie).
+  - Fase 7, entre Bluetooth y la costumbre horaria: «Sueles abrirla aquí», una app fuera del dock abierta en la celda aproximada de ahora (~300 m) en al menos 3 de los últimos 14 días, sin contar hoy (interruptor propio, apagado de serie).
+  - Fase 7, la última: «Comer cerca» en la franja de comida (13–16 h) o de cena (20–23 h) fuera de casa, o «Gasolinera cerca» con el coche conectado (el que se anuncia como coche o el elegido en la escena Coche), con el sitio más cercano de OpenStreetMap si se conoce (interruptor propio, apagado de serie).
 - Ninguna regla propone lo que suena o enseña el reproductor a la vista, aunque esté en pausa, ni lo que acaba de sonar; «Reanudar» calla con música a la vista (fase 7, N1).
 - Descartar oculta la app 6 h con cualquier regla (quitar la costumbre de Spotify quita también «Reanudar Spotify»). Tres descartes de la misma regla y app la silencian para siempre; un descarte que llega más de 30 días después del anterior vuelve a contar como el primero (fase 7, N2).
 - Al volver al Inicio, la placa espera invisible en su sitio hasta el cálculo con lo abierto fuera de Alisio. Con el Inicio a la vista, una sugerencia que caduca (Bluetooth pasados 15 min, la costumbre fuera de su franja) se retira en el minuto; no la sustituye otra hasta el siguiente recálculo (fase 7, N2).
@@ -183,7 +186,7 @@ Alisio no trabaja en segundo plano: no arranca servicios propios ni programa tra
 
 ### 5.9 Datos (Room)
 
-- `LaunchEvent`: tipo (app, acceso directo, contacto + canal o comando), clave, hora y dispositivo Bluetooth conectado si lo hay.
+- `LaunchEvent`: tipo (app, acceso directo, contacto + canal o comando), clave, hora, dispositivo Bluetooth conectado si lo hay y, con «Sueles abrirla aquí» encendido, la celda aproximada (`place_cell`, fase 7).
 - `DockSlot`, `StackItem`, `IconGesture` y `ZoneAssignment` para la configuración.
 - `AppCustom` (fase 7): nombre propio, icono propio y ocultación de cada app; `DockSlot.stackImage`, la imagen de una pila.
 - `PackageEvent`: instalación o actualización con su hora.
@@ -244,9 +247,11 @@ Los textos de la interfaz siguen el idioma del sistema: inglés por defecto (`va
 | `BLUETOOTH_CONNECT` | 3 | Saber qué audio está conectado y elegir el coche (E13a) | No |
 | `SET_ALARM` | 5 | Comandos de alarma | Se concede al instalar |
 | Accesibilidad | 5 | Bloquear y bajar notificaciones | No |
-| `INTERNET` | 7 | El tiempo junto a la hora y, desde E7, el cambio de divisas | Se concede al instalar |
+| `INTERNET` | 7 | El tiempo junto a la hora, desde E7 el cambio de divisas y «Sitios cercanos» de Ahora (Overpass de OpenStreetMap: el centro de una celda de ~300 m y el tipo de sitio, como mucho cada 30 min) | Se concede al instalar |
 | `READ_CALENDAR` | 7 | El próximo evento junto a la hora | Solo con esa pieza |
 | `ACCESS_COARSE_LOCATION` | 7 | El tiempo y el sol sin una ciudad fijada | No; sin él, una ciudad escrita a mano |
+| `ACCESS_FINE_LOCATION` | 7 | «Sueles abrirla aquí» en Ahora (la celda de ~300 m de cada apertura, que nunca sale del teléfono) y la distancia de «Sitios cercanos», que se mide en el teléfono | No; se pide junto a la aproximada al encender la regla y el sistema deja elegir. Con la aproximada la regla funciona peor (Android la mueve a una rejilla de unos 2 km) |
+| `READ_CALL_LOG` | 7 | «Devolver la llamada» en Ahora: las llamadas de las 2 últimas horas, leídas al volver al Inicio; nada sale del teléfono | No; se pide al encender la regla |
 | `SET_WALLPAPER` | 7 | Fondos que rotan | Se concede al instalar |
 | `WRITE_SETTINGS` | 7 | «brillo 40» y «rotación» en la barra | No; se da en los ajustes del sistema y sin él la orden abre el ajuste |
 | `ACCESS_NOTIFICATION_POLICY` | 7 | «no molestar» en la barra | No; se da en los ajustes del sistema y sin él la orden abre el ajuste |
@@ -352,7 +357,10 @@ Entregas, en este orden:
 - [ ] **E13a · Escenas: núcleo y Coche.** `core/scene`, `LocalCalm`, `ScenesPage` y el dock del coche, guardado por dirección Bluetooth (§3).
 - [ ] **E13b · Escena Noche.** Rango que cruza la medianoche, zonas ocultas de noche y calma que quita saturación a los iconos.
 - [ ] **E13c · Escena Auriculares.** El reproductor primero y «Reanudar» al conectar unos auriculares Bluetooth; el cambio se aplica la próxima vez que se calcule el Inicio.
-- [ ] **E14a, E14b y E14c · Sin definir.** Reservadas al final de la fase. Su alcance se escribe aquí, con el visto bueno del dueño, antes de empezar la primera.
+- [ ] **E14a · Sueles abrirla aquí.** Ahora aprende qué se abre en cada celda de ~300 m (`placeHabit`), con su interruptor y la ubicación pedida al encenderlo.
+- [ ] **E14b · Sitios cercanos.** «Comer cerca» o «Gasolinera cerca» con OpenStreetMap (Overpass), detrás de su interruptor.
+- [ ] **E14c · Devolver llamadas.** «Devolver la llamada a …» desde el registro de llamadas, con su interruptor y `READ_CALL_LOG`.
+  El alcance de E14a–c se escribió al implementarlas (§11) y falta el visto bueno del dueño.
 
 **Descartado a propósito** (para que no vuelva): barra arriba, píldora cuadrada, tamaño de los iconos del dock, tamaño de letra de la barra, tintes, vidrio o temas de placa, acento tomado del fondo, el tipo «código de un solo uso» del portapapeles, `ACTION_PROCESS_TEXT`, `<queries>` para la música y una orden de evento aparte (`EventCommand`): la agenda en lenguaje natural de E5 la sustituye. En *Ahora*: la carga, la Wi‑Fi o la ubicación como señal, rotar sugerencias, guardar el uso en disco y un ajuste de confianza.
 
@@ -1063,6 +1071,41 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 - **Ajustes → Escenas.** Interruptor «Auriculares»; si falta el permiso de Bluetooth, una fila con «Permitir» y Permisos cuenta «Falta 1».
 - **Se deja para más tarde:** auriculares con cable o USB, el disparador «No molestar», un reproductor más grande y docks por escena en Room.
 - **Por probar en el S26:** con los Buds y nada sonando, al volver al Inicio, «Con auriculares», el reproductor primero y «Reanudar» con el nombre de los Buds; que el toque ponga la música; con los Buds puestos 20 min ya no sale; con el coche y los Buds a la vez gana el coche; LE Audio en One UI 9 (los Buds pueden conectar solo por LE Audio).
+
+**Ahora aprende por lugar (E14a)** («Sueles abrirla aquí», Ajustes → Inicio, junto a «Audio Bluetooth»).
+
+- **Regla.** `placeHabit` (`core/now/PlaceHabit.kt`, con tests): una app abierta en la celda de ahora (~300 × 300 m, `placeCell`) en al menos 3 días distintos de los últimos 14, sin contar hoy. En el motor (`NowRule.PLACE`, id `place`) va tras Bluetooth y antes de la música y la costumbre horaria. Deja fuera antes de elegir lo no instalado u oculto, el dock, lo descartado o silenciado (como las demás reglas) y lo ya usado hoy (`NowInput.usedToday`, que ahora comparte con la costumbre). Se puede olvidar desde «Por qué sale». Tests del motor en `NowPlaceRuleTest`.
+- **Datos.** `launch_event.place_cell` (Room 10, `MIGRATION_9_10`): solo en aperturas de apps y solo con la regla encendida. Se guarda `fila:columna`, nunca coordenadas. Al apagar la regla, `AppContainer` borra todas las celdas (`clearPlaces`); las aperturas siguen.
+- **Ubicación.** `data/location/PlaceSource`: al volver al Inicio, y solo si la regla está encendida, la última del sistema si tiene menos de 10 min o una nueva con `QUALITY_LOW_POWER` (10 s como mucho, un intento cada 5 min). Sin escucha continua. Las coordenadas solo viven en memoria; una apertura apunta la celda si se leyó hace menos de 15 min.
+- **Decisión: se pide también la precisa.** El plan decía `ACCESS_COARSE_LOCATION`, pero Android mueve la ubicación aproximada a una rejilla de unos 2 km (`LocationFudger`): con ella, casa y el gimnasio de al lado caen en la misma celda. Al encender la regla se piden precisa y aproximada juntas y el sistema deja elegir; con la aproximada funciona, peor. Lo guardado sigue siendo la celda de ~300 m. El tiempo sigue con la aproximada (no se ha tocado `WeatherSource`, que redondea a 1 km y no sirve para celdas de 300 m).
+- **Vista previa.** Con la regla encendida, la miniatura de los ajustes enseña la placa «Sueles abrirla aquí».
+- **Por probar en el S26:** encender la regla (diálogo de ubicación, elegir precisa), abrir una app en dos sitios distintos varios días y ver que la placa sale solo en el suyo; apagarla y ver que deja de salir; que el primer Inicio tras encenderla no tarde por la lectura (va aparte y Ahora se recalcula al llegar).
+
+**Sitios cercanos en Ahora (E14b)** («Sitios cercanos», Ajustes → Inicio, bajo «Apps de cada sitio»).
+
+- **Qué propone.** `NowRule.NEARBY` (id `nearby`), la última regla: solo ocupa el hueco si nada aprendido tiene algo. «Comer cerca» en la franja de comida o de cena (`mealTimeAt`) y fuera de casa; «Gasolinera cerca» a cualquier hora con el coche conectado. La casa (`homeCell`, `core/now/NearbyRule.kt`) es la celda con más noches distintas (22–07 h) en 14 días, con 3 como mínimo; sale de las celdas de E14a, así que sin esa regla no se conoce y «Comer cerca» sale en cualquier sitio de la franja. Con el sitio conocido, la placa dice «Comer cerca · La Tasca, a 250 m» (`nowNearby`: el más cercano a 300 m, o a 500 m una gasolinera; distancia en el teléfono desde la ubicación precisa, redondeada con `roundedMeters`) y abre `geo:lat,lon?q=nombre`. Sin él (sin red, sin respuesta aún, sin la ubicación precisa o sin sitios), «Buscar en el mapa» abre `geo:0,0?q=restaurantes` (o `gasolineras`), traducido. El icono es el de la app de mapas (`SystemApps.mapsPackage`) o `ic_place`.
+- **Red.** `data/now/NearbySource`: GET a `https://overpass-api.de/api/interpreter?data=…` con `overpassQuery` (solo el centro de la celda y el tipo de sitio; radio de 520 m), 6 s de tiempo máximo, sin cabeceras propias. La pide el Inicio al llegar la ubicación leída al volver a verse, sin bloquearlo, y solo si toca (`nearbyQueryDue`, con tests): sin respuesta guardada de esa celda en la última semana, sin otra consulta en 30 min y, para comer, de 13:00 a 15:30 o de 20:00 a 22:30. Lo guardado vive en memoria (24 celdas como mucho) y vale fuera de la franja de consulta hasta el final de la de comida.
+- **Coche.** `ConnectedAudio.car`: el dispositivo se anuncia como audio de coche o manos libres (`BluetoothClass`). Desde la fusión con las escenas cuenta también el coche elegido en la escena Coche.
+- **Descartes.** Ocultan 6 h y no silencian para siempre: la clave (`food`, `fuel`) no es una app que se pueda devolver desde los ajustes, y para no verla está el interruptor.
+- **Decisiones frente al encargo.** (1) Con el interruptor apagado no sale nada: el encargo decía que entonces la placa ofreciera «Comer cerca» con la búsqueda, pero eso habría encendido de serie una sugerencia nueva en cada comida. Encendido y sin red sí sale la búsqueda. (2) No se manda una ubicación redondeada a ~500 m sino el centro de la celda de ~300 m (la consulta preparada en `core`); dista como mucho ~210 m del teléfono. (3) La lista de tipos de cena no incluye cafeterías (`MealTime.DINNER`).
+- **Por probar en el S26:** encender la regla, elegir ubicación precisa y abrir el Inicio fuera de casa a las 13:30: primero «Buscar en el mapa» y, al llegar la respuesta, el nombre y la distancia; tocar abre la ficha del sitio en Maps; sin datos móviles, la búsqueda; con el coche conectado, «Gasolinera cerca»; que no se consulte más de una vez cada 30 min (`adb logcat -s NearbySource`).
+
+**Ahora sugiere devolver llamadas (E14c)** («Devolver llamadas», Ajustes → Inicio, bajo «Sitios cercanos»).
+
+- **Regla.** `callBack` (`core/now/CallBack.kt`, con tests): la perdida o rechazada más reciente de un contacto en las últimas 2 h, sin una entrante contestada ni una saliente con esa persona después (por clave o por las 9 últimas cifras). En el motor (`NowRule.CALL_BACK`, id `call-back`) va justo tras Bluetooth: es lo único urgente. Tests del motor en `NowCallBackRuleTest` (devuelta, sin contacto, antigüedad, descartes y orden).
+- **Descartes.** Descartar da por vista esa llamada: no vuelve hasta otra perdida posterior de esa persona. No silencia a nadie para siempre (la clave es un contacto, que no se puede devolver desde la lista de silenciadas).
+- **Datos.** `data/calls/CallLogSource`: con la regla encendida y `READ_CALL_LOG`, al volver al Inicio lee `CallLog.Calls` de las 2 últimas horas (número, tipo, hora, `CACHED_LOOKUP_URI` y `CACHED_NAME`) en un hilo aparte. La clave del contacto sale de `CACHED_LOOKUP_URI`; si falta y hay permiso de contactos, se busca por el número en la agenda. Solo en memoria.
+- **Placa.** «Devolver la llamada a Laura», con su foto si la agenda la tiene y las fotos están encendidas (`ContactPhotos`, como en `PersonCard`) o sus iniciales (`Avatar`). Motivo: «Llamada perdida · hace 20 min» o «3 llamadas perdidas · hace 1 h». Un toque llama al número que llamó con `contact(…, Channel.CALL)`: directo con `CALL_PHONE`, si no el marcador; y se apunta como canal usado de esa persona.
+- **Permiso.** Al encenderla se pide `READ_CALL_LOG` y solo se enciende si se concede; sin él se ve apagada (§7). Play restringe este permiso a apps de teléfono; Alisio no se publica en Play, pero conviene saberlo.
+- **Por probar en el S26:** encender la regla y aceptar el permiso; perder una llamada de un contacto y volver al Inicio: sale con su foto y «hace N min»; devolverla desde la placa (llama sin pasar por el marcador con `CALL_PHONE`); que al volver ya no salga; una perdida de un número sin guardar no sale; descartar y que no vuelva hasta otra perdida.
+
+**Fusión de E14 con N1, N2, el candado y las escenas** (8 de diciembre de 2026). E14a–c se hicieron sobre el *Ahora* de antes de N1 y N2; al fusionar manda la estructura nueva.
+
+- **Motor.** «Sueles abrirla aquí» pasa también por `covered(key)`: no propone lo que suena o enseña el reproductor. `NowInput.usedToday` cuenta además `playedAt`, así que la costumbre y el lugar comparten la misma idea de «usado hoy».
+- **Placa.** La app de la sugerencia es opcional (`NowView<AppEntry?>`): un sitio cercano sin app de mapas o una llamada sin marcador a la vista no tienen. `nextNowView` ya era genérico y no cambia. La persona, el sitio cercano y la búsqueda en el mapa van dentro de `NowFade`, en el `nowBlock` que las escenas colocan antes o después del reproductor; «En curso» sigue con el candado.
+- **Recálculo.** `refreshNow` lee la ubicación y el registro de llamadas sin perder la lectura numerada de lo visto (`generation`) ni `refreshScene`. La ubicación y las llamadas llegan después de esa lectura y vuelven a calcular la placa, como ya pasaba en E14.
+- **Coche.** «Gasolinera cerca» cuenta como coche el dispositivo que se anuncia como tal (`ConnectedAudio.car`) o el elegido en la escena Coche (`carDevice`), aunque después se conecten unos auriculares.
+- **Por probar en el S26:** lo de E14a–c más: con Spotify en el reproductor, que «Sueles abrirla aquí» no lo proponga; con la escena Coche y el coche elegido (sin clase de coche), «Gasolinera cerca».
 
 ## 12. Referencias
 

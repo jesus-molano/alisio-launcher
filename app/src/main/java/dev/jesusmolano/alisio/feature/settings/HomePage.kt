@@ -97,6 +97,9 @@ internal fun HomePage(context: SettingsContext, home: HomeViewModel) {
         trailing = if (access.bluetooth) null else stringResource(R.string.settings_allow),
         onClick = access.onBluetooth
     )
+    NowPlaceOption(context)
+    NowNearbyOption(context)
+    NowCallBackOption(context)
     // Una sugerencia descartada tres veces no vuelve sola: aquí se le da otra oportunidad.
     if (silenced.isNotEmpty()) SilencedApps(silenced, home::restoreSuggestion)
 
@@ -222,6 +225,92 @@ private fun TraceChoices(context: SettingsContext) {
             }
         }
     }
+}
+
+/**
+ * «Sueles abrirla aquí»: encenderla pide la ubicación si falta, y solo se enciende si se concede. Sin
+ * permiso (retirado desde el sistema) se ve apagada aunque esté guardada encendida, porque no hace
+ * nada; tocarla lo vuelve a pedir.
+ */
+@Composable
+private fun NowPlaceOption(context: SettingsContext) {
+    val access = context.access
+    val on = context.prefs.nowPlace && access.placeLocation
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_now_place)),
+        leadingIcon = R.drawable.ic_place,
+        subtitle =
+            stringResource(
+                if (access.placeLocation) R.string.settings_now_place_hint else R.string.settings_now_place_permission
+            ),
+        subtitleLines = 3,
+        checked = on.takeIf { context.prefs.nowEnabled },
+        enabled = context.prefs.nowEnabled,
+        onClick = {
+            if (on) {
+                context.settings.setNowPlace(false)
+            } else {
+                access.onPlaceLocation { context.settings.setNowPlace(true) }
+            }
+        }
+    )
+}
+
+/**
+ * «Sitios cercanos»: se enciende al tocarla y, si falta la ubicación, la pide. Sin ella (o con solo la
+ * aproximada) también funciona, sin nombres: la placa abre la búsqueda del mapa, y la fila lo dice.
+ */
+@Composable
+private fun NowNearbyOption(context: SettingsContext) {
+    val access = context.access
+    val on = context.prefs.nowNearby
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_now_nearby)),
+        leadingIcon = R.drawable.ic_search,
+        subtitle =
+            stringResource(
+                if (on && !access.preciseLocation) {
+                    R.string.settings_now_nearby_imprecise
+                } else {
+                    R.string.settings_now_nearby_hint
+                }
+            ),
+        subtitleLines = 4,
+        checked = on.takeIf { context.prefs.nowEnabled },
+        enabled = context.prefs.nowEnabled,
+        onClick = {
+            context.settings.setNowNearby(!on)
+            if (!on && !access.placeLocation) access.onPlaceLocation {}
+        }
+    )
+}
+
+/**
+ * «Devolver llamadas»: como «Apps de cada sitio», encenderla pide el registro de llamadas y solo se
+ * enciende si se concede; sin el permiso se ve apagada.
+ */
+@Composable
+private fun NowCallBackOption(context: SettingsContext) {
+    val access = context.access
+    val on = context.prefs.nowCallBack && access.callLog
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_now_call_back)),
+        leadingIcon = R.drawable.ic_channel_call,
+        subtitle =
+            stringResource(
+                if (access.callLog) R.string.settings_now_call_back_hint else R.string.settings_now_call_back_permission
+            ),
+        subtitleLines = 3,
+        checked = on.takeIf { context.prefs.nowEnabled },
+        enabled = context.prefs.nowEnabled,
+        onClick = {
+            if (on) {
+                context.settings.setNowCallBack(false)
+            } else {
+                access.onCallLog { context.settings.setNowCallBack(true) }
+            }
+        }
+    )
 }
 
 /** Las apps que Ahora ya no sugiere: un toque en una la devuelve. */

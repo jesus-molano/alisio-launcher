@@ -1,9 +1,11 @@
 package dev.jesusmolano.alisio.feature.home
 
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.provider.AlarmClock
 import android.text.format.DateFormat
 import android.util.Log
@@ -118,6 +120,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -138,8 +141,11 @@ import dev.jesusmolano.alisio.core.gesture.HomeGestureArbiter
 import dev.jesusmolano.alisio.core.gesture.StartArea
 import dev.jesusmolano.alisio.core.notify.packagesWithDot
 import dev.jesusmolano.alisio.core.now.HABIT_DAYS
+import dev.jesusmolano.alisio.core.now.NearbyKind
 import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.now.NowSuggestion
+import dev.jesusmolano.alisio.core.now.PLACE_HABIT_DAYS
+import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.search.filterByName
 import dev.jesusmolano.alisio.core.search.moved
@@ -167,6 +173,7 @@ import dev.jesusmolano.alisio.feature.zones.zoneMove
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPicker
+import dev.jesusmolano.alisio.ui.components.Avatar
 import dev.jesusmolano.alisio.ui.components.ClockText
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.DrawTrail
@@ -618,15 +625,55 @@ fun HomeScreen(
                     now?.let { (suggestion, app) ->
                         val musicArt by viewModel.musicArt.collectAsStateWithLifecycle()
                         val resumesMusic = suggestion.rule == NowRule.MUSIC
+                        // A quién devolver la llamada, con su foto si se puede enseñar (como en PersonCard).
+                        val person =
+                            if (suggestion.rule == NowRule.CALL_BACK) viewModel.callBackPerson(suggestion) else null
+                        val personPhoto =
+                            remember(person?.photoUri, photos) { mutableStateOf(person?.let { photos?.cached(it) }) }
+                        LaunchedEffect(person?.photoUri, photos) {
+                            if (person != null && personPhoto.value == null) personPhoto.value = photos?.load(person)
+                        }
+                        val title = nowTitle(suggestion, app, person?.name)
+                        // Lo que se busca en el mapa sin un sitio conocido, en el idioma del teléfono.
+                        val mapsQuery =
+                            stringResource(
+                                if (suggestion.appKey == NearbyKind.FUEL.id) {
+                                    R.string.now_nearby_search_fuel
+                                } else {
+                                    R.string.now_nearby_search_food
+                                }
+                            )
                         NowFade(fresh = nowFresh) { fresh ->
                             NowCard(
                                 enabled = fresh,
                                 suggestion = suggestion,
                                 app = app,
                                 // Solo la carátula de esa app: la de otra diría que se reanuda otra cosa.
-                                art = musicArt[app.component.packageName]?.takeIf { resumesMusic },
-                                // «Reanudar» pone la música sin abrir la app; si no suena, la abre.
-                                onOpen = { if (resumesMusic) playMusic(app) else launch(app) },
+                                art = app?.let { musicArt[it.component.packageName] }?.takeIf { resumesMusic },
+                                personName = person?.name,
+                                personPhoto = personPhoto.value,
+                                onOpen = {
+                                    when {
+                                        // Un sitio cercano se abre en el mapa, por su nombre o como búsqueda.
+                                        suggestion.rule == NowRule.NEARBY ->
+                                            if (!context.openNearby(suggestion, mapsQuery)) launchFailed(title)
+
+                                        // Llama directamente con CALL_PHONE; sin él, el marcador con el número.
+                                        person != null ->
+                                            if (context.contact(person, Channel.CALL)) {
+                                                viewModel.recordContact(person, Channel.CALL)
+                                            } else {
+                                                launchFailed(person.name)
+                                            }
+
+                                        app == null -> launchFailed(title)
+
+                                        // «Reanudar» pone la música sin abrir la app; si no suena, la abre.
+                                        resumesMusic -> playMusic(app)
+
+                                        else -> launch(app)
+                                    }
+                                },
                                 onDismiss = {
                                     val dismissal = viewModel.dismissNow(suggestion)
                                     val text =
@@ -635,7 +682,10 @@ fun HomeScreen(
                                 },
                                 // «Reanudar» por los auriculares no se aprende (lleva el dispositivo): no hay nada que olvidar.
                                 onExplain =
-                                    if (suggestion.rule.learned && !(resumesMusic && suggestion.device != null)) {
+                                    if (app != null &&
+                                        suggestion.rule.learned &&
+                                        !(resumesMusic && suggestion.device != null)
+                                    ) {
                                         { explaining = suggestion to app }
                                     } else {
                                         null
@@ -1952,19 +2002,21 @@ private fun NowFade(fresh: State<Boolean>, content: @Composable (fresh: Boolean)
 @Composable
 internal fun NowCard(
     suggestion: NowSuggestion,
-    app: AppEntry,
+    app: AppEntry?,
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     onExplain: (() -> Unit)? = null,
     art: Bitmap? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    personName: String? = null,
+    personPhoto: Bitmap? = null
 ) {
+    // La hora compartida avanza cada minuto: el «hace cuánto» no se queda parado.
+    val nowMillis = rememberNow().toInstant().toEpochMilli()
     val reason =
         when (suggestion.rule) {
             NowRule.NEW_VERSION -> {
-                // La hora compartida avanza cada minuto: el «hace cuánto» no se queda parado.
-                val nowMillis = rememberNow().toInstant().toEpochMilli()
                 val minutes = ((nowMillis - suggestion.since) / 60_000L).coerceAtLeast(0)
                 if (minutes < 60) {
                     stringResource(R.string.now_reason_new_version_minutes, minutes.toInt())
@@ -1981,17 +2033,29 @@ internal fun NowCard(
                     ?: stringResource(R.string.now_reason_music)
 
             NowRule.HABIT -> stringResource(R.string.now_reason_habit)
+
+            NowRule.PLACE -> stringResource(R.string.now_reason_place)
+
+            NowRule.NEARBY -> nearbyReason(suggestion)
+
+            NowRule.CALL_BACK -> callBackReason(suggestion, nowMillis)
         }
     NowPlate(
         // La carátula de lo último que sonó, como en el reproductor: se reconoce qué se va a reanudar.
-        icon = { AppIcon(art ?: app.icon, AlisioTokens.IconSlot) },
-        title = if (suggestion.rule ==
-            NowRule.MUSIC
-        ) {
-            stringResource(R.string.now_music_title, app.label)
-        } else {
-            app.label
+        // Una persona lleva su foto o sus iniciales; lo que no es una app, el icono de la que lo abre
+        // (el mapa) o, sin ella, un dibujo.
+        icon = {
+            val bitmap = art ?: app?.icon
+            when {
+                suggestion.rule == NowRule.CALL_BACK ->
+                    Avatar(personName.orEmpty(), AlisioTokens.IconSlot, photo = personPhoto)
+
+                bitmap != null -> AppIcon(bitmap, AlisioTokens.IconSlot)
+
+                else -> VectorTileIcon(R.drawable.ic_place, size = AlisioTokens.IconSlot)
+            }
         },
+        title = nowTitle(suggestion, app, personName),
         reason = reason,
         onOpen = onOpen,
         onLongPress = onExplain,
@@ -2006,6 +2070,67 @@ internal fun NowCard(
             iconSize = 20.dp,
             enabled = enabled
         )
+    }
+}
+
+/** El título de la placa de Ahora: el nombre de la app, «Reanudar …» o lo que propone si no es una app. */
+@Composable
+private fun nowTitle(suggestion: NowSuggestion, app: AppEntry?, personName: String?): String = when (suggestion.rule) {
+    NowRule.MUSIC -> stringResource(R.string.now_music_title, app?.label.orEmpty())
+
+    NowRule.CALL_BACK -> stringResource(R.string.now_call_back_title, personName ?: suggestion.number.orEmpty())
+
+    NowRule.NEARBY ->
+        stringResource(
+            if (suggestion.appKey == NearbyKind.FUEL.id) R.string.now_nearby_fuel else R.string.now_nearby_food
+        )
+
+    else -> app?.label.orEmpty()
+}
+
+/**
+ * El motivo de un sitio cercano: su nombre y a cuánto está («La Tasca, a 250 m») o, sin uno conocido,
+ * que se busca en el mapa.
+ */
+@Composable
+private fun nearbyReason(suggestion: NowSuggestion): String {
+    val spot = suggestion.spot ?: return stringResource(R.string.now_nearby_search)
+    return stringResource(R.string.now_nearby_spot, spot.name, spot.meters)
+}
+
+/** El motivo de devolver una llamada: cuántas perdidas y hace cuánto la última («Llamada perdida · hace 20 min»). */
+@Composable
+private fun callBackReason(suggestion: NowSuggestion, nowMillis: Long): String {
+    val count = suggestion.evidence.coerceAtLeast(1)
+    val minutes = ((nowMillis - suggestion.since) / 60_000L).coerceAtLeast(0).toInt()
+    val ago =
+        if (minutes < 60) {
+            stringResource(R.string.now_call_back_minutes, minutes)
+        } else {
+            stringResource(R.string.now_call_back_hours, minutes / 60)
+        }
+    return pluralStringResource(R.plurals.now_call_back_missed, count, count) +
+        stringResource(R.string.list_separator) + ago
+}
+
+/**
+ * Abre un sitio cercano en la app de mapas: el conocido, buscado por su nombre junto a sus
+ * coordenadas (así sale su ficha y no un alfiler suelto); sin él, la búsqueda [query] alrededor de
+ * donde esté el teléfono, que la hace la propia app de mapas. Devuelve `false` si no hay quien la abra.
+ */
+private fun Context.openNearby(suggestion: NowSuggestion, query: String): Boolean {
+    val spot = suggestion.spot
+    val uri =
+        if (spot != null) {
+            "geo:${spot.latitude},${spot.longitude}?q=${Uri.encode(spot.name)}"
+        } else {
+            "geo:0,0?q=${Uri.encode(query)}"
+        }
+    return try {
+        startActivity(Intent(Intent.ACTION_VIEW, uri.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
     }
 }
 
@@ -2140,6 +2265,8 @@ private fun NowWhySheet(suggestion: NowSuggestion, app: AppEntry, onForget: () -
                         )
 
                     NowRule.MUSIC -> stringResource(R.string.now_why_music, suggestion.evidence, HABIT_DAYS)
+
+                    NowRule.PLACE -> stringResource(R.string.now_why_place, suggestion.evidence, PLACE_HABIT_DAYS)
 
                     else -> stringResource(R.string.now_why_habit, suggestion.evidence, HABIT_DAYS)
                 }

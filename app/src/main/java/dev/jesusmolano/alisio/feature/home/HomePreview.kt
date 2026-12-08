@@ -39,7 +39,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.dock.DOCK_ITEM_SPARE_DP
+import dev.jesusmolano.alisio.core.now.NearbyKind
 import dev.jesusmolano.alisio.core.now.NowRule
+import dev.jesusmolano.alisio.core.now.NowSpot
 import dev.jesusmolano.alisio.core.now.NowSuggestion
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.data.apps.AppEntry
@@ -246,9 +248,12 @@ fun HomePreview(
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
                         } else if (prefs.nowEnabled && sampleApp != null) {
+                            val sample = sampleSuggestion(prefs, sampleApp, now.toInstant().toEpochMilli())
                             NowCard(
-                                suggestion = NowSuggestion(NowRule.HABIT, sampleApp.key.toString()),
-                                app = sampleApp,
+                                suggestion = sample,
+                                // Lo que no es una app lleva su dibujo, no el icono de la app de muestra.
+                                app = sampleApp.takeIf { sample.rule.opensApp },
+                                personName = stringResource(R.string.settings_preview_caller),
                                 onOpen = {},
                                 onDismiss = {},
                                 modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
@@ -323,6 +328,27 @@ private fun SamplePlayer() {
     )
     Spacer(Modifier.height(AlisioTokens.PlateGap))
 }
+
+/**
+ * La sugerencia de muestra: la de la última regla encendida en los ajustes de Ahora, para que se vea
+ * qué dirá la placa al encenderla. Sin ninguna, la costumbre horaria.
+ */
+private fun sampleSuggestion(prefs: Prefs, app: AppEntry, nowMillis: Long): NowSuggestion = when {
+    prefs.nowCallBack ->
+        NowSuggestion(NowRule.CALL_BACK, "", since = nowMillis - SAMPLE_CALL_AGO_MILLIS, evidence = 1)
+
+    prefs.nowNearby -> NowSuggestion(NowRule.NEARBY, NearbyKind.FOOD.id, spot = SAMPLE_SPOT)
+
+    prefs.nowPlace -> NowSuggestion(NowRule.PLACE, app.key.toString())
+
+    else -> NowSuggestion(NowRule.HABIT, app.key.toString())
+}
+
+// El sitio de muestra de «Sitios cercanos»: un nombre corriente a una distancia corriente.
+private val SAMPLE_SPOT = NowSpot("La Tasca", 0.0, 0.0, 250)
+
+// La llamada de muestra de «Devolver llamadas»: perdida hace veinte minutos.
+private const val SAMPLE_CALL_AGO_MILLIS = 20 * 60_000L
 
 /** Un tema de ejemplo: el reproductor real solo existe mientras suena algo. */
 @Composable
