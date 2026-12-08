@@ -692,7 +692,7 @@
     <string name="scene_exit">Salir hasta la próxima vez</string>
     <string name="scene_settings">Ajustes de escenas</string>
     <string name="settings_scenes">Escenas</string>
-    <string name="settings_scenes_hint">Al volver al Inicio, se adapta al coche. Cada escena solo actúa si la enciendes.</string>
+    <string name="settings_scenes_hint">Al volver al Inicio, se adapta al coche o a la noche. Cada escena solo actúa si la enciendes.</string>
     <string name="settings_scene_preview_normal">Normal</string>
     <string name="settings_scene_car">Coche</string>
     <string name="settings_scene_night">Noche</string>
@@ -709,4 +709,11 @@
     <string name="settings_car_apps_remove">Quitar %1$s del dock del coche</string>
     <string name="settings_car_apps_full">En el dock del coche caben 4 apps</string>
     <string name="settings_summary_scenes_none">Apagadas</string>
+    <string name="scene_why_night">De %1$s a %2$s: iconos en grises, acento más suave y las islas elegidas ocultas en Zonas.</string>
+    <string name="settings_scene_night_hint">Iconos en grises, acento más suave y menos islas</string>
+    <string name="settings_night_from">Desde</string>
+    <string name="settings_night_until">Hasta</string>
+    <string name="settings_night_hidden">Ocultar islas en Zonas</string>
+    <string name="settings_night_hidden_hint">Siguen en la barra y en el índice de letras.</string>
+    <string name="settings_night_hidden_none">No hay islas que ocultar: se pueden ocultar Dev, las pilas y tus islas.</string>
 </resources>

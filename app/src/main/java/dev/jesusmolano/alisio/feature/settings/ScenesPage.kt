@@ -3,12 +3,19 @@ package dev.jesusmolano.alisio.feature.settings
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,12 +33,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.scene.CAR_DOCK_MAX
 import dev.jesusmolano.alisio.core.scene.SceneKind
+import dev.jesusmolano.alisio.core.scene.hideableAtNight
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.icon
+import dev.jesusmolano.alisio.feature.home.minuteText
+import dev.jesusmolano.alisio.feature.zones.zoneName
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPickerSheet
+import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
@@ -46,7 +57,10 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 private val SceneTileIcon = 40.dp
 
 /** Las escenas encendidas, por su nombre (recursos de texto): el resumen de la portada. */
-internal fun sceneNames(prefs: Prefs): List<Int> = listOfNotNull(R.string.settings_scene_car.takeIf { prefs.sceneCar })
+internal fun sceneNames(prefs: Prefs): List<Int> = listOfNotNull(
+    R.string.settings_scene_car.takeIf { prefs.sceneCar },
+    R.string.settings_scene_night.takeIf { prefs.sceneNight }
+)
 
 /**
  * Escenas: el Inicio se adapta al coche al volver a él (`core/scene`). Todas vienen apagadas y cada
@@ -60,6 +74,7 @@ internal fun sceneNames(prefs: Prefs): List<Int> = listOfNotNull(R.string.settin
 internal fun ScenesPage(
     context: SettingsContext,
     home: HomeViewModel,
+    zones: ZoneSettings,
     preview: SceneKind?,
     onPreview: (SceneKind?) -> Unit
 ) {
@@ -68,7 +83,7 @@ internal fun ScenesPage(
 
     Note(stringResource(R.string.settings_scenes_hint))
     Spacer(Modifier.height(8.dp))
-    val kinds = listOf(null, SceneKind.CAR)
+    val kinds = listOf(null, SceneKind.CAR, SceneKind.NIGHT)
     ChoiceRow(count = kinds.size) { tile ->
         kinds.forEach { kind ->
             PreviewChoice(
@@ -94,6 +109,92 @@ internal fun ScenesPage(
     )
     CarDeviceRow(context, home)
     CarApps(context, home)
+
+    SectionLabel(stringResource(R.string.settings_scene_night))
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_scene_night)),
+        leadingIcon = R.drawable.ic_bedtime,
+        subtitle = stringResource(R.string.settings_scene_night_hint),
+        checked = prefs.sceneNight,
+        onClick = {
+            if (!prefs.sceneNight) onPreview(SceneKind.NIGHT)
+            settings.toggleSceneNight()
+        }
+    )
+    NightHours(context)
+    NightIslands(context, zones)
+}
+
+// Las horas que se ofrecen: las noches de verdad empiezan y acaban por aquí. Más finas no hacen falta.
+private val NightStarts = listOf(21, 22, 23, 0).map { it * 60 }
+private val NightEnds = listOf(6, 7, 8).map { it * 60 }
+
+/** Desde y hasta, con chips de horas fijas en el formato de hora elegido. */
+@Composable
+private fun NightHours(context: SettingsContext) {
+    val prefs = context.prefs
+    NightHourRow(R.string.settings_night_from, NightStarts, prefs.nightFrom, prefs) {
+        context.settings.setNightFrom(it)
+    }
+    NightHourRow(R.string.settings_night_until, NightEnds, prefs.nightUntil, prefs) {
+        context.settings.setNightUntil(it)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NightHourRow(@StringRes label: Int, hours: List<Int>, chosen: Int, prefs: Prefs, onPick: (Int) -> Unit) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+        verticalArrangement = Arrangement.Center,
+        itemVerticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(label),
+            style = MaterialTheme.typography.bodyMedium,
+            color = AlisioTokens.TextSecondary,
+            modifier = Modifier.width(NightLabelWidth)
+        )
+        hours.forEach { minute ->
+            Chip(
+                label = minuteText(minute, prefs.clockFormat),
+                selected = chosen == minute,
+                onClick = { onPick(minute) },
+                modifier = Modifier.padding(end = 8.dp)
+            )
+        }
+    }
+}
+
+private val NightLabelWidth = 64.dp
+
+/**
+ * Las islas que se ocultan de noche: solo Dev, las pilas y las propias (`hideableAtNight`). Diario,
+ * Sistema y Resto no salen: son el camino a todas las apps fuera de la barra.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NightIslands(context: SettingsContext, zones: ZoneSettings) {
+    val prefs = context.prefs
+    val state by zones.editor.state.collectAsStateWithLifecycle()
+    val hideable = state?.zones.orEmpty().filter { hideableAtNight(it.id) }
+    SectionLabel(stringResource(R.string.settings_night_hidden))
+    if (hideable.isEmpty()) {
+        Note(stringResource(R.string.settings_night_hidden_none))
+        return
+    }
+    Note(stringResource(R.string.settings_night_hidden_hint))
+    FlowRow(Modifier.fillMaxWidth().padding(start = 12.dp, top = 4.dp)) {
+        hideable.forEach { zone ->
+            val id = zone.id.encode()
+            Chip(
+                label = zoneName(zone.id, zone.name),
+                selected = id in prefs.nightHiddenZones,
+                onClick = { context.settings.toggleNightHidden(id) },
+                modifier = Modifier.padding(end = 8.dp)
+            )
+        }
+    }
 }
 
 /** El nombre de cada escena: el de su tesela y el de su grupo. */

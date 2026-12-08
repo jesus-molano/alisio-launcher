@@ -16,12 +16,17 @@ import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.scene.ActiveScene
 import dev.jesusmolano.alisio.core.scene.SceneKind
+import dev.jesusmolano.alisio.core.time.ClockFormat
+import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.TextAction
+import dev.jesusmolano.alisio.ui.components.formatShortTime
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Lo que dice la pieza del motivo de cada escena («En el coche»). */
 @StringRes
@@ -62,11 +67,17 @@ internal fun scenePiece(kind: SceneKind, onClick: () -> Unit): GlancePiece {
  * la próxima noche (`HomeViewModel.dismissScene`); para apagarla del todo están sus ajustes.
  */
 @Composable
-internal fun SceneSheet(scene: ActiveScene, onExit: () -> Unit, onSettings: () -> Unit, onDismiss: () -> Unit) {
+internal fun SceneSheet(
+    scene: ActiveScene,
+    prefs: Prefs,
+    onExit: () -> Unit,
+    onSettings: () -> Unit,
+    onDismiss: () -> Unit
+) {
     AlisioSheet(onDismiss = onDismiss, expanded = false) {
         SheetTitle(stringResource(scene.kind.reason()))
         Column(Modifier.padding(horizontal = AlisioTokens.Outset)) {
-            sceneWhy(scene)?.let {
+            sceneWhy(scene, prefs)?.let {
                 Note(it)
                 Spacer(Modifier.height(16.dp))
             }
@@ -87,7 +98,23 @@ internal fun SceneSheet(scene: ActiveScene, onExit: () -> Unit, onSettings: () -
 
 /** Por qué manda la escena, con el dispositivo que la ha activado. */
 @Composable
-private fun sceneWhy(scene: ActiveScene): String? = when (scene.kind) {
+private fun sceneWhy(scene: ActiveScene, prefs: Prefs): String? = when (scene.kind) {
     SceneKind.CAR -> stringResource(R.string.scene_why_car, scene.device.orEmpty())
+
+    SceneKind.NIGHT ->
+        stringResource(
+            R.string.scene_why_night,
+            minuteText(prefs.nightFrom, prefs.clockFormat),
+            minuteText(prefs.nightUntil, prefs.clockFormat)
+        )
+
     else -> null
+}
+
+/** Un minuto del día («23:00», «11:00 p. m.») con el formato de hora elegido. */
+@Composable
+internal fun minuteText(minute: Int, format: ClockFormat): String {
+    val at =
+        LocalDate.now().atTime(minute / 60, minute % 60).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    return formatShortTime(at, format)
 }

@@ -531,7 +531,7 @@ class SearchViewModel(
                     R.string.settings_scenes,
                     listOf(
                         "escenas", "scenes", "coche", "car", "modo coche", "car mode", "dock del coche", "car dock",
-                        "conducir", "driving"
+                        "conducir", "driving", "noche", "night", "calma", "calm", "modo noche", "night mode"
                     )
                 )
             )

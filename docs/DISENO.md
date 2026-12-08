@@ -382,7 +382,7 @@ Gestos, sin cambio: deslizar arriba o tocar la píldora abre la barra; pellizcar
 | Aspecto | `ic_palette` | «Turquesa · Original · Fondos que rotan» (o «Color del día») |
 | Iconos | `ic_apps` | «A color · Iconos vivos · 2 iconos propios» |
 | Inicio | `ic_home` | «6 huecos · Sugerencia · Notas · Reproductor» |
-| Escenas | `ic_tune` | «Coche» o «Apagadas» |
+| Escenas | `ic_tune` | «Coche · Noche» o «Apagadas» |
 | Gestos | `ic_gesture` | «Dibujar la inicial · Pellizcar · Deslizar sobre el dock» |
 | Búsqueda | `ic_search` | «Gemini · Portapapeles · Personas · Órdenes» |
 | Zonas | `ic_zones` | «1 isla propia» |
@@ -416,8 +416,10 @@ Si falta algún permiso que una opción encendida necesita, la fila Permisos sub
 
 **Escenas** (con vista previa; fase 7):
 
-- `Note` con lo que hacen («Al volver al Inicio, se adapta…») y una `ChoiceRow` de `PreviewChoice` (Normal, Coche) con el vector de cada escena: solo cambian lo que enseña la miniatura, no guardan nada. Encender una escena la enseña en la miniatura.
+- `Note` con lo que hacen («Al volver al Inicio, se adapta…») y una `ChoiceRow` de `PreviewChoice` (Normal, Coche, Noche) con el vector de cada escena: solo cambian lo que enseña la miniatura, no guardan nada. Encender una escena la enseña en la miniatura.
 - «Coche»: fila con interruptor (`ic_car`); «Bluetooth del coche» (`ic_bluetooth`) con el nombre elegido como secundario o «Permitir» sin el permiso, y una hoja con los enlazados (`ItemRow` con `selected`); «Dock del coche»: `Note` y `AppGrid` con las apps elegidas (insignia de quitar, como en Pausa) y la tesela `ic_add`, que abre el `AppPicker` múltiple.
+- «Noche»: fila con interruptor (`ic_bedtime`); «Desde» (21, 22, 23 y 0 h) y «Hasta» (6, 7 y 8 h) como `Chip` de elección con el formato de hora elegido; «Ocultar islas en Zonas» con un `Chip` por isla que se puede ocultar (Dev, pilas y propias). La tesela Noche pinta la miniatura en calma.
+- **Calma de noche.** Los iconos de app van en grises (`LocalCalm`, filtro de saturación 0 en `AppIcon`) en el Inicio, Zonas y la barra, nunca en los ajustes. El acento no pasa a gris: es el tono de la noche (`nightAccent`) con un 35 % de su saturación y pasado por `legibleAccent`, así el texto `Background` sobre él sigue en 4,5:1 (§2.5 y §8). Prioridad: borrador del editor > calma > color del día > acento elegido.
 
 **Búsqueda:**
 

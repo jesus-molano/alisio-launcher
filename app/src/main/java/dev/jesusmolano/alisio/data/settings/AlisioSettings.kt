@@ -34,6 +34,7 @@ import dev.jesusmolano.alisio.core.pause.normalizePauseSeconds
 import dev.jesusmolano.alisio.core.people.formatFavorites
 import dev.jesusmolano.alisio.core.people.parseFavorites
 import dev.jesusmolano.alisio.core.people.toggleFavorite as toggledFavorites
+import dev.jesusmolano.alisio.core.scene.MINUTES_PER_DAY
 import dev.jesusmolano.alisio.core.scene.formatCarApps
 import dev.jesusmolano.alisio.core.scene.parseCarApps
 import dev.jesusmolano.alisio.core.scene.toggleCarApp as toggledCarApps
@@ -119,6 +120,10 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param carDevice la dirección Bluetooth del coche; se guarda la dirección y no el nombre, que
  *   cambia si se renombra. [carDeviceName] es solo para enseñarlo, también si ya no está enlazado.
  * @param carApps las apps del dock del coche (claves de app, hasta cuatro); vacío es Maps y la música.
+ * @param sceneNight si de [nightFrom] a [nightUntil] (minutos del día; el rango puede cruzar la
+ *   medianoche) el Inicio entra en calma: iconos en grises, acento apagado y [nightHiddenZones] ocultas.
+ * @param nightHiddenZones las islas que no se ven en Zonas de noche (`ZoneId.encode()`). Solo cuentan
+ *   Dev, las pilas y las propias (`hideableAtNight`).
  */
 data class Prefs(
     val iconStyle: IconStyle = IconStyle.Color,
@@ -173,7 +178,11 @@ data class Prefs(
     val sceneCar: Boolean = false,
     val carDevice: String? = null,
     val carDeviceName: String? = null,
-    val carApps: List<String> = emptyList()
+    val carApps: List<String> = emptyList(),
+    val sceneNight: Boolean = false,
+    val nightFrom: Int = DEFAULT_NIGHT_FROM,
+    val nightUntil: Int = DEFAULT_NIGHT_UNTIL,
+    val nightHiddenZones: Set<String> = emptySet()
 ) {
     /** Si el dock enseña los nombres bajo los iconos ([dockLabelsShown]). */
     val dockLabels: Boolean get() = dockLabelsShown(dockLabelsChoice, dockSlots)
@@ -194,6 +203,10 @@ val DEFAULT_UNREAD_MUTED: Set<String> = setOf("com.twitter.android")
 
 /** Ámbar: un tono cálido para la noche frente al turquesa de día que viene de serie. */
 const val DEFAULT_NIGHT_ACCENT = 2
+
+/** La noche de la escena Noche, de serie: de 23:00 a 7:00. */
+const val DEFAULT_NIGHT_FROM = 23 * 60
+const val DEFAULT_NIGHT_UNTIL = 7 * 60
 
 /** Claude, el asistente por defecto (§5.3). */
 const val DEFAULT_ASSISTANT = "com.anthropic.claude"
@@ -281,7 +294,11 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         sceneCar = stored[SCENE_CAR] ?: false,
         carDevice = stored[CAR_DEVICE],
         carDeviceName = stored[CAR_DEVICE_NAME],
-        carApps = parseCarApps(stored[CAR_APPS])
+        carApps = parseCarApps(stored[CAR_APPS]),
+        sceneNight = stored[SCENE_NIGHT] ?: false,
+        nightFrom = stored[NIGHT_FROM]?.takeIf { it in 0 until MINUTES_PER_DAY } ?: DEFAULT_NIGHT_FROM,
+        nightUntil = stored[NIGHT_UNTIL]?.takeIf { it in 0 until MINUTES_PER_DAY } ?: DEFAULT_NIGHT_UNTIL,
+        nightHiddenZones = stored[NIGHT_HIDDEN_ZONES].orEmpty()
     )
 
     /** Borra las claves guardadas con un tipo distinto del que Alisio espera para ellas. */
@@ -590,6 +607,18 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         return true
     }
 
+    fun toggleSceneNight() = write { it[SCENE_NIGHT] = !(it[SCENE_NIGHT] ?: false) }
+
+    fun setNightFrom(minute: Int) = write { it[NIGHT_FROM] = minute.coerceIn(0, MINUTES_PER_DAY - 1) }
+
+    fun setNightUntil(minute: Int) = write { it[NIGHT_UNTIL] = minute.coerceIn(0, MINUTES_PER_DAY - 1) }
+
+    /** Oculta de noche la isla [zone] (`ZoneId.encode()`) o la vuelve a enseñar. */
+    fun toggleNightHidden(zone: String) = write {
+        val hidden = it[NIGHT_HIDDEN_ZONES].orEmpty()
+        it[NIGHT_HIDDEN_ZONES] = if (zone in hidden) hidden - zone else hidden + zone
+    }
+
     private fun write(change: (MutablePreferences) -> Unit) {
         scope.launch {
             try {
@@ -690,5 +719,9 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val CAR_DEVICE = text("car_device")
         val CAR_DEVICE_NAME = text("car_device_name")
         val CAR_APPS = text("car_apps")
+        val SCENE_NIGHT = bool("scene_night")
+        val NIGHT_FROM = whole("night_from")
+        val NIGHT_UNTIL = whole("night_until")
+        val NIGHT_HIDDEN_ZONES = texts("night_hidden_zones")
     }
 }

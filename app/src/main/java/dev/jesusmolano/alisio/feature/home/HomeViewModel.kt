@@ -566,8 +566,11 @@ class HomeViewModel(
                 audio = bluetoothAudio.all.value,
                 carAddress = prefs.carDevice,
                 carOn = prefs.sceneCar,
+                nightOn = prefs.sceneNight,
                 date = now.toLocalDate(),
-                minuteOfDay = now.hour * 60 + now.minute
+                minuteOfDay = now.hour * 60 + now.minute,
+                nightFrom = prefs.nightFrom,
+                nightUntil = prefs.nightUntil
             )
         _scene.value = activeScene(input, dismissedScenes.value)
     }
@@ -786,4 +789,4 @@ class HomeViewModel(
 }
 
 /** Las opciones de Prefs que deciden la escena: si cambia alguna, la escena se vuelve a decidir. */
-private fun Prefs.sceneOptions(): List<Any?> = listOf(sceneCar, carDevice)
+private fun Prefs.sceneOptions(): List<Any?> = listOf(sceneCar, carDevice, sceneNight, nightFrom, nightUntil)

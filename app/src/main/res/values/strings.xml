@@ -704,7 +704,7 @@
     <string name="scene_exit">Leave until next time</string>
     <string name="scene_settings">Scene settings</string>
     <string name="settings_scenes">Scenes</string>
-    <string name="settings_scenes_hint">When you return to it, Home adapts to the car. Each scene only works if you turn it on.</string>
+    <string name="settings_scenes_hint">When you return to it, Home adapts to the car or the night. Each scene only works if you turn it on.</string>
     <string name="settings_scene_preview_normal">Normal</string>
     <string name="settings_scene_car">Car</string>
     <string name="settings_scene_night">Night</string>
@@ -721,4 +721,11 @@
     <string name="settings_car_apps_remove">Remove %1$s from the car dock</string>
     <string name="settings_car_apps_full">The car dock holds 4 apps</string>
     <string name="settings_summary_scenes_none">Off</string>
+    <string name="scene_why_night">From %1$s to %2$s: icons in grey, a softer accent and the chosen islands hidden in Zones.</string>
+    <string name="settings_scene_night_hint">Grey icons, softer accent and fewer islands</string>
+    <string name="settings_night_from">From</string>
+    <string name="settings_night_until">Until</string>
+    <string name="settings_night_hidden">Hide islands in Zones</string>
+    <string name="settings_night_hidden_hint">They are still in search and in the letter index.</string>
+    <string name="settings_night_hidden_none">No islands to hide: Dev, stacks and your own islands can be hidden.</string>
 </resources>

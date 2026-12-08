@@ -58,6 +58,7 @@ import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.stableStatusBars
 import dev.jesusmolano.alisio.ui.components.wallpaperVeil
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalCalm
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 
 // Cuánto se reduce el Inicio: con esto caben a la vez la hora, Ahora, el reproductor, el dock y la
@@ -148,7 +149,8 @@ fun HomePreview(
                 .width(width)
                 .fillMaxHeight()
         ) {
-            CompositionLocalProvider(LocalDensity provides miniature) {
+            // De noche, la calma: los iconos en grises, como en el Inicio (los ajustes la apagan).
+            CompositionLocalProvider(LocalDensity provides miniature, LocalCalm provides (scene == SceneKind.NIGHT)) {
                 val clock = AlisioTokens.Clock
                 val clockSize = clock.fontSize * PREVIEW_CLOCK_RATIO * AlisioTokens.clockScale(prefs.clockSize)
                 val now = rememberNow()

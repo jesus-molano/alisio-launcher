@@ -336,7 +336,7 @@ fun SettingsScreen(
                                 SettingsDestination.PERMISSIONS -> PermissionsPage(access)
 
                                 SettingsDestination.SCENES ->
-                                    ScenesPage(context, home, previewScene) { previewScene = it }
+                                    ScenesPage(context, home, zones, previewScene) { previewScene = it }
                             }
                         }
                     }

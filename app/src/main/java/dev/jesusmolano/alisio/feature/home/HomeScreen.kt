@@ -883,6 +883,7 @@ fun HomeScreen(
     scene?.takeIf { sceneShown }?.let { shown ->
         SceneSheet(
             scene = shown,
+            prefs = prefs,
             onExit = {
                 sceneShown = false
                 viewModel.dismissScene()
