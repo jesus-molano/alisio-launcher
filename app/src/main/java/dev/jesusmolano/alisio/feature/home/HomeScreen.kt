@@ -64,6 +64,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -272,7 +274,11 @@ fun HomeScreen(
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val loadedDock by viewModel.dock.collectAsStateWithLifecycle()
     val dock = loadedDock.orEmpty()
-    val nowSuggestion by viewModel.now.collectAsStateWithLifecycle()
+    val nowView = viewModel.now.collectAsStateWithLifecycle()
+    // Aquí solo la sugerencia: si ya está al día lo lee NowFade, y ese cambio (cada salida y vuelta
+    // al Inicio) no recompone el Inicio entero.
+    val nowSuggestion by remember { derivedStateOf { nowView.value.shown } }
+    val nowFresh = remember { derivedStateOf { nowView.value.fresh } }
     val now = nowSuggestion?.takeIf { prefs.nowEnabled }
     val liveNow by viewModel.live.collectAsStateWithLifecycle()
     val live = liveNow?.takeIf { prefs.nowEnabled && prefs.liveNow }
@@ -596,24 +602,26 @@ fun HomeScreen(
                 now?.let { (suggestion, app) ->
                     val musicArt by viewModel.musicArt.collectAsStateWithLifecycle()
                     val resumesMusic = suggestion.rule == NowRule.MUSIC
-                    NowCard(
-                        suggestion = suggestion,
-                        app = app,
-                        // Solo la carátula de esa app: la de otra diría que se reanuda otra cosa.
-                        art = musicArt[app.component.packageName]?.takeIf { resumesMusic },
-                        // «Reanudar» pone la música sin abrir la app; si no suena, la abre.
-                        onOpen = { if (resumesMusic) playMusic(app) else launch(app) },
-                        onDismiss = {
-                            val dismissal = viewModel.dismissNow(suggestion)
-                            val message =
-                                resources.getString(
-                                    if (dismissal.silenced) R.string.undo_now_silenced else R.string.undo_now_hidden
-                                )
-                            undo.show(message, dismissal.undo)
-                        },
-                        onExplain = if (suggestion.rule.learned) ({ explaining = suggestion to app }) else null,
-                        modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                    )
+                    NowFade(fresh = nowFresh) {
+                        NowCard(
+                            suggestion = suggestion,
+                            app = app,
+                            // Solo la carátula de esa app: la de otra diría que se reanuda otra cosa.
+                            art = musicArt[app.component.packageName]?.takeIf { resumesMusic },
+                            // «Reanudar» pone la música sin abrir la app; si no suena, la abre.
+                            onOpen = { if (resumesMusic) playMusic(app) else launch(app) },
+                            onDismiss = {
+                                val dismissal = viewModel.dismissNow(suggestion)
+                                val message =
+                                    resources.getString(
+                                        if (dismissal.silenced) R.string.undo_now_silenced else R.string.undo_now_hidden
+                                    )
+                                undo.show(message, dismissal.undo)
+                            },
+                            onExplain = if (suggestion.rule.learned) ({ explaining = suggestion to app }) else null,
+                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                        )
+                    }
                     Spacer(Modifier.height(AlisioTokens.PlateGap))
                 }
             }
@@ -1806,9 +1814,38 @@ private fun StackOrder(apps: List<AppEntry>, onReorder: (List<AppEntry>) -> Unit
 }
 
 /**
- * Placa de Ahora: una sola sugerencia con su motivo. Tocarla abre la app; el aspa la descarta seis
- * horas, y al tercer descarte no vuelve a salir. No lleva la palabra «Ahora» a la vista: va en lo
- * que lee TalkBack.
+ * La placa de Ahora al volver al Inicio. Mientras [fresh] es falso (la sugerencia es la de antes de
+ * salir y aún no se ha mirado qué se abrió fuera), se queda en su sitio con alfa 0, sin toques ni
+ * TalkBack, para no enseñar la vieja ni mover el reproductor y el dock. Con el cálculo nuevo aparece
+ * con un fundido; si ya no hay sugerencia, quien la llama la quita. La alfa va en `graphicsLayer`: el
+ * fundido no recompone ni vuelve a medir (docs/IDEAS.md §3.1).
+ */
+@Composable
+private fun NowFade(fresh: State<Boolean>, content: @Composable () -> Unit) {
+    val isFresh = fresh.value
+    val alpha = remember { Animatable(if (isFresh) 1f else 0f) }
+    LaunchedEffect(isFresh) {
+        if (isFresh) alpha.animateTo(1f, AlisioMotion.standard()) else alpha.snapTo(0f)
+    }
+    val waiting =
+        if (isFresh) {
+            Modifier
+        } else {
+            Modifier
+                .clearAndSetSemantics {}
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                    }
+                }
+        }
+    Box(Modifier.graphicsLayer { this.alpha = alpha.value }.then(waiting)) { content() }
+}
+
+/**
+ * Placa de Ahora: una sola sugerencia con su motivo. Tocarla abre la app; el aspa la oculta seis
+ * horas (la app, con cualquier regla), y al tercer descarte no vuelve a salir. No lleva la palabra
+ * «Ahora» a la vista: va en lo que lee TalkBack.
  */
 @Composable
 internal fun NowCard(

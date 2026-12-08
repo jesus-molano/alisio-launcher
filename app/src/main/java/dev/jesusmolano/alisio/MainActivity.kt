@@ -792,11 +792,14 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // La batería, la alarma y el calendario solo se escuchan con el Inicio a la vista (§5).
         (application as AlisioApp).container.glance.start()
+        homeViewModel.onHomeStarted()
     }
 
     override fun onStop() {
         super.onStop()
         (application as AlisioApp).container.glance.stop()
+        // Al volver, la placa de Ahora espera invisible al cálculo nuevo de onResume (refreshNow).
+        homeViewModel.onHomeStopped()
         // Al volver de otra app el Inicio aparece limpio, sin la barra, Zonas ni los ajustes a medias.
         searchOpen = false
         accessibilityNoticeOpen = false

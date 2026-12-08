@@ -154,11 +154,13 @@ class UsageAccess(context: Context, private val clock: Clock) {
     }
 
     /**
-     * La última vez que cada paquete pasó a primer plano desde [since], según el sistema: lo que se
-     * abre desde recientes o una notificación no pasa por Alisio. Solo en memoria; vacío sin acceso.
-     * Desde API 35 la consulta pide solo ese tipo de evento y es mucho más corta.
+     * La última vez que cada paquete estuvo en primer plano desde [since], según el sistema: lo que se
+     * abre desde recientes o una notificación no pasa por Alisio. Cuenta la entrada y la salida
+     * (`ACTIVITY_PAUSED`): con solo la entrada, una película de 20:00 a 21:30 contaba como vista a las
+     * 20:00. Solo en memoria; vacío sin acceso. Desde API 35 la consulta pide solo esos dos tipos de
+     * evento y es mucho más corta.
      */
-    suspend fun lastResumed(since: Long): Map<String, Long> {
+    suspend fun lastForeground(since: Long): Map<String, Long> {
         if (!isGranted()) return emptyMap()
         return withContext(Dispatchers.IO) {
             val now = clock.now()
@@ -169,7 +171,10 @@ class UsageAccess(context: Context, private val clock: Clock) {
                             UsageEventsQuery.Builder(
                                 since,
                                 now
-                            ).setEventTypes(UsageEvents.Event.ACTIVITY_RESUMED).build()
+                            ).setEventTypes(
+                                UsageEvents.Event.ACTIVITY_RESUMED,
+                                UsageEvents.Event.ACTIVITY_PAUSED
+                            ).build()
                         )
                     } else {
                         usageStats.queryEvents(since, now)
@@ -177,7 +182,10 @@ class UsageAccess(context: Context, private val clock: Clock) {
                 val event = UsageEvents.Event()
                 val last = HashMap<String, Long>()
                 while (events.getNextEvent(event)) {
-                    if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) last[event.packageName] = event.timeStamp
+                    val type = event.eventType
+                    if (type == UsageEvents.Event.ACTIVITY_RESUMED || type == UsageEvents.Event.ACTIVITY_PAUSED) {
+                        last.merge(event.packageName, event.timeStamp) { a, b -> maxOf(a, b) }
+                    }
                 }
                 last
             } catch (e: RuntimeException) {

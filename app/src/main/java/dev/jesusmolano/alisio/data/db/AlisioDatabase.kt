@@ -401,13 +401,17 @@ interface SuggestionFeedbackDao {
 
     /**
      * Suma un descarte en una sola sentencia: dos toques seguidos cuentan los dos, y no hace falta
-     * haber leído antes el contador.
+     * haber leído antes el contador. Si el anterior fue hace más de [forgetAfter] ms, el contador
+     * vuelve a 1: es la misma cuenta que `nextDismissals` (core/now), con la que la ViewModel avisa
+     * del silencio.
      */
     @Query(
         "INSERT INTO suggestion_feedback(rule, `key`, dismissals, last_dismissed_at) VALUES(:rule, :key, 1, :at) " +
-            "ON CONFLICT(rule, `key`) DO UPDATE SET dismissals = dismissals + 1, last_dismissed_at = :at"
+            "ON CONFLICT(rule, `key`) DO UPDATE SET " +
+            "dismissals = CASE WHEN dismissals <= 0 OR :at - last_dismissed_at > :forgetAfter THEN 1 " +
+            "ELSE dismissals + 1 END, last_dismissed_at = :at"
     )
-    suspend fun addDismissal(rule: String, key: String, at: Long)
+    suspend fun addDismissal(rule: String, key: String, at: Long, forgetAfter: Long)
 
     @Query("DELETE FROM suggestion_feedback WHERE rule = :rule AND `key` = :key")
     suspend fun forget(rule: String, key: String)

@@ -111,6 +111,21 @@ class NowMusicTest {
     }
 
     @Test
+    fun `descartar la costumbre la oculta seis horas tambien como reanudar`() {
+        val hidden = mapOf((NowRule.HABIT to "spotify") to NowFeedback(1, now - 60 * minute))
+        assertNull(suggest(input(feedback = hidden)))
+        val old = mapOf((NowRule.HABIT to "spotify") to NowFeedback(1, now - DISMISS_HIDE_MILLIS - minute))
+        assertEquals(NowRule.MUSIC, suggest(input(feedback = old))?.rule)
+    }
+
+    @Test
+    fun `el silencio sigue siendo de una regla`() {
+        // Silenciada la costumbre de abrir Spotify hace tiempo, «Reanudar Spotify» sigue saliendo.
+        val silenced = mapOf((NowRule.HABIT to "spotify") to NowFeedback(DISMISSALS_TO_SILENCE, 0))
+        assertEquals(NowRule.MUSIC, suggest(input(feedback = silenced))?.rule)
+    }
+
+    @Test
     fun `lo olvidado deja de contar`() {
         val forgotten = mapOf((NowRule.MUSIC to "spotify") to at(10, 0, 0))
         assertNull(suggest(input(forgotten = forgotten)))

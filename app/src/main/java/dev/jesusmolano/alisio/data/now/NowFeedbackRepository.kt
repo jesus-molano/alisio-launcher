@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio.data.now
 
+import dev.jesusmolano.alisio.core.now.DISMISSALS_FORGET_MILLIS
 import dev.jesusmolano.alisio.core.now.NowFeedback
 import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.time.Clock
@@ -29,12 +30,13 @@ class NowFeedbackRepository(
             .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     /**
-     * Apunta un descarte más de esa sugerencia, con la hora de ahora. Devuelve cómo deshacerlo: el
+     * Apunta un descarte más de esa sugerencia, con la hora de ahora; si el anterior es de hace más
+     * de un mes, cuenta como el primero (`nextDismissals`). Devuelve cómo deshacerlo: el
      * contador y la hora vuelven a lo que había, y la sugerencia puede salir otra vez.
      */
     fun dismiss(rule: NowRule, key: String): () -> Unit {
         val before = feedback.value[rule to key]
-        scope.launch { dao.addDismissal(rule.id, key, clock.now()) }
+        scope.launch { dao.addDismissal(rule.id, key, clock.now(), DISMISSALS_FORGET_MILLIS) }
         return {
             scope.launch {
                 if (before == null) {

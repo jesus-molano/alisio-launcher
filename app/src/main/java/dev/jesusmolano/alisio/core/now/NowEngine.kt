@@ -100,7 +100,7 @@ class NowFeedback(val dismissals: Int, val lastDismissedAt: Long)
  * @param playedAt por app, la última vez que se la vio sonar o dejar de sonar. Solo en memoria. Cuenta
  *   como uso: lo que sonaba hace un momento no se propone al apartar el reproductor.
  */
-class NowInput(
+data class NowInput(
     val now: Long,
     val zone: ZoneId,
     val apps: List<NowApp>,
@@ -134,6 +134,12 @@ private const val HOUR_MILLIS = 60L * 60 * 1000
 const val NEW_VERSION_WINDOW_MILLIS = 24 * HOUR_MILLIS
 const val DISMISS_HIDE_MILLIS = 6 * HOUR_MILLIS
 const val DISMISSALS_TO_SILENCE = 3
+
+/**
+ * Pasado este tiempo desde el último descarte, el siguiente vuelve a contar como el primero: tres
+ * descartes en meses distintos no son «no me la sugieras más».
+ */
+const val DISMISSALS_FORGET_MILLIS = 30 * 24 * HOUR_MILLIS
 private const val BLUETOOTH_MIN_CASES = 3
 
 /**
@@ -157,6 +163,25 @@ const val MUSIC_RECENT_MILLIS = HOUR_MILLIS
 
 /** La primera regla que tenga algo que proponer; `null` si ninguna (el hueco se queda vacío). */
 fun suggest(input: NowInput): NowSuggestion? = newVersion(input) ?: bluetooth(input) ?: music(input) ?: habit(input)
+
+/**
+ * Si [shown], calculada con [input], seguiría saliendo a la hora [at] con todo lo demás igual. Sirve
+ * para retirar lo caducado con el Inicio a la vista (Bluetooth pasados 15 min, la costumbre fuera de
+ * su ventana) sin poner otra placa bajo el dedo: si a esa hora saldría otra cosa, también se retira.
+ */
+fun stillSuggested(input: NowInput, shown: NowSuggestion, at: Long): Boolean {
+    if (at <= input.now) return true
+    val again = suggest(input.copy(now = at)) ?: return false
+    return again.rule == shown.rule && again.appKey == shown.appKey
+}
+
+/**
+ * El contador de descartes tras uno más a la hora [now]: [previous] más uno, o 1 si el anterior
+ * ([lastAt]) fue hace más de [DISMISSALS_FORGET_MILLIS]. `SuggestionFeedbackDao.addDismissal` hace
+ * la misma cuenta en SQL; esta dice de antemano si el descarte silencia.
+ */
+fun nextDismissals(previous: Int, lastAt: Long?, now: Long): Int =
+    if (previous <= 0 || lastAt == null || now - lastAt > DISMISSALS_FORGET_MILLIS) 1 else previous + 1
 
 /**
  * La costumbre de poner música a esta hora, con la misma cuenta que [habit] (días del mismo tipo con
@@ -249,10 +274,14 @@ private fun habit(input: NowInput): NowSuggestion? {
         ?.let { NowSuggestion(NowRule.HABIT, it.first, evidence = it.second) }
 }
 
-/** Descartada hace menos de 6 h, o tres veces: en ese caso se silencia para siempre. */
+/**
+ * Descartada hace menos de 6 h con cualquier regla, o tres veces con esta: entonces se silencia para
+ * siempre. La ocultación va por app porque desde la placa se ve la misma app, sea costumbre o
+ * «Reanudar»; el silencio va por regla para que quitar una costumbre no mate «Reanudar».
+ */
 private fun NowInput.suppressed(rule: NowRule, key: String): Boolean {
-    val given = feedback[rule to key] ?: return false
-    return given.dismissals >= DISMISSALS_TO_SILENCE || now - given.lastDismissedAt < DISMISS_HIDE_MILLIS
+    if ((feedback[rule to key]?.dismissals ?: 0) >= DISMISSALS_TO_SILENCE) return true
+    return feedback.any { (id, given) -> id.second == key && now - given.lastDismissedAt < DISMISS_HIDE_MILLIS }
 }
 
 /** Los cinco días anteriores del mismo tipo que [today]: laborables si lo es, fin de semana si no. */

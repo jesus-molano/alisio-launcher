@@ -3,7 +3,9 @@ package dev.jesusmolano.alisio.core.now
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NowEngineTest {
@@ -304,5 +306,58 @@ class NowEngineTest {
         // Sin la apertura de anoche sí toca: tres noches de las últimas cinco.
         val earlier = lateNights.drop(1)
         assertEquals("gym", suggest(NowInput(midnight, zone, apps, mapOf("gym" to earlier), emptySet()))?.appKey)
+    }
+
+    @Test
+    fun `descartar la costumbre de una app la oculta tambien por bluetooth`() {
+        val cases = mapOf("Coche" to mapOf("music" to 5, "news" to 3))
+        val dismissed = mapOf((NowRule.HABIT to "music") to NowFeedback(1, now - hour))
+        // Sale la siguiente app del coche, no la misma que se acaba de quitar.
+        val suggestion = suggest(input(bluetooth = justConnected, bluetoothOpenings = cases, feedback = dismissed))
+        assertEquals("news", suggestion?.appKey)
+    }
+
+    @Test
+    fun `la bluetooth se retira al pasar su ventana`() {
+        val shown = input(bluetooth = justConnected, bluetoothOpenings = mapOf("Coche" to mapOf("music" to 5)))
+        val suggestion = suggest(shown)!!
+        assertTrue(stillSuggested(shown, suggestion, now + 5 * 60_000))
+        assertFalse(stillSuggested(shown, suggestion, justConnected.since + BLUETOOTH_SUGGEST_MILLIS))
+    }
+
+    @Test
+    fun `la costumbre se retira al salir de su franja`() {
+        val shown = input(openings = mapOf("gym" to weekdayMornings(1, 2, 5)))
+        val suggestion = suggest(shown)!!
+        // Las aperturas son a las 09:10: a las 09:40 aún vale, a las 09:41 ya no.
+        assertTrue(stillSuggested(shown, suggestion, now + 40 * 60_000))
+        assertFalse(stillSuggested(shown, suggestion, now + 41 * 60_000))
+    }
+
+    @Test
+    fun `el tic no cambia una placa por otra`() {
+        // Pasada la ventana del coche saldría la costumbre de «news»: el tic retira, no la pone.
+        val shown =
+            input(
+                openings = mapOf("news" to weekdayMornings(1, 2, 5)),
+                bluetooth = justConnected,
+                bluetoothOpenings = mapOf("Coche" to mapOf("music" to 5))
+            )
+        val suggestion = suggest(shown)!!
+        assertEquals(NowRule.BLUETOOTH, suggestion.rule)
+        assertFalse(stillSuggested(shown, suggestion, justConnected.since + BLUETOOTH_SUGGEST_MILLIS))
+        // Una hora anterior a la del cálculo no retira nada (el tic aún no ha corrido).
+        assertTrue(stillSuggested(shown, suggestion, 0))
+    }
+
+    @Test
+    fun `tres descartes en meses distintos no silencian`() {
+        val day = 24 * hour
+        assertEquals(1, nextDismissals(0, null, now))
+        assertEquals(2, nextDismissals(1, now - day, now))
+        assertEquals(3, nextDismissals(2, now - day, now))
+        // El anterior es de hace más de un mes: este cuenta como el primero.
+        assertEquals(1, nextDismissals(2, now - 40 * day, now))
+        assertEquals(2, nextDismissals(1, now - DISMISSALS_FORGET_MILLIS, now))
     }
 }
