@@ -3,11 +3,14 @@ package dev.jesusmolano.alisio.feature.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,13 +26,18 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.search.FallbackTarget
+import dev.jesusmolano.alisio.core.search.SearchOutputs
+import dev.jesusmolano.alisio.core.search.visibleOutputs
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
 import dev.jesusmolano.alisio.feature.search.appLabel
 import dev.jesusmolano.alisio.feature.search.webSearchApps
 import dev.jesusmolano.alisio.ui.components.AppPickerSheet
 import dev.jesusmolano.alisio.ui.components.Avatar
+import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ItemRow
+import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.SectionLabel
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
@@ -88,6 +96,15 @@ internal fun SearchPage(context: SettingsContext, contacts: ContactsRepository) 
         trailing = stringResource(R.string.settings_change),
         onClick = { picking = SearchChoice.WEB_SEARCH }
     )
+    val assistantName = android.appLabel(prefs.assistantPackage)
+    Note(
+        if (assistantName != null) {
+            stringResource(R.string.settings_search_outputs, assistantName)
+        } else {
+            stringResource(R.string.settings_search_outputs_no_assistant)
+        }
+    )
+    OutputsChoices(prefs.searchOutputs, settings::setSearchOutputs)
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_clipboard)),
         leadingIcon = R.drawable.ic_paste,
@@ -173,6 +190,89 @@ internal fun SearchPage(context: SettingsContext, contacts: ContactsRepository) 
         null -> Unit
     }
 }
+
+private val OutputsPreviewHeight = 48.dp
+private val MiniFieldHeight = 12.dp
+private val MiniChipHeight = 6.dp
+private val MiniRowHeight = 10.dp
+private val MiniGap = 3.dp
+private val MiniRowShape = RoundedCornerShape(3.dp)
+
+/**
+ * Cuándo salen las salidas de la barra. Cada tesela dibuja la barra a escala dos veces: vacía (a la
+ * izquierda) y con algo escrito que encuentra un resultado (a la derecha), con las salidas solo
+ * donde esta opción las enseña. Así las tres se distinguen sin leer.
+ */
+@Composable
+private fun OutputsChoices(current: SearchOutputs, onChoose: (SearchOutputs) -> Unit) {
+    ChoiceRow(SearchOutputs.entries.size, shown = current.ordinal) { tile ->
+        SearchOutputs.entries.forEach { mode ->
+            PreviewChoice(
+                label =
+                    stringResource(
+                        when (mode) {
+                            SearchOutputs.WHILE_TYPING -> R.string.search_outputs_typing
+                            SearchOutputs.ALWAYS -> R.string.search_outputs_always
+                            SearchOutputs.NO_RESULTS -> R.string.search_outputs_none
+                        }
+                    ),
+                selected = mode == current,
+                onClick = { onChoose(mode) },
+                modifier = tile,
+                previewHeight = OutputsPreviewHeight,
+                // El fondo de la barra: sobre él, el campo y las salidas llevan su relleno de verdad.
+                backdrop = Modifier.background(AlisioTokens.Background)
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // Con un resultado encontrado no hay fila de respaldo: lo que decide es solo el modo.
+                    listOf(true, false).forEach { blank ->
+                        val outputs = visibleOutputs(mode, blank, FallbackTarget.ASSISTANT, fallbackShown = false)
+                        MiniBar(typed = !blank, outputs = outputs.any, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** La barra en miniatura: un resultado (si hay algo escrito), las salidas si se ven y el campo. */
+@Composable
+private fun MiniBar(typed: Boolean, outputs: Boolean, modifier: Modifier = Modifier) {
+    Column(
+        modifier.height(OutputsPreviewHeight),
+        verticalArrangement = Arrangement.spacedBy(MiniGap, Alignment.Bottom)
+    ) {
+        if (typed) {
+            Box(Modifier.fillMaxWidth().height(MiniRowHeight).background(AlisioTokens.AccentSoft, MiniRowShape))
+        }
+        if (outputs) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                repeat(OUTPUT_COUNT) {
+                    Box(
+                        Modifier.weight(1f).height(MiniChipHeight).background(AlisioTokens.Fill, AlisioTokens.PillShape)
+                    )
+                }
+            }
+        }
+        Box(
+            Modifier.fillMaxWidth().height(MiniFieldHeight).background(AlisioTokens.Fill, AlisioTokens.PillShape),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            // Lo escrito: un trazo donde iría el texto.
+            if (typed) {
+                Box(
+                    Modifier
+                        .padding(start = 5.dp)
+                        .fillMaxWidth(0.4f)
+                        .height(2.dp)
+                        .background(AlisioTokens.TextSecondary)
+                )
+            }
+        }
+    }
+}
+
+private const val OUTPUT_COUNT = 3
 
 /**
  * El avatar de una persona: su foto de la agenda o sus iniciales. La tesela «Foto» enseña la de la

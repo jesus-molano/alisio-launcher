@@ -6,10 +6,12 @@ import android.graphics.Bitmap
 import android.icu.util.Calendar
 import android.os.SystemClock
 import android.text.format.DateFormat
+import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,7 +97,9 @@ import dev.jesusmolano.alisio.core.extras.ClockCommand
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.initials
 import dev.jesusmolano.alisio.core.people.personKey
+import dev.jesusmolano.alisio.core.search.FallbackTarget
 import dev.jesusmolano.alisio.core.search.highlightRuns
+import dev.jesusmolano.alisio.core.search.visibleOutputs
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
@@ -116,12 +121,14 @@ import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.PillTextField
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SectionLabel
+import dev.jesusmolano.alisio.ui.components.followProgress
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.stableSystemBars
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -439,26 +446,26 @@ fun SearchScreen(
     }
 
     val closeDragPx = with(LocalDensity.current) { CloseDrag.toPx() }
+    val currentOnClose by rememberUpdatedState(onClose)
+    val pull = remember(closeDragPx, view, scope) { PullToClose(closeDragPx, view, scope) { currentOnClose() } }
     // Deslizar hacia abajo cierra la barra, igual que deslizar hacia arriba la abre. Sobre la lista
     // solo cuenta lo que ella ya no puede desplazar; el gesto termina en cada fling.
     val closeOnPullDown =
-        remember(onClose, closeDragPx) {
+        remember(pull) {
             object : NestedScrollConnection {
-                var pulled = 0f
+                // Volver hacia arriba deshace primero lo ya arrastrado, antes de desplazar la lista.
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (source != NestedScrollSource.UserInput || available.y >= 0) return Offset.Zero
+                    return Offset(0f, pull.pull(available.y))
+                }
 
                 override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                    if (source == NestedScrollSource.UserInput && available.y > 0) {
-                        pulled += available.y
-                        if (pulled > closeDragPx) {
-                            pulled = 0f
-                            onClose()
-                        }
-                    }
+                    if (source == NestedScrollSource.UserInput && available.y > 0) pull.pull(available.y)
                     return Offset.Zero
                 }
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
-                    pulled = 0f
+                    pull.release()
                     return Velocity.Zero
                 }
             }
@@ -467,15 +474,16 @@ fun SearchScreen(
     Column(
         modifier
             .fillMaxSize()
+            // Antes del fondo: la barra entera baja con el dedo, como con el gesto atrás.
+            .followProgress { pull.progress }
             .background(AlisioTokens.Background)
             .nestedScroll(closeOnPullDown)
             // Fuera de la lista. De paso, la barra se queda los toques: no llegan al Inicio de debajo.
-            .pointerInput(onClose) {
-                var dragged = 0f
+            .pointerInput(pull) {
                 detectVerticalDragGestures(
-                    onDragStart = { dragged = 0f },
-                    onVerticalDrag = { _, amount -> dragged += amount },
-                    onDragEnd = { if (dragged > closeDragPx) onClose() }
+                    onVerticalDrag = { _, amount -> pull.pull(amount) },
+                    onDragEnd = { pull.release() },
+                    onDragCancel = { pull.cancel() }
                 )
             }
             .windowInsetsPadding(stableSystemBars())
@@ -528,6 +536,7 @@ fun SearchScreen(
                                 leadingIcon = content.icon,
                                 subtitle = content.text,
                                 enterTarget = true,
+                                stateDescription = enterState(),
                                 onClickLabel = stringResource(R.string.search_do_open),
                                 onClick = { runClip(content) }
                             )
@@ -574,21 +583,51 @@ fun SearchScreen(
             )
         }
         // Las salidas: a dónde mandar lo escrito si no está en el teléfono. Si no caben en una línea
-        // pasan a otra; nunca se cortan ni se desplazan.
-        FlowRow(
-            Modifier.padding(horizontal = AlisioTokens.Outset, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (assistant != null) {
-                Chip(assistant, icon = R.drawable.ic_auto_awesome, appIcon = assistantIcon) {
-                    finish(context.askAssistant(prefs.assistantPackage, state.query), assistant)
+        // pasan a otra; nunca se cortan ni se desplazan. Ninguna repite la fila de respaldo, que ya
+        // manda allí lo escrito con Enter (visibleOutputs).
+        val outputs =
+            visibleOutputs(
+                mode = prefs.searchOutputs,
+                queryBlank = state.query.isBlank(),
+                fallbackTarget = if (assistant != null) FallbackTarget.ASSISTANT else FallbackTarget.WEB,
+                fallbackShown = card == null && state.fallback
+            )
+        if (outputs.any) {
+            // Sin nada escrito el nombre corto basta: no hay texto que decir a dónde va.
+            val typed = state.query.trim().takeIf { it.isNotEmpty() }
+            FlowRow(
+                Modifier.padding(horizontal = AlisioTokens.Outset, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (outputs.assistant && assistant != null) {
+                    Chip(
+                        assistant,
+                        icon = R.drawable.ic_auto_awesome,
+                        appIcon = assistantIcon,
+                        contentDescription = typed?.let { stringResource(R.string.search_ask_assistant, assistant, it) }
+                    ) {
+                        finish(context.askAssistant(prefs.assistantPackage, state.query), assistant)
+                    }
                 }
-            }
-            Chip(stringResource(R.string.search_chip_web), icon = R.drawable.ic_search) {
-                finish(context.searchWeb(prefs.webSearchPackage, state.query), webLabel)
-            }
-            Chip(stringResource(R.string.search_chip_play), icon = R.drawable.ic_open_in_new, appIcon = playIcon) {
-                finish(context.searchPlayStore(state.query), resources.getString(R.string.search_chip_play))
+                if (outputs.web) {
+                    Chip(
+                        webLabel,
+                        icon = R.drawable.ic_search,
+                        contentDescription = typed?.let { stringResource(R.string.search_ask_web, it) }
+                    ) {
+                        finish(context.searchWeb(prefs.webSearchPackage, state.query), webLabel)
+                    }
+                }
+                if (outputs.play) {
+                    Chip(
+                        stringResource(R.string.search_chip_play),
+                        icon = R.drawable.ic_open_in_new,
+                        appIcon = playIcon,
+                        contentDescription = typed?.let { stringResource(R.string.search_chip_play_desc, it) }
+                    ) {
+                        finish(context.searchPlayStore(state.query), resources.getString(R.string.search_chip_play))
+                    }
+                }
             }
         }
         PillTextField(
@@ -599,6 +638,11 @@ fun SearchScreen(
             },
             placeholder = searchHint(assistant),
             onEnter = ::onEnter,
+            // Lo mismo que Enter para TalkBack, solo cuando Enter hace algo (onEnter).
+            enterLabel =
+                stringResource(R.string.search_open_top).takeIf {
+                    card != null || state.query.isNotBlank() || clip != null
+                },
             modifier =
                 Modifier
                     .padding(start = AlisioTokens.Outset, end = AlisioTokens.Outset, bottom = 12.dp)
@@ -624,6 +668,61 @@ fun SearchScreen(
 }
 
 private const val PLAY_STORE_PACKAGE = "com.android.vending"
+
+/**
+ * Cerrar la barra deslizando hacia abajo, con el mismo movimiento que el gesto atrás (DISENO
+ * §2.7): la barra baja y pierde alfa con lo arrastrado, vibra al cruzar [threshold] y al deshacerlo,
+ * y al soltar se cierra si lo ha cruzado; si no, vuelve a su sitio con Follow.
+ */
+@Stable
+private class PullToClose(
+    private val threshold: Float,
+    private val view: View,
+    private val scope: CoroutineScope,
+    private val onClose: () -> Unit
+) {
+    private var pulled = 0f
+    private val shown = Animatable(0f)
+
+    /** Lo arrastrado sobre el umbral, de 0 a 1, para [followProgress]. */
+    val progress: Float get() = shown.value
+
+    /** Suma [delta] (hacia abajo, positivo) sin bajar de cero; devuelve lo que ha usado. */
+    fun pull(delta: Float): Float {
+        // Sin nada arrastrado, subir es desplazar la lista: no hay nada que deshacer.
+        if (pulled == 0f && delta <= 0f) return 0f
+        val before = pulled
+        pulled = (pulled + delta).coerceAtLeast(0f)
+        val armed = pulled >= threshold
+        if (armed != before >= threshold) AlisioHaptics.threshold(view, armed)
+        val target = (pulled / threshold).coerceAtMost(1f)
+        scope.launch { shown.snapTo(target) }
+        return pulled - before
+    }
+
+    /** El dedo se levanta: cierra si ha cruzado el umbral. Al cerrar conserva la posición mientras se desvanece. */
+    fun release() {
+        val was = pulled
+        pulled = 0f
+        // Un fling de la lista sin arrastre previo también llega aquí: entonces no hay nada que mover.
+        if (was >= threshold) {
+            onClose()
+        } else if (was > 0f) {
+            settle()
+        }
+    }
+
+    /** El gesto se ha cancelado: vuelve a su sitio sin cerrar. */
+    fun cancel() {
+        val was = pulled
+        pulled = 0f
+        if (was > 0f) settle()
+    }
+
+    private fun settle() {
+        scope.launch { shown.animateTo(0f, AlisioMotion.follow()) }
+    }
+}
 
 /**
  * Ni toques ni TalkBack para lo que está y no se ve: consume cada dedo en la pasada Initial, antes que
@@ -694,13 +793,14 @@ private fun LazyListScope.results(
                 // La cuenta escrita, para comprobar de un vistazo que el resultado es de lo que se quería.
                 subtitle = state.query.trim(),
                 enterTarget = true,
+                stateDescription = enterState(),
                 numeral = true,
                 onClickLabel = stringResource(R.string.search_do_copy),
                 onClick = { onCopy(result) }
             )
         }
     }
-    if (state.calculation == null && state.sections.isEmpty() && !state.quickFirst) {
+    if (state.fallback) {
         item(key = "fallback") {
             val query = state.query.trim()
             val title =
@@ -714,7 +814,10 @@ private fun LazyListScope.results(
                 // El icono dice a dónde va la pregunta: a la app del asistente o a un buscador.
                 icon = assistantIcon.takeIf { assistant != null },
                 leadingIcon = if (assistant != null) R.drawable.ic_auto_awesome else R.drawable.ic_search,
+                // El título lleva lo escrito: en una línea, con la letra grande, se cortaba la pregunta.
+                titleLines = 2,
                 enterTarget = true,
+                stateDescription = enterState(),
                 onClick = { onFallback(state.query) }
             )
         }
@@ -766,6 +869,7 @@ private fun LazyListScope.results(
                         is Target.Contact -> null
                     },
                 enterTarget = best,
+                stateDescription = enterState(best),
                 onClickLabel = stringResource(R.string.search_do_open),
                 onLongClick = (target as? Target.App)?.let { { onAppMenu(it.app) } },
                 onLongClickLabel = stringResource(R.string.dock_app_menu).takeIf { target is Target.App },
@@ -788,6 +892,11 @@ private fun LazyListScope.results(
     }
 }
 
+/** Lo que dice TalkBack de la fila que abre Enter (su marca ↵ es solo un dibujo); `null` en las demás. */
+@Composable
+private fun enterState(enter: Boolean = true): String? =
+    if (enter) stringResource(R.string.search_enter_target) else null
+
 /** La fila de una alarma o un temporizador. Es un resultado único: no lleva etiqueta de grupo. */
 private fun LazyListScope.quickRow(quick: Quick, onQuick: (Quick) -> Unit) {
     item(key = "quick") {
@@ -805,6 +914,7 @@ private fun LazyListScope.quickRow(quick: Quick, onQuick: (Quick) -> Unit) {
                         ),
                     leadingIcon = if (alarm) R.drawable.ic_alarm else R.drawable.ic_timer,
                     enterTarget = true,
+                    stateDescription = enterState(),
                     onClick = { onQuick(quick) }
                 )
             }
@@ -816,6 +926,7 @@ private fun LazyListScope.quickRow(quick: Quick, onQuick: (Quick) -> Unit) {
                     // Lo que hará, porque el título es la nota misma.
                     subtitle = stringResource(R.string.note_add),
                     enterTarget = true,
+                    stateDescription = enterState(),
                     onClick = { onQuick(quick) }
                 )
 
@@ -825,6 +936,7 @@ private fun LazyListScope.quickRow(quick: Quick, onQuick: (Quick) -> Unit) {
                     icon = quick.app.icon,
                     subtitle = stringResource(R.string.search_music_hint),
                     enterTarget = true,
+                    stateDescription = enterState(),
                     onClick = { onQuick(quick) }
                 )
 
@@ -835,6 +947,7 @@ private fun LazyListScope.quickRow(quick: Quick, onQuick: (Quick) -> Unit) {
                     leadingIcon = phoneIcon(quick.command),
                     subtitle = resources.phoneHint(quick.command),
                     enterTarget = true,
+                    stateDescription = enterState(),
                     onClick = { onQuick(quick) }
                 )
             }

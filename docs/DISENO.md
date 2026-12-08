@@ -125,7 +125,7 @@ Fuera de esos cuatro usos no hay acento: ni en iconos de fila, ni en etiquetas, 
 - Sin rebotes, sin escalonados, sin nada en bucle.
 - Las hojas usan la animación de `ModalBottomSheet` para abrir y cerrar. El gesto atrás no: el de Material escala la hoja, y `AlisioSheet` lo sustituye por el de abajo.
 - La vibración se pide por su significado con `AlisioHaptics` (`ui/theme`), nunca con una constante suelta: `step` (paso: cambiar de letra o de app en Trazo, pasar sobre una isla que acepta, cambiar de puesto al reordenar), `done` (hecho: el gesto acaba en una acción, Enter, poner en el dock, soltar en una isla), `limit` (límite: lo pedido no se puede hacer), `threshold` (cruzar o deshacer el umbral de un deslizar), `dragStart` (algo se despega para arrastrarlo) y `toggle` (un interruptor, distinto al encender y al apagar).
-- Atrás sigue al dedo (`FollowingBackHandler`, `ui/components/BackFollow.kt`): la capa que se va a cerrar baja hasta 12 dp y pierde alfa con el progreso (0,4 una pantalla; 0,1 una hoja, que es opaca); soltar antes la devuelve con `Follow` y acabar la cierra con `Exit`. Toda pantalla que tapa el Inicio va en un `BackFollowLayer`, y toda hoja es un `AlisioSheet`, que ya lo trae.
+- Atrás sigue al dedo (`FollowingBackHandler`, `ui/components/BackFollow.kt`): la capa que se va a cerrar baja hasta 12 dp y pierde alfa con el progreso (0,4 una pantalla; 0,1 una hoja, que es opaca); soltar antes la devuelve con `Follow` y acabar la cierra con `Exit`. Toda pantalla que tapa el Inicio va en un `BackFollowLayer`, y toda hoja es un `AlisioSheet`, que ya lo trae. Otro gesto que cierre una capa (deslizar la barra hacia abajo, §6.3) usa el mismo movimiento con `Modifier.followProgress`.
 - La hora grande va con `ClockText`: cifras tabulares (`tnum` en `AlisioTokens.Clock`) y la tinta de la primera cifra en el filo.
 - Con las animaciones del sistema desactivadas, las duraciones son 0.
 
@@ -297,6 +297,12 @@ Gestos, sin cambio: deslizar arriba o tocar la píldora abre la barra; pellizcar
 - Fondo `Background` opaco. Sin el reloj atenuado.
 - **Campo** abajo: `PillTextField`, relleno `Fill`, `heightIn(min = 56.dp)`, `Outset`. Sin borde, también al escribir. Con texto, `RoundIconButton(ic_close)` «Borrar».
 - **Salidas**, 8 dp sobre el campo, fuera de la lista: a la izquierda, `Chip` con icono para el asistente (icono de su app), Web (`ic_search`) y Play Store (icono de su app); a la derecha, fijos, `RoundIconButton(ic_zones)` «Zonas» y `RoundIconButton(ic_settings)` «Ajustes de Alisio». La fila «Zonas» de la lista desaparece.
+  - Cuándo salen lo elige el dueño (`searchOutputs`): al escribir (de serie), siempre o solo sin resultados. Con el campo vacío y la opción de serie no hay fila de salidas y las favoritas bajan a su sitio.
+  - Ninguna repite la fila de respaldo (`visibleOutputs`, `core/search`): con «Preguntar a Claude» en la lista no sale el chip de Claude; sin asistente, con «Buscar en la web» no sale Web. Si un extra se queda Enter no hay fila de respaldo y el chip vuelve.
+  - Con algo escrito, TalkBack lee cada chip con su destino y lo escrito («Buscar en la web: «hola»»).
+- **Fila de respaldo** («Preguntar a Claude: «…»»): el título admite dos líneas, para que lo escrito no se corte con la letra grande.
+- **Enter accesible:** la fila de Enter dice «Resultado principal, Intro lo abre» como estado, y el campo lleva la acción de TalkBack «Abrir el resultado principal», que hace lo mismo que Enter.
+- **Cerrar deslizando hacia abajo** sigue al dedo como atrás (§2.7): la barra baja hasta 12 dp y llega a α 0,6 en el umbral (64 dp), vibra con `threshold` al cruzarlo y al deshacerlo, se cierra al soltar pasado el umbral y, si no, vuelve con `Follow`.
 - **Lista** con `reverseLayout`, 8 dp sobre las salidas, con `contentPadding` superior igual a la barra de estado más 16 dp. El mejor resultado es la fila más baja y lleva `enterTarget`. Solo una fila lo lleva.
 - **Etiquetas** solo en Personas, Apps, Acciones de apps, Ajustes y Recientes.
 - **Cálculo:** una fila sin etiqueta con `ic_calculate`, la expresión en secundario y el resultado en `Numeral`, con el decimal y los miles del idioma («1,000,000» en inglés, «1.000.000» en español). Enter copia, como hoy, sin miles.

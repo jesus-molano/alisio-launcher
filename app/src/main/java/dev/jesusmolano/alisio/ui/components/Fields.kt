@@ -27,6 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -67,6 +70,8 @@ private fun rememberFieldValue(
  * @param leadingIcon dibujo al principio, como la lupa de un buscador.
  * @param maxLines más de una línea para textos largos, como una dirección.
  * @param onEnter lo que hace la tecla de acción del teclado; `null` la deja como «hecho».
+ * @param enterLabel con [onEnter], el nombre de una acción de TalkBack que hace lo mismo que la
+ *   tecla: con TalkBack, la tecla de acción del teclado no siempre se encuentra. `null`, sin acción.
  * @param emptyActions botones al final del campo mientras está vacío, en el sitio que después ocupa
  *   el de borrar: atajos que dejan de hacer falta en cuanto se escribe.
  */
@@ -80,14 +85,29 @@ fun PillTextField(
     maxLines: Int = 1,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
     onEnter: (() -> Unit)? = null,
+    enterLabel: String? = null,
     emptyActions: (@Composable RowScope.() -> Unit)? = null
 ) {
     val typing = value.isNotEmpty()
     val (field, onFieldChange) = rememberFieldValue(value, onValueChange)
+    val enterAction =
+        if (onEnter != null && enterLabel != null) {
+            Modifier.semantics {
+                customActions =
+                    listOf(
+                        CustomAccessibilityAction(enterLabel) {
+                            onEnter()
+                            true
+                        }
+                    )
+            }
+        } else {
+            Modifier
+        }
     BasicTextField(
         value = field,
         onValueChange = onFieldChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().then(enterAction),
         singleLine = maxLines == 1,
         maxLines = maxLines,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = AlisioTokens.Text),

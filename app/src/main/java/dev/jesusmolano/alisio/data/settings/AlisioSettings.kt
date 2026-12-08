@@ -34,6 +34,7 @@ import dev.jesusmolano.alisio.core.pause.normalizePauseSeconds
 import dev.jesusmolano.alisio.core.people.formatFavorites
 import dev.jesusmolano.alisio.core.people.parseFavorites
 import dev.jesusmolano.alisio.core.people.toggleFavorite as toggledFavorites
+import dev.jesusmolano.alisio.core.search.SearchOutputs
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
@@ -97,6 +98,7 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   (docs/IDEAS.md §2.4). Necesita el acceso a uso.
  * @param homeNotes si las notas («+ texto» en la barra o compartidas desde otra app) salen bajo la hora.
  * @param phoneCommands si la barra entiende órdenes para el teléfono («linterna», «brillo 40»).
+ * @param searchOutputs cuándo enseña la barra sus salidas (el asistente, Web y Play Store).
  * @param drawInitial si dibujar una letra en una zona vacía del Inicio abre la app o la persona más
  *   usada con esa inicial.
  * @param hideStatusBar si Alisio oculta la barra de estado; se ve un momento al deslizar desde arriba.
@@ -148,6 +150,7 @@ data class Prefs(
     val pauseStats: Boolean = true,
     val homeNotes: Boolean = true,
     val phoneCommands: Boolean = true,
+    val searchOutputs: SearchOutputs = SearchOutputs.WHILE_TYPING,
     // Apagado de serie: reconocer una letra abre una app al momento, y un arco o un deslizar curvo
     // podría tomarse por letra (IDEAS §0, que no se abra nada sin querer).
     val drawInitial: Boolean = false,
@@ -250,6 +253,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         pauseStats = stored[PAUSE_STATS] ?: true,
         homeNotes = stored[HOME_NOTES] ?: true,
         phoneCommands = stored[PHONE_COMMANDS] ?: true,
+        searchOutputs = SearchOutputs.parse(stored[SEARCH_OUTPUTS]),
         drawInitial = stored[DRAW_INITIAL] ?: false,
         liveIcons = stored[LIVE_ICONS] ?: false,
         hideStatusBar = stored[HIDE_STATUS_BAR] ?: false,
@@ -445,6 +449,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     fun toggleHomeNotes() = write { it[HOME_NOTES] = !(it[HOME_NOTES] ?: true) }
 
     fun togglePhoneCommands() = write { it[PHONE_COMMANDS] = !(it[PHONE_COMMANDS] ?: true) }
+
+    fun setSearchOutputs(outputs: SearchOutputs) = write { it[SEARCH_OUTPUTS] = outputs.id }
 
     // Sin guardar vale apagado, como al leerlo: con «?: true» el primer toque no la encendía.
     fun toggleDrawInitial() = write { it[DRAW_INITIAL] = !(it[DRAW_INITIAL] ?: false) }
@@ -643,6 +649,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val WEATHER_APP = text("weather_app")
         val HOME_NOTES = bool("home_notes")
         val PHONE_COMMANDS = bool("phone_commands")
+        val SEARCH_OUTPUTS = text("search_outputs")
         val DRAW_INITIAL = bool("draw_initial")
         val LIVE_ICONS = bool("live_icons")
         val HIDE_STATUS_BAR = bool("hide_status_bar")

@@ -105,9 +105,17 @@ fun FollowingBackHandler(back: BackFollow, enabled: Boolean = true, layer: () ->
  *
  * @param fade la alfa que pierde con el gesto entero.
  */
-fun Modifier.followBack(back: BackFollow, layer: Any, fade: Float = SCREEN_BACK_FADE): Modifier = graphicsLayer {
+fun Modifier.followBack(back: BackFollow, layer: Any, fade: Float = SCREEN_BACK_FADE): Modifier =
+    followProgress(fade) { back.progressOf(layer) }
+
+/**
+ * Una capa que sigue a un gesto que la cierra, con [progress] de 0 a 1: baja hasta
+ * [AlisioMotion.Rise] y pierde [fade] de alfa. Es el movimiento de atrás ([followBack]), y lo
+ * reutiliza cualquier otro gesto que cierre una capa, como deslizar la barra hacia abajo.
+ */
+fun Modifier.followProgress(fade: Float = SCREEN_BACK_FADE, progress: () -> Float): Modifier = graphicsLayer {
     // Se lee al dibujar: el gesto mueve la capa sin recomponerla.
-    val done = back.progressOf(layer)
+    val done = progress()
     translationY = done * AlisioMotion.Rise.toPx()
     alpha = 1f - done * fade
 }

@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -200,6 +201,8 @@ fun RoundIconButton(
  *   entre varias y TalkBack dice si está elegida.
  * @param icon dibujo antes del texto.
  * @param appIcon icono de una app antes del texto; tiene preferencia sobre [icon].
+ * @param contentDescription lo que dice TalkBack en lugar de [label], cuando el texto corto no
+ *   basta para saber qué hará («Web» no dice que busca lo escrito).
  */
 @Composable
 fun Chip(
@@ -208,6 +211,7 @@ fun Chip(
     @DrawableRes icon: Int? = null,
     appIcon: Bitmap? = null,
     selected: Boolean? = null,
+    contentDescription: String? = null,
     onClick: () -> Unit
 ) {
     val shape = AlisioTokens.PillShape
@@ -219,9 +223,22 @@ fun Chip(
         } else {
             Modifier.selectable(selected, interactions, indication = null, role = Role.RadioButton, onClick = onClick)
         }
-    Box(modifier.heightIn(min = AlisioTokens.MinTouch).then(press), contentAlignment = Alignment.Center) {
+    val described =
+        if (contentDescription !=
+            null
+        ) {
+            Modifier.semantics { this.contentDescription = contentDescription }
+        } else {
+            Modifier
+        }
+    Box(
+        modifier.heightIn(min = AlisioTokens.MinTouch).then(press).then(described),
+        contentAlignment = Alignment.Center
+    ) {
         Row(
             Modifier
+                // Con descripción propia, el texto visible no se lee además de ella.
+                .then(if (contentDescription != null) Modifier.clearAndSetSemantics {} else Modifier)
                 .heightIn(min = ChipHeight)
                 .clip(shape)
                 .background(if (selected == true) AlisioTokens.AccentSoft else AlisioTokens.Fill, shape)

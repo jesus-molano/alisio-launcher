@@ -141,6 +141,9 @@ class SearchState(
     /** El resultado que abre Enter, si no hay cálculo ni manda [quick]. */
     val best: Result?
         get() = if (calculation == null && !quickFirst) sections.firstOrNull()?.second?.firstOrNull() else null
+
+    /** Si sale la fila de respaldo («Preguntar a…»): hay algo escrito y nada lo encuentra ni se queda Enter. */
+    val fallback: Boolean get() = query.isNotBlank() && calculation == null && sections.isEmpty() && !quickFirst
 }
 
 /** Qué entiende la barra además de buscar, según los ajustes: notas y órdenes para el teléfono. */

@@ -36,6 +36,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -107,9 +108,12 @@ fun Note(text: String, modifier: Modifier = Modifier) {
  * @param avatarName nombre de una persona: la fila enseña su avatar, con [icon] como foto si la hay.
  * @param titleMark dibujo pequeño pegado al título, como la marca de que la fila abre una pantalla
  *   del sistema.
+ * @param titleLines 1 casi siempre; 2 donde el título lleva lo escrito y cortarlo esconde qué hará.
  * @param subtitleLines 1 en listas de resultados; 2 donde el secundario dice un estado completo.
  * @param trailing una acción con verbo («Permitir», «Cambiar»), nunca un estado.
  * @param enterTarget es lo que abre la tecla Enter. Solo una fila a la vista lo lleva.
+ * @param stateDescription el estado que dice TalkBack tras el título, como que la fila es la de
+ *   Enter: su marca ↵ es solo un dibujo.
  * @param checked la fila es un interruptor y [onClick] lo cambia.
  * @param selected la fila es una opción de una lista y [onClick] la elige.
  * @param multiple con [selected], se pueden marcar varias: TalkBack la lee como casilla.
@@ -131,9 +135,11 @@ fun ItemRow(
     @DrawableRes leadingIcon: Int? = null,
     @DrawableRes titleMark: Int? = null,
     subtitle: String? = null,
+    titleLines: Int = 1,
     subtitleLines: Int = 1,
     trailing: String? = null,
     enterTarget: Boolean = false,
+    stateDescription: String? = null,
     checked: Boolean? = null,
     selected: Boolean? = null,
     multiple: Boolean = false,
@@ -178,6 +184,13 @@ fun ItemRow(
                 .clip(shape)
                 .then(if (enterTarget) Modifier.background(AlisioTokens.AccentSoft, shape) else Modifier)
                 .then(interaction)
+                .then(
+                    if (stateDescription != null) {
+                        Modifier.semantics { this.stateDescription = stateDescription }
+                    } else {
+                        Modifier
+                    }
+                )
                 .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
                 .padding(horizontal = RowInset, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -207,7 +220,7 @@ fun ItemRow(
                     text = title,
                     style = if (numeral) AlisioTokens.Numeral else MaterialTheme.typography.titleMedium,
                     color = if (secondary) AlisioTokens.TextSecondary else AlisioTokens.Text,
-                    maxLines = 1,
+                    maxLines = titleLines,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
