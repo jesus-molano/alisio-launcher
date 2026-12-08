@@ -10,17 +10,20 @@ import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.MediaStore
+import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.core.net.toUri
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.agenda.begin
 import dev.jesusmolano.alisio.core.agenda.end
-import dev.jesusmolano.alisio.core.extras.ClipContent
+import dev.jesusmolano.alisio.core.clip.ClipContent
+import dev.jesusmolano.alisio.core.clip.detectClip
 import dev.jesusmolano.alisio.core.extras.ClockCommand
-import dev.jesusmolano.alisio.core.extras.detectClip
 import dev.jesusmolano.alisio.core.media.MusicSearchTarget
 import dev.jesusmolano.alisio.core.media.searchUrl
+import dev.jesusmolano.alisio.feature.people.waMe
 import java.time.ZoneId
+import java.util.Locale
 
 private const val TAG = "Outbound"
 
@@ -184,18 +187,43 @@ internal fun Context.searchMusicIn(target: MusicSearchTarget, packageName: Strin
 internal fun Context.openCalendar(): Boolean =
     open(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR))
 
-/** La acción de lo que había en el portapapeles: abrir el enlace, marcar el teléfono o ver el mapa. */
-internal fun Context.openClip(content: ClipContent): Boolean {
+/**
+ * La acción de lo que había en el portapapeles: abrir el enlace, escribir el correo, seguir el envío,
+ * marcar el teléfono, ver el mapa o preguntar a [assistantPackage] por el texto. Todas llevan lo
+ * copiado en el intent (en la URI o como texto): con `secret`, para que no llegue al registro.
+ */
+internal fun Context.openClip(content: ClipContent, assistantPackage: String): Boolean {
     val intent =
         when (content) {
             is ClipContent.Url -> Intent(Intent.ACTION_VIEW, content.url.toUri())
+
+            is ClipContent.Email -> Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", content.address, null))
+
+            is ClipContent.Tracking -> Intent(Intent.ACTION_VIEW, content.url.toUri())
 
             // El marcador y no la llamada: un número copiado se revisa antes de llamar.
             is ClipContent.Phone -> Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", content.number, null))
 
             is ClipContent.Address -> Intent(Intent.ACTION_VIEW, "geo:0,0?q=${Uri.encode(content.text)}".toUri())
+
+            is ClipContent.LongText -> return askAssistant(assistantPackage, content.text)
         }
     return open(intent, secret = true)
+}
+
+/**
+ * Abre en WhatsApp el chat con [digits], las cifras con prefijo de país que da `internationalDigits`.
+ * Lleva el número en la URI: con `secret`.
+ */
+internal fun Context.openWhatsAppChat(digits: String): Boolean = open(waMe(digits), secret = true)
+
+/**
+ * El país del teléfono en ISO de dos letras, para poner el prefijo a un número copiado sin él: el de
+ * la SIM y, sin SIM, el del idioma. Ninguno de los dos pide permiso.
+ */
+internal fun Context.phoneCountryIso(): String? {
+    val sim = getSystemService(TelephonyManager::class.java)?.simCountryIso?.takeIf { it.isNotBlank() }
+    return sim ?: Locale.getDefault().country.takeIf { it.isNotBlank() }
 }
 
 // Las apps que guardan contraseñas marcan así lo que copian (constante de Android 13,
@@ -203,12 +231,11 @@ internal fun Context.openClip(content: ClipContent): Boolean {
 private const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
 
 /**
- * Lo que hay en el portapapeles, si es un enlace, un teléfono o una dirección. Android avisa al
- * usuario en cada lectura, así que solo se llama al abrir la barra; y antes mira la descripción,
- * que no avisa, para no leer imágenes ni contraseñas. El texto no se guarda ni se registra: solo
- * sale de aquí lo que [detectClip] reconoce.
+ * El texto del portapapeles, para que [detectClip] lo mire fuera del hilo principal. Android avisa
+ * al usuario en cada lectura, así que solo se llama al abrir la barra; y antes mira la descripción,
+ * que no avisa, para no leer imágenes ni contraseñas. El texto no se guarda ni se registra.
  */
-internal fun Context.clipboardContent(): ClipContent? = try {
+internal fun Context.clipboardText(): String? = try {
     val clipboard = getSystemService(ClipboardManager::class.java)
     val description = clipboard.primaryClipDescription
     val readable =
@@ -216,7 +243,7 @@ internal fun Context.clipboardContent(): ClipContent? = try {
             description.hasMimeType("text/*") &&
             description.extras?.getBoolean(EXTRA_IS_SENSITIVE) != true
     val text = if (readable) clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text else null
-    text?.toString()?.let(::detectClip)
+    text?.toString()
 } catch (_: RuntimeException) {
     // Si el sistema niega la lectura (SecurityException), la barra se abre sin esa acción.
     null

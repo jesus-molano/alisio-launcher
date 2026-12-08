@@ -74,6 +74,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -92,7 +93,10 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.TouchTrace
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.calc.Calculation
-import dev.jesusmolano.alisio.core.extras.ClipContent
+import dev.jesusmolano.alisio.core.clip.Carrier
+import dev.jesusmolano.alisio.core.clip.ClipContent
+import dev.jesusmolano.alisio.core.clip.detectClip
+import dev.jesusmolano.alisio.core.clip.internationalDigits
 import dev.jesusmolano.alisio.core.extras.ClockCommand
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.initials
@@ -129,9 +133,11 @@ import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 private val CloseDrag = 64.dp
@@ -207,7 +213,8 @@ fun SearchScreen(
     val assistant = remember(prefs.assistantPackage) { context.appLabel(prefs.assistantPackage) }
     val webLabel = stringResource(R.string.search_chip_web)
     val copiedMessage = stringResource(R.string.search_copied)
-    val whatsappInstalled = remember { context.appLabel(WHATSAPP_PACKAGE) != null }
+    val whatsappLabel = remember { context.appLabel(WHATSAPP_PACKAGE) }
+    val whatsappInstalled = whatsappLabel != null
     val whatsappWithoutRows = remember(source) { whatsappInstalled && viewModel.noWhatsappRows() }
     val whatsappIcon = remember(source) { source.appIcon(WHATSAPP_PACKAGE) }
     // Las salidas llevan el icono de la app a la que mandan, para reconocerlas sin leer.
@@ -300,7 +307,14 @@ fun SearchScreen(
         if (prefs.clipboardActions) {
             try {
                 snapshotFlow { windowInfo.isWindowFocused }.first { it }
-                clip = context.clipboardContent()
+                // Se lee en el hilo principal, que es donde lo pide Android, y se mira fuera: un
+                // texto largo pasa por varias expresiones regulares y no debe frenar la apertura.
+                val text = context.clipboardText()
+                clip =
+                    text
+                        ?.let { withContext(Dispatchers.Default) { detectClip(it) } }
+                        // Un texto largo solo sirve para preguntar al asistente; sin él no hay fila.
+                        ?.takeUnless { it is ClipContent.LongText && assistant == null }
             } finally {
                 clipChecked = true
             }
@@ -500,11 +514,30 @@ fun SearchScreen(
         }
     }
 
-    fun runClip(content: ClipContent) = finish(context.openClip(content), content.text)
+    // Preguntar al asistente avisa con su nombre si falla; lo demás, con lo copiado.
+    fun runClip(content: ClipContent) = finish(
+        context.openClip(content, prefs.assistantPackage),
+        if (content is ClipContent.LongText) assistant.orEmpty() else content.text
+    )
 
-    // Enter no hace nada solo con la barra vacía y sin nada copiado. Lo usan la vibración de onEnter
-    // y la acción de TalkBack del campo, que así no se separan.
-    val enterActs = card != null || state.query.isNotBlank() || clip != null
+    // Las cifras para wa.me de un teléfono copiado. `null` si no hay WhatsApp o si el prefijo del país
+    // no es seguro (internationalDigits): entonces el botón no sale, para no abrir el chat de otro.
+    val clipWhatsapp =
+        remember(clip) {
+            (clip as? ClipContent.Phone)
+                ?.takeIf { whatsappInstalled }
+                ?.let { internationalDigits(it.number, context.phoneCountryIso()) }
+        }
+
+    fun runClipWhatsapp(digits: String) {
+        val label = whatsappLabel.orEmpty()
+        finish(viewModel.openPaused(WHATSAPP_PACKAGE, label, whatsappIcon) { context.openWhatsAppChat(digits) }, label)
+    }
+
+    // Enter no hace nada solo con la barra vacía y sin nada copiado que pueda ejecutar. Lo usan la
+    // vibración de onEnter y la acción de TalkBack del campo, que así no se separan. Un texto largo
+    // no cuenta: mandarlo al asistente pide un toque en su fila (ClipContent.enterSafe).
+    val enterActs = card != null || state.query.isNotBlank() || clip?.enterSafe == true
 
     fun onEnter() {
         val calculation = state.calculation
@@ -522,7 +555,7 @@ fun SearchScreen(
             quick != null && state.quickFirst -> runQuick(quick)
 
             // Con la barra vacía lo único destacado es la acción del portapapeles.
-            state.query.isBlank() -> if (copied != null) runClip(copied)
+            state.query.isBlank() -> if (copied != null && copied.enterSafe) runClip(copied)
 
             best != null && best.target is Target.Contact -> {
                 val person = best.target.person
@@ -622,15 +655,14 @@ fun SearchScreen(
                 if (state.query.isBlank()) {
                     clip?.let { content ->
                         item(key = "clipboard") {
-                            ItemRow(
-                                // Un enlace dice a qué sitio lleva: Enter lo abre sin haberlo escrito.
-                                title = AnnotatedString(clipTitle(content)),
-                                leadingIcon = content.icon,
-                                subtitle = content.text,
-                                enterTarget = true,
-                                stateDescription = enterState(),
-                                onClickLabel = stringResource(R.string.search_do_open),
-                                onClick = { runClip(content) }
+                            ClipRow(
+                                content = content,
+                                assistant = assistant,
+                                assistantIcon = assistantIcon,
+                                whatsappDigits = clipWhatsapp,
+                                whatsappIcon = whatsappIcon,
+                                onClick = { runClip(content) },
+                                onWhatsapp = ::runClipWhatsapp
                             )
                         }
                     }
@@ -1134,20 +1166,91 @@ private fun Context.clockValue(command: ClockCommand): String = when (command) {
     }
 }
 
+/**
+ * La fila de lo copiado, con la barra vacía. Es la de Enter salvo con un texto largo, que solo se
+ * manda al asistente con un toque en ella. Un teléfono lleva además el botón de WhatsApp si hay
+ * [whatsappDigits].
+ *
+ * @param assistant nombre del asistente; con un texto largo nunca es `null` (SearchScreen no la
+ *   enseña sin asistente).
+ */
+@Composable
+private fun ClipRow(
+    content: ClipContent,
+    assistant: String?,
+    assistantIcon: Bitmap?,
+    whatsappDigits: String?,
+    whatsappIcon: Bitmap?,
+    onClick: () -> Unit,
+    onWhatsapp: (String) -> Unit
+) {
+    val enter = content.enterSafe
+    ItemRow(
+        // Un enlace dice a qué sitio lleva: Enter lo abre sin haberlo escrito.
+        title = AnnotatedString(clipTitle(content, assistant.orEmpty())),
+        icon = assistantIcon.takeIf { content is ClipContent.LongText },
+        leadingIcon = content.icon,
+        subtitle = clipSubtitle(content),
+        enterTarget = enter,
+        stateDescription = enterState(enter),
+        onClickLabel = stringResource(R.string.search_do_open),
+        onClick = onClick,
+        actions =
+            whatsappDigits?.let { digits ->
+                {
+                    ChannelButton(
+                        channel = Channel.WHATSAPP_CHAT,
+                        personName = content.text,
+                        onClick = { onWhatsapp(digits) },
+                        whatsappIcon = whatsappIcon
+                    )
+                }
+            }
+    )
+}
+
 /** Lo que hará la fila del portapapeles. Un enlace nombra su sitio, para verlo antes de abrirlo. */
 @Composable
-private fun clipTitle(content: ClipContent): String = when (content) {
+private fun clipTitle(content: ClipContent, assistant: String): String = when (content) {
     is ClipContent.Url -> stringResource(R.string.search_clip_url, content.host)
-    is ClipContent.Phone -> stringResource(R.string.search_clip_phone)
+    is ClipContent.Email -> stringResource(R.string.search_clip_email, content.address)
+    is ClipContent.Tracking -> stringResource(R.string.search_clip_tracking, stringResource(content.carrier.label))
+    is ClipContent.Phone -> stringResource(R.string.search_clip_phone, content.text)
     is ClipContent.Address -> stringResource(R.string.search_clip_address)
+    is ClipContent.LongText -> stringResource(R.string.search_clip_ask, assistant)
+}
+
+/** El segundo renglón: lo copiado, salvo donde el título ya lo dice o no cabe (un texto largo). */
+@Composable
+private fun clipSubtitle(content: ClipContent): String? = when (content) {
+    is ClipContent.Url -> content.text
+    is ClipContent.Email -> null
+    is ClipContent.Tracking -> stringResource(R.string.search_clip_tracking_sub, content.code)
+    is ClipContent.Phone -> null
+    is ClipContent.Address -> content.text
+    is ClipContent.LongText -> pluralStringResource(R.plurals.search_clip_ask_sub, content.words, content.words)
 }
 
 private val ClipContent.icon: Int
     @DrawableRes get() =
         when (this) {
             is ClipContent.Url -> R.drawable.ic_link
+            is ClipContent.Email -> R.drawable.ic_mail
+            is ClipContent.Tracking -> R.drawable.ic_package
             is ClipContent.Phone -> R.drawable.ic_channel_call
             is ClipContent.Address -> R.drawable.ic_place
+            is ClipContent.LongText -> R.drawable.ic_auto_awesome
+        }
+
+/** El nombre que se enseña de cada transportista. Un S10 se sigue en Correos (`trackingUrl`). */
+internal val Carrier.label: Int
+    @StringRes get() =
+        when (this) {
+            Carrier.UPS -> R.string.carrier_ups
+            Carrier.CORREOS, Carrier.UPU_S10 -> R.string.carrier_correos
+            Carrier.DHL -> R.string.carrier_dhl
+            Carrier.SEUR -> R.string.carrier_seur
+            Carrier.AMAZON -> R.string.carrier_amazon
         }
 
 internal val Target.title: String

@@ -279,11 +279,24 @@
     <string name="duration_minutes" translatable="false">%1$d min</string>
     <string name="duration_seconds" translatable="false">%1$d s</string>
     <string name="search_clip_url">Open %1$s</string>
-    <string name="search_clip_phone">Call</string>
+    <string name="search_clip_phone">Call %1$s</string>
     <string name="search_clip_address">See on the map</string>
+    <string name="search_clip_email">Write to %1$s</string>
+    <string name="search_clip_tracking">Track the parcel · %1$s</string>
+    <string name="search_clip_tracking_sub">Code %1$s</string>
+    <string name="search_clip_ask">Ask %1$s about the copied text</string>
+    <plurals name="search_clip_ask_sub">
+        <item quantity="one">%1$d word, sent only if you tap</item>
+        <item quantity="other">%1$d words, sent only if you tap</item>
+    </plurals>
+    <string name="carrier_ups" translatable="false">UPS</string>
+    <string name="carrier_correos" translatable="false">Correos</string>
+    <string name="carrier_dhl" translatable="false">DHL</string>
+    <string name="carrier_seur" translatable="false">SEUR</string>
+    <string name="carrier_amazon" translatable="false">Amazon</string>
     <string name="settings_clipboard">Clipboard</string>
-    <string name="settings_clipboard_hint">Offers to open a copied link, phone number or address</string>
-    <string name="settings_clipboard_on">Android tells you each time Alisio reads it</string>
+    <string name="settings_clipboard_hint">Offers to open a copied link, email, parcel code, phone number or address, or to ask about a long text</string>
+    <string name="settings_clipboard_preview_label">What it offers when you copy</string>    <string name="settings_clipboard_on">Android tells you each time Alisio reads it</string>
 
     <string name="setting_all">Settings</string>
     <string name="setting_wifi" translatable="false">Wi-Fi</string>

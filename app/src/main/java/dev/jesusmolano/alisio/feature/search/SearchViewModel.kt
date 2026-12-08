@@ -1,6 +1,7 @@
 package dev.jesusmolano.alisio.feature.search
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Process
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -524,6 +525,13 @@ class SearchViewModel(
      * «pon …» hacia YouTube espera lo mismo que abrir YouTube. No se apunta en el historial.
      */
     fun openMusic(app: AppEntry, action: () -> Boolean): Boolean = pause.open(app, action)
+
+    /**
+     * Abre [packageName] con [action] pasando por su pausa, como cualquier app: el WhatsApp de un
+     * teléfono copiado espera lo mismo que abrir WhatsApp. No se apunta en el historial.
+     */
+    fun openPaused(packageName: String, label: String, icon: Bitmap?, action: () -> Boolean): Boolean =
+        pause.open(packageName, label, icon, action)
 
     /** Da una orden al teléfono y dice cómo ha ido. */
     suspend fun runPhone(command: PhoneCommand): PhoneResult = phone.run(command)

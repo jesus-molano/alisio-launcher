@@ -272,11 +272,20 @@
     <string name="day_tomorrow">mañana</string>
     <string name="day_after_tomorrow">pasado mañana</string>
     <string name="search_clip_url">Abrir %1$s</string>
-    <string name="search_clip_phone">Llamar</string>
+    <string name="search_clip_phone">Llamar al %1$s</string>
     <string name="search_clip_address">Ver en el mapa</string>
+    <string name="search_clip_email">Escribir a %1$s</string>
+    <string name="search_clip_tracking">Seguir el envío · %1$s</string>
+    <string name="search_clip_tracking_sub">Código %1$s</string>
+    <string name="search_clip_ask">Preguntar a %1$s por lo copiado</string>
+    <plurals name="search_clip_ask_sub">
+        <item quantity="one">%1$d palabra, solo se envía si tocas</item>
+        <item quantity="many">%1$d palabras, solo se envía si tocas</item>
+        <item quantity="other">%1$d palabras, solo se envía si tocas</item>
+    </plurals>
     <string name="settings_clipboard">Portapapeles</string>
-    <string name="settings_clipboard_hint">Ofrece abrir el enlace, el teléfono o la dirección que hayas copiado</string>
-    <string name="settings_clipboard_on">Android te avisa cada vez que Alisio lo lee</string>
+    <string name="settings_clipboard_hint">Ofrece abrir el enlace, el correo, el envío, el teléfono o la dirección que hayas copiado, o preguntar por un texto largo</string>
+    <string name="settings_clipboard_preview_label">Lo que ofrece al copiar</string>    <string name="settings_clipboard_on">Android te avisa cada vez que Alisio lo lee</string>
 
     <string name="setting_all">Ajustes</string>
     <string name="setting_display">Pantalla</string>

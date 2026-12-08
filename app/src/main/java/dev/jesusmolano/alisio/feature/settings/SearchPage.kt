@@ -118,6 +118,7 @@ internal fun SearchPage(context: SettingsContext, contacts: ContactsRepository) 
         checked = prefs.clipboardActions,
         onClick = { settings.toggleClipboardActions() }
     )
+    ClipboardPreview()
 
     SectionLabel(stringResource(R.string.settings_section_people))
     if (!access.contacts) {
@@ -343,4 +344,36 @@ private fun ContactPhotoChoices(photos: Boolean, enabled: Boolean, contacts: Con
             enabled = enabled
         ) { Avatar(name, PhotoPreviewSize) }
     }
+}
+
+/**
+ * Tres filas de ejemplo de lo que la barra ofrece al copiar algo, tal como salen en ella. Están
+ * atenuadas y no hacen nada: enseñan el resultado del interruptor, no son acciones.
+ */
+@Composable
+private fun ClipboardPreview() {
+    Note(stringResource(R.string.settings_clipboard_preview_label))
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.search_clip_url, "example.com")),
+        leadingIcon = R.drawable.ic_link,
+        subtitle = "https://example.com/",
+        enabled = false,
+        onClick = {}
+    )
+    ItemRow(
+        title =
+            AnnotatedString(
+                stringResource(R.string.search_clip_tracking, stringResource(R.string.carrier_ups))
+            ),
+        leadingIcon = R.drawable.ic_package,
+        subtitle = stringResource(R.string.search_clip_tracking_sub, "1Z999AA10123456784"),
+        enabled = false,
+        onClick = {}
+    )
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.search_clip_phone, "600 12 34 56")),
+        leadingIcon = R.drawable.ic_channel_call,
+        enabled = false,
+        onClick = {}
+    )
 }

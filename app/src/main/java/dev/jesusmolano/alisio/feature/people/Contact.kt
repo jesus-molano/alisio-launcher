@@ -60,7 +60,7 @@ internal fun Context.openContact(person: Person): Boolean = start(
 )
 
 /** `wa.me` solo admite cifras; un número guardado sin prefijo de país puede no encontrar el chat. */
-private fun waMe(phone: String): Intent =
+internal fun waMe(phone: String): Intent =
     Intent(Intent.ACTION_VIEW, "https://wa.me/${phone.filter(Char::isDigit)}".toUri()).setPackage(WHATSAPP_PACKAGE)
 
 private fun Context.start(intent: Intent): Boolean = try {
