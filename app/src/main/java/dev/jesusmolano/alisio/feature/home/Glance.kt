@@ -90,11 +90,12 @@ private const val HOUR_MILLIS = 3_600_000L
 /**
  * Una pieza de la línea lista para pintar: su dibujo, lo que se lee, lo que oye TalkBack y su toque.
  *
+ * @param item la pieza elegida en los ajustes; `null` en la del motivo de una escena, que no se elige.
  * @param detail lo que sigue a [text] y no se puede cortar (la hora de un evento): [text] se acorta
  *   antes que él.
  */
 internal class GlancePiece(
-    val item: GlanceItem,
+    val item: GlanceItem?,
     @param:DrawableRes val icon: Int,
     val text: String,
     val spoken: String,

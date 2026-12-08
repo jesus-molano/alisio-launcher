@@ -20,10 +20,14 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import dev.jesusmolano.alisio.core.now.ConnectedAudio
 import dev.jesusmolano.alisio.core.now.currentAudio
+import dev.jesusmolano.alisio.core.scene.SceneAudio
 import dev.jesusmolano.alisio.core.time.Clock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+/** Un dispositivo de audio enlazado: el coche se guarda por [address] y se enseña por [name]. */
+data class PairedAudio(val address: String, val name: String)
 
 /**
  * El dispositivo de audio Bluetooth conectado ahora, para la regla de Ahora (§5.5). Sin el permiso
@@ -44,8 +48,16 @@ class BluetoothAudio(context: Context, private val clock: Clock) {
     /** Con varios conectados, el último en conectarse ([currentAudio]). */
     val connected: StateFlow<ConnectedAudio?> = _connected.asStateFlow()
 
+    private val _all = MutableStateFlow<List<SceneAudio>>(emptyList())
+
+    /**
+     * Todos los dispositivos de audio conectados, con su dirección: las escenas reconocen el coche
+     * aunque después se conecten los auriculares, que taparían al coche en [connected].
+     */
+    val all: StateFlow<List<SceneAudio>> = _all.asStateFlow()
+
     /** Un dispositivo y los perfiles de audio por los que está conectado. */
-    private class Link(val audio: ConnectedAudio) {
+    private class Link(val address: String, val audio: ConnectedAudio) {
         val profiles = HashSet<Int>()
     }
 
@@ -127,7 +139,7 @@ class BluetoothAudio(context: Context, private val clock: Clock) {
         val link =
             links[address] ?: run {
                 val name = audioName(device) ?: return
-                Link(ConnectedAudio(name, clock.now())).also { links[address] = it }
+                Link(address, ConnectedAudio(name, clock.now())).also { links[address] = it }
             }
         link.profiles += profile
     }
@@ -141,6 +153,25 @@ class BluetoothAudio(context: Context, private val clock: Clock) {
 
     private fun publish() {
         _connected.value = currentAudio(links.values.map { it.audio })
+        _all.value = links.values.map { SceneAudio(it.address, it.audio.name, it.audio.since) }
+    }
+
+    /**
+     * Los dispositivos de audio enlazados, para elegir cuál es el coche: se leen al pedirlos, no se
+     * escuchan. Vacía sin permiso o sin radio Bluetooth. Sin los relojes, igual que [audioName].
+     */
+    fun paired(): List<PairedAudio> {
+        if (!hasPermission()) return emptyList()
+        val adapter = appContext.getSystemService(BluetoothManager::class.java)?.adapter ?: return emptyList()
+        return try {
+            adapter.bondedDevices.orEmpty().mapNotNull { device ->
+                val address = device.address ?: return@mapNotNull null
+                audioName(device)?.let { PairedAudio(address, it) }
+            }.sortedBy { it.name.lowercase() }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Sin permiso para leer los dispositivos enlazados", e)
+            emptyList()
+        }
     }
 
     /**

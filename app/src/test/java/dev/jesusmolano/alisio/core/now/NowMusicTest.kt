@@ -145,4 +145,39 @@ class NowMusicTest {
         // Sin escucha no se sabe si ya suena: «Reanudar» podría caer sobre música que ya suena.
         assertNull(suggest(input(music = NowMusic("spotify", mornings(1, 2, 5), playing = false, watching = false))))
     }
+
+    // Escena Auriculares: «Reanudar» sin costumbre al poco de conectarlos.
+
+    private fun headphones(
+        since: Long,
+        playing: Boolean = false,
+        lastPlayedAt: Long? = null,
+        watching: Boolean = true
+    ) = NowMusic("spotify", emptyList(), playing, lastPlayedAt, watching, headphonesSince = since, headphones = "Buds")
+
+    @Test
+    fun `auriculares conectados hace dos minutos proponen reanudar con su nombre`() {
+        assertEquals(
+            NowSuggestion(NowRule.MUSIC, "spotify", device = "Buds"),
+            suggest(input(music = headphones(now - 2 * minute)))
+        )
+    }
+
+    @Test
+    fun `pasada la ventana de la conexion ya no se propone sin costumbre`() {
+        assertNull(suggest(input(music = headphones(now - 20 * minute))))
+    }
+
+    @Test
+    fun `con auriculares, si ya suena o sono hace poco no se propone`() {
+        assertNull(suggest(input(music = headphones(now - 2 * minute, playing = true))))
+        assertNull(suggest(input(music = headphones(now - 2 * minute, lastPlayedAt = now - 30 * minute))))
+        assertNull(suggest(input(music = headphones(now - 2 * minute, watching = false))))
+    }
+
+    @Test
+    fun `con auriculares se respetan los descartes`() {
+        val silenced = mapOf((NowRule.MUSIC to "spotify") to NowFeedback(DISMISSALS_TO_SILENCE, 0))
+        assertNull(suggest(input(feedback = silenced, music = headphones(now - 2 * minute))))
+    }
 }

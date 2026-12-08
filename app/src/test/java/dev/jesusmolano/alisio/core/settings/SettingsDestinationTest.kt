@@ -107,15 +107,29 @@ class SettingsDestinationTest {
     }
 
     @Test
-    fun `solo la portada, Aspecto, Iconos e Inicio llevan la vista previa`() {
+    fun `solo la portada, Aspecto, Iconos, Inicio y Escenas llevan la vista previa`() {
         assertEquals(
             setOf(
                 SettingsDestination.COVER,
                 SettingsDestination.LOOK,
                 SettingsDestination.ICONS,
-                SettingsDestination.HOME
+                SettingsDestination.HOME,
+                SettingsDestination.SCENES
             ),
             SettingsDestination.entries.filter { it.hasPreview }.toSet()
+        )
+    }
+
+    @Test
+    fun `la página de escenas tiene su propio id`() {
+        assertEquals(SettingsDestination.SCENES, SettingsDestination.entries.single { it.id == "scenes" })
+    }
+
+    @Test
+    fun `una escena del audio conectado pide el Bluetooth`() {
+        assertEquals(
+            setOf(Access.BLUETOOTH),
+            blockingAccess(setOf(Access.HOME_ROLE), nothingOn.copy(bluetoothScene = true))
         )
     }
 

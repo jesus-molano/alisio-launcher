@@ -42,6 +42,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -53,8 +54,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.jesusmolano.alisio.core.icons.CustomIcon
+import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
+import dev.jesusmolano.alisio.core.theme.calmAccent
 import dev.jesusmolano.alisio.core.zones.ZoneId
 import dev.jesusmolano.alisio.data.lock.AppLock
 import dev.jesusmolano.alisio.data.lock.UnlockRequest
@@ -92,6 +95,7 @@ import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTheme
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalCalm
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.accentColor
 import dev.jesusmolano.alisio.ui.theme.dayAccentColor
@@ -398,9 +402,18 @@ class MainActivity : ComponentActivity() {
             val nightDraft by settings.nightDraft.collectAsStateWithLifecycle()
             val glanceData by (application as AlisioApp).container.glance.data.collectAsStateWithLifecycle()
             val minute = rememberNow()
+            // La calma de la escena Noche (iconos en grises y acento apagado) vale fuera de los ajustes:
+            // allí los colores se eligen mirándolos, y lo de debajo ya está oculto.
+            val scene by homeViewModel.scene.collectAsStateWithLifecycle()
+            val calm = scene?.kind == SceneKind.NIGHT && !settingsOpen
+            // El borrador manda; luego la calma, que se apaga hacia el tono de la noche (calmAccent).
             val accent =
                 if (accentDraft == null && nightDraft != null) {
                     nightAccentColor(CUSTOM_ACCENT, nightDraft)
+                } else if (calm && accentDraft == null) {
+                    // El tono de noche elegido (también el propio), apagado hacia el fondo.
+                    val tone = nightAccentColor(prefs.nightAccent, prefs.customNightAccent)
+                    Color(calmAccent(tone.toArgb(), AlisioTokens.Background.toArgb()))
                 } else if (prefs.dayAccent && accentDraft == null) {
                     val place = prefs.weatherPlace
                     dayAccentColor(
@@ -426,7 +439,8 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalUndo provides undo,
                     LocalPickImage provides ::pickImage,
-                    LocalHomePlate provides AlisioTokens.homePlate(prefs.plateOpacity)
+                    LocalHomePlate provides AlisioTokens.homePlate(prefs.plateOpacity),
+                    LocalCalm provides calm
                 ) {
                     // Atrás cierra lo que haya encima del Inicio; en el Inicio no hace nada.
                     val container = (application as AlisioApp).container
@@ -515,7 +529,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenSearch = {
                                     searchSession++
                                     searchOpen = true
-                                }
+                                },
+                                onOpenSceneSettings = { openSettings(SettingsDestination.SCENES) }
                             )
                             // Zonas va debajo de la barra y de los ajustes, que pueden abrirse el uno al otro.
                             // Con los ajustes encima se retira (sin cerrarse: atrás vuelve a ella), porque
@@ -532,7 +547,8 @@ class MainActivity : ComponentActivity() {
                                         onClose = { zonesOpen = false },
                                         // Zonas sigue debajo: atrás desde los ajustes vuelve a ella.
                                         onOpenSettings = { openSettings() },
-                                        onAppMenu = { menuRequest = it.key.toString() }
+                                        onAppMenu = { menuRequest = it.key.toString() },
+                                        hiddenIslands = if (calm) nightHidden(prefs) else emptySet()
                                     )
                                 }
                             }
@@ -857,6 +873,8 @@ class MainActivity : ComponentActivity() {
             accessibilityNoticeOpen = false
             (application as AlisioApp).container.launchPause.cancel()
             homePresses++
+            // Pulsar «inicio» es volver al Inicio: la escena se decide ahora, nunca con él a la vista.
+            homeViewModel.refreshScene()
         }
     }
 
@@ -910,6 +928,9 @@ class MainActivity : ComponentActivity() {
             }
         prompt.authenticate(CancellationSignal(), mainExecutor, callback)
     }
+
+    /** Las islas que la escena Noche oculta en Zonas; lo que no se puede ocultar lo descarta Zonas. */
+    private fun nightHidden(prefs: Prefs): Set<ZoneId> = prefs.nightHiddenZones.mapNotNullTo(HashSet(), ZoneId::parse)
 
     /** Abre los ajustes de Alisio en su portada o, desde un resultado de la barra, en una sección. */
     private fun openSettings(page: SettingsDestination = SettingsDestination.COVER) {

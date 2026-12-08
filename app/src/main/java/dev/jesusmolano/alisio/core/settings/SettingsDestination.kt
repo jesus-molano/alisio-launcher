@@ -28,7 +28,10 @@ enum class SettingsDestination(
     SEARCH("search", hasPreview = false),
     ZONES("zones", hasPreview = false),
     PAUSE("pause", hasPreview = false),
-    PERMISSIONS("permissions", hasPreview = false)
+    PERMISSIONS("permissions", hasPreview = false),
+
+    // Las escenas cambian el Inicio: sus teselas eligen qué escena enseña la miniatura.
+    SCENES("scenes", hasPreview = true)
 }
 
 /** Lo que Alisio necesita que el sistema le conceda, sea un permiso, un rol o un servicio. */
@@ -59,6 +62,8 @@ enum class Access {
  * @param deviceLocation el tiempo o la salida del sol sin una ciudad fijada: van por la ubicación.
  * @param screenTime el uso del teléfono de hoy en la línea bajo la hora.
  * @param favoritePeople hay caras favoritas elegidas: sin la agenda no se pueden pintar ni abrir.
+ * @param bluetoothScene una escena que depende del audio conectado (Coche o Auriculares) está
+ *   encendida: sin el permiso de Bluetooth no se entera de nada y no actúa nunca.
  */
 data class AccessUse(
     val player: Boolean,
@@ -69,13 +74,15 @@ data class AccessUse(
     val nextEvent: Boolean = false,
     val deviceLocation: Boolean = false,
     val screenTime: Boolean = false,
-    val favoritePeople: Boolean = false
+    val favoritePeople: Boolean = false,
+    val bluetoothScene: Boolean = false
 )
 
 /**
  * Los accesos que faltan y que algo encendido necesita: mientras falten, esa opción está encendida
  * y no hace nada. Ser la app de inicio cuenta siempre, porque sin serlo no hay accesos directos.
- * El audio Bluetooth no cuenta: solo añade un dato a algo que ya funciona. El acceso a uso, lo
+ * El audio Bluetooth no cuenta para Ahora, donde solo añade un dato a algo que ya funciona; sí para
+ * las escenas Coche y Auriculares, que sin él no actúan. El acceso a uso, lo
  * mismo, salvo para el uso del teléfono bajo la hora, que sin él no tiene nada que enseñar. Cambiar
  * ajustes del sistema y «No molestar» tampoco: sin ellos, las órdenes de la barra abren el ajuste.
  */
@@ -88,6 +95,7 @@ fun blockingAccess(granted: Set<Access>, use: AccessUse): Set<Access> {
     if (use.nextEvent) needed += Access.CALENDAR
     if (use.deviceLocation) needed += Access.LOCATION
     if (use.screenTime) needed += Access.USAGE
+    if (use.bluetoothScene) needed += Access.BLUETOOTH
     return needed - granted
 }
 

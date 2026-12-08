@@ -199,7 +199,7 @@ private const val SAMPLE_MILLIS = 38 * 60_000L
  * que abre la app. Decorativa; lo que hace el toque lo dice la descripción de la tesela.
  */
 @Composable
-private fun RemoveBadge(modifier: Modifier = Modifier) {
+internal fun RemoveBadge(modifier: Modifier = Modifier) {
     Box(
         modifier
             .offset(x = RemoveBadgeOffset, y = -RemoveBadgeOffset)

@@ -41,6 +41,7 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.dock.DOCK_ITEM_SPARE_DP
 import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.now.NowSuggestion
+import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
 import dev.jesusmolano.alisio.data.contacts.Person
@@ -51,6 +52,7 @@ import dev.jesusmolano.alisio.data.media.NowPlaying
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.search.appLabel
 import dev.jesusmolano.alisio.feature.search.searchHint
+import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.ClockText
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.formatClock
@@ -59,6 +61,7 @@ import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.stableStatusBars
 import dev.jesusmolano.alisio.ui.components.wallpaperVeil
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalCalm
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 
 // Cuánto se reduce el Inicio: con esto caben a la vez la hora, Ahora, el reproductor, el dock y la
@@ -97,6 +100,8 @@ private const val SAMPLE_LIVE_MILLIS = 12 * 60_000L
  * @param musicLabel el nombre de la app de música por defecto, para la pieza «Música».
  * @param contentOffset cuánto sube el contenido dentro de la ventana, en píxeles (`previewOffset`):
  *   así el pie sigue a la vista cuando los ajustes tapan la parte de abajo. Se lee al dibujar.
+ * @param scene la escena que se enseña (la tesela elegida en Ajustes → Escenas), o ninguna: su
+ *   pieza del motivo, el orden del pie y, en el coche, [carDock] en lugar del dock.
  */
 @Composable
 fun HomePreview(
@@ -110,7 +115,9 @@ fun HomePreview(
     notes: List<HomeNote> = emptyList(),
     onContentHeight: ((content: Dp, footer: Dp) -> Unit)? = null,
     musicLabel: String? = null,
-    contentOffset: () -> Float = { 0f }
+    contentOffset: () -> Float = { 0f },
+    scene: SceneKind? = null,
+    carDock: List<AppEntry> = emptyList()
 ) {
     val context = LocalContext.current
     val description = stringResource(R.string.settings_preview)
@@ -161,7 +168,8 @@ fun HomePreview(
                 .width(width)
                 .fillMaxHeight()
         ) {
-            CompositionLocalProvider(LocalDensity provides miniature) {
+            // De noche, la calma: los iconos en grises, como en el Inicio (los ajustes la apagan).
+            CompositionLocalProvider(LocalDensity provides miniature, LocalCalm provides (scene == SceneKind.NIGHT)) {
                 val clock = AlisioTokens.Clock.copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
                 val clockSize = clock.fontSize * PREVIEW_CLOCK_RATIO * AlisioTokens.clockScale(prefs.clockSize)
                 val now = rememberNow()
@@ -179,16 +187,18 @@ fun HomePreview(
                         style = clock.copy(fontSize = clockSize, lineHeight = clockSize).onWallpaper()
                     )
                     // La línea bajo la hora, con muestras para lo encendido que hoy no tiene nada que
-                    // decir: se ve dónde y cómo queda cada pieza al elegirla.
-                    if (prefs.glance.isNotEmpty()) {
+                    // decir: se ve dónde y cómo queda cada pieza al elegirla. La escena va delante.
+                    val scenePieceShown = scene?.let { scenePiece(it) {} }
+                    if (prefs.glance.isNotEmpty() || scenePieceShown != null) {
                         val pieces =
-                            glancePieces(
-                                prefs,
-                                glance,
-                                now.toInstant().toEpochMilli(),
-                                sample = true,
-                                music = musicLabel?.let { MusicGlance(it) {} }
-                            )
+                            listOfNotNull(scenePieceShown) +
+                                glancePieces(
+                                    prefs,
+                                    glance,
+                                    now.toInstant().toEpochMilli(),
+                                    sample = true,
+                                    music = musicLabel?.let { MusicGlance(it) {} }
+                                )
                         val date = formatHomeDate(now)
                         val style = MaterialTheme.typography.bodyLarge.copy(
                             fontWeight = FontWeight.Medium
@@ -218,6 +228,9 @@ fun HomePreview(
                         .wrapContentHeight(Alignment.Bottom, unbounded = true)
                         .onSizeChanged { bottomPx = it.height }
                 ) {
+                    // El mismo orden que el Inicio: con el coche o los auriculares, el reproductor primero.
+                    val playerShown = prefs.playerEnabled && notificationsGranted
+                    if (scene.playerFirst() && playerShown) SamplePlayer()
                     // Ahora o En curso se miden aparte: no cuentan en el pie que queda a la vista al plegar.
                     // Sin tarjeta, la columna mide 0.
                     Column(Modifier.onSizeChanged { nowPx = it.height }) {
@@ -243,20 +256,24 @@ fun HomePreview(
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
                         }
                     }
-                    if (prefs.playerEnabled && notificationsGranted) {
-                        PlayerBar(
-                            player = samplePlayer(),
-                            appIcon = null,
-                            onOpen = {},
-                            onToggle = {},
-                            onNext = {},
-                            onHide = {},
-                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                        )
+                    if (!scene.playerFirst() && playerShown) SamplePlayer()
+                    // En el coche, su dock (de solo lectura en el Inicio) en lugar del de siempre.
+                    val sceneDock = carDock.takeIf { scene == SceneKind.CAR && it.isNotEmpty() }
+                    val iconSize = rememberDockIconSize(sceneDock?.size ?: dock.size)
+                    if (sceneDock != null) {
+                        DockRow {
+                            sceneDock.forEach { app ->
+                                DockIcon(
+                                    label = app.label,
+                                    showLabel = prefs.dockLabels,
+                                    size = iconSize,
+                                    onWallpaper = true,
+                                    modifier = Modifier.width(iconSize + DOCK_ITEM_SPARE_DP.dp).padding(vertical = 4.dp)
+                                ) { AppIcon(app.icon, iconSize) }
+                            }
+                        }
                         Spacer(Modifier.height(AlisioTokens.PlateGap))
-                    }
-                    val iconSize = rememberDockIconSize(dock.size)
-                    if (dock.isNotEmpty()) {
+                    } else if (dock.isNotEmpty()) {
                         DockRow {
                             dock.forEachIndexed { position, slot ->
                                 DockIcon(
@@ -291,6 +308,21 @@ private fun sampleLive(nowMillis: Long) = LiveNow(
     countdownTo = nowMillis + SAMPLE_LIVE_MILLIS,
     open = null
 )
+
+/** El reproductor de muestra con su separación, en el sitio que le toque. */
+@Composable
+private fun SamplePlayer() {
+    PlayerBar(
+        player = samplePlayer(),
+        appIcon = null,
+        onOpen = {},
+        onToggle = {},
+        onNext = {},
+        onHide = {},
+        modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+    )
+    Spacer(Modifier.height(AlisioTokens.PlateGap))
+}
 
 /** Un tema de ejemplo: el reproductor real solo existe mientras suena algo. */
 @Composable

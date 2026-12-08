@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.scene.hideableAtNight
 import dev.jesusmolano.alisio.core.trace.TraceRail
 import dev.jesusmolano.alisio.core.zones.AssignmentChange
 import dev.jesusmolano.alisio.core.zones.Pinch
@@ -192,6 +193,8 @@ private class Geometry {
  * @param onClose vuelve al Inicio; atrás e «inicio» los atiende quien muestra la pantalla.
  * @param onAppMenu abre el Interior de una app. La hoja la pinta el Inicio, que tiene sus datos y
  *   el dock donde ponerla.
+ * @param hiddenIslands las islas que la escena Noche oculta. Ocultar no es bloquear: sus apps siguen
+ *   en la barra y en Trazo, y Diario, Sistema y Resto nunca se ocultan (`hideableAtNight`).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -201,7 +204,8 @@ fun ZonesScreen(
     onClose: () -> Unit,
     onOpenSettings: () -> Unit,
     onAppMenu: (AppEntry) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hiddenIslands: Set<ZoneId> = emptySet()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -333,7 +337,11 @@ fun ZonesScreen(
         // Las columnas salen del ancho de Resto, la más estrecha: así todas las islas tienen las mismas.
         val contentWidth = maxWidth - StartMargin - TraceRailWidth
         val columns = (contentWidth / MinCellWidth).toInt().coerceAtLeast(MIN_COLUMNS)
-        val zones = state?.zones.orEmpty()
+        val allZones = state?.zones.orEmpty()
+        val zones =
+            remember(allZones, hiddenIslands) {
+                allZones.filterNot { it.id in hiddenIslands && hideableAtNight(it.id) }
+            }
         val islands = remember(zones) { zones.filter { it.id != ZoneId.Rest } }
         val rest = remember(zones) { zones.firstOrNull { it.id == ZoneId.Rest } }
         val rows = remember(islands, columns) { packZones(islands.map { it.apps.size }, columns) }

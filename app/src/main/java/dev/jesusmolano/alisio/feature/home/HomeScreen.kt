@@ -140,6 +140,7 @@ import dev.jesusmolano.alisio.core.notify.packagesWithDot
 import dev.jesusmolano.alisio.core.now.HABIT_DAYS
 import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.now.NowSuggestion
+import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.search.filterByName
 import dev.jesusmolano.alisio.core.search.moved
 import dev.jesusmolano.alisio.core.text.takeGraphemes
@@ -247,6 +248,7 @@ private class MenuTarget(val key: String, val slot: Int?)
  *   mantener una app); [onMenuRequestTaken] avisa de que ya se ha atendido.
  * @param searchOpen con la barra encima, Trazo se retira: su índice seguiría recibiendo toques y
  *   quitándole al sistema el gesto atrás del borde derecho.
+ * @param onOpenSceneSettings abre los ajustes de Alisio en Escenas, desde la hoja de una escena.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -265,7 +267,8 @@ fun HomeScreen(
     onShowNotifications: (() -> Unit)?,
     modifier: Modifier = Modifier,
     menuRequest: String? = null,
-    onMenuRequestTaken: () -> Unit = {}
+    onMenuRequestTaken: () -> Unit = {},
+    onOpenSceneSettings: () -> Unit = {}
 ) {
     val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
     val swipeTargets by viewModel.swipeTargets.collectAsStateWithLifecycle()
@@ -288,6 +291,10 @@ fun HomeScreen(
     val player = nowPlaying?.takeIf { prefs.playerEnabled }
     val lock by viewModel.lock.collectAsStateWithLifecycle()
     val concealedLabel = stringResource(R.string.hidden_lock_concealed)
+    // La escena solo cambia al volver al Inicio (HomeViewModel.scene); su hoja dice por qué y deja salir.
+    val scene by viewModel.scene.collectAsStateWithLifecycle()
+    val carDock by viewModel.carDock.collectAsStateWithLifecycle()
+    var sceneShown by remember { mutableStateOf(false) }
     val unread by viewModel.unread.collectAsStateWithLifecycle()
     val dotted =
         remember(unread, prefs.unreadDots, prefs.unreadMuted) {
@@ -343,6 +350,7 @@ fun HomeScreen(
         appMenu = null
         channelsOf = null
         initialChoice = null
+        sceneShown = false
     }
     // La barra pide el Interior de una app que no está en el dock: se abre aquí, donde ya están sus
     // datos y sus acciones, como el de una app de una pila.
@@ -547,6 +555,7 @@ fun HomeScreen(
         ClockAndDate(
             prefs = prefs,
             glance = glanceData,
+            scene = scene?.let { scenePiece(it.kind) { sceneShown = true } },
             music = musicGlance?.takeIf { musicPieceShown },
             notes = if (prefs.homeNotes) notes else emptyList(),
             onStrikeNote = { note ->
@@ -577,118 +586,156 @@ fun HomeScreen(
                 .onSizeChanged { footerHeight = with(density) { it.height.toDp() } }
                 .padding(bottom = bars.calculateBottomPadding() + 16.dp)
         ) {
-            // Lo que está en curso va antes que la sugerencia: es lo que importa en este momento.
-            val liveApp = live?.let { current ->
-                apps.orEmpty().firstOrNull {
-                    it.component.packageName ==
-                        current.packageName
-                }
-            }
-            if (live != null) {
-                val label = liveApp?.label ?: live.packageName
-                // Con el candado, una app oculta no se delata aquí: ni su nombre ni su icono.
-                val concealed = lock.conceals(viewModel.lockTarget(live.packageName, live.user))
-                LiveCard(
-                    live = live,
-                    appLabel = if (concealed) concealedLabel else label,
-                    icon = liveApp?.icon?.takeUnless { concealed },
-                    onOpen = {
-                        val opened =
-                            viewModel.openLive(live, label, liveApp?.icon) {
-                                context.sendLive(live) || (liveApp != null && viewModel.launch(liveApp))
-                            }
-                        if (!opened) launchFailed(label)
-                    },
-                    modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                )
-                Spacer(Modifier.height(AlisioTokens.PlateGap))
-            } else {
-                now?.let { (suggestion, app) ->
-                    val musicArt by viewModel.musicArt.collectAsStateWithLifecycle()
-                    val resumesMusic = suggestion.rule == NowRule.MUSIC
-                    NowFade(fresh = nowFresh) { fresh ->
-                        NowCard(
-                            enabled = fresh,
-                            suggestion = suggestion,
-                            app = app,
-                            // Solo la carátula de esa app: la de otra diría que se reanuda otra cosa.
-                            art = musicArt[app.component.packageName]?.takeIf { resumesMusic },
-                            // «Reanudar» pone la música sin abrir la app; si no suena, la abre.
-                            onOpen = { if (resumesMusic) playMusic(app) else launch(app) },
-                            onDismiss = {
-                                val dismissal = viewModel.dismissNow(suggestion)
-                                val message =
-                                    resources.getString(
-                                        if (dismissal.silenced) R.string.undo_now_silenced else R.string.undo_now_hidden
-                                    )
-                                undo.show(message, dismissal.undo)
-                            },
-                            onExplain = if (suggestion.rule.learned) ({ explaining = suggestion to app }) else null,
-                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                        )
+            // Ahora (o lo que está en curso) y el reproductor: con el coche o los auriculares el
+            // reproductor va antes (playerFirst); al acabar la escena vuelve el orden de siempre.
+            val nowBlock: @Composable ColumnScope.() -> Unit = {
+                // Lo que está en curso va antes que la sugerencia: es lo que importa en este momento.
+                val liveApp = live?.let { current ->
+                    apps.orEmpty().firstOrNull {
+                        it.component.packageName ==
+                            current.packageName
                     }
-                    Spacer(Modifier.height(AlisioTokens.PlateGap))
                 }
-            }
-            // DISENO §2: el reproductor entra subiendo 12 dp y sale desvaneciéndose. Mientras sale se
-            // sigue pintando el último que hubo.
-            var lastPlayer by remember { mutableStateOf(player) }
-            // Apartada con el dedo, la placa ya se ha ido con él: desvanecerla la haría volver al
-            // centro (PlayerBar devuelve su desplazamiento a 0) antes de irse.
-            var swipedAway by remember { mutableStateOf(false) }
-            if (player != null) {
-                lastPlayer = player
-                swipedAway = false
-            }
-            AnimatedVisibility(
-                visible = player != null,
-                enter = fadeIn(AlisioMotion.standard()) +
-                    slideInVertically(AlisioMotion.standard()) { with(density) { AlisioMotion.Rise.roundToPx() } },
-                exit = if (swipedAway) ExitTransition.None else fadeOut(AlisioMotion.exit())
-            ) {
-                val playing = lastPlayer ?: return@AnimatedVisibility
-                val playingApp = apps.orEmpty().firstOrNull { it.component.packageName == playing.packageName }
-                // Igual que En curso: con el candado, el reproductor no dice qué app oculta suena.
-                val concealed =
-                    lock.conceals(
-                        playingApp?.let { viewModel.lockTarget(it) } ?: viewModel.lockTarget(playing.packageName, null)
-                    )
-                val leaving = player == null
-                // Mientras se desvanece, la placa ya no es de ninguna sesión: no atiende toques.
-                Column(
-                    if (leaving) {
-                        Modifier.pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach {
-                                        it.consume()
-                                    }
+                if (live != null) {
+                    val label = liveApp?.label ?: live.packageName
+                    // Con el candado, una app oculta no se delata aquí: ni su nombre ni su icono.
+                    val concealed = lock.conceals(viewModel.lockTarget(live.packageName, live.user))
+                    LiveCard(
+                        live = live,
+                        appLabel = if (concealed) concealedLabel else label,
+                        icon = liveApp?.icon?.takeUnless { concealed },
+                        onOpen = {
+                            val opened =
+                                viewModel.openLive(live, label, liveApp?.icon) {
+                                    context.sendLive(live) || (liveApp != null && viewModel.launch(liveApp))
                                 }
-                            }
-                        }
-                    } else {
-                        Modifier
-                    }
-                ) {
-                    PlayerBar(
-                        player = if (concealed) playing.copy(appLabel = concealedLabel) else playing,
-                        appIcon = playingApp?.icon?.takeUnless { concealed },
-                        // Por la lista de apps siempre que se pueda: así la apertura cuenta en el historial.
-                        onOpen = { if (playingApp != null) launch(playingApp) else viewModel.openPlayerApp() },
-                        onToggle = viewModel::togglePlayback,
-                        onNext = viewModel::skipToNext,
-                        onHide = {
-                            swipedAway = true
-                            viewModel.hidePlayer()
+                            if (!opened) launchFailed(label)
                         },
                         modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                     )
                     Spacer(Modifier.height(AlisioTokens.PlateGap))
+                } else {
+                    now?.let { (suggestion, app) ->
+                        val musicArt by viewModel.musicArt.collectAsStateWithLifecycle()
+                        val resumesMusic = suggestion.rule == NowRule.MUSIC
+                        NowFade(fresh = nowFresh) { fresh ->
+                            NowCard(
+                                enabled = fresh,
+                                suggestion = suggestion,
+                                app = app,
+                                // Solo la carátula de esa app: la de otra diría que se reanuda otra cosa.
+                                art = musicArt[app.component.packageName]?.takeIf { resumesMusic },
+                                // «Reanudar» pone la música sin abrir la app; si no suena, la abre.
+                                onOpen = { if (resumesMusic) playMusic(app) else launch(app) },
+                                onDismiss = {
+                                    val dismissal = viewModel.dismissNow(suggestion)
+                                    val text =
+                                        if (dismissal.silenced) R.string.undo_now_silenced else R.string.undo_now_hidden
+                                    undo.show(resources.getString(text), dismissal.undo)
+                                },
+                                // «Reanudar» por los auriculares no se aprende (lleva el dispositivo): no hay nada que olvidar.
+                                onExplain =
+                                    if (suggestion.rule.learned && !(resumesMusic && suggestion.device != null)) {
+                                        { explaining = suggestion to app }
+                                    } else {
+                                        null
+                                    },
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                            )
+                        }
+                        Spacer(Modifier.height(AlisioTokens.PlateGap))
+                    }
                 }
             }
+            val playerBlock: @Composable ColumnScope.() -> Unit = {
+                // DISENO §2: el reproductor entra subiendo 12 dp y sale desvaneciéndose. Mientras sale se
+                // sigue pintando el último que hubo.
+                var lastPlayer by remember { mutableStateOf(player) }
+                // Apartada con el dedo, la placa ya se ha ido con él: desvanecerla la haría volver al
+                // centro (PlayerBar devuelve su desplazamiento a 0) antes de irse.
+                var swipedAway by remember { mutableStateOf(false) }
+                if (player != null) {
+                    lastPlayer = player
+                    swipedAway = false
+                }
+                AnimatedVisibility(
+                    visible = player != null,
+                    enter = fadeIn(AlisioMotion.standard()) +
+                        slideInVertically(AlisioMotion.standard()) { with(density) { AlisioMotion.Rise.roundToPx() } },
+                    exit = if (swipedAway) ExitTransition.None else fadeOut(AlisioMotion.exit())
+                ) {
+                    val playing = lastPlayer ?: return@AnimatedVisibility
+                    val playingApp = apps.orEmpty().firstOrNull { it.component.packageName == playing.packageName }
+                    // Igual que En curso: con el candado, el reproductor no dice qué app oculta suena.
+                    val concealed =
+                        lock.conceals(
+                            playingApp?.let { viewModel.lockTarget(it) }
+                                ?: viewModel.lockTarget(playing.packageName, null)
+                        )
+                    val leaving = player == null
+                    // Mientras se desvanece, la placa ya no es de ninguna sesión: no atiende toques.
+                    Column(
+                        if (leaving) {
+                            Modifier.pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        awaitPointerEvent(PointerEventPass.Initial).changes.forEach {
+                                            it.consume()
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Modifier
+                        }
+                    ) {
+                        PlayerBar(
+                            player = if (concealed) playing.copy(appLabel = concealedLabel) else playing,
+                            appIcon = playingApp?.icon?.takeUnless { concealed },
+                            // Por la lista de apps siempre que se pueda: así la apertura cuenta en el historial.
+                            onOpen = { if (playingApp != null) launch(playingApp) else viewModel.openPlayerApp() },
+                            onToggle = viewModel::togglePlayback,
+                            onNext = viewModel::skipToNext,
+                            onHide = {
+                                swipedAway = true
+                                viewModel.hidePlayer()
+                            },
+                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                        )
+                        Spacer(Modifier.height(AlisioTokens.PlateGap))
+                    }
+                }
+            }
+            if (scene?.kind.playerFirst()) {
+                playerBlock()
+                nowBlock()
+            } else {
+                nowBlock()
+                playerBlock()
+            }
+            // En el coche, el dock del coche sustituye al de siempre mientras dure la escena.
+            val sceneDock = carDock.takeIf { scene?.kind == SceneKind.CAR && it.isNotEmpty() }
             // Con más huecos los iconos encogen para caber de filo a filo; sin huecos no hay dock.
-            val iconSize = rememberDockIconSize(dock.size)
-            if (dock.isNotEmpty()) {
+            val iconSize = rememberDockIconSize(sceneDock?.size ?: dock.size)
+            if (sceneDock != null) {
+                CarDockRow(
+                    apps = sceneDock,
+                    iconSize = iconSize,
+                    showLabel = prefs.dockLabels,
+                    dotted = dotted,
+                    onLaunch = ::launch,
+                    // Sin posición: el Interior no ofrece las acciones de un hueco que no es del dock.
+                    onMenu = { appMenu = MenuTarget(it.key.toString(), slot = null) },
+                    appIcon = { app ->
+                        if (prefs.liveIcons) {
+                            LiveAppIcon(app, iconSize, liveApps, liveLook, nowPlaying, timers)
+                        } else {
+                            AppIcon(app.icon, iconSize)
+                        }
+                    }
+                )
+                Spacer(Modifier.height(AlisioTokens.PlateGap))
+            } else if (dock.isNotEmpty()) {
                 DockRow {
                     dock.forEachIndexed { position, slot ->
                         val itemModifier = Modifier.width(iconSize + DOCK_ITEM_SPARE_DP.dp)
@@ -856,6 +903,22 @@ fun HomeScreen(
         }
     }
 
+    scene?.takeIf { sceneShown }?.let { shown ->
+        SceneSheet(
+            scene = shown,
+            prefs = prefs,
+            onExit = {
+                sceneShown = false
+                viewModel.dismissScene()
+            },
+            onSettings = {
+                sceneShown = false
+                onOpenSceneSettings()
+            },
+            onDismiss = { sceneShown = false }
+        )
+    }
+
     explaining?.let { (suggestion, app) ->
         NowWhySheet(
             suggestion = suggestion,
@@ -1019,11 +1082,14 @@ fun HomeScreen(
 /**
  * Arriba del Inicio: la hora con el formato y el tamaño elegidos, la fecha y, debajo, la línea con
  * lo que tenga algo que decir ([glancePieces]). Las tres partes abren algo al tocarlas.
+ *
+ * @param scene la pieza del motivo de la escena que manda ([scenePiece]), o `null`.
  */
 @Composable
 private fun ClockAndDate(
     prefs: Prefs,
     glance: GlanceData,
+    scene: GlancePiece?,
     music: MusicGlance?,
     notes: List<HomeNote>,
     onStrikeNote: (HomeNote) -> Unit,
@@ -1040,7 +1106,8 @@ private fun ClockAndDate(
             .copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
             .scaled(AlisioTokens.clockScale(prefs.clockSize))
             .onWallpaper()
-    val pieces = glancePieces(prefs, glance, now.toInstant().toEpochMilli(), music = music)
+    // El motivo de la escena va el primero: explica por qué el Inicio no está como siempre.
+    val pieces = listOfNotNull(scene) + glancePieces(prefs, glance, now.toInstant().toEpochMilli(), music = music)
     Column(modifier) {
         ClockText(
             text = time,
@@ -1283,6 +1350,37 @@ private fun DockItem(
                 .padding(vertical = 4.dp),
         icon = icon
     )
+}
+
+/**
+ * El dock de la escena Coche, de solo lectura: un toque abre la app y mantener abre su Interior,
+ * sin huecos vacíos, pilas, destinos al deslizar ni nada que edite el dock de siempre (`dock_slot`).
+ */
+@Composable
+private fun CarDockRow(
+    apps: List<AppEntry>,
+    iconSize: Dp,
+    showLabel: Boolean,
+    dotted: Set<String>,
+    onLaunch: (AppEntry) -> Unit,
+    onMenu: (AppEntry) -> Unit,
+    appIcon: @Composable (AppEntry) -> Unit
+) {
+    DockRow {
+        apps.forEach { app ->
+            DockItem(
+                label = app.label,
+                description = null,
+                onClick = { onLaunch(app) },
+                onLongClick = { onMenu(app) },
+                longClickLabel = stringResource(R.string.dock_app_menu),
+                showLabel = showLabel,
+                unread = app.component.packageName in dotted,
+                iconSize = iconSize,
+                modifier = Modifier.width(iconSize + DOCK_ITEM_SPARE_DP.dp)
+            ) { appIcon(app) }
+        }
+    }
 }
 
 /**
@@ -1877,7 +1975,10 @@ internal fun NowCard(
 
             NowRule.BLUETOOTH -> stringResource(R.string.now_reason_bluetooth, suggestion.device.orEmpty())
 
-            NowRule.MUSIC -> stringResource(R.string.now_reason_music)
+            // Con los auriculares recién puestos el motivo es la conexión, no la costumbre.
+            NowRule.MUSIC ->
+                suggestion.device?.let { stringResource(R.string.now_reason_bluetooth, it) }
+                    ?: stringResource(R.string.now_reason_music)
 
             NowRule.HABIT -> stringResource(R.string.now_reason_habit)
         }

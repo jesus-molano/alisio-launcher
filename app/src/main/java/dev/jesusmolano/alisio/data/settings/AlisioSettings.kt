@@ -36,6 +36,10 @@ import dev.jesusmolano.alisio.core.pause.normalizePauseSeconds
 import dev.jesusmolano.alisio.core.people.formatFavorites
 import dev.jesusmolano.alisio.core.people.parseFavorites
 import dev.jesusmolano.alisio.core.people.toggleFavorite as toggledFavorites
+import dev.jesusmolano.alisio.core.scene.MINUTES_PER_DAY
+import dev.jesusmolano.alisio.core.scene.formatCarApps
+import dev.jesusmolano.alisio.core.scene.parseCarApps
+import dev.jesusmolano.alisio.core.scene.toggleCarApp as toggledCarApps
 import dev.jesusmolano.alisio.core.search.SearchOutputs
 import dev.jesusmolano.alisio.core.search.SearchRecents
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
@@ -133,6 +137,18 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param lastMusicApp la última app de música que sonó. No se elige: Alisio la apunta al verla sonar.
  * @param hiddenLock si las apps ocultas y su lista piden la huella o el PIN al abrirse desde Alisio
  *   (`data/lock/AppLock`). Es del teléfono: la copia ni lo lleva ni lo cambia.
+ * @param sceneCar si el Inicio pasa a la escena Coche al volver a él con [carDevice] conectado
+ *   (`core/scene`). Las escenas vienen apagadas: cambian el Inicio solas, y eso es una excepción a
+ *   «Nada cambia de sitio solo» que el dueño enciende a sabiendas (PLAN §3).
+ * @param carDevice la dirección Bluetooth del coche; se guarda la dirección y no el nombre, que
+ *   cambia si se renombra. [carDeviceName] es solo para enseñarlo, también si ya no está enlazado.
+ * @param carApps las apps del dock del coche (claves de app, hasta cuatro); vacío es Maps y la música.
+ * @param sceneNight si de [nightFrom] a [nightUntil] (minutos del día; el rango puede cruzar la
+ *   medianoche) el Inicio entra en calma: iconos en grises, acento apagado y [nightHiddenZones] ocultas.
+ * @param nightHiddenZones las islas que no se ven en Zonas de noche (`ZoneId.encode()`). Solo cuentan
+ *   Dev, las pilas y las propias (`hideableAtNight`).
+ * @param sceneHeadphones si, con cualquier audio conectado que no es el coche, el reproductor va
+ *   primero y Ahora propone «Reanudar» al poco de conectarlo, sin costumbre previa.
  */
 data class Prefs(
     val iconStyle: IconStyle = IconStyle.Color,
@@ -197,6 +213,16 @@ data class Prefs(
     val hiddenLock: Boolean = false,
     // Forma de los iconos (fase 7, E12).
     val iconShape: IconShape = IconShape.ROUNDED,
+    // Escenas (fase 7).
+    val sceneCar: Boolean = false,
+    val carDevice: String? = null,
+    val carDeviceName: String? = null,
+    val carApps: List<String> = emptyList(),
+    val sceneNight: Boolean = false,
+    val nightFrom: Int = DEFAULT_NIGHT_FROM,
+    val nightUntil: Int = DEFAULT_NIGHT_UNTIL,
+    val nightHiddenZones: Set<String> = emptySet(),
+    val sceneHeadphones: Boolean = false
 ) {
     /** Si el dock enseña los nombres bajo los iconos ([dockLabelsShown]). */
     val dockLabels: Boolean get() = dockLabelsShown(dockLabelsChoice, dockSlots)
@@ -204,6 +230,9 @@ data class Prefs(
     /** El tiempo o el sol están encendidos sin una ciudad fijada: dependen de la ubicación aproximada. */
     fun usesDeviceLocation(): Boolean =
         weatherPlace == null && (GlanceItem.WEATHER in glance || GlanceItem.SUN in glance)
+
+    /** Hay encendida una escena que depende del audio Bluetooth conectado: sin su permiso no actúa. */
+    fun usesBluetoothScene(): Boolean = sceneCar || sceneHeadphones
 }
 
 /** X y YouTube llevan pausa de entrada (§3 «Opcional»); si no están instaladas, no pintan nada. */
@@ -211,6 +240,13 @@ val DEFAULT_PAUSED_APPS: Set<String> = setOf("com.twitter.android", "com.google.
 
 /** X viene con el punto apagado (§5.5): lo suyo rara vez es algo pendiente de leer. */
 val DEFAULT_UNREAD_MUTED: Set<String> = setOf("com.twitter.android")
+
+/** Ámbar: un tono cálido para la noche frente al turquesa de día que viene de serie. */
+const val DEFAULT_NIGHT_ACCENT = 2
+
+/** La noche de la escena Noche, de serie: de 23:00 a 7:00. */
+const val DEFAULT_NIGHT_FROM = 23 * 60
+const val DEFAULT_NIGHT_UNTIL = 7 * 60
 
 /** Claude, el asistente por defecto (§5.3). */
 const val DEFAULT_ASSISTANT = "com.anthropic.claude"
@@ -307,6 +343,16 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         // Candado de apps ocultas (E11).
         hiddenLock = stored[HIDDEN_LOCK] ?: false,
         iconShape = IconShape.parse(stored[ICON_SHAPE]),
+        // Escenas.
+        sceneCar = stored[SCENE_CAR] ?: false,
+        carDevice = stored[CAR_DEVICE],
+        carDeviceName = stored[CAR_DEVICE_NAME],
+        carApps = parseCarApps(stored[CAR_APPS]),
+        sceneNight = stored[SCENE_NIGHT] ?: false,
+        nightFrom = stored[NIGHT_FROM]?.takeIf { it in 0 until MINUTES_PER_DAY } ?: DEFAULT_NIGHT_FROM,
+        nightUntil = stored[NIGHT_UNTIL]?.takeIf { it in 0 until MINUTES_PER_DAY } ?: DEFAULT_NIGHT_UNTIL,
+        nightHiddenZones = stored[NIGHT_HIDDEN_ZONES].orEmpty(),
+        sceneHeadphones = stored[SCENE_HEADPHONES] ?: false
     )
 
     /** Borra las claves guardadas con un tipo distinto del que Alisio espera para ellas. */
@@ -650,6 +696,42 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         if (packageName == null) it.remove(WEB_SEARCH) else it[WEB_SEARCH] = packageName
     }
 
+    // Escenas.
+
+    fun toggleSceneCar() = write { it[SCENE_CAR] = !(it[SCENE_CAR] ?: false) }
+
+    /** El coche se elige en la lista de enlazados: se guarda su dirección y, para enseñarlo, su nombre. */
+    fun setCarDevice(address: String, name: String) = write {
+        it[CAR_DEVICE] = address
+        it[CAR_DEVICE_NAME] = name
+    }
+
+    /**
+     * Pone o quita una app del dock del coche. Devuelve `false` si ya hay cuatro y se pide otra; como
+     * en [toggleFavorite], la escritura vuelve a mirar lo guardado por si cambió.
+     */
+    fun toggleCarApp(key: String): Boolean {
+        if (toggledCarApps(prefs.value?.carApps.orEmpty(), key) == null) return false
+        write { stored ->
+            toggledCarApps(parseCarApps(stored[CAR_APPS]), key)?.let { stored[CAR_APPS] = formatCarApps(it) }
+        }
+        return true
+    }
+
+    fun toggleSceneNight() = write { it[SCENE_NIGHT] = !(it[SCENE_NIGHT] ?: false) }
+
+    fun setNightFrom(minute: Int) = write { it[NIGHT_FROM] = minute.coerceIn(0, MINUTES_PER_DAY - 1) }
+
+    fun setNightUntil(minute: Int) = write { it[NIGHT_UNTIL] = minute.coerceIn(0, MINUTES_PER_DAY - 1) }
+
+    /** Oculta de noche la isla [zone] (`ZoneId.encode()`) o la vuelve a enseñar. */
+    fun toggleNightHidden(zone: String) = write {
+        val hidden = it[NIGHT_HIDDEN_ZONES].orEmpty()
+        it[NIGHT_HIDDEN_ZONES] = if (zone in hidden) hidden - zone else hidden + zone
+    }
+
+    fun toggleSceneHeadphones() = write { it[SCENE_HEADPHONES] = !(it[SCENE_HEADPHONES] ?: false) }
+
     private fun write(change: (MutablePreferences) -> Unit) {
         scope.launch {
             try {
@@ -761,5 +843,16 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
         // Forma de los iconos (E12).
         val ICON_SHAPE = text("icon_shape")
+
+        // Escenas. Viajan en la copia: el coche es el mismo con otro teléfono.
+        val SCENE_CAR = bool("scene_car")
+        val CAR_DEVICE = text("car_device")
+        val CAR_DEVICE_NAME = text("car_device_name")
+        val CAR_APPS = text("car_apps")
+        val SCENE_NIGHT = bool("scene_night")
+        val NIGHT_FROM = whole("night_from")
+        val NIGHT_UNTIL = whole("night_until")
+        val NIGHT_HIDDEN_ZONES = texts("night_hidden_zones")
+        val SCENE_HEADPHONES = bool("scene_headphones")
     }
 }
