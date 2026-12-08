@@ -47,6 +47,12 @@ enum class NowRule(val id: String) {
     /** Si [NowSuggestion.appKey] es una app; si no, la placa abre otra cosa (el mapa). */
     val opensApp: Boolean get() = this != NEARBY && this != CALL_BACK
 
+    /**
+     * Si [DISMISSALS_TO_SILENCE] descartes la callan para siempre. Un sitio o una persona solo se
+     * ocultan ([nearby], [returnCall]): no son una app que se pueda devolver desde los ajustes.
+     */
+    val silenceable: Boolean get() = opensApp
+
     companion object {
         fun parse(id: String): NowRule? = entries.firstOrNull { it.id == id }
     }

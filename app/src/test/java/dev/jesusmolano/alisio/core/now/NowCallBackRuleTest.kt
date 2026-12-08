@@ -5,6 +5,7 @@ import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** «Devolver la llamada» dentro del motor: su sitio entre las reglas y los descartes. */
@@ -111,5 +112,13 @@ class NowCallBackRuleTest {
     fun `devolver la llamada no abre una app ni se aprende`() {
         assertFalse(NowRule.CALL_BACK.opensApp)
         assertFalse(NowRule.CALL_BACK.learned)
+    }
+
+    @Test
+    fun `solo lo que abre una app se silencia para siempre`() {
+        assertFalse(NowRule.CALL_BACK.silenceable)
+        assertFalse(NowRule.NEARBY.silenceable)
+        assertTrue(NowRule.HABIT.silenceable)
+        assertTrue(NowRule.PLACE.silenceable)
     }
 }

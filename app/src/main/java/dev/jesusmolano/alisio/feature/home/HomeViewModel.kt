@@ -956,7 +956,9 @@ class HomeViewModel(
         val at = clock.now()
         val dismissals = nextDismissals(before?.dismissals ?: 0, before?.lastDismissedAt, at)
         val undo = nowFeedback.dismiss(suggestion.rule, suggestion.appKey, at)
-        return NowDismissal(silenced = dismissals >= DISMISSALS_TO_SILENCE, undo = undo)
+        // Un sitio cercano o una llamada nunca se silencian: el aviso diría «no volverá» sin ser verdad.
+        val silenced = suggestion.rule.silenceable && dismissals >= DISMISSALS_TO_SILENCE
+        return NowDismissal(silenced = silenced, undo = undo)
     }
 
     /**
