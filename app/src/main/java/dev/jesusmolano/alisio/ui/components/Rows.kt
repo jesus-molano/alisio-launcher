@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -43,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalCalm
 
 // Relleno interior de una fila: con el margen exterior `Outset`, su contenido empieza en el filo.
 private val RowInset = 12.dp
@@ -50,15 +53,22 @@ private val RowVectorSize = 24.dp
 private val TrailingMarkSize = 20.dp
 private val TitleMarkSize = 16.dp
 
-/** Icono de app ya renderizado. Decorativo: quien lo usa pone el nombre al lado o debajo. */
+/**
+ * Icono de app ya renderizado. Decorativo: quien lo usa pone el nombre al lado o debajo. Con
+ * [LocalCalm] (la escena Noche) sale en grises.
+ */
 @Composable
 fun AppIcon(icon: Bitmap, size: Dp, modifier: Modifier = Modifier) {
     Image(
         bitmap = remember(icon) { icon.asImageBitmap() },
         contentDescription = null,
+        colorFilter = if (LocalCalm.current) CalmFilter else null,
         modifier = modifier.size(size)
     )
 }
+
+// Saturación 0: el mismo filtro para todos los iconos, creado una vez.
+private val CalmFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
 /**
  * Etiqueta de un grupo de filas (docs/DISENO.md §4.2). Lleva su aire: quien la usa no añade

@@ -695,4 +695,30 @@
     <string name="settings_kofi">Buy me a coffee</string>
     <string name="settings_kofi_hint">Support Alisio on Ko-fi</string>
     <string name="settings_credits">Alisio %1$s · Made with care by Jesús Molano</string>
+    <!-- Escenas -->
+    <string name="scene_reason_car">In the car</string>
+    <string name="scene_reason_night">Night · calm</string>
+    <string name="scene_reason_headphones">Headphones on</string>
+    <string name="scene_open_action">Show the scene</string>
+    <string name="scene_why_car">While %1$s is connected, the car dock and the player come first.</string>
+    <string name="scene_exit">Leave until next time</string>
+    <string name="scene_settings">Scene settings</string>
+    <string name="settings_scenes">Scenes</string>
+    <string name="settings_scenes_hint">When you return to it, Home adapts to the car. Each scene only works if you turn it on.</string>
+    <string name="settings_scene_preview_normal">Normal</string>
+    <string name="settings_scene_car">Car</string>
+    <string name="settings_scene_night">Night</string>
+    <string name="settings_scene_headphones">Headphones</string>
+    <string name="settings_scene_car_hint">Car dock and the player first</string>
+    <string name="settings_car_device">Car Bluetooth</string>
+    <string name="settings_car_device_none">Choose a device</string>
+    <string name="settings_car_device_missing">%1$s · not paired</string>
+    <string name="settings_car_device_permission">Allow nearby devices to choose your car</string>
+    <string name="settings_car_devices_empty">No paired audio devices</string>
+    <string name="settings_car_apps">Car dock</string>
+    <string name="settings_car_apps_hint">Up to 4 apps. Without a choice: Maps and your music.</string>
+    <string name="settings_car_apps_add">Add</string>
+    <string name="settings_car_apps_remove">Remove %1$s from the car dock</string>
+    <string name="settings_car_apps_full">The car dock holds 4 apps</string>
+    <string name="settings_summary_scenes_none">Off</string>
 </resources>

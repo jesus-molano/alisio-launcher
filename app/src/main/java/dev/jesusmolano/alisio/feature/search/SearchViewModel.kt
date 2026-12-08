@@ -525,6 +525,14 @@ class SearchViewModel(
                         "approximate location", "ubicación", "location", "modificar ajustes del sistema",
                         "modify system settings"
                     )
+                ),
+                AlisioPage(
+                    SettingsDestination.SCENES,
+                    R.string.settings_scenes,
+                    listOf(
+                        "escenas", "scenes", "coche", "car", "modo coche", "car mode", "dock del coche", "car dock",
+                        "conducir", "driving"
+                    )
                 )
             )
 

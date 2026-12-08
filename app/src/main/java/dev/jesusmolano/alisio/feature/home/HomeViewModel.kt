@@ -33,6 +33,10 @@ import dev.jesusmolano.alisio.core.people.channelKey
 import dev.jesusmolano.alisio.core.people.forgetChannels
 import dev.jesusmolano.alisio.core.people.openingsByPerson
 import dev.jesusmolano.alisio.core.people.orderedChannels
+import dev.jesusmolano.alisio.core.scene.ActiveScene
+import dev.jesusmolano.alisio.core.scene.SceneInput
+import dev.jesusmolano.alisio.core.scene.activeScene
+import dev.jesusmolano.alisio.core.scene.carDockKeys
 import dev.jesusmolano.alisio.core.search.Usage
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.core.zones.ZoneId as IslandId
@@ -45,6 +49,7 @@ import dev.jesusmolano.alisio.data.apps.IconPackInfo
 import dev.jesusmolano.alisio.data.apps.PackIcon
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
 import dev.jesusmolano.alisio.data.bluetooth.BluetoothAudio
+import dev.jesusmolano.alisio.data.bluetooth.PairedAudio
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.data.contacts.Person
@@ -68,8 +73,11 @@ import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
 import dev.jesusmolano.alisio.data.now.NowFeedbackRepository
 import dev.jesusmolano.alisio.data.pause.LaunchPause
+import dev.jesusmolano.alisio.data.settings.AlisioSettings
+import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.data.usage.UsageAccess
 import dev.jesusmolano.alisio.data.zones.ZonesRepository
+import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -132,7 +140,7 @@ class HomeViewModel(
     private val iconGestures: IconGestureRepository,
     private val history: LaunchHistory,
     private val nowFeedback: NowFeedbackRepository,
-    bluetoothAudio: BluetoothAudio,
+    private val bluetoothAudio: BluetoothAudio,
     private val notificationAccess: NotificationAccess,
     private val mediaSessions: MediaSessions,
     private val usageAccess: UsageAccess,
@@ -146,7 +154,8 @@ class HomeViewModel(
     private val forgotten: ForgottenRepository,
     private val contacts: ContactsRepository,
     private val notesSource: NotesRepository,
-    private val music: MusicStarter
+    private val music: MusicStarter,
+    private val settings: AlisioSettings
 ) : ViewModel() {
     /** La app de música por defecto; la usan la pieza «Música» y la sugerencia «Reanudar». */
     val musicApp: StateFlow<AppEntry?> = music.app
@@ -516,6 +525,7 @@ class HomeViewModel(
     fun refreshNow() {
         history.refresh()
         nowTick.value++
+        refreshScene()
         viewModelScope.launch {
             val byPackage = usageAccess.lastResumed(clock.now() - SEEN_WINDOW_MILLIS)
             val apps = appsRepository.apps.value.orEmpty()
@@ -525,6 +535,67 @@ class HomeViewModel(
                 }.toMap()
         }
     }
+
+    // Los triggers de las escenas de las que se ha salido. Solo en memoria: «hasta la próxima vez» es
+    // hasta otra conexión u otra noche, y guardarlo en Prefs lo llevaría a la copia de la configuración.
+    private val dismissedScenes = MutableStateFlow<Set<String>>(emptySet())
+
+    private val _scene = MutableStateFlow<ActiveScene?>(null)
+
+    /**
+     * La escena que manda en el Inicio (`core/scene`), o `null`. Solo cambia al volver al Inicio
+     * ([refreshNow], [refreshScene]), al tocar una opción de escenas o al salir de ella: nada se
+     * mueve bajo el dedo si el coche conecta con el Inicio a la vista (PLAN §1).
+     */
+    val scene: StateFlow<ActiveScene?> = _scene
+
+    init {
+        // Encender o apagar una escena es un toque del dueño: se aplica en el acto. Solo las opciones
+        // de escenas: el resto de Prefs cambia también sin tocar nada (la última música que sonó).
+        viewModelScope.launch {
+            settings.prefs.map { it?.sceneOptions() }.distinctUntilChanged().collect { refreshScene() }
+        }
+    }
+
+    /** Vuelve a decidir la escena con lo conectado y la hora de ahora: al volver o pulsar «inicio». */
+    fun refreshScene() {
+        val prefs = settings.prefs.value ?: return
+        val now = Instant.ofEpochMilli(clock.now()).atZone(ZoneId.systemDefault())
+        val input =
+            SceneInput(
+                audio = bluetoothAudio.all.value,
+                carAddress = prefs.carDevice,
+                carOn = prefs.sceneCar,
+                date = now.toLocalDate(),
+                minuteOfDay = now.hour * 60 + now.minute
+            )
+        _scene.value = activeScene(input, dismissedScenes.value)
+    }
+
+    /** «Salir hasta la próxima vez»: esta conexión o esta noche ya no vuelve; la siguiente que aplique, sí. */
+    fun dismissScene() {
+        val shown = _scene.value ?: return
+        dismissedScenes.update { it + shown.trigger }
+        refreshScene()
+    }
+
+    /** Los dispositivos de audio enlazados, para elegir el coche en los ajustes. */
+    fun pairedAudio(): List<PairedAudio> = bluetoothAudio.paired()
+
+    /**
+     * El dock del coche ya resuelto ([carDockKeys]): lo elegido o, si no queda nada instalado, Maps y
+     * la app de música. Vacío si ni eso: entonces el Inicio deja el dock de siempre.
+     */
+    val carDock: StateFlow<List<AppEntry>> =
+        combine(
+            appsRepository.apps,
+            settings.prefs.map { it?.carApps.orEmpty() }.distinctUntilChanged(),
+            musicApp
+        ) { apps, chosen, musicNow ->
+            val byKey = apps.orEmpty().associateBy { it.key.toString() }
+            val maps = apps.orEmpty().firstOrNull { it.component.packageName == MAPS_PACKAGE }
+            carDockKeys(chosen, byKey.keys, maps?.key?.toString(), musicNow?.key?.toString()).mapNotNull(byKey::get)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
      * Olvida lo que ha llevado a sugerir [suggestion] (docs/IDEAS.md §2.6): la costumbre o el
@@ -699,7 +770,8 @@ class HomeViewModel(
                     container.forgotten,
                     container.contacts,
                     container.notes,
-                    container.music
+                    container.music,
+                    container.settings
                 )
             }
         }
@@ -707,5 +779,11 @@ class HomeViewModel(
         // Hacia atrás desde ahora, lo que se mira de fuera de Alisio: basta un día para «hoy», para
         // la versión nueva (24 h) y para la conexión Bluetooth en curso.
         private const val SEEN_WINDOW_MILLIS = 24L * 60 * 60 * 1000
+
+        // Google Maps: con la música, el dock del coche cuando no se ha elegido nada.
+        private const val MAPS_PACKAGE = "com.google.android.apps.maps"
     }
 }
+
+/** Las opciones de Prefs que deciden la escena: si cambia alguna, la escena se vuelve a decidir. */
+private fun Prefs.sceneOptions(): List<Any?> = listOf(sceneCar, carDevice)

@@ -34,6 +34,9 @@ import dev.jesusmolano.alisio.core.pause.normalizePauseSeconds
 import dev.jesusmolano.alisio.core.people.formatFavorites
 import dev.jesusmolano.alisio.core.people.parseFavorites
 import dev.jesusmolano.alisio.core.people.toggleFavorite as toggledFavorites
+import dev.jesusmolano.alisio.core.scene.formatCarApps
+import dev.jesusmolano.alisio.core.scene.parseCarApps
+import dev.jesusmolano.alisio.core.scene.toggleCarApp as toggledCarApps
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
@@ -110,6 +113,12 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param favoritePeople las personas que salen al abrir la barra, por su clave de persona y en su orden.
  * @param musicApp la app de música elegida (paquete); `null` es «la última que sonó», [lastMusicApp].
  * @param lastMusicApp la última app de música que sonó. No se elige: Alisio la apunta al verla sonar.
+ * @param sceneCar si el Inicio pasa a la escena Coche al volver a él con [carDevice] conectado
+ *   (`core/scene`). Las escenas vienen apagadas: cambian el Inicio solas, y eso es una excepción a
+ *   «Nada cambia de sitio solo» que el dueño enciende a sabiendas (PLAN §3).
+ * @param carDevice la dirección Bluetooth del coche; se guarda la dirección y no el nombre, que
+ *   cambia si se renombra. [carDeviceName] es solo para enseñarlo, también si ya no está enlazado.
+ * @param carApps las apps del dock del coche (claves de app, hasta cuatro); vacío es Maps y la música.
  */
 data class Prefs(
     val iconStyle: IconStyle = IconStyle.Color,
@@ -159,7 +168,12 @@ data class Prefs(
     val wallpaperFolder: String? = null,
     val favoritePeople: List<String> = emptyList(),
     val musicApp: String? = null,
-    val lastMusicApp: String? = null
+    val lastMusicApp: String? = null,
+    // Escenas (fase 7).
+    val sceneCar: Boolean = false,
+    val carDevice: String? = null,
+    val carDeviceName: String? = null,
+    val carApps: List<String> = emptyList()
 ) {
     /** Si el dock enseña los nombres bajo los iconos ([dockLabelsShown]). */
     val dockLabels: Boolean get() = dockLabelsShown(dockLabelsChoice, dockSlots)
@@ -167,6 +181,9 @@ data class Prefs(
     /** El tiempo o el sol están encendidos sin una ciudad fijada: dependen de la ubicación aproximada. */
     fun usesDeviceLocation(): Boolean =
         weatherPlace == null && (GlanceItem.WEATHER in glance || GlanceItem.SUN in glance)
+
+    /** Hay encendida una escena que depende del audio Bluetooth conectado: sin su permiso no actúa. */
+    fun usesBluetoothScene(): Boolean = sceneCar
 }
 
 /** X y YouTube llevan pausa de entrada (§3 «Opcional»); si no están instaladas, no pintan nada. */
@@ -259,7 +276,12 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         wallpaperFolder = stored[WALLPAPER_FOLDER],
         favoritePeople = parseFavorites(stored[FAVORITE_PEOPLE]),
         musicApp = stored[MUSIC_APP],
-        lastMusicApp = stored[LAST_MUSIC_APP]
+        lastMusicApp = stored[LAST_MUSIC_APP],
+        // Escenas.
+        sceneCar = stored[SCENE_CAR] ?: false,
+        carDevice = stored[CAR_DEVICE],
+        carDeviceName = stored[CAR_DEVICE_NAME],
+        carApps = parseCarApps(stored[CAR_APPS])
     )
 
     /** Borra las claves guardadas con un tipo distinto del que Alisio espera para ellas. */
@@ -546,6 +568,28 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         if (packageName == null) it.remove(WEB_SEARCH) else it[WEB_SEARCH] = packageName
     }
 
+    // Escenas.
+
+    fun toggleSceneCar() = write { it[SCENE_CAR] = !(it[SCENE_CAR] ?: false) }
+
+    /** El coche se elige en la lista de enlazados: se guarda su dirección y, para enseñarlo, su nombre. */
+    fun setCarDevice(address: String, name: String) = write {
+        it[CAR_DEVICE] = address
+        it[CAR_DEVICE_NAME] = name
+    }
+
+    /**
+     * Pone o quita una app del dock del coche. Devuelve `false` si ya hay cuatro y se pide otra; como
+     * en [toggleFavorite], la escritura vuelve a mirar lo guardado por si cambió.
+     */
+    fun toggleCarApp(key: String): Boolean {
+        if (toggledCarApps(prefs.value?.carApps.orEmpty(), key) == null) return false
+        write { stored ->
+            toggledCarApps(parseCarApps(stored[CAR_APPS]), key)?.let { stored[CAR_APPS] = formatCarApps(it) }
+        }
+        return true
+    }
+
     private fun write(change: (MutablePreferences) -> Unit) {
         scope.launch {
             try {
@@ -640,5 +684,11 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val FAVORITE_PEOPLE = text("favorite_people")
         val MUSIC_APP = text("music_app")
         val LAST_MUSIC_APP = text("last_music_app")
+
+        // Escenas. Viajan en la copia: el coche es el mismo con otro teléfono.
+        val SCENE_CAR = bool("scene_car")
+        val CAR_DEVICE = text("car_device")
+        val CAR_DEVICE_NAME = text("car_device_name")
+        val CAR_APPS = text("car_apps")
     }
 }

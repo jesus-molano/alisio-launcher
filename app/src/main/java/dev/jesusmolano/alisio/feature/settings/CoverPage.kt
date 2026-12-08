@@ -65,6 +65,7 @@ internal fun CoverPage(
             SettingsDestination.LOOK,
             SettingsDestination.ICONS,
             SettingsDestination.HOME,
+            SettingsDestination.SCENES,
             SettingsDestination.GESTURES,
             SettingsDestination.SEARCH,
             SettingsDestination.ZONES,
@@ -141,7 +142,8 @@ private fun SettingsContext.blockingAccess(): Set<Access> = blockingAccess(
         nextEvent = GlanceItem.EVENT in prefs.glance,
         deviceLocation = prefs.usesDeviceLocation(),
         screenTime = GlanceItem.SCREEN_TIME in prefs.glance,
-        favoritePeople = prefs.favoritePeople.isNotEmpty()
+        favoritePeople = prefs.favoritePeople.isNotEmpty(),
+        bluetoothScene = prefs.usesBluetoothScene()
     )
 )
 
@@ -160,6 +162,7 @@ internal fun SettingsDestination.icon(): Int = when (this) {
     SettingsDestination.ZONES -> R.drawable.ic_zones
     SettingsDestination.PAUSE -> R.drawable.ic_hourglass
     SettingsDestination.PERMISSIONS -> R.drawable.ic_lock
+    SettingsDestination.SCENES -> R.drawable.ic_tune
 }
 
 /** Lo elegido en una sección, en una línea: se sabe cómo está sin entrar. */
@@ -247,6 +250,11 @@ private fun summary(page: SettingsDestination, context: SettingsContext, zones: 
                 stringResource(R.string.settings_section_commands).takeIf { prefs.phoneCommands }
             ).ifEmpty { listOf(stringResource(R.string.settings_web_search)) }.joinToString(separator)
         }
+
+        SettingsDestination.SCENES ->
+            sceneNames(prefs).map { stringResource(it) }
+                .ifEmpty { listOf(stringResource(R.string.settings_summary_scenes_none)) }
+                .joinToString(separator)
 
         SettingsDestination.ZONES ->
             if (zones.islands.isEmpty()) {

@@ -683,4 +683,30 @@
     <string name="settings_kofi">Invítame a un café</string>
     <string name="settings_kofi_hint">Apoya Alisio en Ko-fi</string>
     <string name="settings_credits">Alisio %1$s · Hecho con cariño por Jesús Molano</string>
+    <!-- Escenas -->
+    <string name="scene_reason_car">En el coche</string>
+    <string name="scene_reason_night">Noche · calma</string>
+    <string name="scene_reason_headphones">Con auriculares</string>
+    <string name="scene_open_action">Ver la escena</string>
+    <string name="scene_why_car">Mientras %1$s esté conectado, el dock del coche y el reproductor van primero.</string>
+    <string name="scene_exit">Salir hasta la próxima vez</string>
+    <string name="scene_settings">Ajustes de escenas</string>
+    <string name="settings_scenes">Escenas</string>
+    <string name="settings_scenes_hint">Al volver al Inicio, se adapta al coche. Cada escena solo actúa si la enciendes.</string>
+    <string name="settings_scene_preview_normal">Normal</string>
+    <string name="settings_scene_car">Coche</string>
+    <string name="settings_scene_night">Noche</string>
+    <string name="settings_scene_headphones">Auriculares</string>
+    <string name="settings_scene_car_hint">Dock del coche y el reproductor primero</string>
+    <string name="settings_car_device">Bluetooth del coche</string>
+    <string name="settings_car_device_none">Elige un dispositivo</string>
+    <string name="settings_car_device_missing">%1$s · no enlazado</string>
+    <string name="settings_car_device_permission">Permite los dispositivos cercanos para elegir el coche</string>
+    <string name="settings_car_devices_empty">Ningún dispositivo de audio enlazado</string>
+    <string name="settings_car_apps">Dock del coche</string>
+    <string name="settings_car_apps_hint">Hasta 4 apps. Sin elegir: Maps y tu música.</string>
+    <string name="settings_car_apps_add">Añadir</string>
+    <string name="settings_car_apps_remove">Quitar %1$s del dock del coche</string>
+    <string name="settings_car_apps_full">En el dock del coche caben 4 apps</string>
+    <string name="settings_summary_scenes_none">Apagadas</string>
 </resources>

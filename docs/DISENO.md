@@ -252,6 +252,7 @@ Arriba:
 - **Línea bajo la hora** (fase 7): con alguna pieza que decir, la fecha abre una línea de texto con su misma letra y las piezas detrás (`GlanceLine`, `feature/home/Glance.kt`): vector de `GlanceIconSize` (18 dp) en `Text`, 6 dp y el texto; 16 dp entre piezas; renglones de `InfoRow` (32 dp), como la fecha y las notas, más juntos que el toque mínimo por elección del dueño; hasta tres renglones. Sin caja, sin acento. La hora se escala con `AlisioTokens.clockScale` (tamaño elegido) y sigue el formato elegido.
 - **Dock** (fase 7): de 0 a 8 huecos; con 7 u 8 el icono encoge (`dockIconSize`) y, si el dueño no ha elegido, los nombres se ocultan.
 - Índice de Trazo a la derecha, centrado a 24 dp del borde, `RailLetter` con sombra. Para TalkBack: nombre «Índice alfabético de apps» y acción «Abrir Zonas».
+- **Escenas** (fase 7, `feature/home/Scenes.kt`): mientras manda una, su pieza del motivo («En el coche», con su vector) va la primera de la línea bajo la hora, con la misma letra y sin acento; TalkBack la lee y ofrece «Ver la escena». Un toque abre una hoja con el porqué en `Note`, `PrimaryButton` «Salir hasta la próxima vez» y `TextAction` «Ajustes de escenas». Con Coche el reproductor va antes que Ahora, y el dock es el del coche: hasta cuatro iconos con el mismo `DockIcon`, sin hueco vacío ni pilas.
 
 Abajo, de abajo arriba, con `PlateGap` entre piezas:
 
@@ -363,7 +364,7 @@ Gestos, sin cambio: deslizar arriba o tocar la píldora abre la barra; pellizcar
 
 **Requisito del dueño, no negociable:** los ajustes son una portada con su menú de secciones y una subpágina por sección. Nunca un único listado largo con todas las opciones. Si algo de esta sección choca con eso, gana el requisito.
 
-**Estructura.** Una portada y ocho subpáginas dentro de `SettingsScreen`, con `AnimatedContent` (`Standard`). Desde la fase 7, Iconos sale de Aspecto y Gestos sale de Inicio: con lo añadido, las dos páginas se habían vuelto listados largos. Atrás vuelve de la subpágina a la portada y de la portada al Inicio. Cada opción queda a dos toques. La barra indexa la portada y cada subpágina (`Target.AlisioSettings(destino)`, enum `SettingsDestination`) con sinónimos en los dos idiomas.
+**Estructura.** Una portada y nueve subpáginas dentro de `SettingsScreen`, con `AnimatedContent` (`Standard`). Desde la fase 7, Iconos sale de Aspecto y Gestos sale de Inicio: con lo añadido, las dos páginas se habían vuelto listados largos. Escenas es nueva en la fase 7 y lleva la miniatura. Atrás vuelve de la subpágina a la portada y de la portada al Inicio. Cada opción queda a dos toques. La barra indexa la portada y cada subpágina (`Target.AlisioSettings(destino)`, enum `SettingsDestination`) con sinónimos en los dos idiomas.
 
 **Marco común.**
 
@@ -374,13 +375,14 @@ Gestos, sin cambio: deslizar arriba o tocar la píldora abre la barra; pellizcar
 - Se abran desde donde se abran (barra, mantener el Inicio, Zonas, una sección buscada), debajo de la miniatura solo está el Inicio oculto: Zonas se retira mientras los ajustes están encima y vuelve con atrás.
 - Si la ventana transparente no sale limpia, plan B: la misma miniatura sobre `Surface`, sin foto.
 
-**Portada.** Ocho filas de 68 dp con vector, título y un resumen de lo elegido como secundario (hasta cuatro cosas), y al pie la copia de la configuración:
+**Portada.** Nueve filas de 68 dp con vector, título y un resumen de lo elegido como secundario (hasta cuatro cosas), y al pie la copia de la configuración:
 
 | Fila | Vector | Resumen de ejemplo |
 | --- | --- | --- |
 | Aspecto | `ic_palette` | «Turquesa · Original · Fondos que rotan» (o «Color del día») |
 | Iconos | `ic_apps` | «A color · Iconos vivos · 2 iconos propios» |
 | Inicio | `ic_home` | «6 huecos · Sugerencia · Notas · Reproductor» |
+| Escenas | `ic_tune` | «Coche» o «Apagadas» |
 | Gestos | `ic_gesture` | «Dibujar la inicial · Pellizcar · Deslizar sobre el dock» |
 | Búsqueda | `ic_search` | «Gemini · Portapapeles · Personas · Órdenes» |
 | Zonas | `ic_zones` | «1 isla propia» |
@@ -411,6 +413,11 @@ Si falta algún permiso que una opción encendida necesita, la fila Permisos sub
 - Fila con interruptor «Deslizar sobre el dock» (`ic_swipe_up`). Debajo, la fila de apps del dock, cada una con el icono de su destino en pequeño en la esquina; un toque abre el `AppPicker` de destino.
 - «Gestos»: filas con interruptor «Pellizcar para Zonas» (`ic_pinch`), «Dos toques para bloquear» (`ic_lock`) y «Bajar las notificaciones» (`ic_swipe_down`).
 - **Requisitos:** si falta el acceso a notificaciones, la primera fila del grupo es «Falta el acceso a notificaciones» con acción «Permitir», y Reproductor y Puntos quedan en «sin requisito». Lo mismo con el servicio de accesibilidad para los dos gestos (la acción abre el aviso de §6.8). Sale de generalizar `GestureRow` a una opción dependiente.
+
+**Escenas** (con vista previa; fase 7):
+
+- `Note` con lo que hacen («Al volver al Inicio, se adapta…») y una `ChoiceRow` de `PreviewChoice` (Normal, Coche) con el vector de cada escena: solo cambian lo que enseña la miniatura, no guardan nada. Encender una escena la enseña en la miniatura.
+- «Coche»: fila con interruptor (`ic_car`); «Bluetooth del coche» (`ic_bluetooth`) con el nombre elegido como secundario o «Permitir» sin el permiso, y una hoja con los enlazados (`ItemRow` con `selected`); «Dock del coche»: `Note` y `AppGrid` con las apps elegidas (insignia de quitar, como en Pausa) y la tesela `ic_add`, que abre el `AppPicker` múltiple.
 
 **Búsqueda:**
 
@@ -516,7 +523,7 @@ Desviaciones de §6.9 vistas en el emulador: la ventana de la miniatura mide 292
 
 ### 10.4 Vectores
 
-Añadidos en `res/drawable`: `ic_close`, `ic_search`, `ic_settings`, `ic_check`, `ic_drag_indicator`, `ic_keyboard_return`, `ic_calculate`, `ic_contacts`, `ic_auto_awesome`, `ic_stacks`, `ic_swap_horiz`, `ic_palette`, `ic_wallpaper`, `ic_open_in_new`, `ic_help`, `ic_visibility_off`, `ic_home`, `ic_text_fields`, `ic_delete` (borrar isla). «Quitar» (de la pila, dejar vacío un hueco, quitar el destino) usa `ic_close`, la misma cruz que vacía un campo; `ic_delete` queda para lo que se borra de verdad. Se borró `ic_remove`: su guion se leía como el carácter «—». Aún sin uso (y sin ver en pantalla): `ic_wallpaper`, `ic_open_in_new`, `ic_visibility_off`. `ic_home` lo usa el Interior de app cuando falta el rol de inicio (sin ver en pantalla).
+Añadidos en `res/drawable`: `ic_close`, `ic_search`, `ic_settings`, `ic_check`, `ic_drag_indicator`, `ic_keyboard_return`, `ic_calculate`, `ic_contacts`, `ic_auto_awesome`, `ic_stacks`, `ic_swap_horiz`, `ic_palette`, `ic_wallpaper`, `ic_open_in_new`, `ic_help`, `ic_visibility_off`, `ic_home`, `ic_text_fields`, `ic_delete` (borrar isla). «Quitar» (de la pila, dejar vacío un hueco, quitar el destino) usa `ic_close`, la misma cruz que vacía un campo; `ic_delete` queda para lo que se borra de verdad. Se borró `ic_remove`: su guion se leía como el carácter «—». Aún sin uso (y sin ver en pantalla): `ic_wallpaper`, `ic_open_in_new`, `ic_visibility_off`. `ic_home` lo usa el Interior de app cuando falta el rol de inicio (sin ver en pantalla). Fase 7, escenas: `ic_car`, `ic_bedtime`, `ic_headphones` y `ic_tune` (Material Icons).
 
 ### 10.5 Desviaciones de esta guía vistas en el emulador
 

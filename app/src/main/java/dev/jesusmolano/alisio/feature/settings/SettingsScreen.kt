@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.settings.Access
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.data.apps.AppEntry
@@ -222,6 +223,9 @@ fun SettingsScreen(
     val glance by home.glance.collectAsStateWithLifecycle()
     val musicApp by home.musicApp.collectAsStateWithLifecycle()
     val notes by home.notes.collectAsStateWithLifecycle()
+    val carDock by home.carDock.collectAsStateWithLifecycle()
+    // La escena que enseña la miniatura en la página Escenas: solo la elige su tesela y no se guarda.
+    var previewScene by remember { mutableStateOf<SceneKind?>(null) }
     val apps = loadedApps.orEmpty()
     val dock = loadedDock.orEmpty()
     val context = remember(prefs, settings, apps, dock, access) { SettingsContext(prefs, settings, apps, dock, access) }
@@ -273,7 +277,9 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth().height(window),
                 notes = notes,
                 onContentHeight = { measured = it },
-                musicLabel = musicApp?.label
+                musicLabel = musicApp?.label,
+                scene = previewScene.takeIf { page == SettingsDestination.SCENES },
+                carDock = carDock
             )
         }
         Column(
@@ -312,14 +318,25 @@ fun SettingsScreen(
                         ) {
                             when (shown) {
                                 SettingsDestination.COVER -> CoverPage(context, zones, backup, onNavigate)
+
                                 SettingsDestination.LOOK -> LookPage(context, home, onWallpaper, wallpaper)
+
                                 SettingsDestination.ICONS -> IconsPage(context, home)
+
                                 SettingsDestination.HOME -> HomePage(context, home)
+
                                 SettingsDestination.GESTURES -> GesturesPage(context, home)
+
                                 SettingsDestination.SEARCH -> SearchPage(context, contacts)
+
                                 SettingsDestination.ZONES -> ZonesPage(context, zones, home)
+
                                 SettingsDestination.PAUSE -> PausePage(context, onPreviewPause)
+
                                 SettingsDestination.PERMISSIONS -> PermissionsPage(access)
+
+                                SettingsDestination.SCENES ->
+                                    ScenesPage(context, home, previewScene) { previewScene = it }
                             }
                         }
                     }
@@ -340,6 +357,7 @@ internal fun SettingsDestination.title(): Int = when (this) {
     SettingsDestination.ZONES -> R.string.settings_zones
     SettingsDestination.PAUSE -> R.string.settings_pause
     SettingsDestination.PERMISSIONS -> R.string.settings_permissions
+    SettingsDestination.SCENES -> R.string.settings_scenes
 }
 
 /** Cabecera fija de una página: volver y su título, que no se van al desplazar. */

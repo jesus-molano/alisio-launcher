@@ -50,6 +50,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dev.jesusmolano.alisio.core.icons.CustomIcon
+import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.zones.ZoneId
 import dev.jesusmolano.alisio.data.pause.PendingLaunch
@@ -86,6 +87,7 @@ import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTheme
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalCalm
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.accentColor
 import dev.jesusmolano.alisio.ui.theme.dayAccentColor
@@ -401,14 +403,18 @@ class MainActivity : ComponentActivity() {
             // deslizar desde arriba.
             val hideBar = prefs.hideStatusBar
             LaunchedEffect(hideBar) { applyStatusBar(hideBar) }
+            val scene by homeViewModel.scene.collectAsStateWithLifecycle()
             AlisioTheme(accent = accent, font = prefs.font) {
                 // Una sola barra de deshacer para toda la actividad: la usan el Inicio, Zonas y los ajustes.
                 val undo = rememberUndoState()
-                // Las placas del Inicio y de su miniatura en los ajustes, con la opacidad elegida.
+                // Las placas del Inicio y de su miniatura en los ajustes, con la opacidad elegida. La calma
+                // de la escena Noche vale para el Inicio, Zonas y la barra; con los ajustes abiertos no,
+                // porque allí los colores se eligen mirándolos (y lo de debajo ya está oculto).
                 CompositionLocalProvider(
                     LocalUndo provides undo,
                     LocalPickImage provides ::pickImage,
-                    LocalHomePlate provides AlisioTokens.homePlate(prefs.plateOpacity)
+                    LocalHomePlate provides AlisioTokens.homePlate(prefs.plateOpacity),
+                    LocalCalm provides (scene?.kind == SceneKind.NIGHT && !settingsOpen)
                 ) {
                     // Atrás cierra lo que haya encima del Inicio; en el Inicio no hace nada.
                     val container = (application as AlisioApp).container
@@ -497,7 +503,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenSearch = {
                                     searchSession++
                                     searchOpen = true
-                                }
+                                },
+                                onOpenSceneSettings = { openSettings(SettingsDestination.SCENES) }
                             )
                             // Zonas va debajo de la barra y de los ajustes, que pueden abrirse el uno al otro.
                             // Con los ajustes encima se retira (sin cerrarse: atrás vuelve a ella), porque
@@ -830,6 +837,8 @@ class MainActivity : ComponentActivity() {
             accessibilityNoticeOpen = false
             (application as AlisioApp).container.launchPause.cancel()
             homePresses++
+            // Pulsar «inicio» es volver al Inicio: la escena se decide ahora, nunca con él a la vista.
+            homeViewModel.refreshScene()
         }
     }
 

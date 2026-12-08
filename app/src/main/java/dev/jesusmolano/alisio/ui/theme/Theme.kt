@@ -50,6 +50,13 @@ val LocalHomePlate = staticCompositionLocalOf { HomePlate(AlisioTokens.Plate, Al
 data class HomePlate(val fill: Color, val secondary: Color)
 
 /**
+ * La calma de la escena Noche (`core/scene`): los iconos de app se pintan sin color (`AppIcon`).
+ * `MainActivity` la fija para toda la actividad; los ajustes la vuelven a apagar, porque allí los
+ * colores se eligen mirándolos. Es un filtro al pintar: no toca el estilo ni la caché de iconos.
+ */
+val LocalCalm = staticCompositionLocalOf { false }
+
+/**
  * Tokens de docs/DISENO.md §2 que Material 3 no tiene con ese nombre. Ninguna pantalla define
  * colores, alfas, márgenes, radios ni tamaños de letra propios: se cambian aquí.
  */

@@ -1,0 +1,223 @@
+package dev.jesusmolano.alisio.feature.settings
+
+import android.widget.Toast
+import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.scene.CAR_DOCK_MAX
+import dev.jesusmolano.alisio.core.scene.SceneKind
+import dev.jesusmolano.alisio.data.settings.Prefs
+import dev.jesusmolano.alisio.feature.home.HomeViewModel
+import dev.jesusmolano.alisio.feature.home.icon
+import dev.jesusmolano.alisio.ui.components.AlisioSheet
+import dev.jesusmolano.alisio.ui.components.AppIcon
+import dev.jesusmolano.alisio.ui.components.AppPickerSheet
+import dev.jesusmolano.alisio.ui.components.ChoiceRow
+import dev.jesusmolano.alisio.ui.components.ItemRow
+import dev.jesusmolano.alisio.ui.components.Note
+import dev.jesusmolano.alisio.ui.components.PreviewChoice
+import dev.jesusmolano.alisio.ui.components.SectionLabel
+import dev.jesusmolano.alisio.ui.components.SheetTitle
+import dev.jesusmolano.alisio.ui.components.VectorTileIcon
+import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
+import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+
+// El dibujo de cada tesela de la vista previa: la escena se ve en la miniatura de arriba.
+private val SceneTileIcon = 40.dp
+
+/** Las escenas encendidas, por su nombre (recursos de texto): el resumen de la portada. */
+internal fun sceneNames(prefs: Prefs): List<Int> = listOfNotNull(R.string.settings_scene_car.takeIf { prefs.sceneCar })
+
+/**
+ * Escenas: el Inicio se adapta al coche al volver a él (`core/scene`). Todas vienen apagadas y cada
+ * una dice qué usa. Arriba, las teselas cambian solo lo que enseña la miniatura: así se ve cada
+ * escena sin esperar a que ocurra.
+ *
+ * @param preview la escena que enseña la miniatura; `null` es el Inicio de siempre.
+ * @param onPreview elige otra escena para la miniatura. No guarda nada.
+ */
+@Composable
+internal fun ScenesPage(
+    context: SettingsContext,
+    home: HomeViewModel,
+    preview: SceneKind?,
+    onPreview: (SceneKind?) -> Unit
+) {
+    val prefs = context.prefs
+    val settings = context.settings
+
+    Note(stringResource(R.string.settings_scenes_hint))
+    Spacer(Modifier.height(8.dp))
+    val kinds = listOf(null, SceneKind.CAR)
+    ChoiceRow(count = kinds.size) { tile ->
+        kinds.forEach { kind ->
+            PreviewChoice(
+                label = stringResource(kind?.title() ?: R.string.settings_scene_preview_normal),
+                selected = preview == kind,
+                onClick = { onPreview(kind) },
+                modifier = tile
+            ) { VectorTileIcon(kind?.icon() ?: R.drawable.ic_home, size = SceneTileIcon) }
+        }
+    }
+
+    SectionLabel(stringResource(R.string.settings_scene_car))
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_scene_car)),
+        leadingIcon = R.drawable.ic_car,
+        subtitle = stringResource(R.string.settings_scene_car_hint),
+        checked = prefs.sceneCar,
+        onClick = {
+            // Al encenderla, la miniatura la enseña: se ve lo que se acaba de pedir.
+            if (!prefs.sceneCar) onPreview(SceneKind.CAR)
+            settings.toggleSceneCar()
+        }
+    )
+    CarDeviceRow(context, home)
+    CarApps(context, home)
+}
+
+/** El nombre de cada escena: el de su tesela y el de su grupo. */
+@StringRes
+private fun SceneKind.title(): Int = when (this) {
+    SceneKind.CAR -> R.string.settings_scene_car
+    SceneKind.NIGHT -> R.string.settings_scene_night
+    SceneKind.HEADPHONES -> R.string.settings_scene_headphones
+}
+
+/**
+ * El coche, elegido entre los dispositivos de audio enlazados (no se adivina por la clase del
+ * dispositivo). Se guarda su dirección; si ya no está enlazado, su nombre lo dice.
+ */
+@Composable
+private fun CarDeviceRow(context: SettingsContext, home: HomeViewModel) {
+    val prefs = context.prefs
+    val access = context.access
+    var choosing by remember { mutableStateOf(false) }
+    // Se leen al entrar y al conceder el permiso: los enlazados no cambian mientras se mira la página.
+    val paired = remember(access.bluetooth, choosing) { home.pairedAudio() }
+    val chosenName = prefs.carDeviceName ?: prefs.carDevice
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_car_device)),
+        leadingIcon = R.drawable.ic_bluetooth,
+        subtitle =
+            when {
+                !access.bluetooth -> stringResource(R.string.settings_car_device_permission)
+
+                chosenName == null -> stringResource(R.string.settings_car_device_none)
+
+                paired.none { it.address == prefs.carDevice } ->
+                    stringResource(R.string.settings_car_device_missing, chosenName)
+
+                else -> chosenName
+            },
+        subtitleLines = 2,
+        trailing = if (access.bluetooth) null else stringResource(R.string.settings_allow),
+        onClick = { if (access.bluetooth) choosing = true else access.onBluetooth() }
+    )
+    if (choosing) {
+        AlisioSheet(onDismiss = { choosing = false }, expanded = false) {
+            SheetTitle(stringResource(R.string.settings_car_device))
+            Column(Modifier.padding(horizontal = AlisioTokens.Outset)) {
+                if (paired.isEmpty()) Note(stringResource(R.string.settings_car_devices_empty))
+                paired.forEach { device ->
+                    ItemRow(
+                        title = AnnotatedString(device.name),
+                        leadingIcon = R.drawable.ic_bluetooth,
+                        selected = device.address == prefs.carDevice,
+                        onClick = {
+                            context.settings.setCarDevice(device.address, device.name)
+                            choosing = false
+                        }
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/**
+ * El dock del coche: las apps elegidas a la vista (tocar una la quita) y una tesela para añadir,
+ * hasta [CAR_DOCK_MAX]. Sin elegir, el Inicio pone Maps y la música; la nota lo dice.
+ */
+@Composable
+private fun CarApps(context: SettingsContext, home: HomeViewModel) {
+    val prefs = context.prefs
+    val settings = context.settings
+    val android = LocalContext.current
+    val view = LocalView.current
+    var picking by remember { mutableStateOf(false) }
+    val byKey = remember(context.apps) { context.apps.associateBy { it.key.toString() } }
+    val chosen = prefs.carApps.mapNotNull(byKey::get)
+    val musicPackages = remember { home.musicPackages() }
+    val full = stringResource(R.string.settings_car_apps_full)
+
+    SectionLabel(stringResource(R.string.settings_car_apps))
+    Note(stringResource(R.string.settings_car_apps_hint))
+    AppGrid(Modifier.padding(top = 8.dp)) {
+        chosen.forEach { app ->
+            AppTile(
+                label = app.label,
+                description = stringResource(R.string.settings_car_apps_remove, app.label),
+                interaction = Modifier.clickable(role = Role.Button) { settings.toggleCarApp(app.key.toString()) }
+            ) {
+                Box(Modifier.size(AlisioTokens.DockIconSize)) {
+                    AppIcon(app.icon, AlisioTokens.DockIconSize)
+                    RemoveBadge(Modifier.align(Alignment.TopEnd))
+                }
+            }
+        }
+        if (chosen.size < CAR_DOCK_MAX) {
+            AppTile(
+                label = stringResource(R.string.settings_car_apps_add),
+                description = stringResource(R.string.settings_car_apps),
+                interaction = Modifier.clickable(role = Role.Button) { picking = true }
+            ) { VectorTileIcon(R.drawable.ic_add) }
+        }
+    }
+
+    if (picking) {
+        // Las de música primero: con Maps, son lo que más se usa al volante. El orden se fija al
+        // abrir la hoja para que una fila no salte bajo el dedo al marcarla.
+        val candidates =
+            remember(context.apps) {
+                context.apps.filterNot { it.hidden }.sortedByDescending { it.component.packageName in musicPackages }
+            }
+        AppPickerSheet(
+            title = stringResource(R.string.settings_car_apps),
+            items = candidates,
+            key = { it.key.toString() },
+            label = { it.label },
+            icon = { it.icon },
+            chosen = { it.key.toString() in prefs.carApps },
+            onPick = {
+                if (!settings.toggleCarApp(it.key.toString())) {
+                    AlisioHaptics.limit(view)
+                    Toast.makeText(android, full, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { picking = false },
+            multiple = true
+        )
+    }
+}
