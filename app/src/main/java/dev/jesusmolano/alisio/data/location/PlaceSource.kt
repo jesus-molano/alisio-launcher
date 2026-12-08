@@ -97,16 +97,19 @@ class PlaceSource(
         _precise.value = preciseGranted()
     }
 
-    /** El Inicio vuelve a verse: lee la ubicación si hace falta. No bloquea: el resultado llega por [here]. */
-    fun refresh() {
+    /**
+     * El Inicio vuelve a verse: lee la ubicación si hace falta. No bloquea: el resultado llega por [here].
+     * Devuelve la lectura en curso, para que Ahora pueda esperarla un rato; `null` si no lee nada.
+     */
+    fun refresh(): Job? {
         onPermissionChanged()
         if (!wanted.value || !_granted.value) {
             _here.value = null
-            return
+            return null
         }
         // Una lectura en curso ya traerá la ubicación de ahora.
-        if (reading?.isActive == true) return
-        reading =
+        reading?.takeIf { it.isActive }?.let { return it }
+        val job =
             scope.launch {
                 val location = read()
                 if (location == null) {
@@ -123,6 +126,8 @@ class PlaceSource(
                         at = clock.now()
                     )
             }
+        reading = job
+        return job
     }
 
     /** La celda para apuntar junto a una apertura hecha en [at]; `null` si no se sabe dónde está. */

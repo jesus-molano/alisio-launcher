@@ -152,7 +152,8 @@ class NearbyPlacesTest {
         val cell = placeCell(latitude, longitude)
         val query = overpassQuery(cell)
         assertTrue(query.startsWith("[out:json]"))
-        assertTrue(query.contains("around:$OVERPASS_RADIUS_METERS,"))
+        assertTrue(query.contains("around:520,"))
+        assertTrue(query.contains("[timeout:5]"))
         assertTrue(query.contains(String.format(Locale.ROOT, "%.5f", cell.centerLatitude)))
         assertFalse(query.contains("40.416775"))
         assertTrue(query.contains("^(cafe|fast_food|restaurant)$"))
@@ -175,7 +176,17 @@ class NearbyPlacesTest {
     @Test
     fun `el radio cubre 300 metros desde cualquier punto de la celda`() {
         // Media diagonal de una celda de 300 m: ~212 m.
-        assertTrue(OVERPASS_RADIUS_METERS >= NEARBY_MAX_METERS + PLACE_CELL_METERS * Math.sqrt(2.0) / 2)
+        assertTrue(
+            overpassRadiusMeters(NEARBY_MAX_METERS) >= NEARBY_MAX_METERS + PLACE_CELL_METERS * Math.sqrt(2.0) / 2
+        )
+    }
+
+    @Test
+    fun `el radio de las gasolineras cubre 500 metros desde cualquier punto de la celda`() {
+        val radius = overpassRadiusMeters(nearbyMaxMeters(NearbyKind.FUEL))
+        assertTrue(radius >= FUEL_MAX_METERS + PLACE_CELL_METERS * Math.sqrt(2.0) / 2)
+        val query = overpassQuery(placeCell(latitude, longitude), setOf(FUEL_AMENITY), FUEL_MAX_METERS)
+        assertTrue(query.contains("around:720,"))
     }
 
     // --- Respuesta de Overpass ---
@@ -228,23 +239,25 @@ class NearbyPlacesTest {
     fun `un elemento repetido sale una vez`() {
         val element =
             """{"type": "node", "id": 1, "lat": 40.0, "lon": -3.0, "tags": {"amenity": "cafe", "name": "A"}}"""
-        assertEquals(1, parseOverpass("""{"elements": [$element, $element]}""").size)
+        assertEquals(1, parseOverpass("""{"elements": [$element, $element]}""")!!.size)
     }
 
     @Test
     fun `un id grande de OSM se conserva entero`() {
         val json = """{"elements": [{"type": "node", "id": 11234567890, "lat": 1.0, "lon": 2.0,
             "tags": {"amenity": "cafe", "name": "A"}}]}"""
-        assertEquals("node/11234567890", parseOverpass(json).single().id)
+        assertEquals("node/11234567890", parseOverpass(json)!!.single().id)
     }
 
     @Test
-    fun `una respuesta rota o vacia no da sitios`() {
-        assertEquals(emptyList<NearbyPlace>(), parseOverpass(""))
-        assertEquals(emptyList<NearbyPlace>(), parseOverpass("<html>429 Too Many Requests</html>"))
-        assertEquals(emptyList<NearbyPlace>(), parseOverpass("""{"elements": "no"}"""))
-        assertEquals(emptyList<NearbyPlace>(), parseOverpass("""{"remark": "runtime error"}"""))
-        assertEquals(emptyList<NearbyPlace>(), parseOverpass("[]"))
+    fun `una respuesta rota no dice nada y una vacia no da sitios`() {
+        // Sin respuesta fiable: no se guarda y la celda se vuelve a preguntar.
+        assertNull(parseOverpass(""))
+        assertNull(parseOverpass("<html>429 Too Many Requests</html>"))
+        assertNull(parseOverpass("""{"elements": "no"}"""))
+        assertNull(parseOverpass("[]"))
+        // Overpass responde 200 con `remark` cuando la consulta pasa de su tiempo.
+        assertNull(parseOverpass("""{"elements": [], "remark": "runtime error: Query timed out"}"""))
         assertEquals(emptyList<NearbyPlace>(), parseOverpass("""{"elements": []}"""))
     }
 
@@ -256,7 +269,7 @@ class NearbyPlacesTest {
               {"type": "node", "id": 2, "lat": 40.41720, "lon": -3.70379, "tags": {"amenity": "restaurant", "name": "Cerca"}}
             ]}
         """.trimIndent()
-        val nearest = nearestPlace(parseOverpass(json), latitude, longitude, MealTime.DINNER)
+        val nearest = nearestPlace(parseOverpass(json)!!, latitude, longitude, MealTime.DINNER)
         assertEquals("Cerca", nearest?.place?.name)
         assertEquals(50, roundedMeters(nearest!!.meters))
     }

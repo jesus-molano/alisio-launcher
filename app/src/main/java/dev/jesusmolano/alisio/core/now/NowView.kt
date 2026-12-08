@@ -15,8 +15,13 @@ data class NowView<T>(val shown: Pair<NowSuggestion, T>?, val fresh: Boolean)
  *
  * Mientras la lectura no llegue a [freshFrom] se conserva la placa de [previous] tal cual, aunque
  * otra entrada (el historial, las sesiones multimedia) dé otra cosa con lo visto de antes: cambiarla
- * o quitarla movería el pie, y el cálculo nuevo podría deshacerlo al momento. Con la lectura al día,
- * el tic solo retira lo caducado ([stillSuggested]), nunca pone otra placa.
+ * o quitarla movería el pie, y el cálculo nuevo podría deshacerlo al momento. Sin [input] (en frío,
+ * sin apps o sin saber qué suena) también se espera: aún no se sabe qué proponer.
+ *
+ * El primer cálculo con la lectura al día pone la placa. Después, lo que llegue tarde (una ubicación
+ * lenta, una respuesta de Overpass, el tic de minuto) solo retira la placa ([stillSuggested]) o rehace
+ * la misma (regla y clave), nunca pone otra bajo el pulgar. Lo que hace el dueño ([owner]: descartar,
+ * olvidar, deshacer, cambiar el dock) sí puede poner otra: es la respuesta a su toque.
  */
 fun <T> nextNowView(
     previous: NowView<T>,
@@ -24,11 +29,15 @@ fun <T> nextNowView(
     input: NowInput?,
     generation: Int,
     freshFrom: Int,
-    at: Long
+    at: Long,
+    owner: Boolean = false
 ): NowView<T> {
-    if (generation < freshFrom) return NowView(previous.shown, fresh = false)
-    val shown = computed?.takeIf { (suggestion, _) -> input == null || stillSuggested(input, suggestion, at) }
-    return NowView(shown, fresh = true)
+    if (generation < freshFrom || input == null) return NowView(previous.shown, fresh = false)
+    val shown = computed?.takeIf { (suggestion, _) -> stillSuggested(input, suggestion, at) }
+    if (!previous.fresh || owner) return NowView(shown, fresh = true)
+    val before = previous.shown?.first ?: return NowView(null, fresh = true)
+    val same = shown?.takeIf { (suggestion, _) -> suggestion.rule == before.rule && suggestion.appKey == before.appKey }
+    return NowView(same, fresh = true)
 }
 
 /**

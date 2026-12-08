@@ -1,17 +1,15 @@
 package dev.jesusmolano.alisio.data.now
 
-import android.util.Log
 import dev.jesusmolano.alisio.core.now.NearbyKind
 import dev.jesusmolano.alisio.core.now.NearbyPlace
 import dev.jesusmolano.alisio.core.now.PlaceCell
+import dev.jesusmolano.alisio.core.now.nearbyMaxMeters
 import dev.jesusmolano.alisio.core.now.nearbyQueryAmenities
 import dev.jesusmolano.alisio.core.now.nearbyQueryDue
 import dev.jesusmolano.alisio.core.now.overpassQuery
 import dev.jesusmolano.alisio.core.now.parseOverpass
 import dev.jesusmolano.alisio.core.time.Clock
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
+import dev.jesusmolano.alisio.data.net.httpGetText
 import java.net.URLEncoder
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
@@ -26,7 +24,8 @@ private const val TAG = "NearbySource"
 private const val OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 
 // Corto: la placa ya enseña «Comer cerca» sin nombre mientras tanto, y un servidor lento no debe
-// dejar una conexión abierta mucho rato.
+// dejar una conexión abierta mucho rato. Algo más que el `timeout` de la consulta (`overpassQuery`),
+// para que llegue el aviso de Overpass antes de cortar.
 private const val HTTP_TIMEOUT_MILLIS = 6_000
 
 // Celdas guardadas como mucho: las de un día normal (casa, trabajo, algún sitio más) con holgura.
@@ -72,42 +71,22 @@ class NearbySource(private val clock: Clock, private val scope: CoroutineScope) 
         lastQueryAt = now
         scope.launch {
             try {
-                val body = get(overpassQuery(cell, nearbyQueryAmenities(kind))) ?: return@launch
-                cache[key] = NearbyAnswer(parseOverpass(body), clock.now())
-                _version.value++
+                val query = overpassQuery(cell, nearbyQueryAmenities(kind), nearbyMaxMeters(kind))
+                val url = "$OVERPASS_URL?data=" + URLEncoder.encode(query, Charsets.UTF_8.name())
+                // Leer el JSON también fuera del hilo principal: una respuesta de un barrio céntrico es grande.
+                val places =
+                    withContext(Dispatchers.IO) {
+                        httpGetText(url, TAG, "Overpass", HTTP_TIMEOUT_MILLIS)?.let(::parseOverpass)
+                    }
+                // Una respuesta sin datos fiables (aviso de Overpass, página de error) no se guarda: si se
+                // guardara, la celda quedaría una semana sin nombres. Se vuelve a preguntar tras la espera.
+                if (places != null) {
+                    cache[key] = NearbyAnswer(places, clock.now())
+                    _version.value++
+                }
             } finally {
                 querying = false
             }
-        }
-    }
-
-    /** Solo lo que lleva la URL sale del teléfono: ni cabeceras propias ni cookies. */
-    private suspend fun get(query: String): String? = withContext(Dispatchers.IO) {
-        val url = "$OVERPASS_URL?data=" + URLEncoder.encode(query, Charsets.UTF_8.name())
-        val connection =
-            try {
-                URL(url).openConnection() as HttpURLConnection
-            } catch (e: IOException) {
-                Log.w(TAG, "No se ha podido preparar la consulta", e)
-                return@withContext null
-            }
-        try {
-            connection.connectTimeout = HTTP_TIMEOUT_MILLIS
-            connection.readTimeout = HTTP_TIMEOUT_MILLIS
-            connection.useCaches = false
-            connection.setRequestProperty("Accept", "application/json")
-            if (connection.responseCode !in 200..299) {
-                // 429 o 504 cuando Overpass va cargado: se queda sin nombre hasta la próxima consulta.
-                Log.w(TAG, "Overpass ha respondido ${connection.responseCode}")
-                null
-            } else {
-                connection.inputStream.bufferedReader().use { it.readText() }
-            }
-        } catch (e: IOException) {
-            Log.i(TAG, "Sin respuesta de Overpass: ${e.message}")
-            null
-        } finally {
-            connection.disconnect()
         }
     }
 }

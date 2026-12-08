@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -53,19 +54,35 @@ class CallLogSource(
 
     private var reading: Job? = null
 
+    init {
+        // Los ajustes viven en la misma actividad que el Inicio: al volver de ellos no hay `onResume` que
+        // llame a [refresh]. Apagar la regla borra al momento las llamadas de memoria (y su placa), y
+        // encenderla las lee ya. Solo los cambios: la primera lectura es la de volver al Inicio.
+        scope.launch {
+            wanted.drop(1).collect { on ->
+                if (on) refresh() else _recent.value = RecentCalls(emptyList(), emptyMap())
+            }
+        }
+    }
+
     fun onPermissionChanged() {
         _granted.value = hasPermission()
     }
 
-    /** El Inicio vuelve a verse: relee las llamadas de las últimas horas si la regla lo pide. */
-    fun refresh() {
+    /**
+     * El Inicio vuelve a verse: relee las llamadas de las últimas horas si la regla lo pide. Devuelve
+     * la lectura en curso, para que Ahora pueda esperarla; `null` si no lee nada.
+     */
+    fun refresh(): Job? {
         onPermissionChanged()
         if (!wanted.value || !_granted.value) {
             _recent.value = RecentCalls(emptyList(), emptyMap())
-            return
+            return null
         }
-        if (reading?.isActive == true) return
-        reading = scope.launch { _recent.value = withContext(Dispatchers.IO) { read(clock.now()) } }
+        reading?.takeIf { it.isActive }?.let { return it }
+        val job = scope.launch { _recent.value = withContext(Dispatchers.IO) { read(clock.now()) } }
+        reading = job
+        return job
     }
 
     private fun read(now: Long): RecentCalls {

@@ -124,8 +124,10 @@ import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Hueco del dock listo para pintar: las claves ya son apps instaladas. */
 sealed interface DockSlot {
@@ -514,7 +516,8 @@ class HomeViewModel(
     // Lo que no es el historial ni el dock: las apps de Dev, lo olvidado, lo visto fuera de Alisio y
     // el sitio donde está el teléfono con lo que se suele abrir en cada uno. Cada lectura de `seen` es
     // un valor nuevo, aunque repita lo visto: es el pulso que recalcula la sugerencia con la hora de
-    // ahora al volver al Inicio. La ubicación llega después de esa lectura y vuelve a recalcular.
+    // ahora al volver al Inicio. Se escribe tras la ubicación y las llamadas ([refreshNow]); lo que
+    // llegue aún más tarde ya no cambia la placa por otra ([nextNowView]).
     private val learnedInput =
         combine(zones.assignments, forgotten.marks, seen, places.here, history.placedOpenings) {
                 assignments,
@@ -596,9 +599,10 @@ class HomeViewModel(
 
     // Las apps que atienden las sugerencias que no son una app (el mapa, el marcador), para su icono.
     // Se resuelven fuera del hilo principal al volver al Inicio: la predeterminada puede cambiar.
+    // `data class`: si no cambian, no vuelven a calcular Ahora ni a mirar si toca preguntar a Overpass.
     private val handlers = MutableStateFlow(NowHandlers(maps = null, dialer = null))
 
-    private class NowHandlers(val maps: String?, val dialer: String?)
+    private data class NowHandlers(val maps: String?, val dialer: String?)
 
     // «Sitios cercanos»: si está encendida, dónde se está, si el coche está conectado y cuándo llega
     // una respuesta nueva de Overpass. Qué se propone se decide con la hora del recálculo. El coche es
@@ -629,19 +633,48 @@ class HomeViewModel(
             }
         }
 
+    /**
+     * El dock del coche ya resuelto ([carDockKeys]): lo elegido o, si no queda nada instalado, Maps y
+     * la app de música. Vacío si ni eso: entonces el Inicio deja el dock de siempre. Una app oculta no
+     * sale, aunque se eligiera antes de ocultarla o sea Maps: el dock la sacaría a la vista sin huella.
+     * Va antes de [nowInputs], que lo usa.
+     */
+    val carDock: StateFlow<List<AppEntry>> =
+        combine(
+            appsRepository.apps,
+            settings.prefs.map { it?.carApps.orEmpty() }.distinctUntilChanged(),
+            musicApp
+        ) { apps, chosen, musicNow ->
+            val visible = apps.orEmpty().filterNot { it.hidden }
+            val byKey = visible.associateBy { it.key.toString() }
+            val maps = visible.firstOrNull { it.component.packageName == MAPS_PACKAGE }
+            carDockKeys(chosen, byKey.keys, maps?.key?.toString(), musicNow?.key?.toString()).mapNotNull(byKey::get)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    // Las claves del dock que se ve: con la escena Coche, el del coche (HomeScreen lo pone en su sitio)
+    // además del guardado. Ahora no propone lo que ya está a un toque en él.
+    private val visibleDockKeys =
+        combine(homeConfig.dock, _scene, carDock) { slots, scene, car ->
+            slots?.let {
+                val carKeys = if (scene?.kind == SceneKind.CAR) car.map { app -> app.key.toString() } else emptyList()
+                it.dockAppKeys() + carKeys
+            }
+        }
+
     private val nowInputs =
         combine(
-            homeConfig.dock,
+            visibleDockKeys,
             nowFeedback.feedback,
             bluetoothInput,
             learnedInput,
             combine(musicInput, nearbyInput, callInput, ::Triple)
-        ) { slots, feedback, bt, extras, (musicNow, nearbyRaw, calls) ->
-            NowInputs(slots, feedback, bt.first, bt.second, extras, musicNow, nearbyRaw, calls)
+        ) { dockKeys, feedback, bt, extras, (musicNow, nearbyRaw, calls) ->
+            NowInputs(dockKeys, feedback, bt.first, bt.second, extras, musicNow, nearbyRaw, calls)
         }
 
+    /** @param dockKeys las apps del dock que se ve ([visibleDockKeys]); `null` hasta leer el guardado. */
     private class NowInputs(
-        val slots: List<SlotConfig>?,
+        val dockKeys: Set<String>?,
         val feedback: Map<Pair<NowRule, String>, NowFeedback>,
         val bluetooth: ConnectedAudio?,
         val bluetoothOpenings: Map<String, Map<String, Int>>,
@@ -696,6 +729,9 @@ class HomeViewModel(
             nearbyInput.collect { raw ->
                 val here = raw.here?.takeIf { raw.on && it.precise } ?: return@collect
                 val now = clock.now()
+                // El coche o los auriculares también pasan por aquí con el Inicio sin verse, y `here` no
+                // caduca sola: una celda de hace horas preguntaría por otro sitio y gastaría la consulta.
+                if (now - here.at !in 0..NEARBY_HERE_MAX_AGE_MILLIS) return@collect
                 val zone = ZoneId.systemDefault()
                 val kind = nearbyKind(now, zone, here.cell, homeCell(now, zone, history.placedOpenings.value), raw.car)
                 if (kind != null) nearby.fetchIfDue(here.cell, kind, zone)
@@ -707,12 +743,21 @@ class HomeViewModel(
      * La sugerencia calculada, con lo que la ha dado: [input] sirve para ver con el tic de minuto si
      * ha caducado. [generation] es la lectura de lo visto fuera de Alisio con la que se calculó. La
      * app es `null` en lo que no es una app (un sitio cercano, una llamada) si no hay mapa o marcador.
+     * [owner] reúne lo que solo cambia con un toque del dueño (descartes, olvidos, el dock que se ve):
+     * si cambia, la placa puede pasar a otra sugerencia con el Inicio a la vista ([nextNowView]).
      */
-    private class NowComputed(val input: NowInput?, val shown: Pair<NowSuggestion, AppEntry?>?, val generation: Int)
+    private class NowComputed(
+        val input: NowInput?,
+        val shown: Pair<NowSuggestion, AppEntry?>?,
+        val generation: Int,
+        val owner: Any?
+    )
 
     // A partir de qué lectura de `seen` vale la sugerencia: al salir del Inicio pasa a la siguiente,
-    // y hasta que llega la placa espera invisible (NowView.fresh).
-    private val nowFreshFrom = MutableStateFlow(0)
+    // y hasta que llega la placa espera invisible (NowView.fresh). Empieza en 1, la lectura del primer
+    // refreshNow de onResume: en frío, lo calculado sin lo visto fuera, sin ubicación ni llamadas, no
+    // se enseña para cambiar al momento.
+    private val nowFreshFrom = MutableStateFlow(1)
 
     // La hora de cada minuto en punto, solo con el Inicio a la vista ([onHomeStarted]); 0 sin tic.
     private val nowClock = MutableStateFlow(0L)
@@ -721,9 +766,12 @@ class HomeViewModel(
     private val nowComputed =
         combine(appsRepository.apps, history.openings, nowInputs) { apps, openings, inputs ->
             val generation = inputs.extras.generation
-            val slots = inputs.slots
+            val dockKeys = inputs.dockKeys
             val sound = inputs.music
-            if (apps == null || slots == null || sound == null) return@combine NowComputed(null, null, generation)
+            val owner = Triple(inputs.feedback, inputs.extras.forgotten, dockKeys)
+            if (apps == null || dockKeys == null || sound == null) {
+                return@combine NowComputed(null, null, generation, owner)
+            }
             // Las sesiones dicen el paquete; se tapan todas sus copias (perfil de trabajo, Carpeta segura).
             val keysByPackage = apps.groupBy({ it.component.packageName }, { it.key.toString() })
             val heard = sound.media
@@ -731,7 +779,6 @@ class HomeViewModel(
             // una en pausa por Bienestar digital ni una que el sistema pide no sugerir (docs/IDEAS.md §2.8).
             val shown = apps.filterNot { it.hidden || it.suspended || it.hideFromSuggestions }
             val byKey = shown.associateBy { it.key.toString() }
-            val dockKeys = slots.dockAppKeys()
             val nowMillis = clock.now()
             val zone = ZoneId.systemDefault()
             val input =
@@ -789,24 +836,31 @@ class HomeViewModel(
                         else -> byKey[suggestion.appKey]?.let { suggestion to it }
                     }
                 }
-            NowComputed(input, result, generation)
+            NowComputed(input, result, generation, owner)
         }
 
     /**
      * La sugerencia de Ahora con su app ([NowView.shown]), o `null` si ninguna regla tiene nada que
-     * proponer. Se recalcula al volver al Inicio y al cambiar lo que la alimenta (también al conectar
-     * o desconectar un dispositivo de audio Bluetooth). Con el Inicio a la vista, el tic de minuto
-     * solo la retira cuando caduca, y al volver la placa de antes espera sin cambiar ([nextNowView]).
+     * proponer. Se recalcula al volver al Inicio y al cambiar lo que la alimenta. Con el Inicio a la
+     * vista, lo que cambia sin un toque del dueño (el tic de minuto, un dispositivo Bluetooth, una
+     * respuesta de Overpass) solo retira la placa o rehace la misma, y al volver la placa de antes
+     * espera sin cambiar ([nextNowView]).
      *
-     * También `null` mientras no se sepa qué suena: en frío, proponer antes de escuchar las sesiones
+     * También espera mientras no se sepa qué suena: en frío, proponer antes de escuchar las sesiones
      * sacaría la app que ya suena y la placa se iría al instante.
      */
     val now: StateFlow<NowView<AppEntry?>> =
         combine(nowComputed, nowClock, nowFreshFrom) { computed, at, freshFrom -> Triple(computed, at, freshFrom) }
-            .scan(NowView<AppEntry?>(null, fresh = true)) { previous, (computed, at, freshFrom) ->
-                nextNowView(previous, computed.shown, computed.input, computed.generation, freshFrom, at)
-            }.distinctUntilChanged()
-            .stateIn(viewModelScope, SharingStarted.Eagerly, NowView(null, fresh = true))
+            .scan(Pair<NowView<AppEntry?>, Any?>(NowView(null, fresh = false), NO_OWNER)) {
+                    (previous, owner),
+                    (computed, at, freshFrom)
+                ->
+                val byOwner = computed.owner != owner
+                nextNowView(previous, computed.shown, computed.input, computed.generation, freshFrom, at, byOwner) to
+                    computed.owner
+            }.map { it.first }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.Eagerly, NowView(null, fresh = false))
 
     // Si el tic de minuto sirve de algo: hay placa de sugerencia y el Inicio la enseña, igual que
     // HomeScreen (Ahora encendido y, con «En curso» encendido, nada en curso delante).
@@ -819,23 +873,38 @@ class HomeViewModel(
      * El Inicio vuelve a estar a la vista: se recalcula la sugerencia para la hora de ahora, el
      * historial mueve su límite de 90 días y se mira qué se ha abierto fuera de Alisio mientras tanto.
      * La sugerencia se recalcula al llegar esa lectura, no antes: con la de antes saldría un momento
-     * la app que se acaba de abrir desde una notificación.
+     * la app que se acaba de abrir desde una notificación. La lectura se da por hecha tras la
+     * ubicación, las llamadas y las apps de mapa y marcador (como mucho [NOW_READS_WAIT_MILLIS]): si
+     * no, la placa cambiaría por otra bajo el pulgar al llegar cada una.
      */
     fun refreshNow() {
         history.refresh()
         val generation = ++seenRequests
         refreshScene()
-        // Solo lee la ubicación si una regla encendida la necesita; llega después y recalcula Ahora.
-        places.refresh()
+        // Solo lee la ubicación si una regla encendida la necesita.
+        val place = places.refresh()
         // El registro de llamadas, igual: solo con su regla encendida y solo ahora, al volver.
-        callLog.refresh()
-        viewModelScope.launch {
-            handlers.value =
-                withContext(Dispatchers.IO) { NowHandlers(systemApps.mapsPackage(), systemApps.dialerPackage()) }
-        }
+        val calls = callLog.refresh()
+        // El mapa y el marcador solo los usan «Sitios cercanos» y «Devolver llamadas»: apagadas, no se
+        // pregunta al sistema en cada vuelta.
+        val prefs = settings.prefs.value
+        val handlersWanted = prefs != null && prefs.nowEnabled && (prefs.nowNearby || prefs.nowCallBack)
+        val resolving =
+            if (handlersWanted) {
+                viewModelScope.launch {
+                    handlers.value =
+                        withContext(Dispatchers.IO) {
+                            NowHandlers(systemApps.mapsPackage(), systemApps.dialerPackage())
+                        }
+                }
+            } else {
+                null
+            }
         viewModelScope.launch {
             // Sin acceso a uso vuelve vacío sin esperar: la placa no se retrasa.
             val byPackage = usageAccess.lastForeground(clock.now() - SEEN_WINDOW_MILLIS)
+            // Una ubicación que tarda más sigue llegando después, con la celda de antes mientras tanto.
+            withTimeoutOrNull(NOW_READS_WAIT_MILLIS) { listOfNotNull(place, calls, resolving).joinAll() }
             val apps = appsRepository.apps.value.orEmpty()
             val at =
                 apps.mapNotNull { app ->
@@ -892,21 +961,6 @@ class HomeViewModel(
 
     /** Los dispositivos de audio enlazados, para elegir el coche en los ajustes. */
     fun pairedAudio(): List<PairedAudio> = bluetoothAudio.paired()
-
-    /**
-     * El dock del coche ya resuelto ([carDockKeys]): lo elegido o, si no queda nada instalado, Maps y
-     * la app de música. Vacío si ni eso: entonces el Inicio deja el dock de siempre.
-     */
-    val carDock: StateFlow<List<AppEntry>> =
-        combine(
-            appsRepository.apps,
-            settings.prefs.map { it?.carApps.orEmpty() }.distinctUntilChanged(),
-            musicApp
-        ) { apps, chosen, musicNow ->
-            val byKey = apps.orEmpty().associateBy { it.key.toString() }
-            val maps = apps.orEmpty().firstOrNull { it.component.packageName == MAPS_PACKAGE }
-            carDockKeys(chosen, byKey.keys, maps?.key?.toString(), musicNow?.key?.toString()).mapNotNull(byKey::get)
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
      * El Inicio se ve (`onStart`): un tic cada minuto en punto retira la sugerencia que caduque con
@@ -1177,6 +1231,17 @@ class HomeViewModel(
 
         // Google Maps: con la música, el dock del coche cuando no se ha elegido nada.
         private const val MAPS_PACKAGE = "com.google.android.apps.maps"
+
+        // Cuánto vale la ubicación leída al volver al Inicio para preguntar a Overpass: lo mismo que
+        // para apuntarla junto a una apertura (`PlaceSource`).
+        private const val NEARBY_HERE_MAX_AGE_MILLIS = 15 * 60 * 1_000L
+
+        // Lo que se espera a la ubicación y a las llamadas antes de enseñar Ahora al volver. Lo que
+        // tarde más ya no cambia la placa por otra (nextNowView).
+        private const val NOW_READS_WAIT_MILLIS = 1_500L
+
+        // Lo que el dueño ha tocado antes del primer cálculo: nada, distinto de cualquier valor real.
+        private val NO_OWNER = Any()
     }
 }
 

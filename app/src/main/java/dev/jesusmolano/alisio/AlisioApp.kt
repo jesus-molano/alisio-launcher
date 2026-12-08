@@ -52,6 +52,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
@@ -176,6 +177,20 @@ class AppContainer(context: Context) {
             settings.prefs.filterNotNull().map { it.nowPlace }.distinctUntilChanged().collect { on ->
                 if (!on) launchHistory.clearPlaces()
             }
+        }
+        // Sin permiso de ubicación (retirado en los ajustes del sistema, o una copia que la trae
+        // encendida) la regla se apaga de verdad, no solo en la fila: si no, al conceder la ubicación
+        // para otra cosa (el tiempo, «Sitios cercanos») volvería a guardar celdas sin que el dueño la
+        // encienda. Apagarla borra además las celdas guardadas (el colector de arriba).
+        appScope.launch {
+            combine(
+                places.granted,
+                settings.prefs.filterNotNull().map {
+                    it.nowPlace
+                }
+            ) { granted, on -> on && !granted }
+                .distinctUntilChanged()
+                .collect { orphan -> if (orphan) settings.setNowPlace(false) }
         }
     }
 

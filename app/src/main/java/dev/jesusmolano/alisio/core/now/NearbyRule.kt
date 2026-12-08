@@ -22,6 +22,9 @@ const val FUEL_AMENITY = "fuel"
  */
 const val FUEL_MAX_METERS = 500.0
 
+/** Hasta dónde vale un sitio de [kind]: lo que mide la placa y lo que cubre la consulta a Overpass. */
+fun nearbyMaxMeters(kind: NearbyKind): Double = if (kind == NearbyKind.FUEL) FUEL_MAX_METERS else NEARBY_MAX_METERS
+
 /** Un sitio cercano ya elegido, con la distancia redondeada que dice el motivo ([roundedMeters]). */
 data class NowSpot(val name: String, val latitude: Double, val longitude: Double, val meters: Int)
 
@@ -106,7 +109,7 @@ fun nowNearby(
     longitude: Double?,
     places: List<NearbyPlace>?
 ): NowNearby {
-    val maxMeters = if (kind == NearbyKind.FUEL) FUEL_MAX_METERS else NEARBY_MAX_METERS
+    val maxMeters = nearbyMaxMeters(kind)
     val nearest =
         if (latitude == null || longitude == null || places == null) {
             null

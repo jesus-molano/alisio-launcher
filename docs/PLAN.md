@@ -1107,6 +1107,13 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 - **Coche.** «Gasolinera cerca» cuenta como coche el dispositivo que se anuncia como tal (`ConnectedAudio.car`) o el elegido en la escena Coche (`carDevice`), aunque después se conecten unos auriculares.
 - **Por probar en el S26:** lo de E14a–c más: con Spotify en el reproductor, que «Sueles abrirla aquí» no lo proponga; con la escena Coche y el coche elegido (sin clase de coche), «Gasolinera cerca».
 
+**Revisión final de la fase 7** (8 de diciembre de 2026).
+
+- **Ahora no cambia bajo el pulgar.** `refreshNow` escribe la lectura numerada de `seen` después de la ubicación, el registro de llamadas y el mapa y marcador (`PlaceSource.refresh` y `CallLogSource.refresh` devuelven su `Job`), con un tope de 1,5 s (`NOW_READS_WAIT_MILLIS`). Lo que llegue más tarde (una ubicación lenta, Overpass, Bluetooth, el tic) solo retira la placa o rehace la misma regla y clave (`nextNowView`); otra placa solo sale por un toque del dueño: cambian los descartes, lo olvidado o el dock que se ve (`NowComputed.owner`). En frío se espera a la lectura 1 (`nowFreshFrom` empieza en 1) y, sin apps o sin saber qué suena, la placa espera invisible. Tests en `NowViewTest`.
+- **Sitios cercanos.** El tic retira «Comer cerca» al acabar la franja (`nearby()` vuelve a mirar `mealTimeAt`). Una respuesta de Overpass con `remark` o que no es JSON da `null` y no se guarda (antes dejaba la celda una semana sin nombres). El radio depende del tipo (`overpassRadiusMeters`: 520 m para comer, 720 m para gasolineras) y `[timeout:5]` queda por debajo de los 6 s de lectura. La petición usa `httpGetText` (con `timeoutMillis`) y el JSON se lee fuera del hilo principal. La consulta solo sale con una ubicación de menos de 15 min: el coche que conecta horas después ya no pregunta por la celda de la última visita al Inicio.
+- **Otras.** Apagar «Devolver llamadas» borra al momento las llamadas de memoria (y su placa); encenderla las lee ya. El mapa y el marcador solo se resuelven con «Sitios cercanos» o «Devolver llamadas» encendidas. Con la escena Coche, Ahora no propone lo que está en el dock del coche, y ese dock no enseña apps ocultas. «Sueles abrirla aquí» se apaga de verdad (y borra sus celdas) si falta el permiso de ubicación: ya no vuelve a guardar celdas al conceder la ubicación para otra cosa.
+- **Sin cambiar:** al apartar el reproductor sonando, si `media` deja de tapar la app antes de que `MusicStarter` apunte `playedAt`. No se ha visto; queda por mirar en el S26 si Ahora propone un momento la app que acaba de sonar.
+
 ## 12. Referencias
 
 - [LauncherApps](https://developer.android.com/reference/android/content/pm/LauncherApps): quién puede leer los accesos directos de otras apps.

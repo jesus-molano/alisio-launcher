@@ -73,20 +73,69 @@ class NowViewTest {
     }
 
     @Test
-    fun `sin entrada no hay nada que caduque`() {
-        assertEquals(NowView(gym, fresh = true), nextNowView(NowView(null, true), gym, null, 0, 0, now))
+    fun `sin entrada se espera sin enseñar nada`() {
+        // Sin apps o sin saber qué suena no se sabe qué proponer: la placa espera invisible.
+        val cold = NowView<String>(null, fresh = false)
+        assertEquals(cold, nextNowView(cold, null, null, 1, 1, now))
+        assertEquals(NowView(gym, fresh = false), nextNowView(NowView(gym, true), null, null, 1, 1, now))
+    }
+
+    @Test
+    fun `en frio no se enseña nada hasta la primera lectura`() {
+        // El ViewModel empieza esperando la lectura 1, la del primer refreshNow de onResume.
+        val cold = NowView<String>(null, fresh = false)
+        val early = nextNowView(cold, gym, input, generation = 0, freshFrom = 1, at = now)
+        assertEquals(cold, early)
+        assertEquals(NowView(gym, fresh = true), nextNowView(early, gym, input, 1, 1, now))
+    }
+
+    @Test
+    fun `una entrada tardia con la lectura al dia no cambia la placa por otra`() {
+        val shown = NowView(gym, fresh = true)
+        // Llega la ubicación tarde y otra regla tendría más prioridad: la placa no cambia por otra.
+        val other = suggest(input)!!.copy(rule = NowRule.PLACE, appKey = "news") to "news-app"
+        assertEquals(NowView<String>(null, fresh = true), nextNowView(shown, other, input, 2, 2, now))
+        // Sin placa, tampoco aparece una.
+        assertEquals(NowView<String>(null, fresh = true), nextNowView(NowView(null, true), gym, input, 2, 2, now))
+        // La misma regla y app sí se rehace (otro motivo, otro icono).
+        val updated = gym.first.copy(evidence = gym.first.evidence + 1) to "gym-app-2"
+        assertEquals(NowView(updated, fresh = true), nextNowView(shown, updated, input, 2, 2, now))
+    }
+
+    @Test
+    fun `lo que hace el dueño si pone otra placa`() {
+        // Descartar la de ahora deja ver la siguiente; deshacer la devuelve.
+        val other = suggest(input)!!.copy(appKey = "news") to "news-app"
+        val shown = NowView(gym, fresh = true)
+        val next = nextNowView(shown, other, input, 2, 2, now, owner = true)
+        assertEquals(NowView(other, fresh = true), next)
+        assertEquals(shown, nextNowView(next, gym, input, 2, 2, now, owner = true))
     }
 
     @Test
     fun `una sugerencia sin app se enseña y espera igual que las demas`() {
-        // «Comer cerca» sin app de mapas a la vista: lo que la acompaña es `null`.
-        val nearbyInput = input.copy(openings = emptyMap(), nearby = NowNearby(NearbyKind.FOOD, null))
+        // «Comer cerca» sin app de mapas a la vista: lo que la acompaña es `null`. A las 13:25, en la
+        // franja de comida.
+        val lunch = at(11, 13, 25)
+        val nearbyInput =
+            input.copy(now = lunch, openings = emptyMap(), nearby = NowNearby(NearbyKind.FOOD, null))
         val food: Pair<NowSuggestion, String?> = suggest(nearbyInput)!! to null
         assertEquals(NowRule.NEARBY, food.first.rule)
-        val shown = nextNowView(NowView<String?>(null, fresh = false), food, nearbyInput, 2, 2, now)
+        val shown = nextNowView(NowView<String?>(null, fresh = false), food, nearbyInput, 2, 2, lunch)
         assertEquals(NowView(food, fresh = true), shown)
-        assertEquals(NowView(food, fresh = false), nextNowView(shown, null, nearbyInput, 2, 3, now))
-        assertEquals(shown, nextNowView(shown, food, nearbyInput, 3, 3, now + 30 * minute))
+        assertEquals(NowView(food, fresh = false), nextNowView(shown, null, nearbyInput, 2, 3, lunch))
+        assertEquals(shown, nextNowView(shown, food, nearbyInput, 3, 3, lunch + 30 * minute))
+    }
+
+    @Test
+    fun `el tic retira comer cerca al acabar la franja`() {
+        val lunch = at(11, 15, 50)
+        val nearbyInput =
+            input.copy(now = lunch, openings = emptyMap(), nearby = NowNearby(NearbyKind.FOOD, null))
+        val food: Pair<NowSuggestion, String?> = suggest(nearbyInput)!! to null
+        val shown = NowView(food, fresh = true)
+        assertEquals(shown, nextNowView(shown, food, nearbyInput, 2, 2, at(11, 15, 59)))
+        assertEquals(NowView<String?>(null, fresh = true), nextNowView(shown, food, nearbyInput, 2, 2, at(11, 16, 0)))
     }
 
     @Test

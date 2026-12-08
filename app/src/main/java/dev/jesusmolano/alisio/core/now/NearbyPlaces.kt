@@ -9,6 +9,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.asin
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -111,20 +112,36 @@ fun roundedMeters(meters: Double): Int {
     return maxOf(ROUND_NEAR_METERS, (meters / step).roundToInt() * step)
 }
 
-/** Radio de búsqueda en Overpass: el de [NEARBY_MAX_METERS] más media diagonal de la celda. */
-const val OVERPASS_RADIUS_METERS = 520
+/**
+ * Radio de búsqueda en Overpass para sitios hasta [maxMeters] del teléfono: eso más media diagonal de
+ * la celda, porque se pregunta desde su centro y el teléfono puede estar en una esquina. Redondeado
+ * hacia arriba a 10 m.
+ */
+fun overpassRadiusMeters(maxMeters: Double): Int {
+    val radius = maxMeters + PLACE_CELL_METERS * sqrt(2.0) / 2
+    return (ceil(radius / RADIUS_STEP_METERS) * RADIUS_STEP_METERS).toInt()
+}
 
-private const val OVERPASS_TIMEOUT_SECONDS = 10
+private const val RADIUS_STEP_METERS = 10.0
+
+// Por debajo del tiempo de lectura HTTP de `NearbySource`: si Overpass no acaba a tiempo, responde él
+// con su aviso antes de que el teléfono corte la conexión.
+private const val OVERPASS_TIMEOUT_SECONDS = 5
 
 /**
- * La consulta de Overpass QL para los sitios de comer alrededor del centro de [cell]. Se manda el
- * centro de la celda y no la ubicación: el servidor sabe el barrio y no el portal. El radio cubre
- * [NEARBY_MAX_METERS] desde cualquier punto de la celda. `out center` da a las vías y relaciones
+ * La consulta de Overpass QL para los sitios alrededor del centro de [cell]. Se manda el centro de la
+ * celda y no la ubicación: el servidor sabe el barrio y no el portal. El radio cubre [maxMeters]
+ * desde cualquier punto de la celda ([overpassRadiusMeters]). `out center` da a las vías y relaciones
  * (un restaurante dibujado como edificio) un punto central con el que medir. Por defecto pide los
  * tipos de la comida, que incluyen los de la cena: una sola respuesta guardada vale para las dos.
  */
-fun overpassQuery(cell: PlaceCell, amenities: Set<String> = MealTime.LUNCH.amenities): String {
-    val around = "around:$OVERPASS_RADIUS_METERS,${format(cell.centerLatitude)},${format(cell.centerLongitude)}"
+fun overpassQuery(
+    cell: PlaceCell,
+    amenities: Set<String> = MealTime.LUNCH.amenities,
+    maxMeters: Double = NEARBY_MAX_METERS
+): String {
+    val radius = overpassRadiusMeters(maxMeters)
+    val around = "around:$radius,${format(cell.centerLatitude)},${format(cell.centerLongitude)}"
     val kinds = amenities.sorted().joinToString("|")
     return "[out:json][timeout:$OVERPASS_TIMEOUT_SECONDS];" +
         "nwr[\"amenity\"~\"^($kinds)$\"][\"name\"]($around);" +
@@ -136,16 +153,20 @@ private fun format(value: Double): String = String.format(Locale.ROOT, "%.5f", v
 
 /**
  * Lee la respuesta JSON de Overpass. Descarta lo que no sirve para la placa: sin nombre, sin
- * `amenity` o sin coordenadas (un nodo trae `lat`/`lon`; una vía o relación, `center`). Un texto que
- * no es JSON o sin `elements` da la lista vacía: sin datos no se sugiere nada.
+ * `amenity` o sin coordenadas (un nodo trae `lat`/`lon`; una vía o relación, `center`).
+ *
+ * Devuelve `null` si la respuesta no dice nada fiable: un texto que no es JSON (una página de error con
+ * 200), sin `elements`, o con `remark` (Overpass responde 200 con `elements` vacío y un `remark` cuando
+ * la consulta pasa de su `timeout`). Así quien la guarda no da la celda por consultada sin sitios.
  */
-fun parseOverpass(json: String): List<NearbyPlace> {
+fun parseOverpass(json: String): List<NearbyPlace>? {
     val root = try {
         parseJson(json) as? Map<*, *>
     } catch (_: JsonException) {
         null
-    } ?: return emptyList()
-    val elements = root["elements"] as? List<*> ?: return emptyList()
+    } ?: return null
+    if (root["remark"] != null) return null
+    val elements = root["elements"] as? List<*> ?: return null
     return elements
         .mapNotNull { item ->
             val element = item as? Map<*, *> ?: return@mapNotNull null

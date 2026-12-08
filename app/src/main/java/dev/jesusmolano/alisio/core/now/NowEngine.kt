@@ -247,6 +247,9 @@ private fun returnCall(input: NowInput): NowSuggestion? {
  */
 private fun nearby(input: NowInput): NowSuggestion? {
     val nearby = input.nearby ?: return null
+    // El tipo se decidió con la hora del cálculo; el tic de minuto ([stillSuggested]) vuelve a mirar
+    // la hora para retirar «Comer cerca» al acabar la franja con el Inicio a la vista.
+    if (nearby.kind == NearbyKind.FOOD && mealTimeAt(input.now, input.zone) == null) return null
     val key = nearby.kind.id
     val given = input.feedback[NowRule.NEARBY to key]
     if (given != null && input.now - given.lastDismissedAt in 0 until DISMISS_HIDE_MILLIS) return null
