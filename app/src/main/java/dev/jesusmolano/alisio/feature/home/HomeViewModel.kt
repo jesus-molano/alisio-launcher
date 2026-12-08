@@ -80,6 +80,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -217,14 +218,13 @@ class HomeViewModel(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     val musicPieceShown: StateFlow<Boolean> = run {
-        var hidden = mediaSessions.playingApps.value.isNotEmpty()
-        combine(
-            mediaSessions.watching,
-            mediaSessions.playingApps,
-            musicStarting,
-            media.map { it?.playerIsMusic == true }
-        ) { watching, playing, starting, musicShown ->
-            PieceInput(watching, playing.isNotEmpty(), starting, musicShown)
+        // El primer frame ya cuenta con la música en pausa a la vista: si no, la pieza saldría y se iría.
+        var hidden = mediaSessions.playingApps.value.isNotEmpty() || media.value?.playerIsMusic == true
+        // Todo sale de una sola instantánea, [media]: leer `watching` o `playingApps` de MediaSessions por
+        // separado podría juntarlos con un `playerIsMusic` viejo y enseñar la pieza un instante. Con
+        // `media == null` (aún sin datos) no se emite y se mantiene lo anterior.
+        combine(media.filterNotNull(), musicStarting) { m, starting ->
+            PieceInput(m.watching, m.playingApps.isNotEmpty(), starting, m.playerIsMusic)
         }
             .distinctUntilChanged()
             .transformLatest { (watching, playing, starting, musicShown) ->
