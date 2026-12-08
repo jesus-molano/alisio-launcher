@@ -614,6 +614,8 @@
     <string name="settings_inline_answers_sample">10 km en millas</string>
     <string name="settings_currency_rates">Cambio de divisas</string>
     <string name="settings_currency_rates_hint">Pide a frankfurter.dev los tipos del BCE, como mucho una vez al día. No envía lo que escribes. Sin red, usa los últimos con su fecha.</string>
+    <string name="settings_music_search">Música desde la barra</string>
+    <string name="settings_music_search_hint">«pon Godsmack» lo pone en tu app de música. Sin «pon», se ofrece si no hay otro resultado</string>
     <string name="settings_write_settings">Cambiar ajustes del sistema</string>
     <string name="settings_write_settings_hint">Para «brillo 40» y «rotación» en la barra</string>
     <string name="settings_write_settings_on">La barra cambia el brillo y el giro</string>
@@ -680,6 +682,9 @@
     <string name="settings_music_missing">La elegida ya no está: de momento, %1$s</string>
     <string name="search_music_title">Poner %1$s</string>
     <string name="search_music_hint">Sigue donde lo dejaste, sin abrirla</string>
+    <string name="search_music_play">Poner «%1$s» en %2$s</string>
+    <string name="search_music_play_hint">Lo busca en la app y lo pone</string>
+    <string name="search_music_in">Buscar en %1$s</string>
     <string name="welcome_step">%1$d de %2$d</string>
     <string name="welcome_skip">Saltar</string>
     <string name="welcome_start">Empezar</string>

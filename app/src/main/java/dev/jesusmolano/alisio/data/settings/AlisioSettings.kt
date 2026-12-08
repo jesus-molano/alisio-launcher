@@ -108,6 +108,8 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param currencyRates si la barra convierte divisas («50 usd en euros»). Es lo único de la barra que
  *   usa la red: pide los tipos del BCE a frankfurter.app, como mucho una vez al día. Apagado de serie
  *   (docs/PLAN.md §7), y sin [inlineAnswers] no hace nada.
+ * @param musicSearch si «pon godsmack» busca y pone eso en la app de música, y si se ofrece ponerlo
+ *   cuando la barra no encuentra nada. No usa la red de Alisio: lo hace la app de música.
  * @param searchOutputs cuándo enseña la barra sus salidas (el asistente, Web y Play Store).
  * @param drawInitial si dibujar una letra en una zona vacía del Inicio abre la app o la persona más
  *   usada con esa inicial.
@@ -165,6 +167,7 @@ data class Prefs(
     val naturalAgenda: Boolean = true,
     val inlineAnswers: Boolean = true,
     val currencyRates: Boolean = false,
+    val musicSearch: Boolean = true,
     val searchOutputs: SearchOutputs = SearchOutputs.WHILE_TYPING,
     // Apagado de serie: reconocer una letra abre una app al momento, y un arco o un deslizar curvo
     // podría tomarse por letra (IDEAS §0, que no se abra nada sin querer).
@@ -270,6 +273,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         naturalAgenda = stored[NATURAL_AGENDA] ?: true,
         inlineAnswers = stored[INLINE_ANSWERS] ?: true,
         currencyRates = stored[CURRENCY_RATES] ?: false,
+        musicSearch = stored[MUSIC_SEARCH] ?: true,
         searchOutputs = SearchOutputs.parse(stored[SEARCH_OUTPUTS]),
         drawInitial = stored[DRAW_INITIAL] ?: false,
         liveIcons = stored[LIVE_ICONS] ?: false,
@@ -475,6 +479,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     fun toggleInlineAnswers() = write { it[INLINE_ANSWERS] = !(it[INLINE_ANSWERS] ?: true) }
 
     fun toggleCurrencyRates() = write { it[CURRENCY_RATES] = !(it[CURRENCY_RATES] ?: false) }
+
+    fun toggleMusicSearch() = write { it[MUSIC_SEARCH] = !(it[MUSIC_SEARCH] ?: true) }
 
     fun setSearchOutputs(outputs: SearchOutputs) = write { it[SEARCH_OUTPUTS] = outputs.id }
 
@@ -695,6 +701,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val NATURAL_AGENDA = bool("natural_agenda")
         val INLINE_ANSWERS = bool("inline_answers")
         val CURRENCY_RATES = bool("currency_rates")
+        val MUSIC_SEARCH = bool("music_search")
         val SEARCH_OUTPUTS = text("search_outputs")
         val DRAW_INITIAL = bool("draw_initial")
         val LIVE_ICONS = bool("live_icons")

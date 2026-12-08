@@ -214,14 +214,28 @@ fun SearchScreen(
     val assistantIcon = remember(source, prefs.assistantPackage) { source.appIcon(prefs.assistantPackage) }
     val playIcon = remember(source) { source.appIcon(PLAY_STORE_PACKAGE) }
     val quickOptions =
-        remember(prefs.homeNotes, prefs.phoneCommands, prefs.naturalAgenda, prefs.inlineAnswers, prefs.currencyRates) {
+        remember(
+            prefs.homeNotes,
+            prefs.phoneCommands,
+            prefs.naturalAgenda,
+            prefs.inlineAnswers,
+            prefs.currencyRates,
+            prefs.musicSearch
+        ) {
             QuickOptions(
                 notes = prefs.homeNotes,
                 phone = prefs.phoneCommands,
                 agenda = prefs.naturalAgenda,
                 answers = prefs.inlineAnswers,
-                currency = prefs.currencyRates
+                currency = prefs.currencyRates,
+                musicSearch = prefs.musicSearch
             )
+        }
+    // Qué destinos de música saben poner lo pedido sin más (`MEDIA_PLAY_FROM_SEARCH`). Se pregunta una
+    // vez al abrir la barra, no en cada tecla; los demás abren su búsqueda.
+    val playsFromSearch =
+        remember(source.music) {
+            source.music.map { it.app.component.packageName }.filter { context.supportsPlayFromSearch(it) }.toSet()
         }
     val rates by viewModel.rates.collectAsStateWithLifecycle()
     // La fila de la agenda dice «hoy», «mañana» o «ya ha pasado» según la hora en que se leyó: con la
@@ -361,6 +375,27 @@ fun SearchScreen(
 
     fun copyCalculation(result: Calculation) = copyResult(result.copied)
 
+    // Las dos salidas de música pasan por la pausa de su app (`openMusic`). Si la app no sabe ponerlo
+    // directamente, o no lo atiende, al menos se abre su búsqueda.
+    fun playMusicSearch(quick: Quick.MusicSearch) {
+        val destination = quick.destinations.first()
+        val pkg = destination.app.component.packageName
+        val opened =
+            viewModel.openMusic(destination.app) {
+                (pkg in playsFromSearch && context.playFromSearch(pkg, quick.query)) ||
+                    context.searchMusicIn(destination.target, pkg, quick.query)
+            }
+        finish(opened, destination.app.label)
+    }
+
+    fun searchMusicIn(quick: Quick.MusicSearch, destination: MusicDestination) {
+        val pkg = destination.app.component.packageName
+        val opened = viewModel.openMusic(destination.app) {
+            context.searchMusicIn(destination.target, pkg, quick.query)
+        }
+        finish(opened, destination.app.label)
+    }
+
     // Nada de esto se guarda en el historial: el título y la etiqueta son texto del usuario.
     fun runAgenda(quick: Quick.Agenda) {
         when (val command = quick.command) {
@@ -418,6 +453,8 @@ fun SearchScreen(
 
             // Como el cálculo: Enter copia la cifra, sin miles.
             is Quick.Answer -> copyResult(context.answerText(quick.answer, quick.query).copied)
+
+            is Quick.MusicSearch -> playMusicSearch(quick)
 
             is Quick.Note -> {
                 viewModel.addNote(quick.text)
@@ -627,6 +664,7 @@ fun SearchScreen(
                         onAppMenu = onAppMenu,
                         onCopy = ::copyCalculation,
                         onQuick = ::runQuick,
+                        onMusicIn = ::searchMusicIn,
                         onFallback = ::fallback
                     ) { person -> PersonActions(person, ::channelsOf, whatsappIcon, ::contact) }
                 }
@@ -846,11 +884,12 @@ private fun LazyListScope.results(
     onAppMenu: (AppEntry) -> Unit,
     onCopy: (Calculation) -> Unit,
     onQuick: (Quick) -> Unit,
+    onMusicIn: (Quick.MusicSearch, MusicDestination) -> Unit,
     onFallback: (String) -> Unit,
     personActions: @Composable RowScope.(Person) -> Unit
 ) {
     val quick = state.quick
-    if (quick != null && state.quickFirst) quickRow(quick, onQuick)
+    if (quick != null && state.quickFirst) quickRow(quick, onQuick, onMusicIn)
     state.calculation?.let { result ->
         item(key = "calc") {
             ItemRow(
@@ -886,6 +925,12 @@ private fun LazyListScope.results(
                 stateDescription = enterState(),
                 onClick = { onFallback(state.query) }
             )
+        }
+    }
+    // Encima del respaldo y sin Enter: lo escrito puede ser una pregunta, no una canción.
+    state.musicOffer?.let { offer ->
+        item(key = "music-offer") {
+            MusicSearchRow(offer, enter = false, onPlay = { onQuick(offer) }, onSearchIn = { onMusicIn(offer, it) })
         }
     }
     state.sections.forEachIndexed { sectionIndex, (section, results) ->
@@ -956,7 +1001,7 @@ private fun LazyListScope.results(
             )
         }
         // Un evento débil cede Enter a la mejor sección, pero sigue a un toque justo detrás de ella.
-        if (sectionIndex == 0 && quick != null && !state.quickFirst) quickRow(quick, onQuick, enter = false)
+        if (sectionIndex == 0 && quick != null && !state.quickFirst) quickRow(quick, onQuick, onMusicIn, enter = false)
     }
 }
 
@@ -970,9 +1015,15 @@ private fun enterState(enter: Boolean = true): String? =
 
 /**
  * La fila de lo que lo escrito pide hacer (alarma, nota, orden, evento). Es un resultado único: no
- * lleva etiqueta de grupo. Solo un evento débil llega aquí sin [enter] (ver [SearchState.quickFirst]).
+ * lleva etiqueta de grupo. Solo un evento débil o una búsqueda de música que se llama como el mejor
+ * resultado («play store») llegan aquí sin [enter] (ver [SearchState.quickFirst]).
  */
-private fun LazyListScope.quickRow(quick: Quick, onQuick: (Quick) -> Unit, enter: Boolean = true) {
+private fun LazyListScope.quickRow(
+    quick: Quick,
+    onQuick: (Quick) -> Unit,
+    onMusicIn: (Quick.MusicSearch, MusicDestination) -> Unit,
+    enter: Boolean = true
+) {
     item(key = "quick") {
         val context = LocalContext.current
         when (quick) {
@@ -1029,6 +1080,9 @@ private fun LazyListScope.quickRow(quick: Quick, onQuick: (Quick) -> Unit, enter
             is Quick.Agenda -> AgendaRow(quick, enter = enter, onClick = { onQuick(quick) })
 
             is Quick.Answer -> AnswerRow(quick, onClick = { onQuick(quick) })
+
+            is Quick.MusicSearch ->
+                MusicSearchRow(quick, enter = enter, onPlay = { onQuick(quick) }, onSearchIn = { onMusicIn(quick, it) })
         }
     }
 }
@@ -1102,7 +1156,7 @@ private val ClipContent.icon: Int
             is ClipContent.Address -> R.drawable.ic_place
         }
 
-private val Target.title: String
+internal val Target.title: String
     get() =
         when (this) {
             is Target.App -> app.label

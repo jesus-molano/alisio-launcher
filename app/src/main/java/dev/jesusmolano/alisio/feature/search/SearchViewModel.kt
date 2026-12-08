@@ -1,6 +1,7 @@
 package dev.jesusmolano.alisio.feature.search
 
 import android.content.Context
+import android.os.Process
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -22,10 +23,14 @@ import dev.jesusmolano.alisio.core.calc.parseCurrencyQuery
 import dev.jesusmolano.alisio.core.calc.percentAnswer
 import dev.jesusmolano.alisio.core.command.PhoneCommand
 import dev.jesusmolano.alisio.core.command.isMusicCommand
+import dev.jesusmolano.alisio.core.command.musicSearchWins
+import dev.jesusmolano.alisio.core.command.parseMusicSearch
 import dev.jesusmolano.alisio.core.command.parsePhoneCommand
 import dev.jesusmolano.alisio.core.command.settingId
 import dev.jesusmolano.alisio.core.extras.ClockCommand
 import dev.jesusmolano.alisio.core.extras.parseClockCommand
+import dev.jesusmolano.alisio.core.media.MusicSearchTarget
+import dev.jesusmolano.alisio.core.media.musicOffer
 import dev.jesusmolano.alisio.core.notes.parseNoteCommand
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.MainChannel
@@ -136,7 +141,18 @@ sealed interface Quick {
 
     /** Una respuesta al momento («10 km en millas», «hora en tokio»); [query] es lo escrito. */
     class Answer(val answer: InlineAnswer, val query: String) : Quick
+
+    /**
+     * Buscar [query] en la app de música y ponerlo («pon godsmack»). Se pone en el primero de
+     * [destinations]; los demás se ofrecen como botones.
+     *
+     * @param wins si se queda Enter ([musicSearchWins]): «play store» deja Enter a la app Play Store.
+     */
+    class MusicSearch(val query: String, val destinations: List<MusicDestination>, val wins: Boolean) : Quick
 }
+
+/** Dónde se puede buscar música ([MusicSearchTarget]) y la app instalada que lo abre. */
+class MusicDestination(val target: MusicSearchTarget, val app: AppEntry)
 
 /**
  * Lo que pinta la barra.
@@ -148,6 +164,8 @@ sealed interface Quick {
  * @param recents apps abiertas hace menos; solo se enseñan con la barra vacía.
  * @param recentPeople personas contactadas hace menos; también solo con la barra vacía.
  * @param channel el canal pedido delante del nombre («wa laura»): va primero en cada persona.
+ * @param musicOffer poner lo escrito en la app de música cuando nada lo encuentra ([musicOffer]):
+ *   sale junto al respaldo, sin quitarle Enter.
  */
 class SearchState(
     val query: String = "",
@@ -157,15 +175,22 @@ class SearchState(
     val recents: List<AppEntry> = emptyList(),
     val recentPeople: List<Person> = emptyList(),
     val channel: Channel? = null,
-    val needsRates: Boolean = false
+    val needsRates: Boolean = false,
+    val musicOffer: Quick.MusicSearch? = null
 ) {
     /**
      * Si [quick] es lo que abre Enter: la alarma y el temporizador empiezan por su palabra, la nota
      * por «+» y las órdenes del teléfono y las respuestas al momento son la frase entera; todas son
-     * inequívocas. La agenda decide con [agendaTakesEnter].
+     * inequívocas. La agenda decide con [agendaTakesEnter] y la búsqueda de música con su `wins`.
      */
     val quickFirst: Boolean
-        get() = quick != null && (quick !is Quick.Agenda || agendaTakesEnter(quick.strong, sections.isNotEmpty()))
+        get() =
+            when (quick) {
+                null -> false
+                is Quick.Agenda -> agendaTakesEnter(quick.strong, sections.isNotEmpty())
+                is Quick.MusicSearch -> quick.wins
+                else -> true
+            }
 
     /** El resultado que abre Enter, si no hay cálculo ni manda [quick]. */
     val best: Result?
@@ -177,21 +202,25 @@ class SearchState(
 
 /**
  * Qué entiende la barra además de buscar, según los ajustes: notas, órdenes para el teléfono,
- * eventos o alarmas con nombre, respuestas al momento y, dentro de ellas, divisas (con red).
+ * eventos o alarmas con nombre, respuestas al momento y, dentro de ellas, divisas (con red), y
+ * poner música por búsqueda.
  */
 class QuickOptions(
     val notes: Boolean,
     val phone: Boolean,
     val agenda: Boolean,
     val answers: Boolean,
-    val currency: Boolean
+    val currency: Boolean,
+    val musicSearch: Boolean
 )
 
+/** @param music dónde buscar música, con la app de música por defecto delante ([musicDestinations]). */
 class SearchSource(
     val index: List<IndexItem<Target>>,
     val usage: Usage,
     val recents: List<AppEntry>,
-    val recentPeople: List<Person>
+    val recentPeople: List<Person>,
+    val music: List<MusicDestination>
 )
 
 class SearchViewModel(
@@ -292,6 +321,15 @@ class SearchViewModel(
             openingsByPerson(openings).mostRecentKeys().mapNotNull(byKey::get).take(RECENT_PEOPLE)
         }
 
+    // Del perfil principal, como la app de música por defecto (`MusicStarter.app`).
+    private val musicDestinations =
+        combine(appsRepository.apps, music.app) { apps, musicApp ->
+            musicDestinations(
+                apps.orEmpty().filter { it.user == Process.myUserHandle() },
+                musicApp?.component?.packageName
+            )
+        }
+
     /** Si hay permiso para leer la agenda; sin él, la barra ofrece concederlo. */
     val contactsGranted: StateFlow<Boolean> = contacts.granted
 
@@ -300,11 +338,11 @@ class SearchViewModel(
 
     /** Todo lo que hace falta para buscar; cambia al instalar apps o al abrir la barra, no al teclear. */
     val source: StateFlow<SearchSource> =
-        combine(index, usage, recents, recentPeople, ::SearchSource)
+        combine(index, usage, recents, recentPeople, musicDestinations, ::SearchSource)
             .stateIn(
                 viewModelScope,
                 SharingStarted.Eagerly,
-                SearchSource(emptyList(), Usage.NONE, emptyList(), emptyList())
+                SearchSource(emptyList(), Usage.NONE, emptyList(), emptyList(), emptyList())
             )
 
     /**
@@ -372,15 +410,42 @@ class SearchViewModel(
                 .withoutRepeated(repeated) { (it.item.payload as? Target.Setting)?.setting?.commandId }
                 .toSections(sectionOf = { sectionOf(it.item.payload) }, limitOf = Section::limit)
                 .map { (section, hits) -> section to hits.map { Result(it.item.payload, it.positions) } }
+        // La búsqueda de música va la última de la cadena: «pon wifi», «pon alarma 7» o «pon mañana 9
+        // dentista» ya son otra orden. Necesita las secciones para saber si deja Enter al mejor resultado.
+        val musicSearch =
+            if (calculation == null && quick == null) musicSearch(query, options, source, sections) else null
+        // Sin prefijo y sin nada más que enseñar, se ofrece igual, pero sin Enter (lo escrito puede ser
+        // una pregunta para el respaldo).
+        val offer =
+            if (calculation == null && quick == null && musicSearch == null) {
+                musicOffer(query, options.musicSearch, sections.isEmpty(), source.music.isNotEmpty())
+                    ?.let { Quick.MusicSearch(it, source.music, wins = false) }
+            } else {
+                null
+            }
         return SearchState(
             query,
             sections,
             calculation,
-            quick,
+            quick ?: musicSearch,
             source.recents,
             source.recentPeople,
-            needsRates = currency != null
+            needsRates = currency != null,
+            musicOffer = offer
         )
+    }
+
+    /** Lee «pon godsmack» si la opción está encendida y hay dónde ponerlo. */
+    private fun musicSearch(
+        query: String,
+        options: QuickOptions,
+        source: SearchSource,
+        sections: List<Pair<Section, List<Result>>>
+    ): Quick.MusicSearch? {
+        if (!options.musicSearch || source.music.isEmpty()) return null
+        val text = parseMusicSearch(query) { rest -> options.agenda && agenda(rest) != null } ?: return null
+        val bestTitle = sections.firstOrNull()?.second?.firstOrNull()?.target?.title
+        return Quick.MusicSearch(text, source.music, wins = musicSearchWins(query, bestTitle))
     }
 
     /**
@@ -437,6 +502,12 @@ class SearchViewModel(
     }
 
     private var musicJob: Job? = null
+
+    /**
+     * Abre la búsqueda de música en [app] con [action], pasando por su pausa ([LaunchPause.open]):
+     * «pon …» hacia YouTube espera lo mismo que abrir YouTube. No se apunta en el historial.
+     */
+    fun openMusic(app: AppEntry, action: () -> Boolean): Boolean = pause.open(app, action)
 
     /** Da una orden al teléfono y dice cómo ha ido. */
     suspend fun runPhone(command: PhoneCommand): PhoneResult = phone.run(command)
@@ -611,7 +682,8 @@ class SearchViewModel(
                         "crear evento", "create event", "recordatorio", "reminder", "lenguaje natural",
                         "natural language", "alarma con nombre", "alarm label", "respuestas rápidas",
                         "quick answers", "unidades", "units", "divisas", "currency", "cambio de moneda",
-                        "exchange rate"
+                        "exchange rate", "poner música", "play music", "buscar música", "music search",
+                        "canción", "song", "spotify", "youtube music"
                     )
                 ),
                 AlisioPage(

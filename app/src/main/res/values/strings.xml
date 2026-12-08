@@ -624,6 +624,9 @@
     <string name="settings_inline_answers_sample">10 km in miles</string>
     <string name="settings_currency_rates">Currency exchange</string>
     <string name="settings_currency_rates_hint">Asks frankfurter.dev for the ECB rates, at most once a day. It never sends what you type. Offline, it uses the last ones with their date.</string>
+    <string name="settings_music_search">Music from the bar</string>
+    <string name="settings_music_search_hint">“play Godsmack” plays it in your music app. Without “play”, it is offered when nothing else matches</string>
+    <string name="settings_music_search_sample" translatable="false">Godsmack</string>
     <string name="settings_write_settings">Change system settings</string>
     <string name="settings_write_settings_hint">For “brightness 40” and “rotation” in the bar</string>
     <string name="settings_write_settings_on">The bar changes brightness and rotation</string>
@@ -690,6 +693,9 @@
     <string name="settings_music_missing">The chosen one is gone: %1$s for now</string>
     <string name="search_music_title">Play %1$s</string>
     <string name="search_music_hint">Picks up where you left off, without opening it</string>
+    <string name="search_music_play">Play “%1$s” in %2$s</string>
+    <string name="search_music_play_hint">Searches it in the app and plays it</string>
+    <string name="search_music_in">Search in %1$s</string>
     <string name="welcome_step">%1$d of %2$d</string>
     <string name="welcome_skip">Skip</string>
     <string name="welcome_start">Get started</string>

@@ -54,6 +54,7 @@ import dev.jesusmolano.alisio.core.command.PhoneCommand
 import dev.jesusmolano.alisio.core.command.Switch
 import dev.jesusmolano.alisio.core.draw.LETTER_TEMPLATES
 import dev.jesusmolano.alisio.core.draw.initialOf
+import dev.jesusmolano.alisio.core.media.musicAppFor
 import dev.jesusmolano.alisio.core.people.MAX_FAVORITES
 import dev.jesusmolano.alisio.core.people.personKey
 import dev.jesusmolano.alisio.core.theme.AccentPhase
@@ -76,7 +77,9 @@ import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
 import dev.jesusmolano.alisio.feature.search.AgendaRow
 import dev.jesusmolano.alisio.feature.search.AnswerRow
 import dev.jesusmolano.alisio.feature.search.InlineAnswer
+import dev.jesusmolano.alisio.feature.search.MusicSearchRow
 import dev.jesusmolano.alisio.feature.search.Quick
+import dev.jesusmolano.alisio.feature.search.musicDestinations
 import dev.jesusmolano.alisio.feature.search.phoneHint
 import dev.jesusmolano.alisio.feature.search.phoneIcon
 import dev.jesusmolano.alisio.feature.search.phoneTitle
@@ -671,4 +674,35 @@ internal fun InlineAnswersOption(context: SettingsContext) {
         checked = prefs.currencyRates,
         onClick = { context.settings.toggleCurrencyRates() }
     )
+}
+
+/**
+ * «pon Godsmack» desde la barra. La vista previa es la fila tal como saldría, con la app de música por
+ * defecto delante y los botones de las demás; sin ninguna instalada no hay fila que enseñar.
+ */
+@Composable
+internal fun MusicSearchOption(context: SettingsContext) {
+    val prefs = context.prefs
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_music_search)),
+        leadingIcon = R.drawable.ic_music_note,
+        subtitle = stringResource(R.string.settings_music_search_hint),
+        subtitleLines = 3,
+        checked = prefs.musicSearch,
+        onClick = { context.settings.toggleMusicSearch() }
+    )
+    if (!prefs.musicSearch) return
+    val query = stringResource(R.string.settings_music_search_sample)
+    val sample =
+        remember(context.apps, prefs.musicApp, prefs.lastMusicApp, query) {
+            val installed = context.apps.map { it.component.packageName }.toSet()
+            musicDestinations(context.apps, musicAppFor(prefs.musicApp, prefs.lastMusicApp, installed))
+                .takeIf { it.isNotEmpty() }
+                ?.let { Quick.MusicSearch(query, it, wins = true) }
+        }
+    if (sample != null) {
+        Box(Modifier.clearAndSetSemantics {}) {
+            MusicSearchRow(sample, enter = true, onPlay = {}, onSearchIn = {})
+        }
+    }
 }

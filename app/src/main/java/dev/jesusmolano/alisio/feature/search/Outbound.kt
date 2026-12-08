@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CalendarContract
+import android.provider.MediaStore
 import android.util.Log
 import androidx.core.net.toUri
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
@@ -17,6 +18,8 @@ import dev.jesusmolano.alisio.core.agenda.end
 import dev.jesusmolano.alisio.core.extras.ClipContent
 import dev.jesusmolano.alisio.core.extras.ClockCommand
 import dev.jesusmolano.alisio.core.extras.detectClip
+import dev.jesusmolano.alisio.core.media.MusicSearchTarget
+import dev.jesusmolano.alisio.core.media.searchUrl
 import java.time.ZoneId
 
 private const val TAG = "Outbound"
@@ -140,6 +143,41 @@ internal fun Context.insertEvent(event: AgendaCommand.Event, zone: ZoneId): Bool
             .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end(zone).toInstant().toEpochMilli())
             .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, event.time == null)
     return open(intent, secret = true)
+}
+
+// El tipo de lo que se pide en `MEDIA_PLAY_FROM_SEARCH`: cualquier cosa (canción, artista, álbum),
+// lo que la propia app decida que encaja mejor.
+private const val ANY_MEDIA_FOCUS = "vnd.android.cursor.item/*"
+
+private fun playFromSearchIntent(packageName: String, query: String) =
+    Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+        .putExtra(SearchManager.QUERY, query)
+        .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, ANY_MEDIA_FOCUS)
+        .setPackage(packageName)
+
+/**
+ * Si [packageName] sabe poner directamente lo que se le pide (`MEDIA_PLAY_FROM_SEARCH`). No hace
+ * falta un `<queries>` para este intent: la app ya es visible por su icono de inicio, y la
+ * visibilidad es por paquete (docs/PLAN.md §11).
+ */
+internal fun Context.supportsPlayFromSearch(packageName: String): Boolean =
+    packageManager.queryIntentActivities(playFromSearchIntent(packageName, ""), 0).isNotEmpty()
+
+/**
+ * Pide a la app de música que busque [query] y lo ponga. La consulta es texto del usuario: el intent
+ * no se escribe en el registro.
+ */
+internal fun Context.playFromSearch(packageName: String, query: String): Boolean =
+    open(playFromSearchIntent(packageName, query), secret = true)
+
+/**
+ * Abre la búsqueda de [query] en la app de [target] por su dirección web ([searchUrl]); si la app no
+ * la atiende, la misma dirección en el navegador. Las dos llevan la consulta en la URI: con `secret`.
+ */
+internal fun Context.searchMusicIn(target: MusicSearchTarget, packageName: String, query: String): Boolean {
+    val uri = searchUrl(target, query).toUri()
+    return open(Intent(Intent.ACTION_VIEW, uri).setPackage(packageName), secret = true) ||
+        open(Intent(Intent.ACTION_VIEW, uri), secret = true)
 }
 
 /** La app de calendario, sin más. La usan la barra y lo que tienes hoy del Inicio. */

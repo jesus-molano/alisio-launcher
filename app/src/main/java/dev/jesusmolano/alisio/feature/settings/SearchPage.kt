@@ -141,6 +141,7 @@ internal fun SearchPage(context: SettingsContext, contacts: ContactsRepository) 
     PhoneCommandsOption(context)
     AgendaOption(context)
     InlineAnswersOption(context)
+    MusicSearchOption(context)
 
     when (picking) {
         SearchChoice.ASSISTANT -> {
