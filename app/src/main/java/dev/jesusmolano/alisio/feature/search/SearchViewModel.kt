@@ -22,6 +22,7 @@ import dev.jesusmolano.alisio.core.calc.convertUnits
 import dev.jesusmolano.alisio.core.calc.parseCurrencyQuery
 import dev.jesusmolano.alisio.core.calc.percentAnswer
 import dev.jesusmolano.alisio.core.command.PhoneCommand
+import dev.jesusmolano.alisio.core.command.hasMusicPrefix
 import dev.jesusmolano.alisio.core.command.isMusicCommand
 import dev.jesusmolano.alisio.core.command.musicSearchWins
 import dev.jesusmolano.alisio.core.command.parseMusicSearch
@@ -151,8 +152,13 @@ sealed interface Quick {
     class MusicSearch(val query: String, val destinations: List<MusicDestination>, val wins: Boolean) : Quick
 }
 
-/** Dónde se puede buscar música ([MusicSearchTarget]) y la app instalada que lo abre. */
-class MusicDestination(val target: MusicSearchTarget, val app: AppEntry)
+/**
+ * Dónde se puede buscar música ([MusicSearchTarget]) y la app instalada que lo abre.
+ *
+ * @param playsFromSearch si la app sabe poner directamente lo pedido (`MEDIA_PLAY_FROM_SEARCH`);
+ *   si no, se abre su búsqueda.
+ */
+class MusicDestination(val target: MusicSearchTarget, val app: AppEntry, val playsFromSearch: Boolean = false)
 
 /**
  * Lo que pinta la barra.
@@ -235,7 +241,8 @@ class SearchViewModel(
     private val phone: PhoneControls,
     private val music: MusicStarter,
     private val currencyRates: CurrencyRatesSource,
-    private val text: (Int) -> String
+    private val text: (Int) -> String,
+    private val playsFromSearch: (packageName: String) -> Boolean
 ) : ViewModel() {
     /** Los tipos de cambio guardados; la pantalla los pasa a [search] y vuelve a buscar si cambian. */
     val rates: StateFlow<DatedRates?> = currencyRates.rates
@@ -321,14 +328,15 @@ class SearchViewModel(
             openingsByPerson(openings).mostRecentKeys().mapNotNull(byKey::get).take(RECENT_PEOPLE)
         }
 
-    // Del perfil principal, como la app de música por defecto (`MusicStarter.app`).
+    // Del perfil principal, como la app de música por defecto (`MusicStarter.app`). Si cada destino
+    // sabe poner lo pedido se pregunta aquí, fuera del hilo principal: son consultas al sistema.
     private val musicDestinations =
         combine(appsRepository.apps, music.app) { apps, musicApp ->
             musicDestinations(
                 apps.orEmpty().filter { it.user == Process.myUserHandle() },
                 musicApp?.component?.packageName
-            )
-        }
+            ).map { MusicDestination(it.target, it.app, playsFromSearch(it.app.component.packageName)) }
+        }.flowOn(Dispatchers.Default)
 
     /** Si hay permiso para leer la agenda; sin él, la barra ofrece concederlo. */
     val contactsGranted: StateFlow<Boolean> = contacts.granted
@@ -410,15 +418,23 @@ class SearchViewModel(
                 .withoutRepeated(repeated) { (it.item.payload as? Target.Setting)?.setting?.commandId }
                 .toSections(sectionOf = { sectionOf(it.item.payload) }, limitOf = Section::limit)
                 .map { (section, hits) -> section to hits.map { Result(it.item.payload, it.positions) } }
-        // La búsqueda de música va la última de la cadena: «pon wifi», «pon alarma 7» o «pon mañana 9
-        // dentista» ya son otra orden. Necesita las secciones para saber si deja Enter al mejor resultado.
+        // La búsqueda de música va la última de la cadena: «pon wifi» o «pon alarma 7» ya son otra
+        // orden, y «pon mañana 9 dentista» lo suele tomar antes la agenda como evento «pon dentista».
+        // Necesita las secciones para saber si deja Enter al mejor resultado.
         val musicSearch =
             if (calculation == null && quick == null) musicSearch(query, options, source, sections) else null
         // Sin prefijo y sin nada más que enseñar, se ofrece igual, pero sin Enter (lo escrito puede ser
-        // una pregunta para el respaldo).
+        // una pregunta para el respaldo). Con prefijo, si `parseMusicSearch` la ha rechazado, es otra
+        // orden escrita a medias («pon alarma 7»), no música. Tampoco mientras se esperan los tipos de
+        // cambio: la fila sería la conversión en cuanto lleguen.
         val offer =
-            if (calculation == null && quick == null && musicSearch == null) {
-                musicOffer(query, options.musicSearch, sections.isEmpty(), source.music.isNotEmpty())
+            if (calculation == null && quick == null && musicSearch == null && currency == null) {
+                musicOffer(
+                    query,
+                    options.musicSearch,
+                    nothingElse = sections.isEmpty() && !hasMusicPrefix(query),
+                    hasDestination = source.music.isNotEmpty()
+                )
                     ?.let { Quick.MusicSearch(it, source.music, wins = false) }
             } else {
                 null
@@ -682,8 +698,8 @@ class SearchViewModel(
                         "crear evento", "create event", "recordatorio", "reminder", "lenguaje natural",
                         "natural language", "alarma con nombre", "alarm label", "respuestas rápidas",
                         "quick answers", "unidades", "units", "divisas", "currency", "cambio de moneda",
-                        "exchange rate", "poner música", "play music", "buscar música", "music search",
-                        "canción", "song", "spotify", "youtube music"
+                        // Sin nombres de apps ni «canción»: esta página saldría al buscar Spotify.
+                        "exchange rate", "poner música", "play music", "buscar música", "music search"
                     )
                 ),
                 AlisioPage(
@@ -732,7 +748,8 @@ class SearchViewModel(
                     container.music,
                     container.currencyRates,
                     // El contexto de la aplicación: sus recursos siguen el idioma actual del sistema.
-                    context::getString
+                    context::getString,
+                    context::supportsPlayFromSearch
                 )
             }
         }

@@ -1,6 +1,7 @@
 package dev.jesusmolano.alisio.feature.settings
 
 import android.graphics.Bitmap
+import android.os.Process
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -695,8 +696,11 @@ internal fun MusicSearchOption(context: SettingsContext) {
     val query = stringResource(R.string.settings_music_search_sample)
     val sample =
         remember(context.apps, prefs.musicApp, prefs.lastMusicApp, query) {
-            val installed = context.apps.map { it.component.packageName }.toSet()
-            musicDestinations(context.apps, musicAppFor(prefs.musicApp, prefs.lastMusicApp, installed))
+            // Del perfil principal, como la barra (`SearchViewModel`): con un perfil de trabajo saldría
+            // su icono con distintivo.
+            val apps = context.apps.filter { it.user == Process.myUserHandle() }
+            val installed = apps.map { it.component.packageName }.toSet()
+            musicDestinations(apps, musicAppFor(prefs.musicApp, prefs.lastMusicApp, installed))
                 .takeIf { it.isNotEmpty() }
                 ?.let { Quick.MusicSearch(query, it, wins = true) }
         }

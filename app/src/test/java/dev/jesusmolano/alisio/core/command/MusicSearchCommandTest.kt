@@ -14,6 +14,7 @@ class MusicSearchCommandTest {
         assertEquals("godsmack", parseMusicSearch("poner godsmack"))
         assertEquals("godsmack", parseMusicSearch("escucha godsmack"))
         assertEquals("godsmack", parseMusicSearch("escuchar godsmack"))
+        assertEquals("godsmack", parseMusicSearch("ponme godsmack"))
         assertEquals("Godsmack", parseMusicSearch("listen to Godsmack"))
         assertEquals("godsmack", parseMusicSearch("♪godsmack"))
     }
@@ -51,7 +52,7 @@ class MusicSearchCommandTest {
 
     @Test
     fun `sin prefijo o sin nada detras no es una busqueda`() {
-        listOf("godsmack", "", "   ", "pon", "pon ", "play", "♪", "♪  ", "ponme godsmack", "player", "playlist")
+        listOf("godsmack", "", "   ", "pon", "pon ", "ponme", "play", "♪", "♪  ", "ponmegodsmack", "player", "playlist")
             .forEach { assertNull(it, parseMusicSearch(it)) }
     }
 
@@ -134,9 +135,28 @@ class MusicSearchCommandTest {
     }
 
     @Test
+    fun `mientras se escribe el nombre de la app Enter sigue siendo de la app`() {
+        assertFalse(musicSearchWins("play sto", "Play Store"))
+        assertFalse(musicSearchWins("play s", "Play Store"))
+        assertFalse(musicSearchWins("Play  Gam", "Play Games"))
+        assertFalse(musicSearchWins("play store", "Play Store Beta"))
+    }
+
+    @Test
     fun `la busqueda gana si el mejor resultado se llama distinto o no hay`() {
         assertTrue(musicSearchWins("pon godsmack", null))
         assertTrue(musicSearchWins("pon godsmack", "Godsmack Fan App"))
-        assertTrue(musicSearchWins("play store", "Play Store Beta"))
+        assertTrue(musicSearchWins("pon godsmack", "Pon Pon"))
+        assertTrue(musicSearchWins("play store beta", "Play Store"))
+    }
+
+    @Test
+    fun `el prefijo se reconoce aunque la orden se ceda a otra parte`() {
+        listOf("pon alarma 7", "pon alarma para dos", "play wifi", "ponme algo", "♪").forEach {
+            assertTrue(it, hasMusicPrefix(it))
+        }
+        listOf("godsmack", "alarma 7", "player", "ponmegodsmack", "").forEach {
+            assertFalse(it, hasMusicPrefix(it))
+        }
     }
 }

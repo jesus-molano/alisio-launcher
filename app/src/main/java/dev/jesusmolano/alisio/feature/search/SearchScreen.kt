@@ -231,12 +231,6 @@ fun SearchScreen(
                 musicSearch = prefs.musicSearch
             )
         }
-    // Qué destinos de música saben poner lo pedido sin más (`MEDIA_PLAY_FROM_SEARCH`). Se pregunta una
-    // vez al abrir la barra, no en cada tecla; los demás abren su búsqueda.
-    val playsFromSearch =
-        remember(source.music) {
-            source.music.map { it.app.component.packageName }.filter { context.supportsPlayFromSearch(it) }.toSet()
-        }
     val rates by viewModel.rates.collectAsStateWithLifecycle()
     // La fila de la agenda dice «hoy», «mañana» o «ya ha pasado» según la hora en que se leyó: con la
     // barra abierta se vuelve a leer cada minuto para que no se quede atrás.
@@ -382,7 +376,7 @@ fun SearchScreen(
         val pkg = destination.app.component.packageName
         val opened =
             viewModel.openMusic(destination.app) {
-                (pkg in playsFromSearch && context.playFromSearch(pkg, quick.query)) ||
+                (destination.playsFromSearch && context.playFromSearch(pkg, quick.query)) ||
                     context.searchMusicIn(destination.target, pkg, quick.query)
             }
         finish(opened, destination.app.label)

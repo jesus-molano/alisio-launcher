@@ -7,7 +7,7 @@ import dev.jesusmolano.alisio.core.text.normalize
 // devolver la consulta con sus tildes y mayúsculas: llega a la app de música tal como se escribió.
 // «♪» va aparte porque no necesita espacio detrás.
 private val MUSIC_PREFIX =
-    Regex("""^\s*(?:(?:pon|poner|escuchar|escucha|play|listen\s+to)\s+|♪\s*)""", RegexOption.IGNORE_CASE)
+    Regex("""^\s*(?:(?:pon|ponme|poner|escuchar|escucha|play|listen\s+to)\s+|♪\s*)""", RegexOption.IGNORE_CASE)
 
 // Prefijo y «música» que [isMusicCommand] no recoge («♪ música», «escucha music»): también es
 // reanudar, no buscar la palabra «música».
@@ -47,14 +47,22 @@ fun parseMusicSearch(input: String, readsAsOther: (String) -> Boolean = { false 
 }
 
 /**
- * Si la búsqueda de música debe ganar al mejor resultado de la barra. No gana cuando ese resultado
- * se llama igual que todo lo escrito: «Play Store» es la app Play Store, no buscar «Store».
+ * Si lo escrito empieza por un prefijo de música («pon », «play », «♪»), aunque [parseMusicSearch]
+ * lo rechace. Sirve para no ofrecer como música una orden que se ha cedido a otra parte a propósito:
+ * «pon alarma 7» no se busca en la app de música.
+ */
+fun hasMusicPrefix(input: String): Boolean = MUSIC_PREFIX.containsMatchIn(input)
+
+/**
+ * Si la búsqueda de música debe ganar al mejor resultado de la barra. No gana cuando el nombre de
+ * ese resultado empieza por todo lo escrito: «Play Store» es la app Play Store, no buscar «Store»,
+ * y mientras se escribe («play sto») Enter tiene que seguir abriendo la app.
  *
  * @param bestTitle el nombre del mejor resultado; `null` si no hay ninguno.
  */
 fun musicSearchWins(input: String, bestTitle: String?): Boolean {
     if (bestTitle == null) return true
-    return comparable(input) != comparable(bestTitle)
+    return !comparable(bestTitle).startsWith(comparable(input))
 }
 
 // «pon la alarma a las 7» o «play the alarm» también piden el reloj: el artículo no cuenta.
