@@ -1026,7 +1026,11 @@ private fun ClockAndDate(
     val time = formatClock(now, prefs.clockFormat)
     val date = formatHomeDate(now)
     val noRipple = remember { MutableInteractionSource() }
-    val clock = AlisioTokens.Clock.scaled(AlisioTokens.clockScale(prefs.clockSize)).onWallpaper()
+    val clock =
+        AlisioTokens.Clock
+            .copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
+            .scaled(AlisioTokens.clockScale(prefs.clockSize))
+            .onWallpaper()
     val pieces = glancePieces(prefs, glance, now.toInstant().toEpochMilli(), music = music)
     Column(modifier) {
         ClockText(

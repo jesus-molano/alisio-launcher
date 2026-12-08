@@ -32,8 +32,10 @@ import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
 import dev.jesusmolano.alisio.core.theme.dayAccent
 import dev.jesusmolano.alisio.core.theme.daylight
+import dev.jesusmolano.alisio.core.theme.nightAccent
 import dev.jesusmolano.alisio.core.theme.sunMinutes
 import dev.jesusmolano.alisio.core.time.ClockSize
+import dev.jesusmolano.alisio.core.time.ClockWeight
 import java.time.ZonedDateTime
 
 /**
@@ -173,6 +175,16 @@ object AlisioTokens {
         ClockSize.SMALL -> 0.6f
         ClockSize.MEDIUM -> 0.8f
         ClockSize.LARGE -> 1f
+    }
+
+    /**
+     * El peso de letra de la hora del Inicio en cada grosor. Gruesa es SemiBold y no Bold: a 112 sp, con
+     * el interletrado negativo de [Clock], las cifras en Bold casi se tocan.
+     */
+    fun clockWeight(weight: ClockWeight): FontWeight = when (weight) {
+        ClockWeight.LIGHT -> FontWeight.Light
+        ClockWeight.REGULAR -> FontWeight.Normal
+        ClockWeight.BOLD -> FontWeight.SemiBold
     }
 
     // Radios (§2.3). No hay un quinto: los avatares van en círculo.
@@ -363,13 +375,19 @@ fun accentColor(index: Int, custom: Int?): Color = when {
 }
 
 /**
- * El color del día: el acento elegido de día y el de la paleta [nightIndex] de noche, con el paso
+ * El tono de la noche elegido: uno de [AlisioTokens.Accents] por su índice o, con [CUSTOM_ACCENT], el
+ * propio [custom], ya legible con el texto de los botones encima ([nightAccent]).
+ */
+fun nightAccentColor(index: Int, custom: Int?): Color =
+    Color(nightAccent(index, custom, AlisioTokens.Accents.map { it.toArgb() }, AlisioTokens.Background.toArgb()))
+
+/**
+ * El color del día: el acento elegido de día y [night] de noche ([nightAccentColor]), con el paso
  * suave de la salida y la puesta del sol de ese sitio ([daylight]). Sin coordenadas se calcula para
  * la zona horaria. Siempre legible con el texto de los botones encima.
  */
-fun dayAccentColor(day: Color, nightIndex: Int, now: ZonedDateTime, latitude: Double?, longitude: Double?): Color {
+fun dayAccentColor(day: Color, night: Color, now: ZonedDateTime, latitude: Double?, longitude: Double?): Color {
     val sun = sunMinutes(now.toLocalDate(), now.zone, latitude, longitude)
-    val night = AlisioTokens.Accents.getOrElse(nightIndex) { AlisioTokens.Accents.first() }
     val light = daylight(now.hour * 60 + now.minute, sun)
     return Color(dayAccent(day.toArgb(), night.toArgb(), light, AlisioTokens.Background.toArgb()))
 }

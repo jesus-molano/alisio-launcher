@@ -33,3 +33,17 @@ enum class ClockSize(val id: String) {
         fun parse(id: String?): ClockSize = entries.firstOrNull { it.id == id } ?: LARGE
     }
 }
+
+/**
+ * Grosor de la hora del Inicio. El de serie es la fina de docs/DISENO.md §2.1; el peso de letra de
+ * cada uno está en `AlisioTokens.clockWeight`.
+ */
+enum class ClockWeight(val id: String) {
+    LIGHT("light"),
+    REGULAR("regular"),
+    BOLD("bold");
+
+    companion object {
+        fun parse(id: String?): ClockWeight = entries.firstOrNull { it.id == id } ?: LIGHT
+    }
+}

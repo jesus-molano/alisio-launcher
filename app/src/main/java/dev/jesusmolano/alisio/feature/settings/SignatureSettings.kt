@@ -56,6 +56,7 @@ import dev.jesusmolano.alisio.core.draw.initialOf
 import dev.jesusmolano.alisio.core.people.MAX_FAVORITES
 import dev.jesusmolano.alisio.core.people.personKey
 import dev.jesusmolano.alisio.core.theme.AccentPhase
+import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.DAY_MINUTES
 import dev.jesusmolano.alisio.core.theme.accentPhase
 import dev.jesusmolano.alisio.core.theme.accentsDiffer
@@ -95,6 +96,7 @@ import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.accentColor
+import dev.jesusmolano.alisio.ui.theme.nightAccentColor
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -329,7 +331,8 @@ internal fun LiveIconChoices(context: SettingsContext) {
 }
 
 /**
- * El color del día: el interruptor y, encendido, el tono de la noche (los cuatro de la paleta) y la
+ * El color del día: el interruptor y, encendido, el tono de la noche (los cuatro de la paleta o uno
+ * propio, con el mismo editor que el acento: [CustomAccentEditor]) y la
  * franja de las 24 horas con el acento de cada tramo, la hora de ahora marcada y, debajo, la escala de
  * horas, qué tono manda ahora y hasta cuándo, y la salida y la puesta del sol de este sitio.
  */
@@ -354,11 +357,18 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
         remember(now.toLocalDate(), latitude, longitude) { sunMinutes(now.toLocalDate(), zone, latitude, longitude) }
     // El acento de día es el elegido arriba, sin el paso del día encima.
     val day = accentColorOf(prefs)
+    val customNight = prefs.customNightAccent
+    // Mientras se mueve un deslizador del tono propio, la franja pinta el del dedo, aún sin guardar.
+    val nightDraft by context.settings.nightDraft.collectAsStateWithLifecycle()
+    val night = nightDraft?.let { nightAccentColor(CUSTOM_ACCENT, it) }
+        ?: nightAccentColor(prefs.nightAccent, customNight)
     val strip =
-        remember(day, prefs.nightAccent, sun) {
-            val night = AlisioTokens.Accents.getOrElse(prefs.nightAccent) { AlisioTokens.Accents.first() }
+        remember(day, night, sun) {
             dayStrip(day.toArgb(), night.toArgb(), sun, AlisioTokens.Background.toArgb(), step = STRIP_STEP_MINUTES)
         }
+    // Cerrado al entrar aunque el propio sea el elegido: con el editor del acento de día abierto encima,
+    // dos editores seguidos alargarían la página. Tocar el círculo propio lo abre.
+    var editingNight by remember { mutableStateOf(false) }
     Note(stringResource(R.string.settings_day_accent_night))
     Row(Modifier.padding(horizontal = AlisioTokens.Outset - (AlisioTokens.MinTouch - AccentSwatchSize) / 2)) {
         AlisioTokens.Accents.forEachIndexed { index, color ->
@@ -368,10 +378,30 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
             AccentSwatch(
                 name = if (distinct) name else stringResource(R.string.settings_day_accent_same, name),
                 chosen = index == prefs.nightAccent,
-                onClick = { context.settings.setNightAccent(index) },
+                onClick = {
+                    editingNight = false
+                    context.settings.setNightAccent(index)
+                },
                 enabled = distinct
             ) { Box(Modifier.size(AccentSwatchSize).background(color, CircleShape)) }
         }
+        // El propio siempre responde, aunque hoy se parezca al de día: tocarlo abre el editor para cambiarlo.
+        AccentSwatch(
+            name = stringResource(R.string.accent_custom),
+            chosen = prefs.nightAccent == CUSTOM_ACCENT && customNight != null,
+            onClick = {
+                editingNight = true
+                if (customNight != null) context.settings.setCustomNightAccent(customNight)
+            }
+        ) { CustomSwatch(customNight) }
+    }
+    if (editingNight) {
+        CustomAccentEditor(
+            start = customNight ?: night.toArgb(),
+            onPreview = { context.settings.nightDraft.value = it },
+            onCommit = context.settings::setCustomNightAccent,
+            onClose = { context.settings.nightDraft.value = null }
+        )
     }
     val minute = now.hour * 60 + now.minute
     Canvas(

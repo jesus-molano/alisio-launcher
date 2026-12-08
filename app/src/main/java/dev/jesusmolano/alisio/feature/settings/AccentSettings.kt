@@ -94,21 +94,7 @@ internal fun AccentChoices(context: SettingsContext) {
                 editing = true
                 if (custom != null) settings.setCustomAccent(custom)
             }
-        ) {
-            // Sin color propio todavía, el círculo es la paleta: dice qué pasa al tocarlo.
-            if (custom == null) {
-                Box(Modifier.size(AccentSwatchSize).background(AlisioTokens.Fill, CircleShape), Alignment.Center) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_palette),
-                        contentDescription = null,
-                        tint = AlisioTokens.Text,
-                        modifier = Modifier.size(CheckSize)
-                    )
-                }
-            } else {
-                Box(Modifier.size(AccentSwatchSize).background(Color(custom), CircleShape))
-            }
-        }
+        ) { CustomSwatch(custom) }
     }
     if (editing) {
         val start = custom ?: AlisioTokens.Accent.toArgb()
@@ -118,6 +104,24 @@ internal fun AccentChoices(context: SettingsContext) {
             onCommit = settings::setCustomAccent,
             onClose = { settings.accentDraft.value = null }
         )
+    }
+}
+
+/** El dibujo del círculo del color propio: el color guardado o, sin él todavía, la paleta. */
+@Composable
+internal fun CustomSwatch(custom: Int?) {
+    // Sin color propio todavía, el círculo es la paleta: dice qué pasa al tocarlo.
+    if (custom == null) {
+        Box(Modifier.size(AccentSwatchSize).background(AlisioTokens.Fill, CircleShape), Alignment.Center) {
+            Icon(
+                painter = painterResource(R.drawable.ic_palette),
+                contentDescription = null,
+                tint = AlisioTokens.Text,
+                modifier = Modifier.size(CheckSize)
+            )
+        }
+    } else {
+        Box(Modifier.size(AccentSwatchSize).background(Color(custom), CircleShape))
     }
 }
 
@@ -165,7 +169,7 @@ internal fun AccentSwatch(
  * @param onClose al salir de la página: lo que se pinta vuelve a ser lo guardado.
  */
 @Composable
-private fun CustomAccentEditor(start: Int, onPreview: (Int) -> Unit, onCommit: (Int) -> Unit, onClose: () -> Unit) {
+internal fun CustomAccentEditor(start: Int, onPreview: (Int) -> Unit, onCommit: (Int) -> Unit, onClose: () -> Unit) {
     // Se lleva en tono, saturación y brillo, no en ARGB: un gris no tiene tono y, si se derivara del
     // color, el deslizador del tono saltaría a 0 al bajar la saturación.
     var hsv by remember { mutableStateOf(hsvOf(start)) }

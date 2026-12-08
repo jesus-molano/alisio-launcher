@@ -19,4 +19,12 @@ class ClockFormatTest {
         assertEquals(ClockSize.LARGE, ClockSize.parse("otro"))
         assertEquals(ClockSize.SMALL, ClockSize.parse("small"))
     }
+
+    @Test
+    fun `el grosor guardado se lee y sin el es la fina`() {
+        assertEquals(ClockWeight.BOLD, ClockWeight.parse("bold"))
+        assertEquals(ClockWeight.REGULAR, ClockWeight.parse("regular"))
+        assertEquals(ClockWeight.LIGHT, ClockWeight.parse("otro"))
+        assertEquals(ClockWeight.LIGHT, ClockWeight.parse(null))
+    }
 }

@@ -122,7 +122,7 @@ internal fun LookPage(
     DayAccentOptions(context, home)
 
     SectionLabel(stringResource(R.string.settings_font))
-    FontChoices(prefs.font, settings::setFont)
+    FontChoices(prefs.font, AlisioTokens.clockWeight(prefs.clockWeight), settings::setFont)
 
     SectionLabel(stringResource(R.string.settings_section_display))
     // Se ve el efecto al momento en la propia página: la barra de arriba se va o vuelve.
@@ -448,7 +448,7 @@ private fun LabelChoices(shown: Boolean, onToggle: () -> Unit, icons: @Composabl
  * familias, tal como quedarán.
  */
 @Composable
-private fun FontChoices(current: FontChoice, onChoose: (FontChoice) -> Unit) {
+private fun FontChoices(current: FontChoice, clockWeight: FontWeight, onChoose: (FontChoice) -> Unit) {
     val time = formatClock(rememberNow())
     ChoiceRow(FontChoice.entries.size, shown = current.ordinal) { tile ->
         FontChoice.entries.forEach { choice ->
@@ -460,13 +460,13 @@ private fun FontChoices(current: FontChoice, onChoose: (FontChoice) -> Unit) {
                 modifier = tile
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    // En el peso de la hora del Inicio (AlisioTokens.Clock): fina, como quedará.
+                    // En el grosor elegido para la hora del Inicio, como quedará.
                     Text(
                         text = time,
                         style =
                             MaterialTheme.typography.headlineSmall.copy(
                                 fontFamily = fonts.display,
-                                fontWeight = FontWeight.Light
+                                fontWeight = clockWeight
                             ),
                         color = AlisioTokens.Text,
                         maxLines = 1

@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dev.jesusmolano.alisio.core.icons.CustomIcon
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
+import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.zones.ZoneId
 import dev.jesusmolano.alisio.data.pause.PendingLaunch
 import dev.jesusmolano.alisio.data.settings.Prefs
@@ -89,6 +90,7 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.accentColor
 import dev.jesusmolano.alisio.ui.theme.dayAccentColor
+import dev.jesusmolano.alisio.ui.theme.nightAccentColor
 import kotlinx.coroutines.launch
 
 // Menos que lo que tarda nadie en responder a un diálogo de permisos.
@@ -380,14 +382,19 @@ class MainActivity : ComponentActivity() {
             val accentDraft by settings.accentDraft.collectAsStateWithLifecycle()
             val chosenAccent = accentDraft?.let { Color(it) } ?: accentColor(prefs.accent, prefs.customAccent)
             // El color del día cambia cada minuto con el sol; mientras se elige uno a mano, manda el dedo.
+            // Prioridad: el acento que se elige > el tono de noche que se elige > el color del día > el
+            // acento guardado. El tono de noche en elección se ve a cualquier hora: de día no se vería.
+            val nightDraft by settings.nightDraft.collectAsStateWithLifecycle()
             val glanceData by (application as AlisioApp).container.glance.data.collectAsStateWithLifecycle()
             val minute = rememberNow()
             val accent =
-                if (prefs.dayAccent && accentDraft == null) {
+                if (accentDraft == null && nightDraft != null) {
+                    nightAccentColor(CUSTOM_ACCENT, nightDraft)
+                } else if (prefs.dayAccent && accentDraft == null) {
                     val place = prefs.weatherPlace
                     dayAccentColor(
                         day = chosenAccent,
-                        nightIndex = prefs.nightAccent,
+                        night = nightAccentColor(prefs.nightAccent, prefs.customNightAccent),
                         now = minute,
                         latitude = place?.latitude ?: glanceData.location?.latitude,
                         longitude = place?.longitude ?: glanceData.location?.longitude

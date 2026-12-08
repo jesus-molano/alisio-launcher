@@ -109,6 +109,21 @@ fun accentsDiffer(a: Int, b: Int): Boolean {
     return hue > MIN_HUE_DIFFERENCE || abs(x.value - y.value) > MIN_VALUE_DIFFERENCE
 }
 
+/** Ámbar: un tono cálido para la noche frente al turquesa de día que viene de serie (índice de la paleta). */
+const val DEFAULT_NIGHT_ACCENT = 2
+
+/**
+ * El tono de la noche elegido: el de la paleta [palette] en [index] o, con [CUSTOM_ACCENT], el color
+ * propio [custom]. El propio puede ser oscuro y los interruptores de noche llevan texto oscuro encima,
+ * así que pasa por [legibleAccent]. Sin color propio guardado, o con un índice fuera de rango, es el
+ * de serie ([DEFAULT_NIGHT_ACCENT]).
+ */
+fun nightAccent(index: Int, custom: Int?, palette: List<Int>, text: Int): Int = when {
+    index == CUSTOM_ACCENT && custom != null -> legibleAccent(custom, text)
+    index in palette.indices -> legibleAccent(palette[index], text)
+    else -> legibleAccent(palette[DEFAULT_NIGHT_ACCENT.coerceAtMost(palette.lastIndex)], text)
+}
+
 private fun smoothstep(x: Float): Float {
     val t = x.coerceIn(0f, 1f)
     return t * t * (3 - 2 * t)

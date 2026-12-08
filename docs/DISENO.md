@@ -21,7 +21,7 @@ Todos viven en `ui/theme` (`AlisioTokens`, `AlisioTypography`, `AlisioMotion`). 
 
 | Papel | Ranura | Familia y peso | Tamaño / interlineado | Notas |
 | --- | --- | --- | --- | --- |
-| Reloj | `AlisioTokens.Clock` | Space Grotesk Light | 112 / 112 sp | −0,045 em; sin cambio |
+| Reloj | `AlisioTokens.Clock` | Space Grotesk Light | 112 / 112 sp | −0,045 em; sin cambio. Desde la fase 7 el dueño elige el grosor de la hora del Inicio (`Prefs.clockWeight`, `AlisioTokens.clockWeight`): Fina (Light, de serie), Normal (Regular) o Gruesa (SemiBold, no Bold: con este interletrado las cifras en Bold casi se tocan). La pausa y la bienvenida siguen en Light |
 | Cifra | `AlisioTokens.Numeral` | Space Grotesk Light | 40 / 44 sp | −0,02 em. Resultado del cálculo y vista previa del velo. La cuenta atrás de la pausa conserva su tamaño actual |
 | Título de pantalla | `headlineLarge` | Space Grotesk Medium | 32 / 38 sp | Ajustes, Zonas, pausa, bienvenida |
 | Título de hoja | `headlineSmall` | Space Grotesk Medium | 24 / 30 sp | Todas las hojas y la cabecera de persona. Sustituye cada `.copy(fontSize = 24.sp)` |
@@ -404,8 +404,8 @@ Si falta algún permiso que una opción encendida necesita, la fila Permisos sub
 **Aspecto** (con vista previa). Desde la fase 7: fondo de pantalla, fondos que rotan, velo, acento (con el propio y el color del día) y tipografía; lo de iconos y nombres pasa a Iconos. Va en cinco grupos con `SectionLabel`, en el orden en que se mira el Inicio: Fondo (fondo de pantalla, fondos que rotan y velo, con `Note` como subtítulo), «Barra, Ahora y reproductor» (opacidad de las placas), Color (acento y color del día), Tipografía y Pantalla («Ocultar la barra de estado», con la ayuda en dos líneas).
 
 - «Barra, Ahora y reproductor»: bajo el velo y la píldora real, cada tesela lleva franjas verticales con los colores del fondo de pantalla (o los cuatro acentos sin ellos) alternadas con `TextSecondary`; sobre un fondo liso las tres opacidades no se distinguían.
-- «Color del día»: el tono de la noche igual al acento de día sale con `AlisioTokens.DISABLED_ALPHA`, sin toque y con «Turquesa, el mismo que el de día» para TalkBack. Bajo la franja de 24 h, las horas 0, 6, 12, 18 y 24 en `bodySmall` secundario (la primera y la última pegadas a los bordes) y la nota «Ahora: acento de día hasta las 18:12» (o tono de la noche, o «cambiando de tono» dentro de la hora y media del paso), antes de la de la salida y la puesta.
-- «Tipografía» e «Iconos»: la fila de teselas abre con la opción elegida a la vista. La hora de las teselas de tipografía va en `FontWeight.Light`, como la del Inicio; Inter lleva ese peso.
+- «Color del día»: el tono de la noche igual al acento de día sale con `AlisioTokens.DISABLED_ALPHA`, sin toque y con «Turquesa, el mismo que el de día» para TalkBack. Bajo la franja de 24 h, las horas 0, 6, 12, 18 y 24 en `bodySmall` secundario (la primera y la última pegadas a los bordes) y la nota «Ahora: acento de día hasta las 18:12» (o tono de la noche, o «cambiando de tono» dentro de la hora y media del paso), antes de la de la salida y la puesta. Tras los cuatro tonos va un quinto círculo, «Propio» (`CustomSwatch`), que abre el mismo editor que el acento propio (`CustomAccentEditor`); mientras se arrastra, la franja y todo Alisio se pintan con el tono del dedo, ya legible.
+- «Tipografía» e «Iconos»: la fila de teselas abre con la opción elegida a la vista. La hora de las teselas de tipografía va en el grosor elegido para la hora del Inicio (Light de serie); Inter y Space Grotesk llevan los tres pesos.
 - «Fondos que rotan» → «Carpeta»: sin `ic_open_in_new`, porque no sale de Alisio a otra app sino al selector de carpetas.
 
 - Fila `ic_wallpaper` «Fondo de pantalla», con `ic_open_in_new` al final: abre `Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER))`.
@@ -415,7 +415,7 @@ Si falta algún permiso que una opción encendida necesita, la fila Permisos sub
 - «Nombres en el dock»: dos `PreviewChoice` (tres iconos reales del dock con nombre y sin nombre).
 - «Nombres en Zonas»: dos `PreviewChoice` (mini isla con nombre y sin nombre).
 
-**Inicio** (con vista previa). Desde la fase 7, en este orden: Sugerencia, En curso y Audio Bluetooth; Hora; Junto a la hora (con Batería y Tiempo); Notas; Notificaciones; Personas sobre el dock; Dock (huecos). «Deslizar sobre el dock» y «Gestos» pasan a la página Gestos.
+**Inicio** (con vista previa). Desde la fase 7, en este orden: Sugerencia, En curso y Audio Bluetooth; Hora (grosor, tamaño y formato, cada uno en tres teselas con la hora así); Junto a la hora (con Batería y Tiempo); Notas; Notificaciones; Personas sobre el dock; Dock (huecos). «Deslizar sobre el dock» y «Gestos» pasan a la página Gestos.
 
 - Fila con interruptor «Sugerencia» (`ic_auto_awesome`). Debajo, fila «Audio Bluetooth» (`ic_bluetooth`): con permiso, el dispositivo conectado como secundario; sin él, acción «Permitir».
 - Fila «Sugerencias silenciadas», solo si hay alguna: los iconos de esas apps en una fila; un toque devuelve una.

@@ -162,7 +162,7 @@ fun HomePreview(
                 .fillMaxHeight()
         ) {
             CompositionLocalProvider(LocalDensity provides miniature) {
-                val clock = AlisioTokens.Clock
+                val clock = AlisioTokens.Clock.copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
                 val clockSize = clock.fontSize * PREVIEW_CLOCK_RATIO * AlisioTokens.clockScale(prefs.clockSize)
                 val now = rememberNow()
                 // Cada columna se mide entera aunque no quepa (`unbounded`): la ventana crece con ella y

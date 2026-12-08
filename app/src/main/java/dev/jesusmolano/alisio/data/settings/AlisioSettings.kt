@@ -36,10 +36,12 @@ import dev.jesusmolano.alisio.core.people.parseFavorites
 import dev.jesusmolano.alisio.core.people.toggleFavorite as toggledFavorites
 import dev.jesusmolano.alisio.core.search.SearchOutputs
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
+import dev.jesusmolano.alisio.core.theme.DEFAULT_NIGHT_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.core.time.ClockSize
+import dev.jesusmolano.alisio.core.time.ClockWeight
 import dev.jesusmolano.alisio.core.trace.TraceRail
 import java.io.IOException
 import kotlin.reflect.KClass
@@ -85,7 +87,8 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param dockSlots cuántos huecos enseña el dock (0 a 8). Los que quedan fuera no se borran.
  * @param dockLabelsChoice lo elegido para los nombres del dock; `null` si nunca se eligió, y
  *   entonces [dockLabels] depende del número de huecos.
- * @param clockFormat 12 o 24 h, o lo que diga el sistema; [clockSize] el tamaño de la hora.
+ * @param clockFormat 12 o 24 h, o lo que diga el sistema; [clockSize] el tamaño de la hora y
+ *   [clockWeight] su grosor.
  * @param glance las piezas de la línea bajo la hora, en su orden.
  * @param batteryShow cuándo tiene algo que decir la batería de esa línea.
  * @param weatherPlace la ciudad elegida para el tiempo; `null` es la ubicación aproximada.
@@ -108,7 +111,8 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   Apagado de serie: cambia el icono de marca solo en el dock, y la app debe reconocerse igual en
  *   Zonas, Trazo y la barra; se enciende viéndolo en su tesela.
  * @param dayAccent si el acento pasa del elegido de día a [nightAccent] de noche, con el sol.
- * @param nightAccent el tono de la noche, un índice de la paleta.
+ * @param nightAccent el tono de la noche: un índice de la paleta o [CUSTOM_ACCENT] para [customNightAccent].
+ * @param customNightAccent el color propio de la noche (ARGB); `null` si nunca se eligió.
  * @param wallpaperRotation si el fondo cambia cada día con una imagen de [wallpaperFolder].
  * @param wallpaperFolder la carpeta elegida (URI de árbol con permiso persistente); `null` sin elegir.
  * @param favoritePeople las personas que salen al abrir la barra, por su clave de persona y en su orden.
@@ -142,6 +146,7 @@ data class Prefs(
     val dockLabelsChoice: Boolean? = null,
     val clockFormat: ClockFormat = ClockFormat.SYSTEM,
     val clockSize: ClockSize = ClockSize.LARGE,
+    val clockWeight: ClockWeight = ClockWeight.LIGHT,
     val glance: List<GlanceItem> = DEFAULT_GLANCE,
     val batteryShow: BatteryShow = BatteryShow.LOW,
     val weatherPlace: Place? = null,
@@ -161,6 +166,7 @@ data class Prefs(
     val hideStatusBar: Boolean = false,
     val dayAccent: Boolean = false,
     val nightAccent: Int = DEFAULT_NIGHT_ACCENT,
+    val customNightAccent: Int? = null,
     val wallpaperRotation: Boolean = false,
     val wallpaperFolder: String? = null,
     val favoritePeople: List<String> = emptyList(),
@@ -180,9 +186,6 @@ val DEFAULT_PAUSED_APPS: Set<String> = setOf("com.twitter.android", "com.google.
 
 /** X viene con el punto apagado (§5.5): lo suyo rara vez es algo pendiente de leer. */
 val DEFAULT_UNREAD_MUTED: Set<String> = setOf("com.twitter.android")
-
-/** Ámbar: un tono cálido para la noche frente al turquesa de día que viene de serie. */
-const val DEFAULT_NIGHT_ACCENT = 2
 
 /** Claude, el asistente por defecto (§5.3). */
 const val DEFAULT_ASSISTANT = "com.anthropic.claude"
@@ -246,6 +249,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         dockSlots = normalizeDockSlots(stored[DOCK_SLOTS]),
         clockFormat = ClockFormat.parse(stored[CLOCK_FORMAT]),
         clockSize = ClockSize.parse(stored[CLOCK_SIZE]),
+        clockWeight = ClockWeight.parse(stored[CLOCK_WEIGHT]),
         glance = parseGlance(stored[GLANCE]),
         batteryShow = BatteryShow.parse(stored[BATTERY_SHOW]),
         weatherPlace = storedPlace(stored),
@@ -263,6 +267,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         hideStatusBar = stored[HIDE_STATUS_BAR] ?: false,
         dayAccent = stored[DAY_ACCENT] ?: false,
         nightAccent = stored[NIGHT_ACCENT] ?: DEFAULT_NIGHT_ACCENT,
+        customNightAccent = stored[CUSTOM_NIGHT_ACCENT],
         wallpaperRotation = stored[WALLPAPER_ROTATION] ?: false,
         wallpaperFolder = stored[WALLPAPER_FOLDER],
         favoritePeople = parseFavorites(stored[FAVORITE_PEOPLE]),
@@ -368,6 +373,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun setClockSize(size: ClockSize) = write { it[CLOCK_SIZE] = size.id }
 
+    fun setClockWeight(weight: ClockWeight) = write { it[CLOCK_WEIGHT] = weight.id }
+
     /** El orden nuevo se decide dentro de la escritura: dos toques seguidos no pisan el mismo valor. */
     fun toggleGlance(item: GlanceItem) = write {
         it[GLANCE] = formatGlance(toggledGlance(parseGlance(it[GLANCE]), item))
@@ -465,7 +472,22 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun toggleDayAccent() = write { it[DAY_ACCENT] = !(it[DAY_ACCENT] ?: false) }
 
-    fun setNightAccent(index: Int) = write { it[NIGHT_ACCENT] = index }
+    fun setNightAccent(index: Int) {
+        nightDraft.value = null
+        write { it[NIGHT_ACCENT] = index }
+    }
+
+    /**
+     * El tono de noche propio que se está eligiendo y aún no se ha soltado, como [accentDraft]: el tema
+     * lo pinta en el acto y la franja del color del día lo enseña. Solo en memoria; `null` es «lo guardado».
+     */
+    val nightDraft = MutableStateFlow<Int?>(null)
+
+    /** Guarda el tono de noche propio y lo elige para la noche. */
+    fun setCustomNightAccent(argb: Int) = write {
+        it[CUSTOM_NIGHT_ACCENT] = argb
+        it[NIGHT_ACCENT] = CUSTOM_ACCENT
+    }
 
     fun toggleWallpaperRotation() = write { it[WALLPAPER_ROTATION] = !(it[WALLPAPER_ROTATION] ?: false) }
 
@@ -524,6 +546,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
             merged.forEach { (name, value) -> prefs.put(name, value) }
         }
         accentDraft.value = null
+        nightDraft.value = null
         true
     } catch (e: IOException) {
         Log.w(TAG, "No se han podido cargar las preferencias de la copia", e)
@@ -646,6 +669,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val DOCK_SLOTS = whole("dock_slots")
         val CLOCK_FORMAT = text("clock_format")
         val CLOCK_SIZE = text("clock_size")
+        val CLOCK_WEIGHT = text("clock_weight")
         val GLANCE = text("glance")
         val BATTERY_SHOW = text("battery_show")
         val WEATHER_CITY = text("weather_city")
@@ -662,6 +686,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val HIDE_STATUS_BAR = bool("hide_status_bar")
         val DAY_ACCENT = bool("day_accent")
         val NIGHT_ACCENT = whole("night_accent")
+        val CUSTOM_NIGHT_ACCENT = whole("custom_night_accent")
         val WALLPAPER_ROTATION = bool("wallpaper_rotation")
         val WALLPAPER_FOLDER = text("wallpaper_folder")
         val FAVORITE_PEOPLE = text("favorite_people")

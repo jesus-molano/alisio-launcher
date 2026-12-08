@@ -396,6 +396,10 @@
 
     <!-- Ajustes › Inicio: hora, línea bajo la hora y huecos del dock. -->
     <string name="settings_clock">Clock</string>
+    <string name="settings_clock_weight">Weight</string>
+    <string name="settings_clock_light">Thin</string>
+    <string name="settings_clock_regular">Regular</string>
+    <string name="settings_clock_bold">Bold</string>
     <string name="settings_clock_size">Size</string>
     <string name="settings_clock_small">Small</string>
     <string name="settings_clock_medium">Medium</string>

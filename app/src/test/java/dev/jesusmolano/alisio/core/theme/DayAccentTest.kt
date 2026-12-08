@@ -115,6 +115,26 @@ class DayAccentTest {
     }
 
     @Test
+    fun `el tono de noche propio ilegible se vuelve legible`() {
+        val palette = listOf(teal, amber, 0xFFB79CF2.toInt(), 0xFFF29C9C.toInt())
+        val navy = 0xFF1A237E.toInt()
+        val night = nightAccent(CUSTOM_ACCENT, navy, palette, text)
+        assertTrue(isLegibleAccent(night, text))
+        assertEquals(legibleAccent(navy, text), night)
+        // Uno que ya se lee no cambia.
+        assertEquals(amber, nightAccent(CUSTOM_ACCENT, amber, palette, text))
+    }
+
+    @Test
+    fun `el propio sin color o un indice raro cae en el de serie`() {
+        val palette = listOf(teal, amber, 0xFFB79CF2.toInt(), 0xFFF29C9C.toInt())
+        val fallback = palette[DEFAULT_NIGHT_ACCENT]
+        assertEquals(fallback, nightAccent(CUSTOM_ACCENT, null, palette, text))
+        assertEquals(fallback, nightAccent(9, null, palette, text))
+        assertEquals(amber, nightAccent(1, 0xFF1A237E.toInt(), palette, text))
+    }
+
+    @Test
     fun `dos tonos iguales no se distinguen`() {
         assertFalse(accentsDiffer(teal, teal))
         assertTrue(accentsDiffer(teal, amber))

@@ -41,6 +41,7 @@ import dev.jesusmolano.alisio.core.glance.Place
 import dev.jesusmolano.alisio.core.media.musicAppsFirst
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.core.time.ClockSize
+import dev.jesusmolano.alisio.core.time.ClockWeight
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.feature.home.DockSlot
 import dev.jesusmolano.alisio.feature.home.DockSlotIcon
@@ -83,14 +84,35 @@ private val SlotTileMaxIcon = 18.dp
 private val GlanceOrder = GlanceItem.entries
 
 /**
- * La hora del Inicio: su tamaño y su formato, cada uno con tres teselas que la dibujan así. La
- * miniatura de arriba la enseña en su sitio.
+ * La hora del Inicio: su grosor, su tamaño y su formato, cada uno con tres teselas que la dibujan así.
+ * Todas llevan el grosor elegido. La miniatura de arriba la enseña en su sitio.
  */
 @Composable
 internal fun ClockChoices(context: SettingsContext) {
     val prefs = context.prefs
     val now = rememberNow()
-    val clock = AlisioTokens.Clock
+    val clock = AlisioTokens.Clock.copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
+    // Cada tesela de grosor dibuja la hora de ahora en ese peso, al tamaño mayor: así se nota la diferencia.
+    Note(stringResource(R.string.settings_clock_weight))
+    ChoiceRow(ClockWeight.entries.size) { tile ->
+        ClockWeight.entries.forEach { weight ->
+            PreviewChoice(
+                label = stringResource(weight.label()),
+                selected = prefs.clockWeight == weight,
+                onClick = { context.settings.setClockWeight(weight) },
+                modifier = tile
+            ) {
+                Text(
+                    text = formatClock(now, prefs.clockFormat),
+                    style = clock.copy(fontWeight = AlisioTokens.clockWeight(weight)).scaled(SIZE_TILE_RATIO),
+                    color = AlisioTokens.Text,
+                    maxLines = 1,
+                    modifier = Modifier.align(Alignment.CenterStart)
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(AlisioTokens.LabelGap * 2))
     Note(stringResource(R.string.settings_clock_size))
     ChoiceRow(ClockSize.entries.size) { tile ->
         ClockSize.entries.forEach { size ->
@@ -124,7 +146,11 @@ internal fun ClockChoices(context: SettingsContext) {
             ) {
                 Text(
                     text = formatClock(afternoon, format),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = clock.fontFamily),
+                    style =
+                        MaterialTheme.typography.headlineSmall.copy(
+                            fontFamily = clock.fontFamily,
+                            fontWeight = clock.fontWeight
+                        ),
                     color = AlisioTokens.Text,
                     maxLines = 1,
                     modifier = Modifier.align(Alignment.Center)
@@ -132,6 +158,13 @@ internal fun ClockChoices(context: SettingsContext) {
             }
         }
     }
+}
+
+@StringRes
+private fun ClockWeight.label(): Int = when (this) {
+    ClockWeight.LIGHT -> R.string.settings_clock_light
+    ClockWeight.REGULAR -> R.string.settings_clock_regular
+    ClockWeight.BOLD -> R.string.settings_clock_bold
 }
 
 @StringRes
