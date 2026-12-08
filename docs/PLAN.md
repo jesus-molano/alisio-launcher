@@ -149,6 +149,7 @@ Alisio no trabaja en segundo plano: no arranca servicios propios ni programa tra
   1. App instalada o actualizada hace menos de 24 h, solo si tiene icono de inicio. Motivo: «Versión nueva instalada hace 2 h».
   2. Dispositivo de audio Bluetooth conectado: la app que más se abre en los 5 minutos siguientes a conectar ese dispositivo, con un mínimo de 3 casos. Motivo: «Coche conectado».
   3. App que se abre a esta hora (±30 min) en al menos 3 de los últimos 5 días del mismo tipo (laborable o fin de semana), que aún no se ha abierto hoy y que no está en el dock.
+  - Fase 7, entre Bluetooth y la costumbre horaria: «Sueles abrirla aquí», una app fuera del dock abierta en la celda aproximada de ahora (~300 m) en al menos 3 de los últimos 14 días, sin contar hoy (interruptor propio, apagado de serie).
 - Descartar oculta la sugerencia 6 h. Tres descartes de la misma regla y app la silencian para siempre.
 - Reproductor: `NotificationListenerService` más `MediaSessionManager.getActiveSessions(componente)` y su listener. Muestra la sesión que suena (o la última) con pausa/reproducir y siguiente; un toque abre su app.
 - Puntos de no leído: notificaciones activas por paquete, sin las permanentes, las de servicio en primer plano ni los resúmenes de grupo. Se desactivan por app; X viene desactivado.
@@ -173,7 +174,7 @@ Alisio no trabaja en segundo plano: no arranca servicios propios ni programa tra
 
 ### 5.9 Datos (Room)
 
-- `LaunchEvent`: tipo (app, acceso directo, contacto + canal o comando), clave, hora y dispositivo Bluetooth conectado si lo hay.
+- `LaunchEvent`: tipo (app, acceso directo, contacto + canal o comando), clave, hora, dispositivo Bluetooth conectado si lo hay y, con «Sueles abrirla aquí» encendido, la celda aproximada (`place_cell`, fase 7).
 - `DockSlot`, `StackItem`, `IconGesture` y `ZoneAssignment` para la configuración.
 - `AppCustom` (fase 7): nombre propio, icono propio y ocultación de cada app; `DockSlot.stackImage`, la imagen de una pila.
 - `PackageEvent`: instalación o actualización con su hora.
@@ -237,6 +238,7 @@ Los textos de la interfaz siguen el idioma del sistema: inglés por defecto (`va
 | `INTERNET` | 7 | El tiempo junto a la hora | Se concede al instalar |
 | `READ_CALENDAR` | 7 | El próximo evento junto a la hora | Solo con esa pieza |
 | `ACCESS_COARSE_LOCATION` | 7 | El tiempo y el sol sin una ciudad fijada | No; sin él, una ciudad escrita a mano |
+| `ACCESS_FINE_LOCATION` | 7 | «Sueles abrirla aquí» en Ahora: la celda de ~300 m de cada apertura, que nunca sale del teléfono | No; se pide junto a la aproximada al encender la regla y el sistema deja elegir. Con la aproximada la regla funciona peor (Android la mueve a una rejilla de unos 2 km) |
 | `SET_WALLPAPER` | 7 | Fondos que rotan | Se concede al instalar |
 | `WRITE_SETTINGS` | 7 | «brillo 40» y «rotación» en la barra | No; se da en los ajustes del sistema y sin él la orden abre el ajuste |
 | `ACCESS_NOTIFICATION_POLICY` | 7 | «no molestar» en la barra | No; se da en los ajustes del sistema y sin él la orden abre el ajuste |
@@ -828,6 +830,15 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 - **Visto en el S26:** los vídeos avanzan, solo el del paso visible, y el foco de audio no cambia. **Por probar:** el recorrido completo con un usuario nuevo y TalkBack.
 
 **Desinstalar desde el Interior de app** (pedido del dueño: al mantener una app, poder desinstalarla y no solo ocultarla). Última fila de la hoja, aparte: abre `Intent.ACTION_DELETE`, y el diálogo del sistema confirma y desinstala. Desde Android 9 ese diálogo necesita `REQUEST_DELETE_PACKAGES`, un permiso normal (§7). Lo que se ofrece se calcula al cargar las apps, con los flags que ya trae `getActivityList` (`AppEntry.removal`, `core/apps/Removal.kt`, con tests): nada en apps del sistema que nunca se han actualizado (Android no deja quitarlas); «Desinstalar actualizaciones» en las del sistema actualizadas, que es lo que hace el diálogo; nada en las de otro perfil. Esto último es una decisión de alcance: el diálogo admite `EXTRA_USER` de un perfil propio (Launcher3 lo usa con el de trabajo), pero no se ha probado con el perfil de trabajo ni con la Carpeta segura. La hoja se cierra al tocar la fila, antes del diálogo: si se cancela, se vuelve al Inicio. Al irse la app, la lista se recarga. Visto en el emulador: YouTube, del sistema, no la enseña. **Por probar en el S26:** con una app instalada por el usuario.
+
+**Ahora aprende por lugar (E14a)** («Sueles abrirla aquí», Ajustes → Inicio, junto a «Audio Bluetooth»).
+
+- **Regla.** `placeHabit` (`core/now/PlaceHabit.kt`, con tests): una app abierta en la celda de ahora (~300 × 300 m, `placeCell`) en al menos 3 días distintos de los últimos 14, sin contar hoy. En el motor (`NowRule.PLACE`, id `place`) va tras Bluetooth y antes de la música y la costumbre horaria. Deja fuera antes de elegir lo no instalado u oculto, el dock, lo descartado o silenciado (como las demás reglas) y lo ya usado hoy (`NowInput.usedToday`, que ahora comparte con la costumbre). Se puede olvidar desde «Por qué sale». Tests del motor en `NowPlaceRuleTest`.
+- **Datos.** `launch_event.place_cell` (Room 10, `MIGRATION_9_10`): solo en aperturas de apps y solo con la regla encendida. Se guarda `fila:columna`, nunca coordenadas. Al apagar la regla, `AppContainer` borra todas las celdas (`clearPlaces`); las aperturas siguen.
+- **Ubicación.** `data/location/PlaceSource`: al volver al Inicio, y solo si la regla está encendida, la última del sistema si tiene menos de 10 min o una nueva con `QUALITY_LOW_POWER` (10 s como mucho, un intento cada 5 min). Sin escucha continua. Las coordenadas solo viven en memoria; una apertura apunta la celda si se leyó hace menos de 15 min.
+- **Decisión: se pide también la precisa.** El plan decía `ACCESS_COARSE_LOCATION`, pero Android mueve la ubicación aproximada a una rejilla de unos 2 km (`LocationFudger`): con ella, casa y el gimnasio de al lado caen en la misma celda. Al encender la regla se piden precisa y aproximada juntas y el sistema deja elegir; con la aproximada funciona, peor. Lo guardado sigue siendo la celda de ~300 m. El tiempo sigue con la aproximada (no se ha tocado `WeatherSource`, que redondea a 1 km y no sirve para celdas de 300 m).
+- **Vista previa.** Con la regla encendida, la miniatura de los ajustes enseña la placa «Sueles abrirla aquí».
+- **Por probar en el S26:** encender la regla (diálogo de ubicación, elegir precisa), abrir una app en dos sitios distintos varios días y ver que la placa sale solo en el suyo; apagarla y ver que deja de salir; que el primer Inicio tras encenderla no tarde por la lectura (va aparte y Ahora se recalcula al llegar).
 
 ## 12. Referencias
 

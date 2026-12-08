@@ -11,10 +11,18 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!--
-        Ubicación aproximada, nunca la precisa, para el tiempo y la salida del sol cuando no se ha
-        fijado una ciudad. Se lee al volver al Inicio, nunca en segundo plano.
+        Ubicación aproximada para el tiempo y la salida del sol cuando no se ha fijado una ciudad. Se
+        lee al volver al Inicio, nunca en segundo plano.
     -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!--
+        Ubicación precisa, solo si el dueño la elige al encender una regla de Ahora que usa el sitio
+        (docs/PLAN.md §7): la aproximada de Android se mueve a una rejilla de unos 2 km y no distingue
+        sitios de 300 m. Se lee al volver al Inicio y solo se guarda la celda de ~300 m. El tiempo la
+        sigue pidiendo aproximada.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
     <!-- El próximo evento de las próximas 12 horas en la línea bajo la hora. Solo lectura. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
@@ -80,6 +88,10 @@
         android:required="false" />
     <uses-feature
         android:name="android.hardware.location.network"
+        android:required="false" />
+    <!-- La precisa da por hecho que hay GPS; las reglas de Ahora usan la red y el Wi-Fi antes. -->
+    <uses-feature
+        android:name="android.hardware.location.gps"
         android:required="false" />
 
     <queries>

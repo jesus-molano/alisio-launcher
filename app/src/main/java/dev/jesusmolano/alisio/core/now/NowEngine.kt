@@ -24,7 +24,10 @@ enum class NowRule(val id: String) {
     MUSIC("music"),
 
     /** App que se suele abrir a esta hora en días como hoy y que hoy aún no se ha abierto. */
-    HABIT("habit");
+    HABIT("habit"),
+
+    /** App que se suele abrir en la celda aproximada donde está ahora el teléfono ([placeHabit]). */
+    PLACE("place");
 
     /** Lo aprende del historial y, por eso, se puede olvidar en el sitio (docs/IDEAS.md §2.6). */
     val learned: Boolean get() = this != NEW_VERSION
@@ -40,7 +43,8 @@ enum class NowRule(val id: String) {
  * @param since para [NowRule.NEW_VERSION], cuándo se instaló o actualizó; el motivo dice hace cuánto.
  * @param device para [NowRule.BLUETOOTH], el nombre del dispositivo conectado.
  * @param evidence en qué se basa una regla aprendida: los días de los últimos cinco del mismo tipo
- *   con apertura a esta hora ([NowRule.HABIT]) o las conexiones con apertura ([NowRule.BLUETOOTH]).
+ *   con apertura a esta hora ([NowRule.HABIT]), las conexiones con apertura ([NowRule.BLUETOOTH]) o
+ *   los días de los últimos [PLACE_HABIT_DAYS] con apertura en esta celda ([NowRule.PLACE]).
  */
 data class NowSuggestion(
     val rule: NowRule,
@@ -89,6 +93,9 @@ class NowFeedback(val dismissals: Int, val lastDismissedAt: Long)
  *   fuera de Alisio (desde recientes o una notificación). Solo en memoria.
  * @param forgotten por regla y app, desde cuándo cuenta lo aprendido: lo anterior se ha olvidado.
  * @param music la app de música por defecto y cuándo sonó; `null` sin ninguna.
+ * @param here la celda aproximada donde está ahora el teléfono; `null` sin «Sueles abrirla aquí»,
+ *   sin permiso o sin ubicación reciente.
+ * @param placedOpenings por app, las aperturas que llevan la celda donde se hicieron.
  */
 class NowInput(
     val now: Long,
@@ -102,11 +109,23 @@ class NowInput(
     val newVersionKeys: Set<String>? = null,
     val seenAt: Map<String, Long> = emptyMap(),
     val forgotten: Map<Pair<NowRule, String>, Long> = emptyMap(),
-    val music: NowMusic? = null
+    val music: NowMusic? = null,
+    val here: PlaceCell? = null,
+    val placedOpenings: Map<String, List<PlacedOpening>> = emptyMap()
 ) {
     /** Abierta desde Alisio o vista por el sistema en [from] o después. */
     fun usedSince(key: String, from: Long): Boolean =
         openings[key].orEmpty().any { it >= from } || (seenAt[key] ?: Long.MIN_VALUE) >= from
+
+    /**
+     * Abierta hoy o en las últimas seis horas, desde Alisio o desde fuera. «Hoy» incluye las últimas
+     * horas: a las 00:10 no se sugiere lo que se abrió a las 23:50.
+     */
+    fun usedToday(key: String): Boolean {
+        val today = dateOf(now, zone)
+        val seen = openings[key].orEmpty() + listOfNotNull(seenAt[key])
+        return seen.any { dateOf(it, zone) == today || now - it in 0 until RECENT_USE_MILLIS }
+    }
 }
 
 private const val HOUR_MILLIS = 60L * 60 * 1000
@@ -135,7 +154,30 @@ private const val MINUTES_PER_DAY = 24 * 60
 const val MUSIC_RECENT_MILLIS = HOUR_MILLIS
 
 /** La primera regla que tenga algo que proponer; `null` si ninguna (el hueco se queda vacío). */
-fun suggest(input: NowInput): NowSuggestion? = newVersion(input) ?: bluetooth(input) ?: music(input) ?: habit(input)
+fun suggest(input: NowInput): NowSuggestion? =
+    newVersion(input) ?: bluetooth(input) ?: place(input) ?: music(input) ?: habit(input)
+
+/**
+ * «Sueles abrirla aquí» ([placeHabit]): va tras Bluetooth y antes de la música y la costumbre
+ * horaria, porque el sitio dice más que la hora. Deja fuera, antes de elegir, lo que no se puede
+ * sugerir: lo que no está instalado o a la vista, el dock, lo descartado y lo ya usado hoy.
+ */
+private fun place(input: NowInput): NowSuggestion? {
+    if (input.here == null) return null
+    val installed = input.apps.mapTo(HashSet()) { it.key }
+    // Lo olvidado en el sitio deja de contar hasta que se vuelva a aprender, como en la costumbre.
+    val openings =
+        input.placedOpenings.mapValues { (key, all) ->
+            val since = input.forgotten[NowRule.PLACE to key]
+            if (since == null) all else all.filter { it.at >= since }
+        }
+    return placeHabit(input.now, input.zone, input.here, openings) { key ->
+        key !in installed ||
+            key in input.dockKeys ||
+            input.suppressed(NowRule.PLACE, key) ||
+            input.usedToday(key)
+    }?.let { NowSuggestion(NowRule.PLACE, it.appKey, evidence = it.evidence) }
+}
 
 /**
  * La costumbre de poner música a esta hora, con la misma cuenta que [habit] (días del mismo tipo con
@@ -199,17 +241,12 @@ private fun matchingDays(times: List<Long>, input: NowInput): Int {
 }
 
 private fun habit(input: NowInput): NowSuggestion? {
-    val today = dateOf(input.now, input.zone)
     val installed = input.apps.mapTo(HashSet()) { it.key }
     return input.openings
         .filter { (key, _) -> key in installed && key !in input.dockKeys && !input.suppressed(NowRule.HABIT, key) }
         .mapNotNull { (key, all) ->
-            // «Hoy» incluye las últimas horas: a las 00:10 no se sugiere lo que se abrió a las 23:50.
             // Lo abierto fuera de Alisio también cuenta como usado hoy.
-            val seen = all + listOfNotNull(input.seenAt[key])
-            if (seen.any { dateOf(it, input.zone) == today || input.now - it in 0 until RECENT_USE_MILLIS }) {
-                return@mapNotNull null
-            }
+            if (input.usedToday(key)) return@mapNotNull null
             // Lo olvidado no cuenta para la costumbre: se vuelve a aprender con las aperturas de después.
             val since = input.forgotten[NowRule.HABIT to key]
             val openings = if (since == null) all else all.filter { it >= since }

@@ -97,6 +97,7 @@ internal fun HomePage(context: SettingsContext, home: HomeViewModel) {
         trailing = if (access.bluetooth) null else stringResource(R.string.settings_allow),
         onClick = access.onBluetooth
     )
+    NowPlaceOption(context)
     // Una sugerencia descartada tres veces no vuelve sola: aquí se le da otra oportunidad.
     if (silenced.isNotEmpty()) SilencedApps(silenced, home::restoreSuggestion)
 
@@ -222,6 +223,35 @@ private fun TraceChoices(context: SettingsContext) {
             }
         }
     }
+}
+
+/**
+ * «Sueles abrirla aquí»: encenderla pide la ubicación si falta, y solo se enciende si se concede. Sin
+ * permiso (retirado desde el sistema) se ve apagada aunque esté guardada encendida, porque no hace
+ * nada; tocarla lo vuelve a pedir.
+ */
+@Composable
+private fun NowPlaceOption(context: SettingsContext) {
+    val access = context.access
+    val on = context.prefs.nowPlace && access.placeLocation
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_now_place)),
+        leadingIcon = R.drawable.ic_place,
+        subtitle =
+            stringResource(
+                if (access.placeLocation) R.string.settings_now_place_hint else R.string.settings_now_place_permission
+            ),
+        subtitleLines = 3,
+        checked = on.takeIf { context.prefs.nowEnabled },
+        enabled = context.prefs.nowEnabled,
+        onClick = {
+            if (on) {
+                context.settings.setNowPlace(false)
+            } else {
+                access.onPlaceLocation { context.settings.setNowPlace(true) }
+            }
+        }
+    )
 }
 
 /** Las apps que Ahora ya no sugiere: un toque en una la devuelve. */

@@ -2,6 +2,8 @@ package dev.jesusmolano.alisio.data.history
 
 import dev.jesusmolano.alisio.core.now.BluetoothOpening
 import dev.jesusmolano.alisio.core.now.ConnectedAudio
+import dev.jesusmolano.alisio.core.now.PlaceCell
+import dev.jesusmolano.alisio.core.now.PlacedOpening
 import dev.jesusmolano.alisio.core.now.deviceForOpening
 import dev.jesusmolano.alisio.core.search.DAY_MILLIS
 import dev.jesusmolano.alisio.core.search.HISTORY_DAYS
@@ -24,12 +26,15 @@ private const val HOUR_MILLIS = 60L * 60 * 1000
  * Historial de aperturas de los últimos 90 días: alimenta el ranking, los recientes de la barra y Ahora.
  *
  * @param connectedAudio el dispositivo de audio Bluetooth conectado en este momento, si lo hay.
+ * @param placeCell la celda aproximada donde está el teléfono para una apertura hecha en ese
+ *   momento; `null` con «Sueles abrirla aquí» apagado o sin ubicación reciente.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LaunchHistory(
     private val dao: LaunchEventDao,
     private val clock: Clock,
     private val scope: CoroutineScope,
+    private val placeCell: (Long) -> PlaceCell? = { null },
     private val connectedAudio: () -> ConnectedAudio? = { null }
 ) {
     // Desde cuándo cuenta el historial. Se recalcula en cada [refresh] y no solo al crear el proceso,
@@ -55,8 +60,23 @@ class LaunchHistory(
             .map { rows -> rows.map { BluetoothOpening(it.device, it.key, it.at) } }
             .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    /** Por app, las aperturas que llevan la celda donde se hicieron (regla «Sueles abrirla aquí»). */
+    val placedOpenings: StateFlow<Map<String, List<PlacedOpening>>> =
+        horizon.flatMapLatest { since -> dao.withPlace(TYPE_APP, since) }
+            .map { rows ->
+                // Una celda ilegible (dato roto) no cuenta: mejor perder una apertura que cerrar Alisio.
+                rows.mapNotNull { row -> PlaceCell.parse(row.cell)?.let { row.key to PlacedOpening(row.at, it) } }
+                    .groupBy({ it.first }, { it.second })
+            }
+            .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
     init {
         refresh()
+    }
+
+    /** Borra todas las celdas guardadas; las aperturas siguen contando para lo demás. */
+    fun clearPlaces() {
+        scope.launch { dao.clearPlaces() }
     }
 
     /** El Inicio vuelve a verse: el límite de 90 días se mueve con el reloj y se poda una vez al día. */
@@ -76,7 +96,11 @@ class LaunchHistory(
         // Solo en las aperturas de apps, las únicas que cuenta la regla de Bluetooth: junto a un
         // contacto o una conversación sería un dato guardado sin uso.
         val device = if (type == TYPE_APP) deviceForOpening(connectedAudio(), at) else null
-        scope.launch { dao.insert(LaunchEvent(type = type, key = key, at = at, bluetoothDevice = device)) }
+        // La celda, igual: solo la usa la regla de lugar, que solo sugiere apps.
+        val cell = if (type == TYPE_APP) placeCell(at)?.id else null
+        scope.launch {
+            dao.insert(LaunchEvent(type = type, key = key, at = at, bluetoothDevice = device, placeCell = cell))
+        }
     }
 
     private fun horizonAt(now: Long): Long = (now - HISTORY_DAYS * DAY_MILLIS) / HOUR_MILLIS * HOUR_MILLIS

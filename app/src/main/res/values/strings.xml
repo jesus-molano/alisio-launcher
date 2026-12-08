@@ -695,4 +695,10 @@
     <string name="settings_kofi">Buy me a coffee</string>
     <string name="settings_kofi_hint">Support Alisio on Ko-fi</string>
     <string name="settings_credits">Alisio %1$s · Made with care by Jesús Molano</string>
+    <!-- Ahora: «Sueles abrirla aquí» -->
+    <string name="now_reason_place">You usually open it here</string>
+    <string name="now_why_place">Days you opened it around here: %1$d of the last %2$d.</string>
+    <string name="settings_now_place">Apps for this place</string>
+    <string name="settings_now_place_hint">Uses your location when you open Alisio and keeps only a 300 m area with each app you open. It never leaves the phone.</string>
+    <string name="settings_now_place_permission">Needs location. Precise is better; only the area is kept.</string>
 </resources>

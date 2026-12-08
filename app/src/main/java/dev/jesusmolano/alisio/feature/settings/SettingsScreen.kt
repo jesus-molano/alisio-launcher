@@ -156,7 +156,11 @@ class SettingsAccess(
     val writeSettings: Boolean = false,
     val onWriteSettings: () -> Unit = {},
     val doNotDisturb: Boolean = false,
-    val onDoNotDisturb: () -> Unit = {}
+    val onDoNotDisturb: () -> Unit = {},
+    // Para las reglas de Ahora que usan el sitio: el permiso de ubicación, aproximada o precisa, y
+    // cómo pedirlo al encender una; el aviso de después solo llega si se concede.
+    val placeLocation: Boolean = false,
+    val onPlaceLocation: (onGranted: () -> Unit) -> Unit = {}
 ) {
     val granted: Set<Access> =
         buildSet {

@@ -23,7 +23,10 @@ data class LaunchEvent(
     val key: String,
     val at: Long,
     // Solo en las aperturas hechas al poco de conectar ese dispositivo de audio (regla Bluetooth de Ahora).
-    @ColumnInfo(name = "bluetooth_device") val bluetoothDevice: String? = null
+    @ColumnInfo(name = "bluetooth_device") val bluetoothDevice: String? = null,
+    // Celda aproximada (`PlaceCell.id`, ~300 m) donde se abrió, solo con «Sueles abrirla aquí»
+    // encendido. Nunca coordenadas: el historial no dice dónde se estuvo con más detalle que eso.
+    @ColumnInfo(name = "place_cell") val placeCell: String? = null
 )
 
 /**
@@ -116,6 +119,8 @@ class KeyAt(val key: String, val at: Long)
 
 class DeviceKeyAt(@ColumnInfo(name = "bluetooth_device") val device: String, val key: String, val at: Long)
 
+class CellKeyAt(@ColumnInfo(name = "place_cell") val cell: String, val key: String, val at: Long)
+
 /** De la 2 a la 3: el icono de las pilas. Con migración, para no borrar el dock ya configurado. */
 val MIGRATION_2_3 =
     object : Migration(2, 3) {
@@ -207,6 +212,17 @@ val MIGRATION_8_9 =
                     "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `text` TEXT NOT NULL, " +
                     "`created_at` INTEGER NOT NULL)"
             )
+        }
+    }
+
+/**
+ * De la 9 a la 10: la celda aproximada de cada apertura, para «Sueles abrirla aquí». Lo ya guardado
+ * no la tiene y se queda sin ella: la regla aprende con las aperturas de después.
+ */
+val MIGRATION_9_10 =
+    object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE launch_event ADD COLUMN place_cell TEXT")
         }
     }
 
@@ -434,6 +450,17 @@ interface LaunchEventDao {
     )
     fun withBluetooth(type: String, since: Long): Flow<List<DeviceKeyAt>>
 
+    /** Aperturas de [type] que llevan la celda donde se hicieron. */
+    @Query(
+        "SELECT place_cell, `key`, at FROM launch_event " +
+            "WHERE place_cell IS NOT NULL AND type = :type AND at >= :since ORDER BY at"
+    )
+    fun withPlace(type: String, since: Long): Flow<List<CellKeyAt>>
+
+    /** Borra todas las celdas guardadas, sin tocar las aperturas: se hace al apagar «Sueles abrirla aquí». */
+    @Query("UPDATE launch_event SET place_cell = NULL WHERE place_cell IS NOT NULL")
+    suspend fun clearPlaces()
+
     @Query("DELETE FROM launch_event WHERE at < :before")
     suspend fun deleteBefore(before: Long)
 }
@@ -505,7 +532,7 @@ interface HomeConfigDao {
         Forgotten::class,
         HomeNote::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class AlisioDatabase : RoomDatabase() {

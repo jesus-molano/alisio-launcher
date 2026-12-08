@@ -212,7 +212,7 @@ fun HomePreview(
                         Spacer(Modifier.height(AlisioTokens.PlateGap))
                     } else if (prefs.nowEnabled && sampleApp != null) {
                         NowCard(
-                            suggestion = NowSuggestion(NowRule.HABIT, sampleApp.key.toString()),
+                            suggestion = sampleSuggestion(prefs, sampleApp),
                             app = sampleApp,
                             onOpen = {},
                             onDismiss = {},
@@ -268,6 +268,15 @@ private fun sampleLive(nowMillis: Long) = LiveNow(
     countdownTo = nowMillis + SAMPLE_LIVE_MILLIS,
     open = null
 )
+
+/**
+ * La sugerencia de muestra: la de la última regla encendida en los ajustes de Ahora, para que se vea
+ * qué dirá la placa al encenderla. Sin ninguna, la costumbre horaria.
+ */
+private fun sampleSuggestion(prefs: Prefs, app: AppEntry): NowSuggestion {
+    val rule = if (prefs.nowPlace) NowRule.PLACE else NowRule.HABIT
+    return NowSuggestion(rule, app.key.toString())
+}
 
 /** Un tema de ejemplo: el reproductor real solo existe mientras suena algo. */
 @Composable

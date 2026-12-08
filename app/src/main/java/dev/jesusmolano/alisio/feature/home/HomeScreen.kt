@@ -138,6 +138,7 @@ import dev.jesusmolano.alisio.core.notify.packagesWithDot
 import dev.jesusmolano.alisio.core.now.HABIT_DAYS
 import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.now.NowSuggestion
+import dev.jesusmolano.alisio.core.now.PLACE_HABIT_DAYS
 import dev.jesusmolano.alisio.core.search.filterByName
 import dev.jesusmolano.alisio.core.search.moved
 import dev.jesusmolano.alisio.core.text.takeGraphemes
@@ -1838,6 +1839,8 @@ internal fun NowCard(
             NowRule.MUSIC -> stringResource(R.string.now_reason_music)
 
             NowRule.HABIT -> stringResource(R.string.now_reason_habit)
+
+            NowRule.PLACE -> stringResource(R.string.now_reason_place)
         }
     NowPlate(
         // La carátula de lo último que sonó, como en el reproductor: se reconoce qué se va a reanudar.
@@ -1993,6 +1996,8 @@ private fun NowWhySheet(suggestion: NowSuggestion, app: AppEntry, onForget: () -
                         )
 
                     NowRule.MUSIC -> stringResource(R.string.now_why_music, suggestion.evidence, HABIT_DAYS)
+
+                    NowRule.PLACE -> stringResource(R.string.now_why_place, suggestion.evidence, PLACE_HABIT_DAYS)
 
                     else -> stringResource(R.string.now_why_habit, suggestion.evidence, HABIT_DAYS)
                 }

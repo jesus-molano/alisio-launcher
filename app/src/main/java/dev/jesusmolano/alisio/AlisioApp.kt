@@ -24,10 +24,12 @@ import dev.jesusmolano.alisio.data.db.MIGRATION_5_6
 import dev.jesusmolano.alisio.data.db.MIGRATION_6_7
 import dev.jesusmolano.alisio.data.db.MIGRATION_7_8
 import dev.jesusmolano.alisio.data.db.MIGRATION_8_9
+import dev.jesusmolano.alisio.data.db.MIGRATION_9_10
 import dev.jesusmolano.alisio.data.glance.GlanceRepository
 import dev.jesusmolano.alisio.data.history.LaunchHistory
 import dev.jesusmolano.alisio.data.home.HomeConfigRepository
 import dev.jesusmolano.alisio.data.home.IconGestureRepository
+import dev.jesusmolano.alisio.data.location.PlaceSource
 import dev.jesusmolano.alisio.data.media.MediaSessions
 import dev.jesusmolano.alisio.data.media.MusicStarter
 import dev.jesusmolano.alisio.data.media.NotificationAccess
@@ -80,7 +82,8 @@ class AppContainer(context: Context) {
                 MIGRATION_5_6,
                 MIGRATION_6_7,
                 MIGRATION_7_8,
-                MIGRATION_8_9
+                MIGRATION_8_9,
+                MIGRATION_9_10
             )
             // Si falta una migración se empieza de cero: es de uso personal y aún en desarrollo.
             .fallbackToDestructiveMigration(dropAllTables = true)
@@ -103,7 +106,11 @@ class AppContainer(context: Context) {
     val appsRepository =
         AppsRepository(context, appScope, settings.iconStyle, appCustom.all, customImages, iconPacks)
     val bluetoothAudio = BluetoothAudio(context, clock)
-    val launchHistory = LaunchHistory(database.launchEvents(), clock, appScope) { bluetoothAudio.connected.value }
+    val places = PlaceSource(context, clock, appScope, settings.placeWanted)
+    val launchHistory =
+        LaunchHistory(database.launchEvents(), clock, appScope, places::cellForOpening) {
+            bluetoothAudio.connected.value
+        }
     val homeConfig = HomeConfigRepository(database.homeConfig(), appScope, settings.dockSlots)
     val iconGestures = IconGestureRepository(database.iconGestures(), appScope)
     val usageAccess = UsageAccess(context, clock)
@@ -138,6 +145,13 @@ class AppContainer(context: Context) {
                     },
                     PackageManager.DONT_KILL_APP
                 )
+            }
+        }
+        // Con «Sueles abrirla aquí» apagada no queda ninguna celda guardada: ni las de antes de apagarla
+        // ni las de una copia cargada. Con nada guardado, la sentencia no cambia nada.
+        appScope.launch {
+            settings.prefs.filterNotNull().map { it.nowPlace }.distinctUntilChanged().collect { on ->
+                if (!on) launchHistory.clearPlaces()
             }
         }
     }

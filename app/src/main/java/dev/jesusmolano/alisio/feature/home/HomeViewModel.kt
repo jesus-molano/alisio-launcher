@@ -26,6 +26,8 @@ import dev.jesusmolano.alisio.core.now.NowInput
 import dev.jesusmolano.alisio.core.now.NowMusic
 import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.now.NowSuggestion
+import dev.jesusmolano.alisio.core.now.PlaceCell
+import dev.jesusmolano.alisio.core.now.PlacedOpening
 import dev.jesusmolano.alisio.core.now.bluetoothCases
 import dev.jesusmolano.alisio.core.now.suggest
 import dev.jesusmolano.alisio.core.people.Channel
@@ -59,6 +61,7 @@ import dev.jesusmolano.alisio.data.home.IconGestureRepository
 import dev.jesusmolano.alisio.data.home.SlotConfig
 import dev.jesusmolano.alisio.data.home.StackIcon
 import dev.jesusmolano.alisio.data.home.SwipeTarget
+import dev.jesusmolano.alisio.data.location.PlaceSource
 import dev.jesusmolano.alisio.data.media.LiveNow
 import dev.jesusmolano.alisio.data.media.MediaSessions
 import dev.jesusmolano.alisio.data.media.MusicStarter
@@ -146,7 +149,8 @@ class HomeViewModel(
     private val forgotten: ForgottenRepository,
     private val contacts: ContactsRepository,
     private val notesSource: NotesRepository,
-    private val music: MusicStarter
+    private val music: MusicStarter,
+    private val places: PlaceSource
 ) : ViewModel() {
     /** La app de música por defecto; la usan la pieza «Música» y la sugerencia «Reanudar». */
     val musicApp: StateFlow<AppEntry?> = music.app
@@ -407,22 +411,33 @@ class HomeViewModel(
             connected to bluetoothCases(kept)
         }
 
-    // Lo que no es el historial ni el dock: las apps de Dev, lo olvidado y lo visto fuera de Alisio.
+    // Lo que no es el historial ni el dock: las apps de Dev, lo olvidado, lo visto fuera de Alisio y
+    // el sitio donde está el teléfono con lo que se suele abrir en cada uno.
     private val learnedInput =
-        combine(zones.assignments, forgotten.marks, seenAt) { assignments, marks, seen ->
+        combine(zones.assignments, forgotten.marks, seenAt, places.here, history.placedOpenings) {
+                assignments,
+                marks,
+                seen,
+                here,
+                placed
+            ->
             NowExtras(
                 devKeys = assignments.orEmpty().filterValues { it == IslandId.Dev }.keys,
                 forgotten =
                     marks.mapNotNull { (id, since) -> NowRule.parse(id.first)?.let { (it to id.second) to since } }
                         .toMap(),
-                seenAt = seen
+                seenAt = seen,
+                here = here?.cell,
+                placedOpenings = placed
             )
         }
 
     private class NowExtras(
         val devKeys: Set<String>,
         val forgotten: Map<Pair<NowRule, String>, Long>,
-        val seenAt: Map<String, Long>
+        val seenAt: Map<String, Long>,
+        val here: PlaceCell?,
+        val placedOpenings: Map<String, List<PlacedOpening>>
     )
 
     // La app de música y lo que suena, para la regla de música; sus horas de empezar a sonar están
@@ -495,6 +510,8 @@ class HomeViewModel(
                     newVersionKeys = inputs.extras.devKeys,
                     seenAt = inputs.extras.seenAt,
                     forgotten = inputs.extras.forgotten,
+                    here = inputs.extras.here,
+                    placedOpenings = inputs.extras.placedOpenings,
                     music =
                         inputs.music?.let {
                             NowMusic(
@@ -515,6 +532,8 @@ class HomeViewModel(
      */
     fun refreshNow() {
         history.refresh()
+        // Solo lee la ubicación si una regla encendida la necesita; llega después y recalcula Ahora.
+        places.refresh()
         nowTick.value++
         viewModelScope.launch {
             val byPackage = usageAccess.lastResumed(clock.now() - SEEN_WINDOW_MILLIS)
@@ -699,7 +718,8 @@ class HomeViewModel(
                     container.forgotten,
                     container.contacts,
                     container.notes,
-                    container.music
+                    container.music,
+                    container.places
                 )
             }
         }

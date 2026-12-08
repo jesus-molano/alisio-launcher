@@ -110,6 +110,8 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param favoritePeople las personas que salen al abrir la barra, por su clave de persona y en su orden.
  * @param musicApp la app de música elegida (paquete); `null` es «la última que sonó», [lastMusicApp].
  * @param lastMusicApp la última app de música que sonó. No se elige: Alisio la apunta al verla sonar.
+ * @param nowPlace «Sueles abrirla aquí»: cada apertura guarda la celda aproximada (~300 m) donde se
+ *   hizo y Ahora sugiere lo que se suele abrir en ese sitio.
  */
 data class Prefs(
     val iconStyle: IconStyle = IconStyle.Color,
@@ -159,7 +161,10 @@ data class Prefs(
     val wallpaperFolder: String? = null,
     val favoritePeople: List<String> = emptyList(),
     val musicApp: String? = null,
-    val lastMusicApp: String? = null
+    val lastMusicApp: String? = null,
+    // Reglas de Ahora que usan el sitio o las llamadas. Apagadas de serie: cada una pide su permiso
+    // al encenderse y explica qué usa (docs/PLAN.md §7).
+    val nowPlace: Boolean = false
 ) {
     /** Si el dock enseña los nombres bajo los iconos ([dockLabelsShown]). */
     val dockLabels: Boolean get() = dockLabelsShown(dockLabelsChoice, dockSlots)
@@ -259,7 +264,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         wallpaperFolder = stored[WALLPAPER_FOLDER],
         favoritePeople = parseFavorites(stored[FAVORITE_PEOPLE]),
         musicApp = stored[MUSIC_APP],
-        lastMusicApp = stored[LAST_MUSIC_APP]
+        lastMusicApp = stored[LAST_MUSIC_APP],
+        nowPlace = stored[NOW_PLACE] ?: false
     )
 
     /** Borra las claves guardadas con un tipo distinto del que Alisio espera para ellas. */
@@ -540,6 +546,15 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     /** Vuelve a enseñar el recorrido de bienvenida (Ajustes → «Ver la bienvenida»). */
     fun replayWelcome() = write { it[WELCOME_DONE] = false }
 
+    /** Enciende o apaga «Sueles abrirla aquí». Al apagarla, `AppContainer` borra las celdas guardadas. */
+    fun setNowPlace(on: Boolean) = write { it[NOW_PLACE] = on }
+
+    /** Aparte de [prefs]: si alguna regla de Ahora necesita saber dónde está el teléfono. */
+    val placeWanted: StateFlow<Boolean> =
+        prefs.map { it != null && it.nowEnabled && it.nowPlace }
+            .distinctUntilChanged()
+            .stateIn(scope, SharingStarted.Eagerly, false)
+
     fun setAssistant(packageName: String) = write { it[ASSISTANT] = packageName }
 
     fun setWebSearch(packageName: String?) = write {
@@ -640,5 +655,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val FAVORITE_PEOPLE = text("favorite_people")
         val MUSIC_APP = text("music_app")
         val LAST_MUSIC_APP = text("last_music_app")
+
+        // Reglas de Ahora con el sitio y las llamadas.
+        val NOW_PLACE = bool("now_place")
     }
 }
