@@ -8,6 +8,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.jesusmolano.alisio.AppContainer
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.agenda.AgendaCommand
+import dev.jesusmolano.alisio.core.agenda.parseAgenda
 import dev.jesusmolano.alisio.core.calc.Calculation
 import dev.jesusmolano.alisio.core.calc.NumberSymbols
 import dev.jesusmolano.alisio.core.calc.calculate
@@ -52,7 +54,9 @@ import dev.jesusmolano.alisio.data.settings.SYSTEM_SETTINGS
 import dev.jesusmolano.alisio.data.settings.SystemSetting
 import dev.jesusmolano.alisio.data.system.PhoneControls
 import dev.jesusmolano.alisio.data.system.PhoneResult
+import java.time.Instant
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -110,6 +114,15 @@ sealed interface Quick {
 
     /** Poner la app de música por defecto («música», «music»). */
     class Music(val app: AppEntry) : Quick
+
+    /**
+     * Un evento o una alarma con nombre («mañana 9 dentista», «alarma 7:30 gimnasio»). [now] es el
+     * momento en que se leyó: con él la fila dice «mañana» o «ya ha pasado» sin volver a leer el reloj.
+     */
+    class Agenda(val command: AgendaCommand, val now: ZonedDateTime) : Quick {
+        /** Un evento con un número suelto por hora («mañana 9 dentista») puede ser otra cosa. */
+        val strong: Boolean get() = (command as? AgendaCommand.Event)?.strong ?: true
+    }
 }
 
 /**
@@ -134,9 +147,11 @@ class SearchState(
 ) {
     /**
      * Si [quick] es lo que abre Enter: la alarma y el temporizador empiezan por su palabra, la nota
-     * por «+» y las órdenes del teléfono son la frase entera; las tres son inequívocas.
+     * por «+» y las órdenes del teléfono son la frase entera; las tres son inequívocas. Un evento
+     * débil (la hora es un número suelto) cede ante cualquier resultado: «mañana 9 dentista» no debe
+     * quitarle Enter a una app que se llame así.
      */
-    val quickFirst: Boolean get() = quick != null
+    val quickFirst: Boolean get() = quick != null && (quick !is Quick.Agenda || quick.strong || sections.isEmpty())
 
     /** El resultado que abre Enter, si no hay cálculo ni manda [quick]. */
     val best: Result?
@@ -146,8 +161,11 @@ class SearchState(
     val fallback: Boolean get() = query.isNotBlank() && calculation == null && sections.isEmpty() && !quickFirst
 }
 
-/** Qué entiende la barra además de buscar, según los ajustes: notas y órdenes para el teléfono. */
-class QuickOptions(val notes: Boolean, val phone: Boolean)
+/**
+ * Qué entiende la barra además de buscar, según los ajustes: notas, órdenes para el teléfono y
+ * eventos o alarmas con nombre.
+ */
+class QuickOptions(val notes: Boolean, val phone: Boolean, val agenda: Boolean)
 
 class SearchSource(
     val index: List<IndexItem<Target>>,
@@ -304,11 +322,14 @@ class SearchViewModel(
         }
         val calculation = calculate(query, NumberSymbols.of(Locale.getDefault()))
         // Una operación gana a todo: lo que se lee como cuenta no se interpreta además como orden.
+        // La agenda va la última: «alarma 7:30» sin etiqueta sigue siendo del reloj, y las órdenes
+        // del teléfono son frases cerradas que nunca llevan fecha.
         val quick =
             if (calculation == null) {
                 parseClockCommand(query)?.let(Quick::Clock)
                     ?: parsePhoneCommand(query)?.takeIf { options.phone }?.let(Quick::Phone)
                     ?: music.app.value?.takeIf { isMusicCommand(query) }?.let(Quick::Music)
+                    ?: agenda(query)?.takeIf { options.agenda }
             } else {
                 null
             }
@@ -321,6 +342,12 @@ class SearchViewModel(
                 .toSections(sectionOf = { sectionOf(it.item.payload) }, limitOf = Section::limit)
                 .map { (section, hits) -> section to hits.map { Result(it.item.payload, it.positions) } }
         return SearchState(query, sections, calculation, quick, source.recents, source.recentPeople)
+    }
+
+    /** Lee lo escrito como evento o alarma con nombre, con la hora y la zona de ahora. */
+    private fun agenda(query: String): Quick.Agenda? {
+        val now = ZonedDateTime.ofInstant(Instant.ofEpochMilli(clock.now()), ZoneId.systemDefault())
+        return parseAgenda(query, now)?.let { Quick.Agenda(it, now) }
     }
 
     /** Guarda una nota para el Inicio. */
@@ -512,7 +539,9 @@ class SearchViewModel(
                     listOf(
                         "búsqueda", "barra", "search", "asistente", "assistant", "búsqueda web", "web search",
                         "portapapeles", "clipboard", "personas", "people", "fotos de contacto", "contact photos",
-                        "órdenes", "commands", "órdenes del teléfono", "phone commands"
+                        "órdenes", "commands", "órdenes del teléfono", "phone commands",
+                        "crear evento", "create event", "recordatorio", "reminder", "lenguaje natural",
+                        "natural language", "alarma con nombre", "alarm label"
                     )
                 ),
                 AlisioPage(

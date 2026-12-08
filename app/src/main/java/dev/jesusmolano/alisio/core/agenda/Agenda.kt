@@ -146,6 +146,10 @@ private fun nextOccurrence(time: TimeOfDay, now: ZonedDateTime): LocalDate {
     return if (time.localTime.isAfter(now.toLocalTime())) today else today.plusDays(1)
 }
 
+/** Día en que sonará la alarma: el reloj la pone siempre en la próxima vez que llega esa hora. */
+fun AgendaCommand.Alarm.ringsOn(now: ZonedDateTime): LocalDate =
+    nextOccurrence(TimeOfDay(hour, minute, strong = true), now)
+
 /** Une las palabras que quedan, sin enlaces sueltos en los bordes, y pone la primera en mayúscula. */
 private fun title(words: List<String>): String? {
     val clean = words.map(::trimEdges)

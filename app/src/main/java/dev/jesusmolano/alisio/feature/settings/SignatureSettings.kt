@@ -48,6 +48,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.command.PhoneCommand
 import dev.jesusmolano.alisio.core.command.Switch
 import dev.jesusmolano.alisio.core.draw.LETTER_TEMPLATES
@@ -69,6 +70,8 @@ import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.feature.home.favoritePeople
 import dev.jesusmolano.alisio.feature.home.rememberLiveApps
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
+import dev.jesusmolano.alisio.feature.search.AgendaRow
+import dev.jesusmolano.alisio.feature.search.Quick
 import dev.jesusmolano.alisio.feature.search.phoneHint
 import dev.jesusmolano.alisio.feature.search.phoneIcon
 import dev.jesusmolano.alisio.feature.search.phoneTitle
@@ -92,7 +95,9 @@ import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.accentColor
+import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.TextStyle as DateTextStyle
 
 private val SampleIconSize = 40.dp
@@ -558,5 +563,31 @@ internal fun PhoneCommandsOption(context: SettingsContext) {
             enterTarget = true,
             onClick = {}
         )
+    }
+}
+
+/**
+ * Eventos y alarmas con nombre en la barra: un interruptor y, debajo, la fila real de «mañana 9
+ * dentista» leída un martes 8 de diciembre a las 10:00, para que la fecha de muestra no cambie.
+ */
+@Composable
+internal fun AgendaOption(context: SettingsContext) {
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_natural_agenda)),
+        leadingIcon = R.drawable.ic_event,
+        subtitle = stringResource(R.string.settings_natural_agenda_hint),
+        subtitleLines = 2,
+        checked = context.prefs.naturalAgenda,
+        onClick = { context.settings.toggleNaturalAgenda() }
+    )
+    if (!context.prefs.naturalAgenda) return
+    val title = stringResource(R.string.settings_natural_agenda_sample)
+    val sample =
+        remember(title) {
+            val now = ZonedDateTime.of(2026, 12, 8, 10, 0, 0, 0, ZoneId.systemDefault())
+            Quick.Agenda(AgendaCommand.Event(now.toLocalDate().plusDays(1), LocalTime.of(9, 0), title, false), now)
+        }
+    Box(Modifier.clearAndSetSemantics {}) {
+        AgendaRow(sample, enter = true, onClick = {})
     }
 }

@@ -79,6 +79,14 @@ class AgendaTest {
     }
 
     @Test
+    fun `la alarma suena la próxima vez que llega su hora`() {
+        // A las 10:00, las 7:30 ya han pasado y las 18:00 no.
+        assertEquals(date(12, 9), Alarm(7, 30, "Gimnasio").ringsOn(now))
+        assertEquals(date(12, 8), Alarm(18, 0, "Pan").ringsOn(now))
+        assertEquals(date(12, 9), Alarm(10, 0, "Justo ahora").ringsOn(now))
+    }
+
+    @Test
     fun `recordatorio a una hora es una alarma`() {
         assertEquals(Alarm(18, 0, "Bread"), parse("remind me bread at 6pm"))
         assertEquals(Alarm(18, 0, "Buy bread"), parse("remind me to buy bread at 6pm"))

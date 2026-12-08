@@ -247,6 +247,17 @@
     <string name="search_alarm_set">Alarma puesta a las %1$s</string>
     <string name="search_timer_set">Temporizador de %1$s en marcha</string>
     <string name="search_clock_app">el reloj</string>
+    <string name="search_event_title">Crear evento: %1$s</string>
+    <string name="search_event_all_day">%1$s · todo el día</string>
+    <string name="search_event_past">Ya ha pasado</string>
+    <string name="search_event_failed">No se ha podido abrir el editor de eventos. Créalo en el calendario.</string>
+    <string name="search_calendar_app">el calendario</string>
+    <string name="search_alarm_label_title">Alarma %1$s · %2$s</string>
+    <string name="search_alarm_rings">Suena %1$s a las %2$s</string>
+    <string name="search_alarm_label_set">Alarma puesta a las %1$s: %2$s</string>
+    <string name="day_today">hoy</string>
+    <string name="day_tomorrow">mañana</string>
+    <string name="day_after_tomorrow">pasado mañana</string>
     <string name="search_clip_url">Abrir %1$s</string>
     <string name="search_clip_phone">Llamar</string>
     <string name="search_clip_address">Ver en el mapa</string>
@@ -578,6 +589,9 @@
     <string name="settings_section_commands">Órdenes</string>
     <string name="settings_phone_commands">Órdenes del teléfono</string>
     <string name="settings_phone_commands_hint">Linterna, wifi, brillo, no molestar y más</string>
+    <string name="settings_natural_agenda">Eventos y recordatorios</string>
+    <string name="settings_natural_agenda_hint">Escribe «mañana 9 dentista», «recordar pan a las 18» o «alarma 7:30 gimnasio»</string>
+    <string name="settings_natural_agenda_sample">Dentista</string>
     <string name="settings_write_settings">Cambiar ajustes del sistema</string>
     <string name="settings_write_settings_hint">Para «brillo 40» y «rotación» en la barra</string>
     <string name="settings_write_settings_on">La barra cambia el brillo y el giro</string>

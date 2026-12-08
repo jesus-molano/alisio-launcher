@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio.core.extras
 
+import dev.jesusmolano.alisio.core.agenda.parseTimeOfDay
 import dev.jesusmolano.alisio.core.text.normalize
 
 /** Lo que la barra le pide al reloj. */
@@ -37,20 +38,10 @@ fun parseClockCommand(input: String): ClockCommand? {
     }
 }
 
-private val TIME = Regex("""^(\d{1,2})(?:\s*[:.h]\s*(\d{2}))?\s*h?\s*(am|pm|a\.m\.|p\.m\.)?$""")
-
-private fun parseAlarmTime(text: String): ClockCommand.Alarm? {
-    val match = TIME.matchEntire(text) ?: return null
-    val hour = match.groupValues[1].toInt()
-    val minute = match.groupValues[2].ifEmpty { "0" }.toInt()
-    val half = match.groupValues[3]
-    if (minute > 59) return null
-    if (half.isEmpty()) return if (hour <= 23) ClockCommand.Alarm(hour, minute) else null
-    if (hour !in 1..12) return null
-    // Las 12 am son las 0 y las 12 pm, las 12.
-    val pm = half.startsWith('p')
-    return ClockCommand.Alarm(hour % 12 + if (pm) 12 else 0, minute)
-}
+// La misma lectura de la hora que la agenda, para que «alarma 7:30» y «alarma 7:30 gimnasio» no
+// entiendan horas distintas.
+private fun parseAlarmTime(text: String): ClockCommand.Alarm? =
+    parseTimeOfDay(text)?.let { ClockCommand.Alarm(it.hour, it.minute) }
 
 private val CLOCK_LENGTH = Regex("""^(?:(\d{1,2}):)?(\d{1,3}):(\d{2})$""")
 private val LENGTH_PART = Regex("""(\d+)\s*([a-z]*)""")

@@ -139,6 +139,7 @@ internal fun SearchPage(context: SettingsContext, contacts: ContactsRepository) 
 
     SectionLabel(stringResource(R.string.settings_section_commands))
     PhoneCommandsOption(context)
+    AgendaOption(context)
 
     when (picking) {
         SearchChoice.ASSISTANT -> {

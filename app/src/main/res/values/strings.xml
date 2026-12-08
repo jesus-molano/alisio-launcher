@@ -253,6 +253,17 @@
     <string name="search_alarm_set">Alarm set for %1$s</string>
     <string name="search_timer_set">%1$s timer started</string>
     <string name="search_clock_app">the clock</string>
+    <string name="search_event_title">Create event: %1$s</string>
+    <string name="search_event_all_day">%1$s · all day</string>
+    <string name="search_event_past">Already past</string>
+    <string name="search_event_failed">Couldn’t open the event editor. Create it in the calendar.</string>
+    <string name="search_calendar_app">the calendar</string>
+    <string name="search_alarm_label_title">Alarm %1$s · %2$s</string>
+    <string name="search_alarm_rings">Rings %1$s at %2$s</string>
+    <string name="search_alarm_label_set">Alarm set for %1$s: %2$s</string>
+    <string name="day_today">today</string>
+    <string name="day_tomorrow">tomorrow</string>
+    <string name="day_after_tomorrow">the day after tomorrow</string>
     <string name="duration_hours" translatable="false">%1$d h</string>
     <string name="duration_minutes" translatable="false">%1$d min</string>
     <string name="duration_seconds" translatable="false">%1$d s</string>
@@ -590,6 +601,9 @@
     <string name="settings_section_commands">Commands</string>
     <string name="settings_phone_commands">Phone commands</string>
     <string name="settings_phone_commands_hint">Flashlight, Wi‑Fi, brightness, do not disturb and more</string>
+    <string name="settings_natural_agenda">Events and reminders</string>
+    <string name="settings_natural_agenda_hint">Write “tomorrow 9 dentist”, “remind me bread at 6pm” or “alarm 7:30 gym”</string>
+    <string name="settings_natural_agenda_sample">Dentist</string>
     <string name="settings_write_settings">Change system settings</string>
     <string name="settings_write_settings_hint">For “brightness 40” and “rotation” in the bar</string>
     <string name="settings_write_settings_on">The bar changes brightness and rotation</string>

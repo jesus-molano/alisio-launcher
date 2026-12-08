@@ -55,6 +55,7 @@ import dev.jesusmolano.alisio.data.glance.GlanceData
 import dev.jesusmolano.alisio.data.glance.NextAlarm
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.appmenu.usageText
+import dev.jesusmolano.alisio.feature.search.openCalendar
 import dev.jesusmolano.alisio.feature.search.searchWeb
 import dev.jesusmolano.alisio.ui.components.formatShortTime
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
@@ -425,7 +426,7 @@ private fun Context.openEvent(event: CalendarEvent) {
             .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end)
     // Sin una app que abra el evento suelto (un calendario que solo sincroniza), al menos el calendario.
     if (event.id >= 0 && open(view)) return
-    open(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR))
+    openCalendar()
 }
 
 /** La app del tiempo elegida o, sin ella, la búsqueda web de siempre con «tiempo» y la ciudad. */

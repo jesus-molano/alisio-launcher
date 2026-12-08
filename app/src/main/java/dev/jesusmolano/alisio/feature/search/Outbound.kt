@@ -8,11 +8,16 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.AlarmClock
+import android.provider.CalendarContract
 import android.util.Log
 import androidx.core.net.toUri
+import dev.jesusmolano.alisio.core.agenda.AgendaCommand
+import dev.jesusmolano.alisio.core.agenda.begin
+import dev.jesusmolano.alisio.core.agenda.end
 import dev.jesusmolano.alisio.core.extras.ClipContent
 import dev.jesusmolano.alisio.core.extras.ClockCommand
 import dev.jesusmolano.alisio.core.extras.detectClip
+import java.time.ZoneId
 
 private const val TAG = "Outbound"
 
@@ -97,19 +102,49 @@ internal fun Context.webSearchApps(): List<WebSearchApp> {
  * Le pide al reloj una alarma o un temporizador, sin pasar por su pantalla. Necesita el permiso
  * `SET_ALARM`; sin él o sin una app de reloj que lo atienda, devuelve `false`.
  */
-internal fun Context.setClock(command: ClockCommand): Boolean {
-    val intent =
-        when (command) {
-            is ClockCommand.Alarm ->
-                Intent(AlarmClock.ACTION_SET_ALARM)
-                    .putExtra(AlarmClock.EXTRA_HOUR, command.hour)
-                    .putExtra(AlarmClock.EXTRA_MINUTES, command.minute)
+internal fun Context.setClock(command: ClockCommand): Boolean = when (command) {
+    is ClockCommand.Alarm -> setAlarm(command.hour, command.minute, label = null)
 
-            is ClockCommand.Timer ->
-                Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, command.seconds)
-        }
-    return open(intent.putExtra(AlarmClock.EXTRA_SKIP_UI, true))
+    is ClockCommand.Timer ->
+        open(
+            Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, command.seconds)
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+        )
 }
+
+/**
+ * Alarma a esa hora, con [label] como su nombre en el reloj (`EXTRA_MESSAGE`). La etiqueta es texto
+ * del usuario: con ella el intent no se escribe en el registro.
+ */
+internal fun Context.setAlarm(hour: Int, minute: Int, label: String?): Boolean {
+    val intent =
+        Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, hour)
+            .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+    if (label != null) intent.putExtra(AlarmClock.EXTRA_MESSAGE, label)
+    return open(intent, secret = label != null)
+}
+
+/**
+ * Abre el editor de eventos del calendario ya relleno. No necesita permiso: el editor es la
+ * confirmación y quien guarda. El título va con `secret`, para que no llegue al registro. Devuelve
+ * `false` si ninguna app atiende `ACTION_INSERT` (un calendario que solo sincroniza).
+ */
+internal fun Context.insertEvent(event: AgendaCommand.Event, zone: ZoneId): Boolean {
+    val intent =
+        Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+            .putExtra(CalendarContract.Events.TITLE, event.title)
+            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.begin(zone).toInstant().toEpochMilli())
+            .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end(zone).toInstant().toEpochMilli())
+            .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, event.time == null)
+    return open(intent, secret = true)
+}
+
+/** La app de calendario, sin más. La usan la barra y lo que tienes hoy del Inicio. */
+internal fun Context.openCalendar(): Boolean =
+    open(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR))
 
 /** La acción de lo que había en el portapapeles: abrir el enlace, marcar el teléfono o ver el mapa. */
 internal fun Context.openClip(content: ClipContent): Boolean {

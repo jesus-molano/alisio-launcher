@@ -3,9 +3,7 @@ package dev.jesusmolano.alisio.feature.search
 import android.content.Context
 import android.content.res.Resources
 import android.graphics.Bitmap
-import android.icu.util.Calendar
 import android.os.SystemClock
-import android.text.format.DateFormat
 import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -92,6 +90,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.TouchTrace
+import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.calc.Calculation
 import dev.jesusmolano.alisio.core.extras.ClipContent
 import dev.jesusmolano.alisio.core.extras.ClockCommand
@@ -215,7 +214,9 @@ fun SearchScreen(
     val assistantIcon = remember(source, prefs.assistantPackage) { source.appIcon(prefs.assistantPackage) }
     val playIcon = remember(source) { source.appIcon(PLAY_STORE_PACKAGE) }
     val quickOptions =
-        remember(prefs.homeNotes, prefs.phoneCommands) { QuickOptions(prefs.homeNotes, prefs.phoneCommands) }
+        remember(prefs.homeNotes, prefs.phoneCommands, prefs.naturalAgenda) {
+            QuickOptions(prefs.homeNotes, prefs.phoneCommands, prefs.naturalAgenda)
+        }
     val state =
         remember(query, source, whatsappWithoutRows, quickOptions) {
             viewModel.search(query, source, quickOptions) { person, channel ->
@@ -343,6 +344,40 @@ fun SearchScreen(
         onClose()
     }
 
+    // Nada de esto se guarda en el historial: el título y la etiqueta son texto del usuario.
+    fun runAgenda(quick: Quick.Agenda) {
+        when (val command = quick.command) {
+            is AgendaCommand.Event -> {
+                if (context.insertEvent(command, quick.now.zone)) {
+                    onClose()
+                    return
+                }
+                // Sin editor de eventos, al menos el calendario, y se dice que hay que crearlo a mano.
+                val opened = context.openCalendar()
+                if (opened) {
+                    Toast.makeText(context, resources.getString(R.string.search_event_failed), Toast.LENGTH_LONG)
+                        .show()
+                }
+                finish(opened, resources.getString(R.string.search_calendar_app))
+            }
+
+            is AgendaCommand.Alarm -> {
+                val opened = context.setAlarm(command.hour, command.minute, command.label)
+                // Como la alarma sin nombre: el reloj no enseña su pantalla y el aviso confirma que vale.
+                if (opened) {
+                    val message =
+                        resources.getString(
+                            R.string.search_alarm_label_set,
+                            context.timeText(command.hour, command.minute),
+                            command.label
+                        )
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                }
+                finish(opened, resources.getString(R.string.search_clock_app))
+            }
+        }
+    }
+
     fun runQuick(quick: Quick) {
         when (quick) {
             is Quick.Clock -> {
@@ -359,6 +394,8 @@ fun SearchScreen(
                 }
                 finish(opened, resources.getString(R.string.search_clock_app))
             }
+
+            is Quick.Agenda -> runAgenda(quick)
 
             is Quick.Note -> {
                 viewModel.addNote(quick.text)
@@ -829,7 +866,7 @@ private fun LazyListScope.results(
             )
         }
     }
-    state.sections.forEach { (section, results) ->
+    state.sections.forEachIndexed { sectionIndex, (section, results) ->
         items(results.size, key = { "${section.name}:$it" }) { index ->
             val result = results[index]
             val best = result === state.best
@@ -896,6 +933,8 @@ private fun LazyListScope.results(
                 )
             )
         }
+        // Un evento débil cede Enter a la mejor sección, pero sigue a un toque justo detrás de ella.
+        if (sectionIndex == 0 && quick != null && !state.quickFirst) quickRow(quick, onQuick, enter = false)
     }
 }
 
@@ -907,8 +946,11 @@ private fun LazyListScope.results(
 private fun enterState(enter: Boolean = true): String? =
     if (enter) stringResource(R.string.search_enter_target) else null
 
-/** La fila de una alarma o un temporizador. Es un resultado único: no lleva etiqueta de grupo. */
-private fun LazyListScope.quickRow(quick: Quick, onQuick: (Quick) -> Unit) {
+/**
+ * La fila de lo que lo escrito pide hacer (alarma, nota, orden, evento). Es un resultado único: no
+ * lleva etiqueta de grupo. Solo un evento débil llega aquí sin [enter] (ver [SearchState.quickFirst]).
+ */
+private fun LazyListScope.quickRow(quick: Quick, onQuick: (Quick) -> Unit, enter: Boolean = true) {
     item(key = "quick") {
         val context = LocalContext.current
         when (quick) {
@@ -961,24 +1003,32 @@ private fun LazyListScope.quickRow(quick: Quick, onQuick: (Quick) -> Unit) {
                     onClick = { onQuick(quick) }
                 )
             }
+
+            is Quick.Agenda -> AgendaRow(quick, enter = enter, onClick = { onQuick(quick) })
         }
     }
 }
 
 /**
- * La hora de una alarma o la duración de un temporizador («1 h 30 min»), para enseñarla. La hora va
- * como en el reloj del sistema, en 12 o 24 h: «19:00» o «7:00 p. m.». En 12 h lleva la marca de
- * mañana o tarde, porque de ella depende cuándo suena.
+ * La fila de un evento o una alarma con nombre. Sin [enter] es un evento débil que ha cedido Enter a
+ * otro resultado: sale igual, pero sin la marca. La usa también la vista previa de los ajustes.
  */
+@Composable
+internal fun AgendaRow(quick: Quick.Agenda, enter: Boolean, onClick: () -> Unit) {
+    val context = LocalContext.current
+    ItemRow(
+        title = AnnotatedString(context.agendaTitle(quick.command)),
+        leadingIcon = agendaIcon(quick.command),
+        subtitle = context.agendaSubtitle(quick.command, quick.now),
+        enterTarget = enter,
+        stateDescription = enterState(enter),
+        onClick = onClick
+    )
+}
+
+/** La hora de una alarma ([timeText]) o la duración de un temporizador («1 h 30 min»), para enseñarla. */
 private fun Context.clockValue(command: ClockCommand): String = when (command) {
-    is ClockCommand.Alarm -> {
-        val time =
-            Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, command.hour)
-                set(Calendar.MINUTE, command.minute)
-            }
-        DateFormat.getTimeFormat(this).format(time.time)
-    }
+    is ClockCommand.Alarm -> timeText(command.hour, command.minute)
 
     is ClockCommand.Timer -> {
         val hours = command.seconds / 3600

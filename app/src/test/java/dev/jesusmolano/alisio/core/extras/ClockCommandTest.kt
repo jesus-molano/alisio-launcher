@@ -32,6 +32,9 @@ class ClockCommandTest {
         assertEquals(Alarm(12, 0), parseClockCommand("alarm 12 pm"))
         assertEquals(Alarm(21, 0), parseClockCommand("alarma 9 p.m."))
         assertNull(parseClockCommand("alarm 13 pm"))
+        // La etiqueta la lee la agenda (parseAgenda): aquí solo vale la hora sola.
+        assertNull(parseClockCommand("alarma 7:30 gimnasio"))
+        assertEquals(Alarm(18, 0), parseClockCommand("alarma 6 de la tarde"))
         assertNull(parseClockCommand("alarm 0 am"))
     }
 
