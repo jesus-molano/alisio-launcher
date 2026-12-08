@@ -1,0 +1,86 @@
+package dev.jesusmolano.alisio.core.calc
+
+/** «50 usd en euros» leído: [amount] en la moneda [from] a la moneda [to], con códigos ISO 4217. */
+data class CurrencyQuery(val amount: Double, val from: String, val to: String)
+
+/**
+ * Tipos de cambio: cuántas unidades de cada moneda vale una unidad de [base] (como los publica el
+ * BCE, con base EUR). La base no hace falta en [perBase]: vale 1. Este archivo no descarga nada;
+ * quien tenga los tipos (con su interruptor y su red, §7 del plan) los pasa aquí.
+ */
+data class CurrencyRates(val base: String, val perBase: Map<String, Double>) {
+    /** Unidades de [code] por una de [base]; `null` si no hay tipo o no es positivo. */
+    fun rate(code: String): Double? = if (code == base) 1.0 else perBase[code]?.takeIf { it > 0 && it.isFinite() }
+}
+
+/** Conversión hecha: [result] en [CurrencyQuery.to] y [rate], lo que vale 1 de origen en destino. */
+data class CurrencyConversion(val query: CurrencyQuery, val result: Double, val rate: Double)
+
+// Lista cerrada de nombres normalizados (minúsculas, sin tildes) y símbolos. El «$» suelto se lee
+// como dólar estadounidense, que es lo que se espera al escribir «20$ a €».
+private val CURRENCY_NAMES: Map<String, String> =
+    buildMap {
+        fun add(code: String, vararg names: String) {
+            put(code.lowercase(), code)
+            names.forEach { put(it, code) }
+        }
+        add("USD", "$", "us$", "dolar", "dolares", "dollar", "dollars", "us dollar", "us dollars")
+        add("USD", "dolar estadounidense", "dolares estadounidenses")
+        add("EUR", "€", "euro", "euros")
+        // «libra» también es unidad de masa: aquí solo gana si la otra parte es otra moneda.
+        add("GBP", "£", "libra", "libras", "libra esterlina", "libras esterlinas")
+        add("GBP", "pound", "pounds", "pound sterling", "pounds sterling", "sterling")
+        add("JPY", "¥", "yen", "yenes", "yens")
+        add("CHF", "franco suizo", "francos suizos", "swiss franc", "swiss francs")
+        add("CAD", "dolar canadiense", "dolares canadienses", "canadian dollar", "canadian dollars")
+        add("AUD", "dolar australiano", "dolares australianos", "australian dollar", "australian dollars")
+        add("MXN", "peso mexicano", "pesos mexicanos", "mexican peso", "mexican pesos")
+        add("ARS", "peso argentino", "pesos argentinos", "argentine peso", "argentine pesos")
+        add("COP", "peso colombiano", "pesos colombianos", "colombian peso", "colombian pesos")
+        add("CLP", "peso chileno", "pesos chilenos", "chilean peso", "chilean pesos")
+        add("BRL", "real brasileno", "reales brasilenos", "brazilian real", "brazilian reais")
+        add("CNY", "yuan", "yuanes", "renminbi")
+        add("INR", "rupia", "rupias", "rupee", "rupees")
+        add("KRW", "won", "wones")
+        add("SEK", "corona sueca", "coronas suecas", "swedish krona", "swedish kronor")
+        add("NOK", "corona noruega", "coronas noruegas", "norwegian krone", "norwegian kroner")
+        add("DKK", "corona danesa", "coronas danesas", "danish krone", "danish kroner")
+        add("PLN", "zloty", "zlotys", "esloti", "eslotis")
+        add("TRY", "lira turca", "liras turcas", "turkish lira")
+    }
+
+// Símbolo delante del número («$20», «€ 20,5»): se pasa detrás para leerlo como «20 $».
+private val SYMBOL_FIRST = Regex("""^([$€£¥])\s*(\d+(?:[.,]\d+)?)(.*)$""")
+
+/** Código ISO de una moneda escrita por su código, nombre o símbolo; `null` si no está en la lista. */
+fun currencyCode(name: String): String? = CURRENCY_NAMES[name.trim()]
+
+/**
+ * Lee «50 usd en euros», «100 eur to usd», «20$ a €» o «$20 in eur». Pide cantidad, moneda,
+ * conector y moneda distinta. Solo lee: la conversión va aparte en [convertCurrency], porque los
+ * tipos llegan de la red y la barra no debe esperar a ellos para saber que es una divisa.
+ */
+fun parseCurrencyQuery(input: String): CurrencyQuery? {
+    val clean = cleanQuery(input)
+    val text =
+        SYMBOL_FIRST.matchEntire(clean)?.let { "${it.groupValues[2]} ${it.groupValues[1]}${it.groupValues[3]}" }
+            ?: clean
+    val (amount, rest) = leadingQuantity(text) ?: return null
+    if (amount < 0) return null
+    return splitOnConnector(rest) { fromName, toName ->
+        val from = currencyCode(fromName)
+        val to = currencyCode(toName)
+        if (from == null || to == null || from == to) null else CurrencyQuery(amount, from, to)
+    }
+}
+
+/**
+ * Convierte [query] con [rates] pasando por su base: importe / tipo(origen) × tipo(destino).
+ * Devuelve `null` si falta el tipo de alguna de las dos monedas.
+ */
+fun convertCurrency(query: CurrencyQuery, rates: CurrencyRates): CurrencyConversion? {
+    val from = rates.rate(query.from) ?: return null
+    val to = rates.rate(query.to) ?: return null
+    val rate = to / from
+    return CurrencyConversion(query, query.amount * rate, rate)
+}

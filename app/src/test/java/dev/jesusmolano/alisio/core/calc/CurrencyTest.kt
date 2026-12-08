@@ -1,0 +1,85 @@
+package dev.jesusmolano.alisio.core.calc
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class CurrencyTest {
+    // Tipos inventados con base EUR, como los publica el BCE.
+    private val rates = CurrencyRates("EUR", mapOf("USD" to 1.25, "GBP" to 0.8, "JPY" to 160.0))
+
+    @Test
+    fun `lee codigos, nombres y simbolos`() {
+        assertEquals(CurrencyQuery(50.0, "USD", "EUR"), parseCurrencyQuery("50 usd en euros"))
+        assertEquals(CurrencyQuery(100.0, "EUR", "USD"), parseCurrencyQuery("100 eur to usd"))
+        assertEquals(CurrencyQuery(20.0, "USD", "EUR"), parseCurrencyQuery("20$ a €"))
+        assertEquals(CurrencyQuery(20.0, "USD", "EUR"), parseCurrencyQuery("20 $ en €"))
+        assertEquals(CurrencyQuery(10.0, "GBP", "EUR"), parseCurrencyQuery("10 libras a euros"))
+        assertEquals(CurrencyQuery(5.0, "EUR", "JPY"), parseCurrencyQuery("5 euros in yen"))
+        assertEquals(CurrencyQuery(3.0, "USD", "GBP"), parseCurrencyQuery("3 dollars into pounds"))
+        assertEquals(CurrencyQuery(7.0, "MXN", "USD"), parseCurrencyQuery("7 pesos mexicanos a dólares"))
+    }
+
+    @Test
+    fun `simbolo delante del numero`() {
+        assertEquals(CurrencyQuery(20.0, "USD", "EUR"), parseCurrencyQuery("$20 a eur"))
+        assertEquals(CurrencyQuery(20.5, "EUR", "USD"), parseCurrencyQuery("€ 20,5 in usd"))
+        assertEquals(CurrencyQuery(9.99, "GBP", "USD"), parseCurrencyQuery("£9.99 to \$"))
+    }
+
+    @Test
+    fun `mayusculas, tildes y espacios dan igual`() {
+        assertEquals(CurrencyQuery(50.0, "USD", "EUR"), parseCurrencyQuery("  50   USD  en  Euros "))
+        assertEquals(CurrencyQuery(2.0, "USD", "EUR"), parseCurrencyQuery("2 dólares a euros"))
+    }
+
+    @Test
+    fun `lo que no es una divisa devuelve null`() {
+        assertNull(parseCurrencyQuery("50 usd"))
+        assertNull(parseCurrencyQuery("usd en euros"))
+        assertNull(parseCurrencyQuery("50 usd en usd"))
+        assertNull(parseCurrencyQuery("50 usd en km"))
+        assertNull(parseCurrencyQuery("10 libras a kg"))
+        assertNull(parseCurrencyQuery("10 km en millas"))
+        assertNull(parseCurrencyQuery("-5 usd a eur"))
+        assertNull(parseCurrencyQuery("9 reinas"))
+        assertNull(parseCurrencyQuery("lunes"))
+        assertNull(parseCurrencyQuery("2 x 3"))
+        assertNull(parseCurrencyQuery("50 usd euros"))
+    }
+
+    @Test
+    fun `convierte pasando por la base`() {
+        val usdToEur = convertCurrency(CurrencyQuery(50.0, "USD", "EUR"), rates)!!
+        assertEquals(40.0, usdToEur.result, 1e-9)
+        assertEquals(0.8, usdToEur.rate, 1e-9)
+
+        assertEquals(125.0, convertCurrency(CurrencyQuery(100.0, "EUR", "USD"), rates)!!.result, 1e-9)
+        // Entre dos monedas que no son la base: 10 USD = 8 EUR = 6,4 GBP.
+        assertEquals(6.4, convertCurrency(CurrencyQuery(10.0, "USD", "GBP"), rates)!!.result, 1e-9)
+        assertEquals(1280.0, convertCurrency(CurrencyQuery(10.0, "USD", "JPY"), rates)!!.result, 1e-9)
+    }
+
+    @Test
+    fun `de lo leido a lo convertido`() {
+        val query = parseCurrencyQuery("20$ a €")!!
+        assertEquals(16.0, convertCurrency(query, rates)!!.result, 1e-9)
+    }
+
+    @Test
+    fun `sin tipo para una moneda no hay conversion`() {
+        assertNull(convertCurrency(CurrencyQuery(1.0, "CHF", "EUR"), rates))
+        assertNull(convertCurrency(CurrencyQuery(1.0, "EUR", "CHF"), rates))
+        val broken = CurrencyRates("EUR", mapOf("USD" to 0.0, "GBP" to Double.NaN))
+        assertNull(convertCurrency(CurrencyQuery(1.0, "USD", "EUR"), broken))
+        assertNull(convertCurrency(CurrencyQuery(1.0, "EUR", "GBP"), broken))
+    }
+
+    @Test
+    fun `codigo por nombre`() {
+        assertEquals("EUR", currencyCode("€"))
+        assertEquals("USD", currencyCode("usd"))
+        assertEquals("GBP", currencyCode("libras esterlinas"))
+        assertNull(currencyCode("km"))
+    }
+}
