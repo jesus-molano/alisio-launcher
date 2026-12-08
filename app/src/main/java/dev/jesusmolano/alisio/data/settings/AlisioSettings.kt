@@ -284,13 +284,18 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
             .stateIn(scope, SharingStarted.Eagerly, DEFAULT_DOCK_SLOTS)
 
     /**
-     * Aparte de [prefs] para las sesiones multimedia: si hay que escucharlas; `false` hasta leer el
-     * disco. Las escucha el reproductor y también la pieza «Música», que solo sale cuando no suena nada.
+     * Aparte de [prefs] para las sesiones multimedia: si hay que escucharlas; `null` hasta leer el
+     * disco, para que `MediaSessions.ready` distinga «aún no se sabe» de «no hay que escuchar». Las
+     * escucha el reproductor y también la pieza «Música», que solo sale cuando no suena nada.
      */
-    val mediaWanted: StateFlow<Boolean> =
-        prefs.map { it != null && (it.playerEnabled || GlanceItem.MUSIC in it.glance) }
+    val mediaWanted: StateFlow<Boolean?> =
+        prefs.map { it?.let { prefs -> prefs.playerEnabled || GlanceItem.MUSIC in prefs.glance } }
             .distinctUntilChanged()
-            .stateIn(scope, SharingStarted.Eagerly, false)
+            .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Si el Inicio enseña el reproductor; `null` hasta leer el disco. Lo usa Ahora para no repetirlo. */
+    val playerEnabled: StateFlow<Boolean?> =
+        prefs.map { it?.playerEnabled }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
 
     /** La app de música elegida a mano: solo esa gana a otros audios en el reproductor. */
     val chosenMusicApp: StateFlow<String?> =

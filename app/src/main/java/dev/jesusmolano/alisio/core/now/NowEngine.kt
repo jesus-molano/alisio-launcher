@@ -89,6 +89,16 @@ class NowFeedback(val dismissals: Int, val lastDismissedAt: Long)
  *   fuera de Alisio (desde recientes o una notificación). Solo en memoria.
  * @param forgotten por regla y app, desde cuándo cuenta lo aprendido: lo anterior se ha olvidado.
  * @param music la app de música por defecto y cuándo sonó; `null` sin ninguna.
+ * @param inUse las apps que suenan ahora y la que enseña el reproductor a la vista, aunque esté en
+ *   pausa: ya están a un toque y ninguna regla las propone. Una app que deja su sesión en pausa
+ *   durante horas (Stremio) sigue tapada mientras el reproductor la enseñe; apartarlo la devuelve.
+ *   Va por clave, así que tapa todas las copias del paquete (también la del perfil de trabajo).
+ *   Vacío sin escuchar las sesiones: entonces no se sabe qué suena.
+ * @param playerShown si el reproductor está a la vista (encendido, con sesión y sin apartar).
+ * @param playerIsMusic si lo que enseña el reproductor es de una app de música (`countsAsMusic`): con
+ *   música a la vista, «Reanudar» sería una segunda placa para lo mismo; con un vídeo, no.
+ * @param playedAt por app, la última vez que se la vio sonar o dejar de sonar. Solo en memoria. Cuenta
+ *   como uso: lo que sonaba hace un momento no se propone al apartar el reproductor.
  */
 class NowInput(
     val now: Long,
@@ -102,11 +112,22 @@ class NowInput(
     val newVersionKeys: Set<String>? = null,
     val seenAt: Map<String, Long> = emptyMap(),
     val forgotten: Map<Pair<NowRule, String>, Long> = emptyMap(),
-    val music: NowMusic? = null
+    val music: NowMusic? = null,
+    val inUse: Set<String> = emptySet(),
+    val playerShown: Boolean = false,
+    val playerIsMusic: Boolean = false,
+    val playedAt: Map<String, Long> = emptyMap()
 ) {
-    /** Abierta desde Alisio o vista por el sistema en [from] o después. */
-    fun usedSince(key: String, from: Long): Boolean =
-        openings[key].orEmpty().any { it >= from } || (seenAt[key] ?: Long.MIN_VALUE) >= from
+    /** Abierta desde Alisio, vista por el sistema o sonando en [from] o después. */
+    fun usedSince(key: String, from: Long): Boolean = openings[key].orEmpty().any { it >= from } ||
+        (seenAt[key] ?: Long.MIN_VALUE) >= from ||
+        (playedAt[key] ?: Long.MIN_VALUE) >= from
+
+    /**
+     * Suena o la enseña el reproductor: proponerla repetiría lo que ya está a la vista. Se mira en el
+     * filtro de cada regla, antes de elegir, para que pase la siguiente candidata con su mínimo.
+     */
+    fun covered(key: String): Boolean = key in inUse
 }
 
 private const val HOUR_MILLIS = 60L * 60 * 1000
@@ -145,8 +166,10 @@ fun suggest(input: NowInput): NowSuggestion? = newVersion(input) ?: bluetooth(in
 private fun music(input: NowInput): NowSuggestion? {
     val music = input.music ?: return null
     val key = music.appKey
-    if (!music.watching || music.playing || input.apps.none { it.key == key } ||
-        input.suppressed(NowRule.MUSIC, key)
+    // Con música a la vista, aunque sea de otra app, el reproductor ya ofrece reanudar.
+    val musicShown = input.playerShown && input.playerIsMusic
+    if (!music.watching || music.playing || musicShown || input.covered(key) ||
+        input.apps.none { it.key == key } || input.suppressed(NowRule.MUSIC, key)
     ) {
         return null
     }
@@ -165,6 +188,7 @@ private fun newVersion(input: NowInput): NowSuggestion? = input.apps
             age in 0 until NEW_VERSION_WINDOW_MILLIS &&
             // Una vez abierta la versión nueva, desde Alisio o desde fuera, ya no hay nada que avisar.
             !input.usedSince(app.key, app.updatedAt) &&
+            !input.covered(app.key) &&
             !input.suppressed(NowRule.NEW_VERSION, app.key)
     }
     .maxByOrNull { it.updatedAt }
@@ -182,6 +206,8 @@ private fun bluetooth(input: NowInput): NowSuggestion? {
                 key in installed &&
                 // Abierta ya en esta conexión, desde Alisio o desde fuera, no hay nada que proponer.
                 !input.usedSince(key, connected.since) &&
+                // El coche suele poner la música él solo al conectar, sin abrir la app.
+                !input.covered(key) &&
                 !input.suppressed(NowRule.BLUETOOTH, key)
         }
         .maxWithOrNull(compareBy<Map.Entry<String, Int>> { it.value }.thenByDescending { it.key })
@@ -202,11 +228,13 @@ private fun habit(input: NowInput): NowSuggestion? {
     val today = dateOf(input.now, input.zone)
     val installed = input.apps.mapTo(HashSet()) { it.key }
     return input.openings
-        .filter { (key, _) -> key in installed && key !in input.dockKeys && !input.suppressed(NowRule.HABIT, key) }
+        .filter { (key, _) ->
+            key in installed && key !in input.dockKeys && !input.covered(key) && !input.suppressed(NowRule.HABIT, key)
+        }
         .mapNotNull { (key, all) ->
             // «Hoy» incluye las últimas horas: a las 00:10 no se sugiere lo que se abrió a las 23:50.
-            // Lo abierto fuera de Alisio también cuenta como usado hoy.
-            val seen = all + listOfNotNull(input.seenAt[key])
+            // Lo abierto fuera de Alisio y lo que ha sonado también cuentan como usado hoy.
+            val seen = all + listOfNotNull(input.seenAt[key], input.playedAt[key])
             if (seen.any { dateOf(it, input.zone) == today || input.now - it in 0 until RECENT_USE_MILLIS }) {
                 return@mapNotNull null
             }

@@ -81,3 +81,16 @@ fun playingChange(
     // Al dejar de sonar también se apunta: es el momento que importa para «acaba de sonar».
     return PlayingChange(started, played = now.isNotEmpty() || before.isNotEmpty(), lastStarted = last)
 }
+
+/**
+ * Las apps a las que hay que apuntar «ha sonado ahora» tras un cambio en las que suenan, como
+ * [playingChange] pero por app: Ahora no propone la que sonaba hace un momento.
+ *
+ * Las que dejan de sonar ([before]) se apuntan, porque el momento de parar es el que importa. Al
+ * empezar a escuchar solo cuentan las que suenan; al dejar de escuchar, el vaciado no dice nada.
+ */
+fun playedNow(before: Set<String>, now: Set<String>, wasWatching: Boolean, watching: Boolean): Set<String> = when {
+    !watching -> emptySet()
+    !wasWatching -> now
+    else -> before + now
+}

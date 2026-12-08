@@ -16,6 +16,7 @@ import dev.jesusmolano.alisio.core.media.ResumeStep
 import dev.jesusmolano.alisio.core.media.countsAsMusic
 import dev.jesusmolano.alisio.core.media.musicAppFor
 import dev.jesusmolano.alisio.core.media.musicKey
+import dev.jesusmolano.alisio.core.media.playedNow
 import dev.jesusmolano.alisio.core.media.playingChange
 import dev.jesusmolano.alisio.core.media.resumeSteps
 import dev.jesusmolano.alisio.core.time.Clock
@@ -101,6 +102,14 @@ class MusicStarter(
      */
     val lastPlayedAt: StateFlow<Long?> = _lastPlayedAt.asStateFlow()
 
+    private val _playedAt = MutableStateFlow<Map<String, Long>>(emptyMap())
+
+    /**
+     * Por paquete, la última vez que se vio sonar o dejar de sonar ([playedNow]), de cualquier tipo de
+     * app y solo en memoria: Ahora no propone lo que sonaba hace un momento al apartar el reproductor.
+     */
+    val playedAt: StateFlow<Map<String, Long>> = _playedAt.asStateFlow()
+
     // Por paquete, si publica un servicio de navegación multimedia: no cambia mientras siga instalada.
     private val browsers = HashMap<String, Boolean>()
 
@@ -132,6 +141,11 @@ class MusicStarter(
                 val change = playingChange(before, now, wasWatching, watching, lastStarted)
                 change.started.filter(::isMusic).forEach(::started)
                 if (change.played) _lastPlayedAt.value = clock.now()
+                val played = playedNow(before, now, wasWatching, watching)
+                if (played.isNotEmpty()) {
+                    val at = clock.now()
+                    _playedAt.update { it + played.associateWith { at } }
+                }
                 lastStarted = change.lastStarted
                 before = now
                 wasWatching = watching
@@ -184,7 +198,11 @@ class MusicStarter(
         history.record(LaunchHistory.TYPE_MUSIC, musicKey(packageName))
     }
 
-    private fun isMusic(packageName: String): Boolean {
+    /**
+     * Si [packageName] cuenta como app de música ([countsAsMusic]). La consulta al sistema se hace una
+     * vez por paquete y se guarda: se puede llamar en cada cambio de sesión.
+     */
+    fun isMusic(packageName: String): Boolean {
         val browser =
             browsers.getOrPut(packageName) {
                 val intent = Intent(MediaBrowserService.SERVICE_INTERFACE).setPackage(packageName)

@@ -212,6 +212,83 @@ class NowEngineTest {
         )
     }
 
+    private fun withMedia(
+        input: NowInput,
+        inUse: Set<String> = emptySet(),
+        playerShown: Boolean = false,
+        playedAt: Map<String, Long> = emptyMap()
+    ) = NowInput(
+        input.now,
+        input.zone,
+        input.apps,
+        input.openings,
+        input.dockKeys,
+        input.bluetooth,
+        input.bluetoothOpenings,
+        input.feedback,
+        inUse = inUse,
+        playerShown = playerShown,
+        playedAt = playedAt
+    )
+
+    @Test
+    fun `la app que suena no se sugiere por costumbre y pasa la siguiente`() {
+        // «gym» es la costumbre más fuerte (4 días); si suena, sale «news» con sus 3 días.
+        val openings = mapOf("gym" to weekdayMornings(1, 2, 5, 6), "news" to weekdayMornings(1, 2, 5))
+        assertEquals("gym", suggest(input(openings = openings))?.appKey)
+        assertEquals(
+            NowSuggestion(NowRule.HABIT, "news", evidence = 3),
+            suggest(withMedia(input(openings = openings), inUse = setOf("gym")))
+        )
+    }
+
+    @Test
+    fun `la app en pausa en el reproductor no se sugiere`() {
+        val openings = mapOf("music" to weekdayMornings(1, 2, 5))
+        assertNull(suggest(withMedia(input(openings = openings), inUse = setOf("music"), playerShown = true)))
+    }
+
+    @Test
+    fun `si la unica candidata esta tapada el hueco queda vacio`() {
+        // «news» tiene solo dos días: no llega al mínimo por estar tapada la otra.
+        val openings = mapOf("gym" to weekdayMornings(1, 2, 5), "news" to weekdayMornings(1, 2))
+        assertNull(suggest(withMedia(input(openings = openings), inUse = setOf("gym"))))
+    }
+
+    @Test
+    fun `bluetooth no sugiere la app que el coche ya ha puesto`() {
+        val cases = mapOf("Coche" to mapOf("music" to 5, "news" to 3))
+        val connected = input(bluetooth = justConnected, bluetoothOpenings = cases)
+        assertEquals("news", suggest(withMedia(connected, inUse = setOf("music")))?.appKey)
+        // Puesta y parada ya en esta conexión, tampoco: ha sonado después de conectar.
+        val stopped = withMedia(connected, playedAt = mapOf("music" to justConnected.since + 10_000))
+        assertEquals("news", suggest(stopped)?.appKey)
+    }
+
+    @Test
+    fun `una app abierta antes y sin reproductor se sigue sugiriendo`() {
+        // Stremio abierto ayer y ahora en segundo plano, sin sesión a la vista ni sonando.
+        val openings = mapOf("gym" to weekdayMornings(1, 2, 5))
+        val apart = withMedia(input(openings = openings), inUse = setOf("news"), playerShown = true)
+        assertEquals("gym", suggest(apart)?.appKey)
+    }
+
+    @Test
+    fun `lo que sono hace un momento no se sugiere tras apartar el reproductor`() {
+        val openings = mapOf("music" to weekdayMornings(1, 2, 5))
+        val justStopped = withMedia(input(openings = openings), playedAt = mapOf("music" to now - 5 * 60_000))
+        assertNull(suggest(justStopped))
+        // Lo que sonó ayer no cuenta como usado hoy.
+        val yesterday = withMedia(input(openings = openings), playedAt = mapOf("music" to now - 24 * hour))
+        assertEquals("music", suggest(yesterday)?.appKey)
+    }
+
+    @Test
+    fun `una version nueva que ya suena no se avisa`() {
+        val apps = listOf(NowApp("gym", now - hour))
+        assertNull(suggest(withMedia(input(apps = apps), inUse = setOf("gym"))))
+    }
+
     @Test
     fun `pasada la medianoche no se sugiere lo abierto un rato antes`() {
         // Jueves 12 a las 00:10; las aperturas son a las 23:50 de los laborables anteriores.

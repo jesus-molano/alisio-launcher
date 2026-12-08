@@ -29,7 +29,10 @@ class NowMusicTest {
         dockKeys: Set<String> = emptySet(),
         feedback: Map<Pair<NowRule, String>, NowFeedback> = emptyMap(),
         forgotten: Map<Pair<NowRule, String>, Long> = emptyMap(),
-        music: NowMusic? = NowMusic("spotify", starts, playing, lastPlayedAt)
+        music: NowMusic? = NowMusic("spotify", starts, playing, lastPlayedAt),
+        inUse: Set<String> = emptySet(),
+        playerShown: Boolean = false,
+        playerIsMusic: Boolean = false
     ) = NowInput(
         now = now,
         zone = zone,
@@ -38,8 +41,25 @@ class NowMusicTest {
         dockKeys = dockKeys,
         feedback = feedback,
         forgotten = forgotten,
-        music = music
+        music = music,
+        inUse = inUse,
+        playerShown = playerShown,
+        playerIsMusic = playerIsMusic
     )
+
+    @Test
+    fun `con musica en pausa a la vista no se propone reanudar`() {
+        // Spotify en pausa en el reproductor: ya tiene su botón de reproducir.
+        assertNull(suggest(input(inUse = setOf("spotify"), playerShown = true, playerIsMusic = true)))
+        // YouTube Music en pausa a la vista (la captura del Inicio): tampoco se propone Spotify.
+        assertNull(suggest(input(inUse = setOf("ytmusic"), playerShown = true, playerIsMusic = true)))
+    }
+
+    @Test
+    fun `con un video en pausa a la vista si se propone reanudar`() {
+        val video = input(inUse = setOf("youtube"), playerShown = true, playerIsMusic = false)
+        assertEquals(NowSuggestion(NowRule.MUSIC, "spotify", evidence = 3), suggest(video))
+    }
 
     @Test
     fun `con la costumbre de poner musica a esta hora propone reanudarla`() {

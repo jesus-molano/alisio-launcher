@@ -82,6 +82,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -146,7 +147,9 @@ class HomeViewModel(
     private val forgotten: ForgottenRepository,
     private val contacts: ContactsRepository,
     private val notesSource: NotesRepository,
-    private val music: MusicStarter
+    private val music: MusicStarter,
+    // Si el Inicio enseña el reproductor (`Prefs.playerEnabled`); `null` hasta leer las preferencias.
+    private val playerEnabled: StateFlow<Boolean?>
 ) : ViewModel() {
     /** La app de música por defecto; la usan la pieza «Música» y la sugerencia «Reanudar». */
     val musicApp: StateFlow<AppEntry?> = music.app
@@ -160,19 +163,72 @@ class HomeViewModel(
     // Si hay un toque en la pieza o en «Reanudar» esperando a que la app suene (playMusic).
     private val musicStarting = MutableStateFlow(false)
 
+    // Lo último visto con el reproductor apartado a mano; `null` si está a la vista. Solo en memoria:
+    // apartarlo es cosa del momento, no una preferencia. Va antes de [media], que lo lee al crearse.
+    private val playerHidden = MutableStateFlow<PlayerSeen?>(null)
+
     /**
-     * Si se enseña la pieza «Música»: solo sin nada sonando, y con el margen de [musicPieceDelay] para
-     * que no parpadee mientras la app arranca o cambia de canción.
+     * Lo que suena y lo que enseña el reproductor a la vista, para Ahora y la pieza «Música»; `null`
+     * hasta que [MediaSessions.ready] y las preferencias digan qué hay. Cada aviso solo despierta el
+     * cálculo, que lee los valores actuales: `MediaSessions` publica las sesiones antes que `ready`, y
+     * así un `ready` nuevo nunca se junta con sesiones viejas.
+     */
+    private val media: StateFlow<MediaNow?> =
+        merge(
+            mediaSessions.playingApps,
+            mediaSessions.playing,
+            mediaSessions.watching,
+            mediaSessions.ready,
+            playerHidden,
+            playerEnabled
+        ).map { currentMedia() }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.Eagerly, currentMedia())
+
+    private fun currentMedia(): MediaNow? {
+        val enabled = playerEnabled.value
+        if (!mediaSessions.ready.value || enabled == null) return null
+        // El mismo filtro que [player] y que HomeScreen con `Prefs.playerEnabled`: lo que se ve.
+        val shown =
+            mediaSessions.playing.value?.takeIf { enabled && hiddenAfter(playerHidden.value, it.seen()) == null }
+        return MediaNow(
+            playingApps = mediaSessions.playingApps.value,
+            watching = mediaSessions.watching.value,
+            playerApp = shown?.packageName,
+            playerIsMusic = shown != null && music.isMusic(shown.packageName)
+        )
+    }
+
+    /**
+     * @param playingApps los paquetes que suenan.
+     * @param playerApp el paquete que enseña el reproductor a la vista, aunque esté en pausa; `null` si
+     *   no se ve (apagado, apartado o sin sesiones).
+     */
+    private data class MediaNow(
+        val playingApps: Set<String>,
+        val watching: Boolean,
+        val playerApp: String?,
+        val playerIsMusic: Boolean
+    )
+
+    /**
+     * Si se enseña la pieza «Música»: solo sin nada sonando ni música a la vista en el reproductor, y
+     * con el margen de [musicPieceDelay] para que no parpadee mientras la app arranca o cambia de canción.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     val musicPieceShown: StateFlow<Boolean> = run {
         var hidden = mediaSessions.playingApps.value.isNotEmpty()
-        combine(mediaSessions.watching, mediaSessions.playingApps, musicStarting) { watching, playing, starting ->
-            Triple(watching, playing.isNotEmpty(), starting)
+        combine(
+            mediaSessions.watching,
+            mediaSessions.playingApps,
+            musicStarting,
+            media.map { it?.playerIsMusic == true }
+        ) { watching, playing, starting, musicShown ->
+            PieceInput(watching, playing.isNotEmpty(), starting, musicShown)
         }
             .distinctUntilChanged()
-            .transformLatest { (watching, playing, starting) ->
-                val wait = musicPieceDelay(watching, playing, starting, hidden)
+            .transformLatest { (watching, playing, starting, musicShown) ->
+                val wait = musicPieceDelay(watching, playing, starting, hidden, musicShown)
                 if (wait == null) {
                     hidden = true
                     emit(false)
@@ -184,6 +240,13 @@ class HomeViewModel(
                 }
             }.stateIn(viewModelScope, SharingStarted.Eagerly, !hidden)
     }
+
+    private data class PieceInput(
+        val watching: Boolean,
+        val playing: Boolean,
+        val starting: Boolean,
+        val musicPlayerShown: Boolean
+    )
 
     /**
      * Pone la app de música sin abrirla ([MusicStarter.resume]); si en 1,5 s no suena, la abre como
@@ -284,10 +347,6 @@ class HomeViewModel(
                 }
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
-
-    // Lo último visto con el reproductor apartado a mano; `null` si está a la vista. Solo en memoria:
-    // apartarlo es cosa del momento, no una preferencia.
-    private val playerHidden = MutableStateFlow<PlayerSeen?>(null)
 
     /**
      * Lo que suena o lo último que sonó; `null` sin sesiones, sin acceso a notificaciones o si se ha
@@ -425,21 +484,32 @@ class HomeViewModel(
         val seenAt: Map<String, Long>
     )
 
-    // La app de música y lo que suena, para la regla de música; sus horas de empezar a sonar están
-    // en el historial y se leen con él. Un toque en «Reanudar» cuenta ya como sonando: la placa se
-    // va con el toque y no espera a que la app suene, como la pieza «Música» (musicPieceShown).
+    // La app de música y lo que suena, para la regla de música y para no proponer lo que ya suena;
+    // `null` mientras no se sepa qué suena ([media]). Las horas de empezar a sonar están en el
+    // historial y se leen con él. Un toque en «Reanudar» cuenta ya como sonando: la placa se va con
+    // el toque y no espera a que la app suene, como la pieza «Música» (musicPieceShown).
     private val musicInput =
         combine(
             musicApp,
-            mediaSessions.playingApps,
             music.lastPlayedAt,
-            mediaSessions.watching,
-            musicStarting
-        ) { app, playing, lastPlayed, watching, starting ->
-            app?.let { MusicNow(it, playing.isNotEmpty() || starting, lastPlayed, watching) }
+            music.playedAt,
+            musicStarting,
+            media
+        ) { app, lastPlayed, playedAt, starting, current ->
+            current?.let { MusicNow(app, it.playingApps.isNotEmpty() || starting, lastPlayed, playedAt, it) }
         }
 
-    private class MusicNow(val app: AppEntry, val playing: Boolean, val lastPlayedAt: Long?, val watching: Boolean)
+    /**
+     * @param app la app de música por defecto; `null` sin ninguna.
+     * @param playedAt por paquete, cuándo sonó por última vez ([MusicStarter.playedAt]).
+     */
+    private class MusicNow(
+        val app: AppEntry?,
+        val playing: Boolean,
+        val lastPlayedAt: Long?,
+        val playedAt: Map<String, Long>,
+        val media: MediaNow
+    )
 
     private val nowInputs =
         combine(
@@ -465,11 +535,18 @@ class HomeViewModel(
      * La sugerencia de Ahora con su app, o `null` si ninguna regla tiene nada que proponer. Se
      * recalcula también al conectar o desconectar un dispositivo de audio Bluetooth. La de Bluetooth
      * no caduca sola con el Inicio a la vista: se retira en el siguiente recálculo.
+     *
+     * También `null` mientras no se sepa qué suena: en frío, proponer antes de escuchar las sesiones
+     * sacaría la app que ya suena y la placa se iría al instante.
      */
     val now: StateFlow<Pair<NowSuggestion, AppEntry>?> =
         combine(appsRepository.apps, history.openings, nowInputs) { apps, openings, inputs ->
             val slots = inputs.slots
-            if (apps == null || slots == null) return@combine null
+            val sound = inputs.music
+            if (apps == null || slots == null || sound == null) return@combine null
+            // Las sesiones dicen el paquete; se tapan todas sus copias (perfil de trabajo, Carpeta segura).
+            val keysByPackage = apps.groupBy({ it.component.packageName }, { it.key.toString() })
+            val heard = sound.media
             // Una app oculta no se sugiere: Ahora la sacaría a la vista sin que nadie la busque. Tampoco
             // una en pausa por Bienestar digital ni una que el sistema pide no sugerir (docs/IDEAS.md §2.8).
             val shown = apps.filterNot { it.hidden || it.suspended || it.hideFromSuggestions }
@@ -496,14 +573,25 @@ class HomeViewModel(
                     seenAt = inputs.extras.seenAt,
                     forgotten = inputs.extras.forgotten,
                     music =
-                        inputs.music?.let {
+                        sound.app?.let {
                             NowMusic(
-                                appKey = it.app.key.toString(),
-                                starts = openings[musicKey(it.app.component.packageName)].orEmpty(),
-                                playing = it.playing,
-                                lastPlayedAt = it.lastPlayedAt,
-                                watching = it.watching
+                                appKey = it.key.toString(),
+                                starts = openings[musicKey(it.component.packageName)].orEmpty(),
+                                playing = sound.playing,
+                                lastPlayedAt = sound.lastPlayedAt,
+                                watching = heard.watching
                             )
+                        },
+                    inUse =
+                        (heard.playingApps + listOfNotNull(heard.playerApp))
+                            .flatMapTo(HashSet()) { keysByPackage[it].orEmpty() },
+                    playerShown = heard.playerApp != null,
+                    playerIsMusic = heard.playerIsMusic,
+                    playedAt =
+                        buildMap {
+                            sound.playedAt.forEach { (packageName, at) ->
+                                keysByPackage[packageName].orEmpty().forEach { put(it, at) }
+                            }
                         }
                 )
             suggest(input)?.let { suggestion -> byKey[suggestion.appKey]?.let { suggestion to it } }
@@ -699,7 +787,8 @@ class HomeViewModel(
                     container.forgotten,
                     container.contacts,
                     container.notes,
-                    container.music
+                    container.music,
+                    container.settings.playerEnabled
                 )
             }
         }

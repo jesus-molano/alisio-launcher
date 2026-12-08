@@ -29,6 +29,34 @@ class MusicPieceTest {
     }
 
     @Test
+    fun `con musica en pausa a la vista la pieza no sale`() {
+        assertNull(
+            musicPieceDelay(
+                watching = true,
+                playing = false,
+                starting = false,
+                hiddenBefore = false,
+                musicPlayerShown = true
+            )
+        )
+    }
+
+    @Test
+    fun `al apartar el reproductor vuelve tras el margen`() {
+        // La pieza estaba oculta por la música en pausa a la vista: vuelve como tras una pausa.
+        assertEquals(
+            MUSIC_PIECE_GRACE_MILLIS,
+            musicPieceDelay(
+                watching = true,
+                playing = false,
+                starting = false,
+                hiddenBefore = true,
+                musicPlayerShown = false
+            )
+        )
+    }
+
+    @Test
     fun `sin escuchar las sesiones sale siempre, tambien al tocarla`() {
         assertEquals(0L, musicPieceDelay(watching = false, playing = false, starting = true, hiddenBefore = true))
     }

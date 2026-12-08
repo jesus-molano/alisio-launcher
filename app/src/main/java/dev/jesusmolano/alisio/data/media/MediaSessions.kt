@@ -16,6 +16,7 @@ import android.util.Log
 import androidx.core.graphics.scale
 import dev.jesusmolano.alisio.core.media.SessionFacts
 import dev.jesusmolano.alisio.core.media.chooseSession
+import dev.jesusmolano.alisio.core.media.mediaKnown
 import dev.jesusmolano.alisio.core.media.playingSinceAfter
 import dev.jesusmolano.alisio.core.media.untitledRecheckDelay
 import kotlinx.coroutines.CoroutineScope
@@ -55,15 +56,15 @@ data class NowPlaying(
  * No hay servicio propio: los avisos de sesiones solo llegan mientras el proceso vive. Todo ocurre en
  * el hilo principal.
  *
- * @param enabled si alguien usa las sesiones (el reproductor o la pieza «Música»). Apagado no se
- *   escucha nada: el servicio de notificaciones mantiene vivo el proceso y los avisos seguirían
- *   llegando sin uso.
+ * @param enabled si alguien usa las sesiones (el reproductor o la pieza «Música»); `null` hasta leer
+ *   las preferencias. Apagado no se escucha nada: el servicio de notificaciones mantiene vivo el
+ *   proceso y los avisos seguirían llegando sin uso.
  * @param preferred la app de música elegida en los ajustes: si suena, el reproductor la enseña a ella.
  */
 class MediaSessions(
     context: Context,
     private val access: NotificationAccess,
-    enabled: StateFlow<Boolean>,
+    enabled: StateFlow<Boolean?>,
     scope: CoroutineScope,
     private val preferred: StateFlow<String?> = MutableStateFlow(null)
 ) {
@@ -93,19 +94,32 @@ class MediaSessions(
      */
     val watching: StateFlow<Boolean> = _watching.asStateFlow()
 
+    private val _ready = MutableStateFlow(false)
+
+    /**
+     * Si [playingApps] y [playing] ya dicen lo que hay (`mediaKnown`), o si no se va a escuchar. Cambia
+     * después de publicar las sesiones: quien lo vea a `true` lee ya lo que suena.
+     */
+    val ready: StateFlow<Boolean> = _ready.asStateFlow()
+
     // En el orden del sistema, que pone primero la sesión con más prioridad.
     private var watches = emptyList<Watch>()
     private var shown: Watch? = null
     private var lastShown: MediaSession.Token? = null
     private var wanted = false
+    private var prefsLoaded = false
+
+    // Si el sistema ha rechazado la última escucha: [refresh] la reintenta.
+    private var failed = false
 
     private val sessionsListener =
         MediaSessionManager.OnActiveSessionsChangedListener { controllers -> setControllers(controllers.orEmpty()) }
 
     init {
         scope.launch {
-            combine(access.granted, enabled) { granted, on -> granted && on }.collect {
-                wanted = it
+            combine(access.granted, enabled) { granted, on -> granted to on }.collect { (granted, on) ->
+                prefsLoaded = on != null
+                wanted = granted && on == true
                 watch()
             }
         }
@@ -178,7 +192,14 @@ class MediaSessions(
     }
 
     private fun watch() {
+        startOrStop()
+        // Al final, con las sesiones ya publicadas: ver [ready].
+        _ready.value = mediaKnown(prefsLoaded, wanted, _watching.value, failed)
+    }
+
+    private fun startOrStop() {
         if (!wanted) {
+            failed = false
             if (_watching.value) {
                 manager.removeOnActiveSessionsChangedListener(sessionsListener)
                 // Antes de vaciar las sesiones: ver [watching].
@@ -191,11 +212,13 @@ class MediaSessions(
         try {
             manager.addOnActiveSessionsChangedListener(sessionsListener, access.component, mainHandler)
             setControllers(manager.getActiveSessions(access.component))
+            failed = false
             _watching.value = true
         } catch (e: SecurityException) {
             // El acceso se ha retirado entre la comprobación y la llamada, o el sistema aún no lo
             // aplica: sin reproductor. Se quita la escucha a medias para que [refresh] reintente entera.
             Log.w(TAG, "Sin acceso a las sesiones multimedia", e)
+            failed = true
             manager.removeOnActiveSessionsChangedListener(sessionsListener)
             setControllers(emptyList())
         }

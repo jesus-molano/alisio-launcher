@@ -110,6 +110,24 @@ class MusicResumeTest {
     }
 
     @Test
+    fun `por app se apuntan las que suenan y las que acaban de parar`() {
+        assertEquals(
+            setOf(spotify, youtube),
+            playedNow(setOf(spotify), setOf(youtube), wasWatching = true, watching = true)
+        )
+    }
+
+    @Test
+    fun `por app al empezar a escuchar solo cuenta lo que suena`() {
+        assertEquals(setOf(spotify), playedNow(setOf(youtube), setOf(spotify), wasWatching = false, watching = true))
+    }
+
+    @Test
+    fun `por app al dejar de escuchar no se apunta nada`() {
+        assertTrue(playedNow(setOf(spotify), emptySet(), wasWatching = true, watching = false).isEmpty())
+    }
+
+    @Test
     fun `al dejar de escuchar no se apunta nada y se olvida la ultima`() {
         val change =
             playingChange(setOf(spotify), emptySet(), wasWatching = true, watching = false, lastStarted = spotify)

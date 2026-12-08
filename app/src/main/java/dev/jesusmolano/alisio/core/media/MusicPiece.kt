@@ -16,10 +16,18 @@ package dev.jesusmolano.alisio.core.media
  * @param playing si suena algo, de la app que sea.
  * @param starting si hay una orden de reanudar en marcha.
  * @param hiddenBefore si la pieza estaba oculta: al arrancar el Inicio sin música sale sin esperar.
+ * @param musicPlayerShown si el reproductor está a la vista con una app de música, aunque en pausa:
+ *   ya ofrece reanudarla y la pieza sería la misma música dos veces. Un vídeo en pausa no la tapa.
  */
-fun musicPieceDelay(watching: Boolean, playing: Boolean, starting: Boolean, hiddenBefore: Boolean): Long? = when {
+fun musicPieceDelay(
+    watching: Boolean,
+    playing: Boolean,
+    starting: Boolean,
+    hiddenBefore: Boolean,
+    musicPlayerShown: Boolean = false
+): Long? = when {
     !watching -> 0L
-    playing || starting -> null
+    playing || starting || musicPlayerShown -> null
     hiddenBefore -> MUSIC_PIECE_GRACE_MILLIS
     else -> 0L
 }
