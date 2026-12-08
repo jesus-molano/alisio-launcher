@@ -82,9 +82,18 @@ fun nearestPlace(
     longitude: Double,
     meal: MealTime,
     maxMeters: Double = NEARBY_MAX_METERS
+): PlaceAt? = nearestPlace(places, latitude, longitude, meal.amenities, maxMeters)
+
+/** Como la de [MealTime], con los tipos de sitio a mano: la gasolinera no es una comida. */
+fun nearestPlace(
+    places: List<NearbyPlace>,
+    latitude: Double,
+    longitude: Double,
+    amenities: Set<String>,
+    maxMeters: Double
 ): PlaceAt? = places
     .asSequence()
-    .filter { it.amenity in meal.amenities }
+    .filter { it.amenity in amenities }
     .map { PlaceAt(it, distanceMeters(latitude, longitude, it.latitude, it.longitude)) }
     .filter { it.meters <= maxMeters }
     .minWithOrNull(compareBy<PlaceAt> { it.meters }.thenBy { it.place.id })

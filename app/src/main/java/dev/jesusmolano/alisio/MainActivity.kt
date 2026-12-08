@@ -732,6 +732,7 @@ class MainActivity : ComponentActivity() {
         val calendarGranted by container.glance.calendarGranted.collectAsStateWithLifecycle()
         val locationGranted by container.glance.locationGranted.collectAsStateWithLifecycle()
         val placeGranted by container.places.granted.collectAsStateWithLifecycle()
+        val preciseGranted by container.places.precise.collectAsStateWithLifecycle()
         return SettingsAccess(
             homeRole = isDefaultHome,
             onHomeRole = { if (isDefaultHome) openHomeSettings() else requestHomeRole() },
@@ -764,6 +765,7 @@ class MainActivity : ComponentActivity() {
             doNotDisturb = dndGranted,
             onDoNotDisturb = { openSystemScreen(container.phoneControls.dndAccessIntent()) },
             placeLocation = placeGranted,
+            preciseLocation = preciseGranted,
             onPlaceLocation = { onGranted ->
                 askNowPermissions(
                     arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),

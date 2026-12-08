@@ -27,10 +27,19 @@ enum class NowRule(val id: String) {
     HABIT("habit"),
 
     /** App que se suele abrir en la celda aproximada donde está ahora el teléfono ([placeHabit]). */
-    PLACE("place");
+    PLACE("place"),
+
+    /**
+     * Un sitio cercano ([NearbyKind]): dónde comer en la franja de comida o de cena, o una gasolinera
+     * con el coche conectado. [NowSuggestion.appKey] es el [NearbyKind.id], no una app.
+     */
+    NEARBY("nearby");
 
     /** Lo aprende del historial y, por eso, se puede olvidar en el sitio (docs/IDEAS.md §2.6). */
-    val learned: Boolean get() = this != NEW_VERSION
+    val learned: Boolean get() = this == BLUETOOTH || this == MUSIC || this == HABIT || this == PLACE
+
+    /** Si [NowSuggestion.appKey] es una app; si no, la placa abre otra cosa (el mapa). */
+    val opensApp: Boolean get() = this != NEARBY
 
     companion object {
         fun parse(id: String): NowRule? = entries.firstOrNull { it.id == id }
@@ -45,13 +54,16 @@ enum class NowRule(val id: String) {
  * @param evidence en qué se basa una regla aprendida: los días de los últimos cinco del mismo tipo
  *   con apertura a esta hora ([NowRule.HABIT]), las conexiones con apertura ([NowRule.BLUETOOTH]) o
  *   los días de los últimos [PLACE_HABIT_DAYS] con apertura en esta celda ([NowRule.PLACE]).
+ * @param spot para [NowRule.NEARBY], el sitio más cercano; `null` si no se conoce y la placa busca
+ *   en el mapa.
  */
 data class NowSuggestion(
     val rule: NowRule,
     val appKey: String,
     val since: Long = 0,
     val device: String? = null,
-    val evidence: Int = 0
+    val evidence: Int = 0,
+    val spot: NowSpot? = null
 )
 
 /** App con icono de inicio y la hora de su última instalación o actualización. */
@@ -96,6 +108,8 @@ class NowFeedback(val dismissals: Int, val lastDismissedAt: Long)
  * @param here la celda aproximada donde está ahora el teléfono; `null` sin «Sueles abrirla aquí»,
  *   sin permiso o sin ubicación reciente.
  * @param placedOpenings por app, las aperturas que llevan la celda donde se hicieron.
+ * @param nearby el sitio cercano que toca proponer ([nearbyKind], [nowNearby]); `null` si ninguno o
+ *   con «Sitios cercanos» apagado.
  */
 class NowInput(
     val now: Long,
@@ -111,7 +125,8 @@ class NowInput(
     val forgotten: Map<Pair<NowRule, String>, Long> = emptyMap(),
     val music: NowMusic? = null,
     val here: PlaceCell? = null,
-    val placedOpenings: Map<String, List<PlacedOpening>> = emptyMap()
+    val placedOpenings: Map<String, List<PlacedOpening>> = emptyMap(),
+    val nearby: NowNearby? = null
 ) {
     /** Abierta desde Alisio o vista por el sistema en [from] o después. */
     fun usedSince(key: String, from: Long): Boolean =
@@ -155,7 +170,21 @@ const val MUSIC_RECENT_MILLIS = HOUR_MILLIS
 
 /** La primera regla que tenga algo que proponer; `null` si ninguna (el hueco se queda vacío). */
 fun suggest(input: NowInput): NowSuggestion? =
-    newVersion(input) ?: bluetooth(input) ?: place(input) ?: music(input) ?: habit(input)
+    newVersion(input) ?: bluetooth(input) ?: place(input) ?: music(input) ?: habit(input) ?: nearby(input)
+
+/**
+ * El sitio cercano va el último: es lo menos personal y ocupa el hueco solo si nada aprendido tiene
+ * algo que proponer. Descartarlo lo oculta seis horas (el resto de la franja) pero no lo silencia
+ * para siempre: no es una app que se pueda devolver desde los ajustes, y para no verlo está su
+ * interruptor.
+ */
+private fun nearby(input: NowInput): NowSuggestion? {
+    val nearby = input.nearby ?: return null
+    val key = nearby.kind.id
+    val given = input.feedback[NowRule.NEARBY to key]
+    if (given != null && input.now - given.lastDismissedAt in 0 until DISMISS_HIDE_MILLIS) return null
+    return NowSuggestion(NowRule.NEARBY, key, spot = nearby.spot)
+}
 
 /**
  * «Sueles abrirla aquí» ([placeHabit]): va tras Bluetooth y antes de la música y la costumbre

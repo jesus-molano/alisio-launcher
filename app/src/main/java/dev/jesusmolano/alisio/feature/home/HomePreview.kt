@@ -36,7 +36,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.dock.DOCK_ITEM_SPARE_DP
+import dev.jesusmolano.alisio.core.now.NearbyKind
 import dev.jesusmolano.alisio.core.now.NowRule
+import dev.jesusmolano.alisio.core.now.NowSpot
 import dev.jesusmolano.alisio.core.now.NowSuggestion
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
@@ -211,9 +213,11 @@ fun HomePreview(
                         )
                         Spacer(Modifier.height(AlisioTokens.PlateGap))
                     } else if (prefs.nowEnabled && sampleApp != null) {
+                        val sample = sampleSuggestion(prefs, sampleApp)
                         NowCard(
-                            suggestion = sampleSuggestion(prefs, sampleApp),
-                            app = sampleApp,
+                            suggestion = sample,
+                            // Lo que no es una app lleva su dibujo, no el icono de la app de muestra.
+                            app = sampleApp.takeIf { sample.rule.opensApp },
                             onOpen = {},
                             onDismiss = {},
                             modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
@@ -273,10 +277,14 @@ private fun sampleLive(nowMillis: Long) = LiveNow(
  * La sugerencia de muestra: la de la última regla encendida en los ajustes de Ahora, para que se vea
  * qué dirá la placa al encenderla. Sin ninguna, la costumbre horaria.
  */
-private fun sampleSuggestion(prefs: Prefs, app: AppEntry): NowSuggestion {
-    val rule = if (prefs.nowPlace) NowRule.PLACE else NowRule.HABIT
-    return NowSuggestion(rule, app.key.toString())
+private fun sampleSuggestion(prefs: Prefs, app: AppEntry): NowSuggestion = when {
+    prefs.nowNearby -> NowSuggestion(NowRule.NEARBY, NearbyKind.FOOD.id, spot = SAMPLE_SPOT)
+    prefs.nowPlace -> NowSuggestion(NowRule.PLACE, app.key.toString())
+    else -> NowSuggestion(NowRule.HABIT, app.key.toString())
 }
+
+// El sitio de muestra de «Sitios cercanos»: un nombre corriente a una distancia corriente.
+private val SAMPLE_SPOT = NowSpot("La Tasca", 0.0, 0.0, 250)
 
 /** Un tema de ejemplo: el reproductor real solo existe mientras suena algo. */
 @Composable

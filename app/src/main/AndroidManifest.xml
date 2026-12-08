@@ -112,6 +112,11 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
+        <!-- La app de mapas que abre «Comer cerca» de Ahora, para pintar su icono en la placa. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
         <!-- Paquetes de iconos (formato de ADW y Nova), también los que no tienen icono de inicio. -->
         <intent>
             <action android:name="org.adw.launcher.THEMES" />

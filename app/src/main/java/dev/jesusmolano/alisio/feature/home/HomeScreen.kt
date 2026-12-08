@@ -1,9 +1,11 @@
 package dev.jesusmolano.alisio.feature.home
 
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.provider.AlarmClock
 import android.text.format.DateFormat
 import android.util.Log
@@ -116,6 +118,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -136,6 +139,7 @@ import dev.jesusmolano.alisio.core.gesture.HomeGestureArbiter
 import dev.jesusmolano.alisio.core.gesture.StartArea
 import dev.jesusmolano.alisio.core.notify.packagesWithDot
 import dev.jesusmolano.alisio.core.now.HABIT_DAYS
+import dev.jesusmolano.alisio.core.now.NearbyKind
 import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.now.NowSuggestion
 import dev.jesusmolano.alisio.core.now.PLACE_HABIT_DAYS
@@ -597,13 +601,35 @@ fun HomeScreen(
                 now?.let { (suggestion, app) ->
                     val musicArt by viewModel.musicArt.collectAsStateWithLifecycle()
                     val resumesMusic = suggestion.rule == NowRule.MUSIC
+                    val title = nowTitle(suggestion, app)
+                    // Lo que se busca en el mapa sin un sitio conocido, en el idioma del teléfono.
+                    val mapsQuery =
+                        stringResource(
+                            if (suggestion.appKey == NearbyKind.FUEL.id) {
+                                R.string.now_nearby_search_fuel
+                            } else {
+                                R.string.now_nearby_search_food
+                            }
+                        )
                     NowCard(
                         suggestion = suggestion,
                         app = app,
                         // Solo la carátula de esa app: la de otra diría que se reanuda otra cosa.
-                        art = musicArt[app.component.packageName]?.takeIf { resumesMusic },
-                        // «Reanudar» pone la música sin abrir la app; si no suena, la abre.
-                        onOpen = { if (resumesMusic) playMusic(app) else launch(app) },
+                        art = app?.let { musicArt[it.component.packageName] }?.takeIf { resumesMusic },
+                        onOpen = {
+                            when {
+                                // Un sitio cercano se abre en el mapa, por su nombre o como búsqueda.
+                                suggestion.rule == NowRule.NEARBY ->
+                                    if (!context.openNearby(suggestion, mapsQuery)) launchFailed(title)
+
+                                app == null -> launchFailed(title)
+
+                                // «Reanudar» pone la música sin abrir la app; si no suena, la abre.
+                                resumesMusic -> playMusic(app)
+
+                                else -> launch(app)
+                            }
+                        },
                         onDismiss = {
                             val dismissal = viewModel.dismissNow(suggestion)
                             val message =
@@ -612,7 +638,8 @@ fun HomeScreen(
                                 )
                             undo.show(message, dismissal.undo)
                         },
-                        onExplain = if (suggestion.rule.learned) ({ explaining = suggestion to app }) else null,
+                        onExplain =
+                            if (suggestion.rule.learned && app != null) ({ explaining = suggestion to app }) else null,
                         modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                     )
                     Spacer(Modifier.height(AlisioTokens.PlateGap))
@@ -1814,7 +1841,7 @@ private fun StackOrder(apps: List<AppEntry>, onReorder: (List<AppEntry>) -> Unit
 @Composable
 internal fun NowCard(
     suggestion: NowSuggestion,
-    app: AppEntry,
+    app: AppEntry?,
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1841,17 +1868,21 @@ internal fun NowCard(
             NowRule.HABIT -> stringResource(R.string.now_reason_habit)
 
             NowRule.PLACE -> stringResource(R.string.now_reason_place)
+
+            NowRule.NEARBY -> nearbyReason(suggestion)
         }
     NowPlate(
         // La carátula de lo último que sonó, como en el reproductor: se reconoce qué se va a reanudar.
-        icon = { AppIcon(art ?: app.icon, AlisioTokens.IconSlot) },
-        title = if (suggestion.rule ==
-            NowRule.MUSIC
-        ) {
-            stringResource(R.string.now_music_title, app.label)
-        } else {
-            app.label
+        // Lo que no es una app lleva el icono de la que lo abre (el mapa) o, sin ella, un dibujo.
+        icon = {
+            val bitmap = art ?: app?.icon
+            if (bitmap != null) {
+                AppIcon(bitmap, AlisioTokens.IconSlot)
+            } else {
+                VectorTileIcon(R.drawable.ic_place, size = AlisioTokens.IconSlot)
+            }
         },
+        title = nowTitle(suggestion, app),
         reason = reason,
         onOpen = onOpen,
         onLongPress = onExplain,
@@ -1864,6 +1895,50 @@ internal fun NowCard(
             onDismiss,
             iconSize = 20.dp
         )
+    }
+}
+
+/** El título de la placa de Ahora: el nombre de la app, «Reanudar …» o lo que propone si no es una app. */
+@Composable
+private fun nowTitle(suggestion: NowSuggestion, app: AppEntry?): String = when (suggestion.rule) {
+    NowRule.MUSIC -> stringResource(R.string.now_music_title, app?.label.orEmpty())
+
+    NowRule.NEARBY ->
+        stringResource(
+            if (suggestion.appKey == NearbyKind.FUEL.id) R.string.now_nearby_fuel else R.string.now_nearby_food
+        )
+
+    else -> app?.label.orEmpty()
+}
+
+/**
+ * El motivo de un sitio cercano: su nombre y a cuánto está («La Tasca, a 250 m») o, sin uno conocido,
+ * que se busca en el mapa.
+ */
+@Composable
+private fun nearbyReason(suggestion: NowSuggestion): String {
+    val spot = suggestion.spot ?: return stringResource(R.string.now_nearby_search)
+    return stringResource(R.string.now_nearby_spot, spot.name, spot.meters)
+}
+
+/**
+ * Abre un sitio cercano en la app de mapas: el conocido, buscado por su nombre junto a sus
+ * coordenadas (así sale su ficha y no un alfiler suelto); sin él, la búsqueda [query] alrededor de
+ * donde esté el teléfono, que la hace la propia app de mapas. Devuelve `false` si no hay quien la abra.
+ */
+private fun Context.openNearby(suggestion: NowSuggestion, query: String): Boolean {
+    val spot = suggestion.spot
+    val uri =
+        if (spot != null) {
+            "geo:${spot.latitude},${spot.longitude}?q=${Uri.encode(spot.name)}"
+        } else {
+            "geo:0,0?q=${Uri.encode(query)}"
+        }
+    return try {
+        startActivity(Intent(Intent.ACTION_VIEW, uri.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
     }
 }
 

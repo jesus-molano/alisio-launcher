@@ -112,6 +112,8 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param lastMusicApp la última app de música que sonó. No se elige: Alisio la apunta al verla sonar.
  * @param nowPlace «Sueles abrirla aquí»: cada apertura guarda la celda aproximada (~300 m) donde se
  *   hizo y Ahora sugiere lo que se suele abrir en ese sitio.
+ * @param nowNearby «Sitios cercanos»: en la franja de comida o de cena (o con el coche) Ahora propone
+ *   dónde comer (o repostar). Para dar el nombre pregunta a OpenStreetMap por la zona de ~300 m.
  */
 data class Prefs(
     val iconStyle: IconStyle = IconStyle.Color,
@@ -164,7 +166,8 @@ data class Prefs(
     val lastMusicApp: String? = null,
     // Reglas de Ahora que usan el sitio o las llamadas. Apagadas de serie: cada una pide su permiso
     // al encenderse y explica qué usa (docs/PLAN.md §7).
-    val nowPlace: Boolean = false
+    val nowPlace: Boolean = false,
+    val nowNearby: Boolean = false
 ) {
     /** Si el dock enseña los nombres bajo los iconos ([dockLabelsShown]). */
     val dockLabels: Boolean get() = dockLabelsShown(dockLabelsChoice, dockSlots)
@@ -265,7 +268,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         favoritePeople = parseFavorites(stored[FAVORITE_PEOPLE]),
         musicApp = stored[MUSIC_APP],
         lastMusicApp = stored[LAST_MUSIC_APP],
-        nowPlace = stored[NOW_PLACE] ?: false
+        nowPlace = stored[NOW_PLACE] ?: false,
+        nowNearby = stored[NOW_NEARBY] ?: false
     )
 
     /** Borra las claves guardadas con un tipo distinto del que Alisio espera para ellas. */
@@ -549,9 +553,11 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     /** Enciende o apaga «Sueles abrirla aquí». Al apagarla, `AppContainer` borra las celdas guardadas. */
     fun setNowPlace(on: Boolean) = write { it[NOW_PLACE] = on }
 
+    fun setNowNearby(on: Boolean) = write { it[NOW_NEARBY] = on }
+
     /** Aparte de [prefs]: si alguna regla de Ahora necesita saber dónde está el teléfono. */
     val placeWanted: StateFlow<Boolean> =
-        prefs.map { it != null && it.nowEnabled && it.nowPlace }
+        prefs.map { it != null && it.nowEnabled && (it.nowPlace || it.nowNearby) }
             .distinctUntilChanged()
             .stateIn(scope, SharingStarted.Eagerly, false)
 
@@ -658,5 +664,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
         // Reglas de Ahora con el sitio y las llamadas.
         val NOW_PLACE = bool("now_place")
+        val NOW_NEARBY = bool("now_nearby")
     }
 }

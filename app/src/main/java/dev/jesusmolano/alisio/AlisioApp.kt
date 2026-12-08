@@ -35,6 +35,7 @@ import dev.jesusmolano.alisio.data.media.MusicStarter
 import dev.jesusmolano.alisio.data.media.NotificationAccess
 import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
+import dev.jesusmolano.alisio.data.now.NearbySource
 import dev.jesusmolano.alisio.data.now.NowFeedbackRepository
 import dev.jesusmolano.alisio.data.pause.LaunchPause
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
@@ -108,7 +109,14 @@ class AppContainer(context: Context) {
     val bluetoothAudio = BluetoothAudio(context, clock)
     val places = PlaceSource(context, clock, appScope, settings.placeWanted)
     val launchHistory =
-        LaunchHistory(database.launchEvents(), clock, appScope, places::cellForOpening) {
+        // La celda solo se guarda con «Sueles abrirla aquí»: «Sitios cercanos» también lee la ubicación,
+        // pero no necesita guardar nada.
+        LaunchHistory(
+            database.launchEvents(),
+            clock,
+            appScope,
+            { at -> if (settings.prefs.value?.nowPlace == true) places.cellForOpening(at) else null }
+        ) {
             bluetoothAudio.connected.value
         }
     val homeConfig = HomeConfigRepository(database.homeConfig(), appScope, settings.dockSlots)
@@ -124,6 +132,7 @@ class AppContainer(context: Context) {
         MediaSessions(context, notificationAccess, settings.mediaWanted, appScope, settings.chosenMusicApp)
     val music = MusicStarter(context, mediaSessions, settings, appsRepository.apps, launchHistory, clock, appScope)
     val zones = ZonesRepository(database.zones(), appScope)
+    val nearby = NearbySource(clock, appScope)
     val systemApps = SystemApps(context)
     val launchPause = LaunchPause(settings.prefs)
     val globalActions = GlobalActions(context)

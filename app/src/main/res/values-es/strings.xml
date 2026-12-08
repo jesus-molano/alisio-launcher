@@ -689,4 +689,14 @@
     <string name="settings_now_place">Apps de cada sitio</string>
     <string name="settings_now_place_hint">Usa la ubicación al abrir Alisio y guarda solo una zona de 300 m con cada app que abres. Nunca sale del teléfono.</string>
     <string name="settings_now_place_permission">Necesita la ubicación. Mejor la precisa; solo se guarda la zona.</string>
+    <!-- Ahora: sitios cercanos -->
+    <string name="now_nearby_food">Comer cerca</string>
+    <string name="now_nearby_fuel">Gasolinera cerca</string>
+    <string name="now_nearby_spot">%1$s, a %2$d m</string>
+    <string name="now_nearby_search">Buscar en el mapa</string>
+    <string name="now_nearby_search_food">restaurantes</string>
+    <string name="now_nearby_search_fuel">gasolineras</string>
+    <string name="settings_now_nearby">Sitios cercanos</string>
+    <string name="settings_now_nearby_hint">A la hora de comer o cenar, fuera de casa, propone dónde comer; con el coche conectado, una gasolinera. Para dar el nombre envía a OpenStreetMap el centro de una zona de 300 m y el tipo de sitio, como mucho cada 30 min.</string>
+    <string name="settings_now_nearby_imprecise">Sin la ubicación precisa no hay nombres: abre la búsqueda del mapa.</string>
 </resources>

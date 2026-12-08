@@ -150,6 +150,7 @@ Alisio no trabaja en segundo plano: no arranca servicios propios ni programa tra
   2. Dispositivo de audio Bluetooth conectado: la app que más se abre en los 5 minutos siguientes a conectar ese dispositivo, con un mínimo de 3 casos. Motivo: «Coche conectado».
   3. App que se abre a esta hora (±30 min) en al menos 3 de los últimos 5 días del mismo tipo (laborable o fin de semana), que aún no se ha abierto hoy y que no está en el dock.
   - Fase 7, entre Bluetooth y la costumbre horaria: «Sueles abrirla aquí», una app fuera del dock abierta en la celda aproximada de ahora (~300 m) en al menos 3 de los últimos 14 días, sin contar hoy (interruptor propio, apagado de serie).
+  - Fase 7, la última: «Comer cerca» en la franja de comida (13–16 h) o de cena (20–23 h) fuera de casa, o «Gasolinera cerca» con el coche conectado, con el sitio más cercano de OpenStreetMap si se conoce (interruptor propio, apagado de serie).
 - Descartar oculta la sugerencia 6 h. Tres descartes de la misma regla y app la silencian para siempre.
 - Reproductor: `NotificationListenerService` más `MediaSessionManager.getActiveSessions(componente)` y su listener. Muestra la sesión que suena (o la última) con pausa/reproducir y siguiente; un toque abre su app.
 - Puntos de no leído: notificaciones activas por paquete, sin las permanentes, las de servicio en primer plano ni los resúmenes de grupo. Se desactivan por app; X viene desactivado.
@@ -235,10 +236,10 @@ Los textos de la interfaz siguen el idioma del sistema: inglés por defecto (`va
 | `BLUETOOTH_CONNECT` | 3 | Saber qué audio está conectado | No |
 | `SET_ALARM` | 5 | Comandos de alarma | Se concede al instalar |
 | Accesibilidad | 5 | Bloquear y bajar notificaciones | No |
-| `INTERNET` | 7 | El tiempo junto a la hora | Se concede al instalar |
+| `INTERNET` | 7 | El tiempo junto a la hora y «Sitios cercanos» de Ahora (Overpass de OpenStreetMap: el centro de una celda de ~300 m y el tipo de sitio, como mucho cada 30 min) | Se concede al instalar |
 | `READ_CALENDAR` | 7 | El próximo evento junto a la hora | Solo con esa pieza |
 | `ACCESS_COARSE_LOCATION` | 7 | El tiempo y el sol sin una ciudad fijada | No; sin él, una ciudad escrita a mano |
-| `ACCESS_FINE_LOCATION` | 7 | «Sueles abrirla aquí» en Ahora: la celda de ~300 m de cada apertura, que nunca sale del teléfono | No; se pide junto a la aproximada al encender la regla y el sistema deja elegir. Con la aproximada la regla funciona peor (Android la mueve a una rejilla de unos 2 km) |
+| `ACCESS_FINE_LOCATION` | 7 | «Sueles abrirla aquí» en Ahora (la celda de ~300 m de cada apertura, que nunca sale del teléfono) y la distancia de «Sitios cercanos», que se mide en el teléfono | No; se pide junto a la aproximada al encender la regla y el sistema deja elegir. Con la aproximada la regla funciona peor (Android la mueve a una rejilla de unos 2 km) |
 | `SET_WALLPAPER` | 7 | Fondos que rotan | Se concede al instalar |
 | `WRITE_SETTINGS` | 7 | «brillo 40» y «rotación» en la barra | No; se da en los ajustes del sistema y sin él la orden abre el ajuste |
 | `ACCESS_NOTIFICATION_POLICY` | 7 | «no molestar» en la barra | No; se da en los ajustes del sistema y sin él la orden abre el ajuste |
@@ -839,6 +840,15 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 - **Decisión: se pide también la precisa.** El plan decía `ACCESS_COARSE_LOCATION`, pero Android mueve la ubicación aproximada a una rejilla de unos 2 km (`LocationFudger`): con ella, casa y el gimnasio de al lado caen en la misma celda. Al encender la regla se piden precisa y aproximada juntas y el sistema deja elegir; con la aproximada funciona, peor. Lo guardado sigue siendo la celda de ~300 m. El tiempo sigue con la aproximada (no se ha tocado `WeatherSource`, que redondea a 1 km y no sirve para celdas de 300 m).
 - **Vista previa.** Con la regla encendida, la miniatura de los ajustes enseña la placa «Sueles abrirla aquí».
 - **Por probar en el S26:** encender la regla (diálogo de ubicación, elegir precisa), abrir una app en dos sitios distintos varios días y ver que la placa sale solo en el suyo; apagarla y ver que deja de salir; que el primer Inicio tras encenderla no tarde por la lectura (va aparte y Ahora se recalcula al llegar).
+
+**Sitios cercanos en Ahora (E14b)** («Sitios cercanos», Ajustes → Inicio, bajo «Apps de cada sitio»).
+
+- **Qué propone.** `NowRule.NEARBY` (id `nearby`), la última regla: solo ocupa el hueco si nada aprendido tiene algo. «Comer cerca» en la franja de comida o de cena (`mealTimeAt`) y fuera de casa; «Gasolinera cerca» a cualquier hora con el coche conectado. La casa (`homeCell`, `core/now/NearbyRule.kt`) es la celda con más noches distintas (22–07 h) en 14 días, con 3 como mínimo; sale de las celdas de E14a, así que sin esa regla no se conoce y «Comer cerca» sale en cualquier sitio de la franja. Con el sitio conocido, la placa dice «Comer cerca · La Tasca, a 250 m» (`nowNearby`: el más cercano a 300 m, o a 500 m una gasolinera; distancia en el teléfono desde la ubicación precisa, redondeada con `roundedMeters`) y abre `geo:lat,lon?q=nombre`. Sin él (sin red, sin respuesta aún, sin la ubicación precisa o sin sitios), «Buscar en el mapa» abre `geo:0,0?q=restaurantes` (o `gasolineras`), traducido. El icono es el de la app de mapas (`SystemApps.mapsPackage`) o `ic_place`.
+- **Red.** `data/now/NearbySource`: GET a `https://overpass-api.de/api/interpreter?data=…` con `overpassQuery` (solo el centro de la celda y el tipo de sitio; radio de 520 m), 6 s de tiempo máximo, sin cabeceras propias. La pide el Inicio al llegar la ubicación leída al volver a verse, sin bloquearlo, y solo si toca (`nearbyQueryDue`, con tests): sin respuesta guardada de esa celda en la última semana, sin otra consulta en 30 min y, para comer, de 13:00 a 15:30 o de 20:00 a 22:30. Lo guardado vive en memoria (24 celdas como mucho) y vale fuera de la franja de consulta hasta el final de la de comida.
+- **Coche.** `ConnectedAudio.car`: el dispositivo se anuncia como audio de coche o manos libres (`BluetoothClass`). No hay «escena Coche» en esta rama: si se fusiona alguna, que también cuente.
+- **Descartes.** Ocultan 6 h y no silencian para siempre: la clave (`food`, `fuel`) no es una app que se pueda devolver desde los ajustes, y para no verla está el interruptor.
+- **Decisiones frente al encargo.** (1) Con el interruptor apagado no sale nada: el encargo decía que entonces la placa ofreciera «Comer cerca» con la búsqueda, pero eso habría encendido de serie una sugerencia nueva en cada comida. Encendido y sin red sí sale la búsqueda. (2) No se manda una ubicación redondeada a ~500 m sino el centro de la celda de ~300 m (la consulta preparada en `core`); dista como mucho ~210 m del teléfono. (3) La lista de tipos de cena no incluye cafeterías (`MealTime.DINNER`).
+- **Por probar en el S26:** encender la regla, elegir ubicación precisa y abrir el Inicio fuera de casa a las 13:30: primero «Buscar en el mapa» y, al llegar la respuesta, el nombre y la distancia; tocar abre la ficha del sitio en Maps; sin datos móviles, la búsqueda; con el coche conectado, «Gasolinera cerca»; que no se consulte más de una vez cada 30 min (`adb logcat -s NearbySource`).
 
 ## 12. Referencias
 

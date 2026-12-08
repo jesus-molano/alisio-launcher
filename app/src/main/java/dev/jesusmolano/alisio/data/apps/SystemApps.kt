@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.provider.Telephony
 import android.telecom.TelecomManager
 import android.util.Log
+import androidx.core.net.toUri
 
 /**
  * Los paquetes de la isla Sistema de Zonas (§5.7): Ajustes y las apps predeterminadas de cámara,
@@ -33,6 +34,17 @@ class SystemApps(context: Context) {
         attempt { appContext.getSystemService(TelecomManager::class.java)?.defaultDialerPackage }?.let(::add)
         attempt { Telephony.Sms.getDefaultSmsPackage(appContext) }?.let(::add)
     }
+
+    /**
+     * La app de mapas que abre una búsqueda `geo:`; Ahora pinta su icono en «Comer cerca». Hace una
+     * consulta al sistema: fuera del hilo principal.
+     */
+    fun mapsPackage(): String? = handlerOf(Intent(Intent.ACTION_VIEW, "geo:0,0?q=restaurant".toUri()))
+
+    /** El marcador: el elegido como predeterminado o, si no, el que atiende `ACTION_DIAL`. */
+    fun dialerPackage(): String? =
+        attempt { appContext.getSystemService(TelecomManager::class.java)?.defaultDialerPackage }
+            ?: handlerOf(Intent(Intent.ACTION_DIAL))
 
     /**
      * La app que atiende [intent]. Con varias candidatas y ninguna predeterminada, el sistema

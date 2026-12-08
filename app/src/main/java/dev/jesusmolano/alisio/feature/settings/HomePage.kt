@@ -98,6 +98,7 @@ internal fun HomePage(context: SettingsContext, home: HomeViewModel) {
         onClick = access.onBluetooth
     )
     NowPlaceOption(context)
+    NowNearbyOption(context)
     // Una sugerencia descartada tres veces no vuelve sola: aquí se le da otra oportunidad.
     if (silenced.isNotEmpty()) SilencedApps(silenced, home::restoreSuggestion)
 
@@ -250,6 +251,35 @@ private fun NowPlaceOption(context: SettingsContext) {
             } else {
                 access.onPlaceLocation { context.settings.setNowPlace(true) }
             }
+        }
+    )
+}
+
+/**
+ * «Sitios cercanos»: se enciende al tocarla y, si falta la ubicación, la pide. Sin ella (o con solo la
+ * aproximada) también funciona, sin nombres: la placa abre la búsqueda del mapa, y la fila lo dice.
+ */
+@Composable
+private fun NowNearbyOption(context: SettingsContext) {
+    val access = context.access
+    val on = context.prefs.nowNearby
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_now_nearby)),
+        leadingIcon = R.drawable.ic_search,
+        subtitle =
+            stringResource(
+                if (on && !access.preciseLocation) {
+                    R.string.settings_now_nearby_imprecise
+                } else {
+                    R.string.settings_now_nearby_hint
+                }
+            ),
+        subtitleLines = 4,
+        checked = on.takeIf { context.prefs.nowEnabled },
+        enabled = context.prefs.nowEnabled,
+        onClick = {
+            context.settings.setNowNearby(!on)
+            if (!on && !access.placeLocation) access.onPlaceLocation {}
         }
     )
 }

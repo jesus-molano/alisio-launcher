@@ -701,4 +701,14 @@
     <string name="settings_now_place">Apps for this place</string>
     <string name="settings_now_place_hint">Uses your location when you open Alisio and keeps only a 300 m area with each app you open. It never leaves the phone.</string>
     <string name="settings_now_place_permission">Needs location. Precise is better; only the area is kept.</string>
+    <!-- Ahora: sitios cercanos -->
+    <string name="now_nearby_food">Eat nearby</string>
+    <string name="now_nearby_fuel">Gas station nearby</string>
+    <string name="now_nearby_spot">%1$s, %2$d m away</string>
+    <string name="now_nearby_search">Search the map</string>
+    <string name="now_nearby_search_food">restaurants</string>
+    <string name="now_nearby_search_fuel">gas stations</string>
+    <string name="settings_now_nearby">Places nearby</string>
+    <string name="settings_now_nearby_hint">At lunch or dinner time away from home, suggests where to eat; with the car connected, a gas station. To name the place it sends OpenStreetMap the center of a 300 m area and the kind of place, at most every 30 min.</string>
+    <string name="settings_now_nearby_imprecise">Without precise location there are no names: it opens a map search.</string>
 </resources>
