@@ -223,14 +223,7 @@ fun Chip(
         } else {
             Modifier.selectable(selected, interactions, indication = null, role = Role.RadioButton, onClick = onClick)
         }
-    val described =
-        if (contentDescription !=
-            null
-        ) {
-            Modifier.semantics { this.contentDescription = contentDescription }
-        } else {
-            Modifier
-        }
+    val described = contentDescription?.let { d -> Modifier.semantics { this.contentDescription = d } } ?: Modifier
     Box(
         modifier.heightIn(min = AlisioTokens.MinTouch).then(press).then(described),
         contentAlignment = Alignment.Center

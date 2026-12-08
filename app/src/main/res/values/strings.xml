@@ -236,8 +236,8 @@
     <string name="search_chip_web" translatable="false">Web</string>
     <string name="search_chip_play" translatable="false">Play Store</string>
     <string name="search_chip_play_desc">Search Play Store: “%1$s”</string>
-    <string name="search_enter_target">Top result, Enter opens it</string>
-    <string name="search_open_top">Open top result</string>
+    <string name="search_enter_target">Enter does this</string>
+    <string name="search_do_enter">Do what Enter does</string>
     <string name="settings_search_outputs">%1$s, Web and Play Store</string>
     <string name="settings_search_outputs_no_assistant">Web and Play Store</string>
     <string name="search_outputs_typing">While typing</string>

@@ -301,7 +301,7 @@ Gestos, sin cambio: deslizar arriba o tocar la píldora abre la barra; pellizcar
   - Ninguna repite la fila de respaldo (`visibleOutputs`, `core/search`): con «Preguntar a Claude» en la lista no sale el chip de Claude; sin asistente, con «Buscar en la web» no sale Web. Si un extra se queda Enter no hay fila de respaldo y el chip vuelve.
   - Con algo escrito, TalkBack lee cada chip con su destino y lo escrito («Buscar en la web: «hola»»).
 - **Fila de respaldo** («Preguntar a Claude: «…»»): el título admite dos líneas, para que lo escrito no se corte con la letra grande.
-- **Enter accesible:** la fila de Enter dice «Resultado principal, Intro lo abre» como estado, y el campo lleva la acción de TalkBack «Abrir el resultado principal», que hace lo mismo que Enter.
+- **Enter accesible:** la fila de Enter dice «Intro hace esto» como estado (el verbo lo dice la fila: abre, copia, añade o pregunta), y el campo lleva la acción de TalkBack «Hacer lo de Intro», que hace lo mismo que Enter.
 - **Cerrar deslizando hacia abajo** sigue al dedo como atrás (§2.7): la barra baja hasta 12 dp y llega a α 0,6 en el umbral (64 dp), vibra con `threshold` al cruzarlo y al deshacerlo, se cierra al soltar pasado el umbral y, si no, vuelve con `Follow`.
 - **Lista** con `reverseLayout`, 8 dp sobre las salidas, con `contentPadding` superior igual a la barra de estado más 16 dp. El mejor resultado es la fila más baja y lleva `enterTarget`. Solo una fila lo lleva.
 - **Etiquetas** solo en Personas, Apps, Acciones de apps, Ajustes y Recientes.

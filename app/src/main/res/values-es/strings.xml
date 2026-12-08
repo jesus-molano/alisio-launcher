@@ -231,8 +231,8 @@
     <string name="search_ask_assistant">Preguntar a %1$s: «%2$s»</string>
     <string name="search_ask_web">Buscar en la web: «%1$s»</string>
     <string name="search_chip_play_desc">Buscar en Play Store: «%1$s»</string>
-    <string name="search_enter_target">Resultado principal, Intro lo abre</string>
-    <string name="search_open_top">Abrir el resultado principal</string>
+    <string name="search_enter_target">Intro hace esto</string>
+    <string name="search_do_enter">Hacer lo de Intro</string>
     <string name="settings_search_outputs">%1$s, Web y Play Store</string>
     <string name="settings_search_outputs_no_assistant">Web y Play Store</string>
     <string name="search_outputs_typing">Al escribir</string>

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -76,12 +77,13 @@ internal fun SearchPage(context: SettingsContext, contacts: ContactsRepository) 
     val webApps = remember { android.webSearchApps() }
     val iconByPackage = remember(apps) { apps.associate { it.component.packageName to it.icon } }
     var picking by remember { mutableStateOf<SearchChoice?>(null) }
+    val assistantName = remember(prefs.assistantPackage) { android.appLabel(prefs.assistantPackage) }
 
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_assistant)),
         icon = iconByPackage[prefs.assistantPackage],
         leadingIcon = R.drawable.ic_help,
-        subtitle = android.appLabel(prefs.assistantPackage) ?: stringResource(R.string.settings_assistant_missing),
+        subtitle = assistantName ?: stringResource(R.string.settings_assistant_missing),
         subtitleLines = 2,
         trailing = stringResource(R.string.settings_change),
         onClick = { picking = SearchChoice.ASSISTANT }
@@ -96,7 +98,6 @@ internal fun SearchPage(context: SettingsContext, contacts: ContactsRepository) 
         trailing = stringResource(R.string.settings_change),
         onClick = { picking = SearchChoice.WEB_SEARCH }
     )
-    val assistantName = android.appLabel(prefs.assistantPackage)
     Note(
         if (assistantName != null) {
             stringResource(R.string.settings_search_outputs, assistantName)
@@ -198,10 +199,22 @@ private val MiniRowHeight = 10.dp
 private val MiniGap = 3.dp
 private val MiniRowShape = RoundedCornerShape(3.dp)
 
+// La fila de respaldo en miniatura: gris para que no se confunda con un resultado (AccentSoft) ni
+// con el relleno de las salidas y el campo (Fill).
+private val MiniFallbackColor = AlisioTokens.TextTertiary.copy(alpha = 0.22f)
+
+/** Los tres casos que dibuja cada tesela de [OutputsChoices], de izquierda a derecha. */
+private enum class MiniCase(val blank: Boolean, val fallback: Boolean) {
+    EMPTY(blank = true, fallback = false),
+    FOUND(blank = false, fallback = false),
+    NOT_FOUND(blank = false, fallback = true)
+}
+
 /**
- * Cuándo salen las salidas de la barra. Cada tesela dibuja la barra a escala dos veces: vacía (a la
- * izquierda) y con algo escrito que encuentra un resultado (a la derecha), con las salidas solo
- * donde esta opción las enseña. Así las tres se distinguen sin leer.
+ * Cuándo salen las salidas de la barra. Cada tesela dibuja la barra a escala tres veces: vacía, con
+ * algo escrito que encuentra un resultado y con algo escrito que no encuentra nada (la fila de
+ * respaldo). Las salidas salen solo donde esta opción las enseña, y tantas como de verdad. Así las
+ * tres teselas se distinguen sin leer.
  */
 @Composable
 private fun OutputsChoices(current: SearchOutputs, onChoose: (SearchOutputs) -> Unit) {
@@ -223,11 +236,11 @@ private fun OutputsChoices(current: SearchOutputs, onChoose: (SearchOutputs) -> 
                 // El fondo de la barra: sobre él, el campo y las salidas llevan su relleno de verdad.
                 backdrop = Modifier.background(AlisioTokens.Background)
             ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // Con un resultado encontrado no hay fila de respaldo: lo que decide es solo el modo.
-                    listOf(true, false).forEach { blank ->
-                        val outputs = visibleOutputs(mode, blank, FallbackTarget.ASSISTANT, fallbackShown = false)
-                        MiniBar(typed = !blank, outputs = outputs.any, modifier = Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MiniCase.entries.forEach { case ->
+                        val outputs = visibleOutputs(mode, case.blank, FallbackTarget.ASSISTANT, case.fallback)
+                        val chips = listOf(outputs.assistant, outputs.web, outputs.play).count { it }
+                        MiniBar(case, chips, Modifier.weight(1f))
                     }
                 }
             }
@@ -235,19 +248,29 @@ private fun OutputsChoices(current: SearchOutputs, onChoose: (SearchOutputs) -> 
     }
 }
 
-/** La barra en miniatura: un resultado (si hay algo escrito), las salidas si se ven y el campo. */
+/**
+ * La barra en miniatura: la fila de Enter si hay algo escrito (un resultado en acento o la fila de
+ * respaldo, en gris), [chips] salidas y el campo.
+ */
 @Composable
-private fun MiniBar(typed: Boolean, outputs: Boolean, modifier: Modifier = Modifier) {
+private fun MiniBar(case: MiniCase, chips: Int, modifier: Modifier = Modifier) {
+    val typed = !case.blank
     Column(
         modifier.height(OutputsPreviewHeight),
         verticalArrangement = Arrangement.spacedBy(MiniGap, Alignment.Bottom)
     ) {
         if (typed) {
-            Box(Modifier.fillMaxWidth().height(MiniRowHeight).background(AlisioTokens.AccentSoft, MiniRowShape))
+            val row = if (case.fallback) MiniFallbackColor else AlisioTokens.AccentSoft
+            Box(Modifier.fillMaxWidth().height(MiniRowHeight).background(row, MiniRowShape))
         }
-        if (outputs) {
+        if (chips > 0) {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                repeat(OUTPUT_COUNT) {
+                // El hueco de las que no salen se queda vacío: las que se ven tienen el mismo ancho en todas.
+                repeat(OUTPUT_COUNT) { index ->
+                    if (index >= chips) {
+                        Spacer(Modifier.weight(1f))
+                        return@repeat
+                    }
                     Box(
                         Modifier.weight(1f).height(MiniChipHeight).background(AlisioTokens.Fill, AlisioTokens.PillShape)
                     )

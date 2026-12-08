@@ -11,7 +11,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -129,6 +130,7 @@ import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -410,18 +412,17 @@ fun SearchScreen(
 
     fun runClip(content: ClipContent) = finish(context.openClip(content), content.text)
 
+    // Enter no hace nada solo con la barra vacía y sin nada copiado. Lo usan la vibración de onEnter
+    // y la acción de TalkBack del campo, que así no se separan.
+    val enterActs = card != null || state.query.isNotBlank() || clip != null
+
     fun onEnter() {
         val calculation = state.calculation
         val quick = state.quick
         val best = state.best
         val copied = clip
-        // Enter siempre responde al dedo: «hecho» si hay algo que hacer y «límite» con la barra vacía
-        // y sin nada copiado, donde no hace nada.
-        if (card == null && state.query.isBlank() && copied == null) {
-            AlisioHaptics.limit(view)
-        } else {
-            AlisioHaptics.done(view)
-        }
+        // Enter siempre responde al dedo: «hecho» si hay algo que hacer y «límite» donde no hace nada.
+        if (enterActs) AlisioHaptics.done(view) else AlisioHaptics.limit(view)
         when {
             // Enter usa el canal principal, pero nunca marca solo: una llamada se queda en el marcador.
             card != null -> contact(card, cardChannels.first(), direct = false)
@@ -459,9 +460,10 @@ fun SearchScreen(
                     return Offset(0f, pull.pull(available.y))
                 }
 
+                // Lo usado se devuelve: si no, el efecto de estirar de la lista también lo recibe.
                 override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                    if (source == NestedScrollSource.UserInput && available.y > 0) pull.pull(available.y)
-                    return Offset.Zero
+                    if (source != NestedScrollSource.UserInput || available.y <= 0) return Offset.Zero
+                    return Offset(0f, pull.pull(available.y))
                 }
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
@@ -638,11 +640,9 @@ fun SearchScreen(
             },
             placeholder = searchHint(assistant),
             onEnter = ::onEnter,
-            // Lo mismo que Enter para TalkBack, solo cuando Enter hace algo (onEnter).
-            enterLabel =
-                stringResource(R.string.search_open_top).takeIf {
-                    card != null || state.query.isNotBlank() || clip != null
-                },
+            // Lo mismo que Enter para TalkBack, solo cuando Enter hace algo. El texto es neutro: según
+            // la fila, Enter abre, copia, añade una nota o manda lo escrito fuera.
+            enterLabel = stringResource(R.string.search_do_enter).takeIf { enterActs },
             modifier =
                 Modifier
                     .padding(start = AlisioTokens.Outset, end = AlisioTokens.Outset, bottom = 12.dp)
@@ -682,21 +682,27 @@ private class PullToClose(
     private val onClose: () -> Unit
 ) {
     private var pulled = 0f
-    private val shown = Animatable(0f)
+    private var shown by mutableFloatStateOf(0f)
+    private var settling: Job? = null
 
     /** Lo arrastrado sobre el umbral, de 0 a 1, para [followProgress]. */
-    val progress: Float get() = shown.value
+    val progress: Float get() = shown
 
     /** Suma [delta] (hacia abajo, positivo) sin bajar de cero; devuelve lo que ha usado. */
     fun pull(delta: Float): Float {
+        // Un arrastre nuevo mientras la barra vuelve a su sitio sigue desde donde se ve, sin salto.
+        settling?.takeIf { it.isActive }?.let { job ->
+            job.cancel()
+            pulled = shown * threshold
+        }
+        settling = null
         // Sin nada arrastrado, subir es desplazar la lista: no hay nada que deshacer.
         if (pulled == 0f && delta <= 0f) return 0f
         val before = pulled
         pulled = (pulled + delta).coerceAtLeast(0f)
         val armed = pulled >= threshold
         if (armed != before >= threshold) AlisioHaptics.threshold(view, armed)
-        val target = (pulled / threshold).coerceAtMost(1f)
-        scope.launch { shown.snapTo(target) }
+        shown = (pulled / threshold).coerceAtMost(1f)
         return pulled - before
     }
 
@@ -720,7 +726,8 @@ private class PullToClose(
     }
 
     private fun settle() {
-        scope.launch { shown.animateTo(0f, AlisioMotion.follow()) }
+        settling =
+            scope.launch { animate(shown, 0f, animationSpec = AlisioMotion.follow()) { value, _ -> shown = value } }
     }
 }
 
@@ -892,7 +899,10 @@ private fun LazyListScope.results(
     }
 }
 
-/** Lo que dice TalkBack de la fila que abre Enter (su marca ↵ es solo un dibujo); `null` en las demás. */
+/**
+ * Lo que dice TalkBack de la fila de Enter (su marca ↵ es solo un dibujo); `null` en las demás. No
+ * dice el verbo: lo dice la propia fila (su onClickLabel o su subtítulo).
+ */
 @Composable
 private fun enterState(enter: Boolean = true): String? =
     if (enter) stringResource(R.string.search_enter_target) else null

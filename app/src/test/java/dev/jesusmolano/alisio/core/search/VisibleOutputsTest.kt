@@ -63,6 +63,14 @@ class VisibleOutputsTest {
         )
     }
 
+    // Decisión del dueño: «sin resultados» es literal. Si un extra («alarma 7») se queda Enter no hay
+    // fila de respaldo, así que tampoco sale el chip de Claude para mandarle lo escrito.
+    @Test
+    fun `sin resultados no saca ningun chip si un extra se queda Enter`() {
+        assertEquals(none, visibleOutputs(SearchOutputs.NO_RESULTS, false, FallbackTarget.ASSISTANT, false))
+        assertEquals(none, visibleOutputs(SearchOutputs.NO_RESULTS, false, FallbackTarget.WEB, false))
+    }
+
     @Test
     fun `un valor desconocido cae en al escribir`() {
         assertEquals(SearchOutputs.WHILE_TYPING, SearchOutputs.parse("otro"))
