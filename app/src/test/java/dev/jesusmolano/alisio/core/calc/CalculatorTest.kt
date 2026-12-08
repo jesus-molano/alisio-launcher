@@ -83,4 +83,15 @@ class CalculatorTest {
         assertNull(shown("1/0"))
         assertNull(shown(""))
     }
+
+    @Test
+    fun `formato de las respuestas en linea`() {
+        assertEquals("6,21", formatNumber(6.2137119, es, answerDecimals(6.2137119)).shown)
+        assertEquals("0,0006", formatNumber(0.000621, es, answerDecimals(0.000621)).shown)
+        assertEquals("1,234.5", formatNumber(1234.5, en, 2).shown)
+        assertEquals("1234,5", formatNumber(1234.5, es, 2).copied)
+        // Un negativo que se redondea a cero no lleva signo.
+        assertEquals("0", formatNumber(-0.001, es, 2).shown)
+        assertEquals("-40", formatNumber(-40.0, es, 2).shown)
+    }
 }

@@ -214,15 +214,23 @@ fun SearchScreen(
     val assistantIcon = remember(source, prefs.assistantPackage) { source.appIcon(prefs.assistantPackage) }
     val playIcon = remember(source) { source.appIcon(PLAY_STORE_PACKAGE) }
     val quickOptions =
-        remember(prefs.homeNotes, prefs.phoneCommands, prefs.naturalAgenda) {
-            QuickOptions(prefs.homeNotes, prefs.phoneCommands, prefs.naturalAgenda)
+        remember(prefs.homeNotes, prefs.phoneCommands, prefs.naturalAgenda, prefs.inlineAnswers, prefs.currencyRates) {
+            QuickOptions(
+                notes = prefs.homeNotes,
+                phone = prefs.phoneCommands,
+                agenda = prefs.naturalAgenda,
+                answers = prefs.inlineAnswers,
+                currency = prefs.currencyRates
+            )
         }
+    val rates by viewModel.rates.collectAsStateWithLifecycle()
     // La fila de la agenda dice «hoy», «mañana» o «ya ha pasado» según la hora en que se leyó: con la
     // barra abierta se vuelve a leer cada minuto para que no se quede atrás.
     val minute = rememberNow()
     val state =
-        remember(query, source, whatsappWithoutRows, quickOptions, minute) {
-            viewModel.search(query, source, quickOptions) { person, channel ->
+        // Con los tipos de cambio en la clave: la primera conversión sale en cuanto llegan, sin otra tecla.
+        remember(query, source, whatsappWithoutRows, quickOptions, minute, rates) {
+            viewModel.search(query, source, quickOptions, rates) { person, channel ->
                 channel in person.channels(whatsappWithoutRows)
             }
         }
@@ -341,11 +349,13 @@ fun SearchScreen(
         }
     }
 
-    fun copyCalculation(result: Calculation) {
-        context.copyToClipboard(result.copied)
+    fun copyResult(text: String) {
+        context.copyToClipboard(text)
         Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
         onClose()
     }
+
+    fun copyCalculation(result: Calculation) = copyResult(result.copied)
 
     // Nada de esto se guarda en el historial: el título y la etiqueta son texto del usuario.
     fun runAgenda(quick: Quick.Agenda) {
@@ -401,6 +411,9 @@ fun SearchScreen(
             }
 
             is Quick.Agenda -> runAgenda(quick)
+
+            // Como el cálculo: Enter copia la cifra, sin miles.
+            is Quick.Answer -> copyResult(context.answerText(quick.answer, quick.query).copied)
 
             is Quick.Note -> {
                 viewModel.addNote(quick.text)
@@ -1010,8 +1023,30 @@ private fun LazyListScope.quickRow(quick: Quick, onQuick: (Quick) -> Unit, enter
             }
 
             is Quick.Agenda -> AgendaRow(quick, enter = enter, onClick = { onQuick(quick) })
+
+            is Quick.Answer -> AnswerRow(quick, onClick = { onQuick(quick) })
         }
     }
+}
+
+/**
+ * La fila de una respuesta al momento, como la del cálculo: la cifra en `Numeral`, lo escrito (o de
+ * dónde sale) en secundario y Enter copia. La usa también la vista previa de los ajustes.
+ */
+@Composable
+internal fun AnswerRow(quick: Quick.Answer, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val text = context.answerText(quick.answer, quick.query)
+    ItemRow(
+        title = AnnotatedString(text.title),
+        leadingIcon = text.icon,
+        subtitle = text.subtitle,
+        enterTarget = true,
+        stateDescription = enterState(),
+        numeral = true,
+        onClickLabel = stringResource(R.string.search_do_copy),
+        onClick = onClick
+    )
 }
 
 /**

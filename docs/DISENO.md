@@ -307,6 +307,7 @@ Gestos, sin cambio: deslizar arriba o tocar la píldora abre la barra; pellizcar
 - **Etiquetas** solo en Personas, Apps, Acciones de apps, Ajustes y Recientes.
 - **Evento y alarma con nombre:** una fila sin etiqueta (`AgendaRow`, `ItemRow`). El evento lleva `ic_event`, «Crear evento: Dentista» y en el subtítulo el día y la hora («Mañana, mié 9 dic · 9:00»; «· todo el día» sin hora; «· Ya ha pasado» si ya empezó). La alarma lleva `ic_alarm`, «Alarma 7:30 · Gimnasio» y «Suena mañana a las 7:30»; sin etiqueta («alarma mañana 7:30»), «Poner una alarma a las 7:30». La hora sigue el formato del sistema (12 o 24 h). Un evento débil (la hora es un número suelto) con resultados no lleva `enterTarget`: sale justo detrás de la primera sección.
 - **Cálculo:** una fila sin etiqueta con `ic_calculate`, la expresión en secundario y el resultado en `Numeral`, con el decimal y los miles del idioma («1,000,000» en inglés, «1.000.000» en español). Enter copia, como hoy, sin miles.
+- **Respuestas al momento:** la misma fila que el cálculo (`AnswerRow`: cifra en `Numeral`, secundario, ↵ y Enter copia sin miles). Unidades («6,21 mi») con `ic_swap_horiz` y lo escrito debajo; porcentaje con `ic_calculate`; días hasta una fecha con `ic_event`, «12 días», «Hoy» o «Hace 3 días» y la fecha larga debajo; hora en otra ciudad con `ic_schedule`, la hora en el formato del sistema y «Hora en Tokio · mié 9 dic». Divisas con `ic_swap_horiz`, «46,10 EUR» (sin céntimos en JPY, KRW y CLP) y siempre el tipo y su fecha: «1 USD = 0,9513 EUR · cambio del BCE del 7 dic».
 - **Letras coincidentes:** en acento solo los tramos seguidos y las letras sueltas que abren palabra (`highlightRuns`): «ytm» pinta la Y y la M de YouTube Music, no la t de en medio.
 - **Reloj, gasto, portapapeles, preguntar al asistente:** una fila sin etiqueta con su vector (`ic_schedule`, `ic_receipt`, `ic_link`, icono de la app del asistente).
 - **Portapapeles con la barra vacía:** Enter sigue abriendo el enlace; el título dice el dominio («Abrir example.org»).
@@ -363,7 +364,7 @@ Gestos, sin cambio: deslizar arriba o tocar la píldora abre la barra; pellizcar
 
 - `Background` opaco, con desplazamiento. `RoundIconButton(ic_arrow_back)` y título «Antes de activarlo» en `headlineLarge`.
 - «Qué hace»: fila `ic_lock` «Bloquea con dos toques en el Inicio» y fila `ic_swipe_down` «Baja las notificaciones al deslizar».
-- «Qué no hace»: fila `ic_visibility_off` con el texto actual acortado a dos líneas (no lee la pantalla, no escribe, sin Internet).
+- «Qué no hace»: fila `ic_visibility_off` con el texto actual acortado a dos líneas (no lee la pantalla, no escribe, no envía nada). El texto largo dice qué funciones de Alisio usan internet (el tiempo y el cambio de divisas) y que cada una tiene su interruptor: desde la fase 7 ya no es cierto que Alisio no tenga ese permiso.
 - Debajo, en `bodyMedium` `TextSecondary`, el aviso de las apps de banco y dónde encontrarlo en el sistema. No se quita ninguna garantía del texto actual.
 - Al pie: `PrimaryButton` con la acción actual y `TextAction` «Ahora no».
 

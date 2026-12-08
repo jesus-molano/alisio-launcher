@@ -30,7 +30,7 @@ class PercentTest {
 
     @Test
     fun `el calculo no coge las sumas con porcentaje`() {
-        assertNull(calculate("80 + 15%"))
+        assertNull(calculate("80 + 15%", NumberSymbols(',', '.')))
     }
 
     @Test

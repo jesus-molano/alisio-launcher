@@ -229,6 +229,19 @@
     <string name="search_do_open">Abrir</string>
     <string name="search_do_copy">Copiar</string>
     <string name="search_copied">Resultado copiado</string>
+    <string name="search_answer_today">Hoy</string>
+    <plurals name="search_answer_days">
+        <item quantity="one">%1$d día</item>
+        <item quantity="many">%1$d días</item>
+        <item quantity="other">%1$d días</item>
+    </plurals>
+    <plurals name="search_answer_days_ago">
+        <item quantity="one">Hace %1$d día</item>
+        <item quantity="many">Hace %1$d días</item>
+        <item quantity="other">Hace %1$d días</item>
+    </plurals>
+    <string name="search_answer_time_in">Hora en %1$s · %2$s</string>
+    <string name="search_answer_rate">1 %1$s = %2$s %3$s · cambio del BCE del %4$s</string>
     <string name="search_ask_assistant">Preguntar a %1$s: «%2$s»</string>
     <string name="search_ask_web">Buscar en la web: «%1$s»</string>
     <string name="search_chip_play_desc">Buscar en Play Store: «%1$s»</string>
@@ -318,8 +331,8 @@
     <string name="accessibility_notice_does_lock">Bloquea la pantalla cuando tocas dos veces una zona vacía del Inicio</string>
     <string name="accessibility_notice_does_notifications">Baja las notificaciones cuando deslizas hacia abajo en el Inicio</string>
     <string name="accessibility_notice_does_not_label">Qué no hace</string>
-    <string name="accessibility_notice_does_not">No lee la pantalla ni lo que escribes, ni toca nada por ti. Sin Internet.</string>
-    <string name="accessibility_notice_why">No vigila otras apps: no le pide a Android eventos ni el contenido de las ventanas, y Alisio no tiene permiso de Internet. Android solo deja bloquear la pantalla o abrir las notificaciones a un servicio de accesibilidad. Sin él esos dos gestos no hacen nada, y el resto de Alisio funciona igual. Algunas apps, como las de banco, miran si hay servicios de accesibilidad activos y pueden avisarte.</string>
+    <string name="accessibility_notice_does_not">No lee la pantalla ni lo que escribes, ni toca nada por ti. No envía nada a ningún sitio.</string>
+    <string name="accessibility_notice_why">No vigila otras apps: no le pide a Android eventos ni el contenido de las ventanas, así que no tiene nada que enviar. Alisio solo usa internet para el tiempo y el cambio de divisas, cada uno con su interruptor. Android solo deja bloquear la pantalla o abrir las notificaciones a un servicio de accesibilidad. Sin él esos dos gestos no hacen nada, y el resto de Alisio funciona igual. Algunas apps, como las de banco, miran si hay servicios de accesibilidad activos y pueden avisarte.</string>
     <string name="accessibility_notice_how">En la pantalla siguiente, busca Alisio (en Samsung, dentro de «Aplicaciones instaladas») y actívalo. Android enseña su propio aviso genérico sobre el control total: es el mismo para todos los servicios. Puedes desactivarlo ahí cuando quieras.</string>
     <string name="accessibility_notice_continue">Abrir los ajustes de accesibilidad</string>
     <string name="accessibility_notice_dismiss">Ahora no</string>
@@ -596,6 +609,11 @@
     <string name="settings_natural_agenda">Eventos y recordatorios</string>
     <string name="settings_natural_agenda_hint">Escribe «mañana 9 dentista», «recordar pan a las 18» o «alarma 7:30 gimnasio»</string>
     <string name="settings_natural_agenda_sample">Dentista</string>
+    <string name="settings_inline_answers">Respuestas rápidas</string>
+    <string name="settings_inline_answers_hint">Unidades, porcentajes, días hasta una fecha y la hora en otra ciudad, sin salir de la barra</string>
+    <string name="settings_inline_answers_sample">10 km en millas</string>
+    <string name="settings_currency_rates">Cambio de divisas</string>
+    <string name="settings_currency_rates_hint">Usa internet: pide a frankfurter.app los tipos del Banco Central Europeo, como mucho una vez al día y solo cuando escribes una conversión. No envía nada tuyo ni lo que escribes. Sin red, usa los últimos guardados con su fecha.</string>
     <string name="settings_write_settings">Cambiar ajustes del sistema</string>
     <string name="settings_write_settings_hint">Para «brillo 40» y «rotación» en la barra</string>
     <string name="settings_write_settings_on">La barra cambia el brillo y el giro</string>
@@ -685,7 +703,7 @@
     <string name="welcome_music_body">Cuando algo suena, el reproductor aparece abajo con su carátula. Elige tu app de música y podrás ponerla desde el Inicio sin abrirla.</string>
     <string name="welcome_music_none">No hemos encontrado ninguna app de música. Podrás elegirla más adelante en Ajustes.</string>
     <string name="welcome_access_title">Tú decides qué ve Alisio</string>
-    <string name="welcome_access_body">Cada permiso enciende algo concreto, y puedes darlo ahora o más adelante desde Ajustes. Lo que Alisio lee se queda en tu teléfono; solo el tiempo usa internet, con tu ubicación aproximada.</string>
+    <string name="welcome_access_body">Cada permiso enciende algo concreto, y puedes darlo ahora o más adelante desde Ajustes. Lo que Alisio lee se queda en tu teléfono. Solo dos cosas usan internet, cada una con su interruptor: el tiempo, con tu ubicación aproximada, y el cambio de divisas de la barra.</string>
     <string name="welcome_access_notifications">Notificaciones</string>
     <string name="welcome_access_notifications_why">El reproductor, lo que está en curso y los puntos de las apps</string>
     <string name="welcome_access_contacts">Contactos</string>

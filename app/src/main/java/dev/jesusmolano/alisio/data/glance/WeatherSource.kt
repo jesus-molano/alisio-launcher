@@ -24,9 +24,8 @@ import dev.jesusmolano.alisio.core.glance.geocodingUrl
 import dev.jesusmolano.alisio.core.glance.parseForecast
 import dev.jesusmolano.alisio.core.glance.parseGeocoding
 import dev.jesusmolano.alisio.core.glance.roundCoordinate
+import dev.jesusmolano.alisio.data.net.httpGetText
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
@@ -38,7 +37,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 private val Context.weatherStore by preferencesDataStore("weather")
 
 private const val TAG = "WeatherSource"
-private const val HTTP_TIMEOUT_MILLIS = 8_000
 private const val LOCATION_TIMEOUT_MILLIS = 10_000L
 private const val LOCATION_RETRY_MILLIS = 15 * 60 * 1_000L
 
@@ -50,8 +48,8 @@ private const val LOCATION_MAX_AGE_NANOS = 3 * 60 * 60 * 1_000_000_000L
 data class Coordinates(val latitude: Double, val longitude: Double)
 
 /**
- * El tiempo y la ubicación aproximada para la línea bajo la hora. Es la única pieza de Alisio que
- * usa la red (docs/PLAN.md §7): una petición a Open-Meteo, sin clave ni cuenta, que lleva solo las
+ * El tiempo y la ubicación aproximada para la línea bajo la hora. Usa la red con su interruptor
+ * (docs/PLAN.md §7): una petición a Open-Meteo, sin clave ni cuenta, que lleva solo las
  * coordenadas redondeadas a unos 1 km. La última lectura y la última ubicación se guardan en disco
  * para enseñarlas sin red y para la salida del sol, que se calcula aquí mismo sin red.
  *
@@ -166,34 +164,7 @@ class WeatherSource(context: Context) {
         return parseGeocoding(body)
     }
 
-    /** Solo lo que lleva la URL sale del teléfono: ni cabeceras propias ni cookies. */
-    private suspend fun get(url: String): String? = withContext(Dispatchers.IO) {
-        val connection =
-            try {
-                URL(url).openConnection() as HttpURLConnection
-            } catch (e: IOException) {
-                Log.w(TAG, "No se ha podido preparar la petición", e)
-                return@withContext null
-            }
-        try {
-            connection.connectTimeout = HTTP_TIMEOUT_MILLIS
-            connection.readTimeout = HTTP_TIMEOUT_MILLIS
-            connection.useCaches = false
-            connection.setRequestProperty("Accept", "application/json")
-            if (connection.responseCode !in 200..299) {
-                Log.w(TAG, "Open-Meteo ha respondido ${connection.responseCode}")
-                null
-            } else {
-                connection.inputStream.bufferedReader().use { it.readText() }
-            }
-        } catch (e: IOException) {
-            // Sin red, o la red se corta a mitad: se queda lo guardado.
-            Log.i(TAG, "Sin respuesta de Open-Meteo: ${e.message}")
-            null
-        } finally {
-            connection.disconnect()
-        }
-    }
+    private suspend fun get(url: String): String? = httpGetText(url, TAG, "Open-Meteo")
 
     private suspend fun write(change: (MutablePreferences) -> Unit) {
         try {

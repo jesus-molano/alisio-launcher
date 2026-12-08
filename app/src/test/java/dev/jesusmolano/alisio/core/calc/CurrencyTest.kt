@@ -1,7 +1,10 @@
 package dev.jesusmolano.alisio.core.calc
 
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CurrencyTest {
@@ -81,5 +84,46 @@ class CurrencyTest {
         assertEquals("USD", currencyCode("usd"))
         assertEquals("GBP", currencyCode("libras esterlinas"))
         assertNull(currencyCode("km"))
+    }
+
+    @Test
+    fun `lee la respuesta de frankfurter`() {
+        val json = """{"amount":1.0,"base":"EUR","date":"2026-12-07","rates":{"USD":1.0512,"JPY":158,"GBP":0.83}}"""
+        val dated = parseEcbRates(json)!!
+        assertEquals(LocalDate.of(2026, 12, 7), dated.date)
+        assertEquals("EUR", dated.rates.base)
+        assertEquals(1.0512, dated.rates.rate("USD")!!, 1e-9)
+        assertEquals(158.0, dated.rates.rate("JPY")!!, 1e-9)
+        val conversion = convertCurrency(CurrencyQuery(100.0, "USD", "EUR"), dated.rates)!!
+        assertEquals(95.13, conversion.result, 0.01)
+    }
+
+    @Test
+    fun `una respuesta rara no da tipos`() {
+        assertNull(parseEcbRates("<html>error</html>"))
+        assertNull(parseEcbRates("""{"message":"not found"}"""))
+        assertNull(parseEcbRates("""{"base":"EUR","date":"ayer","rates":{"USD":1.05}}"""))
+        assertNull(parseEcbRates("""{"base":"EUR","date":"2026-12-07","rates":{}}"""))
+        // Un tipo cero o negativo no vale: dividiría entre cero al convertir.
+        assertNull(parseEcbRates("""{"base":"EUR","date":"2026-12-07","rates":{"USD":0}}"""))
+    }
+
+    @Test
+    fun `la cache dura un dia`() {
+        val fetched = 1_000_000_000L
+        assertTrue(ratesExpired(null, fetched))
+        assertFalse(ratesExpired(fetched, fetched + RATES_MAX_AGE_MILLIS - 1))
+        assertTrue(ratesExpired(fetched, fetched + RATES_MAX_AGE_MILLIS))
+        // Reloj atrasado a mano: se vuelve a pedir en vez de quedarse con la caché para siempre.
+        assertTrue(ratesExpired(fetched, fetched - 1))
+    }
+
+    @Test
+    fun `decimales por moneda`() {
+        assertEquals(2, currencyDecimals("EUR"))
+        assertEquals(0, currencyDecimals("JPY"))
+        val symbols = NumberSymbols(',', '.')
+        assertEquals("46,10", formatNumber(46.1, symbols, currencyDecimals("EUR"), currencyDecimals("EUR")).shown)
+        assertEquals("7.812", formatNumber(7812.4, symbols, currencyDecimals("JPY"), currencyDecimals("JPY")).shown)
     }
 }

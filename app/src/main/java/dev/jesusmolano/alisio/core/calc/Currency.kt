@@ -1,5 +1,12 @@
 package dev.jesusmolano.alisio.core.calc
 
+import dev.jesusmolano.alisio.core.json.JsonException
+import dev.jesusmolano.alisio.core.json.obj
+import dev.jesusmolano.alisio.core.json.parseJson
+import dev.jesusmolano.alisio.core.json.text
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
+
 /** «50 usd en euros» leído: [amount] en la moneda [from] a la moneda [to], con códigos ISO 4217. */
 data class CurrencyQuery(val amount: Double, val from: String, val to: String)
 
@@ -84,3 +91,55 @@ fun convertCurrency(query: CurrencyQuery, rates: CurrencyRates): CurrencyConvers
     val rate = to / from
     return CurrencyConversion(query, query.amount * rate, rate)
 }
+
+/** Tipos de cambio con el día en que el BCE los publicó, que la fila enseña siempre. */
+data class DatedRates(val rates: CurrencyRates, val date: LocalDate)
+
+/**
+ * Lee la respuesta de Frankfurter (`/latest`): `{"base":"EUR","date":"2026-12-07","rates":{…}}`.
+ * `null` si no es ese JSON o no trae ningún tipo utilizable: así un error del servicio no pisa lo
+ * guardado.
+ */
+fun parseEcbRates(json: String): DatedRates? {
+    val root =
+        try {
+            parseJson(json) as? Map<*, *>
+        } catch (_: JsonException) {
+            null
+        } ?: return null
+    val base = root.text("base")?.uppercase()?.takeIf { it.length == ISO_LENGTH } ?: return null
+    val date =
+        try {
+            LocalDate.parse(root.text("date") ?: return null)
+        } catch (_: DateTimeParseException) {
+            return null
+        }
+    val perBase =
+        root.obj("rates")
+            ?.mapNotNull { (code, value) ->
+                val rate = (value as? Double)?.takeIf { it > 0 && it.isFinite() } ?: return@mapNotNull null
+                (code as? String)?.uppercase()?.takeIf { it.length == ISO_LENGTH }?.let { it to rate }
+            }
+            ?.toMap()
+            .orEmpty()
+    if (perBase.isEmpty()) return null
+    return DatedRates(CurrencyRates(base, perBase), date)
+}
+
+/** Lo que dura un cambio guardado antes de pedir otro: el BCE publica uno por día laborable. */
+const val RATES_MAX_AGE_MILLIS = 24 * 60 * 60 * 1_000L
+
+/**
+ * Si hay que pedir los tipos otra vez: nunca se pidieron, pasó un día o el reloj del teléfono ha ido
+ * hacia atrás (se pidieron «en el futuro»), que de otro modo dejaría la caché congelada.
+ */
+fun ratesExpired(fetchedAt: Long?, now: Long): Boolean =
+    fetchedAt == null || now < fetchedAt || now - fetchedAt >= RATES_MAX_AGE_MILLIS
+
+// Monedas que no usan céntimos en el día a día: «7.812 JPY» y no «7.812,00 JPY».
+private val WITHOUT_CENTS = setOf("JPY", "KRW", "CLP")
+
+/** Decimales con que se escribe un importe en [code]. */
+fun currencyDecimals(code: String): Int = if (code in WITHOUT_CENTS) 0 else 2
+
+private const val ISO_LENGTH = 3

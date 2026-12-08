@@ -36,11 +36,24 @@ fun calculate(input: String, symbols: NumberSymbols): Calculation? {
     val parser = Parser(text)
     val value = parser.parse() ?: return null
     if (!parser.usedOperator || value.isNaN() || value.isInfinite()) return null
-    val plain =
-        BigDecimal(value)
-            .setScale(MAX_DECIMALS, RoundingMode.HALF_UP)
-            .stripTrailingZeros()
-            .toPlainString()
+    return formatNumber(value, symbols)
+}
+
+/**
+ * Escribe [value] como el resultado del cálculo: redondeado a [maxDecimals], con al menos
+ * [minDecimals] (los céntimos de una divisa) y sin ceros sobrantes. Lo comparten el cálculo y las
+ * respuestas en línea para que todas las cifras de la barra se lean igual.
+ */
+fun formatNumber(
+    value: Double,
+    symbols: NumberSymbols,
+    maxDecimals: Int = MAX_DECIMALS,
+    minDecimals: Int = 0
+): Calculation {
+    val rounded = BigDecimal(value).setScale(maxDecimals, RoundingMode.HALF_UP).stripTrailingZeros()
+    // Un «-0» sale de redondear un negativo muy pequeño (−0,001 °C a dos decimales): es un cero.
+    val signed = if (rounded.signum() == 0) BigDecimal.ZERO else rounded
+    val plain = (if (signed.scale() < minDecimals) signed.setScale(minDecimals) else signed).toPlainString()
     val sign = if (plain.startsWith('-')) "-" else ""
     val integer = plain.removePrefix("-").substringBefore('.')
     val fraction = plain.substringAfter('.', "")
@@ -50,6 +63,12 @@ fun calculate(input: String, symbols: NumberSymbols): Calculation? {
         copied = sign + integer + tail
     )
 }
+
+/**
+ * Decimales de una respuesta en línea: dos bastan para «6,21 mi», pero un valor menor que 1 los
+ * perdería todos («1 mm en millas»), así que ahí se dejan cuatro.
+ */
+fun answerDecimals(value: Double): Int = if (kotlin.math.abs(value) >= 1) 2 else 4
 
 /** «1234567» → «1.234.567» con el separador dado. */
 private fun grouped(integer: String, separator: Char): String = buildString {

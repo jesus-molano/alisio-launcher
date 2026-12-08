@@ -12,8 +12,13 @@ import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.agenda.agendaTakesEnter
 import dev.jesusmolano.alisio.core.agenda.parseAgenda
 import dev.jesusmolano.alisio.core.calc.Calculation
+import dev.jesusmolano.alisio.core.calc.DatedRates
 import dev.jesusmolano.alisio.core.calc.NumberSymbols
 import dev.jesusmolano.alisio.core.calc.calculate
+import dev.jesusmolano.alisio.core.calc.convertCurrency
+import dev.jesusmolano.alisio.core.calc.convertUnits
+import dev.jesusmolano.alisio.core.calc.parseCurrencyQuery
+import dev.jesusmolano.alisio.core.calc.percentAnswer
 import dev.jesusmolano.alisio.core.command.PhoneCommand
 import dev.jesusmolano.alisio.core.command.isMusicCommand
 import dev.jesusmolano.alisio.core.command.parsePhoneCommand
@@ -39,12 +44,15 @@ import dev.jesusmolano.alisio.core.search.toSections
 import dev.jesusmolano.alisio.core.search.withoutRepeated
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.time.Clock
+import dev.jesusmolano.alisio.core.time.daysUntil
+import dev.jesusmolano.alisio.core.time.timeIn
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.AppsRepository
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.data.contacts.Person
+import dev.jesusmolano.alisio.data.currency.CurrencyRatesSource
 import dev.jesusmolano.alisio.data.db.Forgotten
 import dev.jesusmolano.alisio.data.history.LaunchHistory
 import dev.jesusmolano.alisio.data.media.MusicStarter
@@ -124,6 +132,9 @@ sealed interface Quick {
         /** Un evento con un número suelto por hora («mañana 9 dentista») puede ser otra cosa. */
         val strong: Boolean get() = (command as? AgendaCommand.Event)?.strong ?: true
     }
+
+    /** Una respuesta al momento («10 km en millas», «hora en tokio»); [query] es lo escrito. */
+    class Answer(val answer: InlineAnswer, val query: String) : Quick
 }
 
 /**
@@ -148,8 +159,8 @@ class SearchState(
 ) {
     /**
      * Si [quick] es lo que abre Enter: la alarma y el temporizador empiezan por su palabra, la nota
-     * por «+» y las órdenes del teléfono son la frase entera; las tres son inequívocas. La agenda
-     * decide con [agendaTakesEnter].
+     * por «+» y las órdenes del teléfono y las respuestas al momento son la frase entera; todas son
+     * inequívocas. La agenda decide con [agendaTakesEnter].
      */
     val quickFirst: Boolean
         get() = quick != null && (quick !is Quick.Agenda || agendaTakesEnter(quick.strong, sections.isNotEmpty()))
@@ -163,10 +174,16 @@ class SearchState(
 }
 
 /**
- * Qué entiende la barra además de buscar, según los ajustes: notas, órdenes para el teléfono y
- * eventos o alarmas con nombre.
+ * Qué entiende la barra además de buscar, según los ajustes: notas, órdenes para el teléfono,
+ * eventos o alarmas con nombre, respuestas al momento y, dentro de ellas, divisas (con red).
  */
-class QuickOptions(val notes: Boolean, val phone: Boolean, val agenda: Boolean)
+class QuickOptions(
+    val notes: Boolean,
+    val phone: Boolean,
+    val agenda: Boolean,
+    val answers: Boolean,
+    val currency: Boolean
+)
 
 class SearchSource(
     val index: List<IndexItem<Target>>,
@@ -186,8 +203,12 @@ class SearchViewModel(
     private val notes: NotesRepository,
     private val phone: PhoneControls,
     private val music: MusicStarter,
+    private val currencyRates: CurrencyRatesSource,
     private val text: (Int) -> String
 ) : ViewModel() {
+    /** Los tipos de cambio guardados; la pantalla los pasa a [search] y vuelve a buscar si cambian. */
+    val rates: StateFlow<DatedRates?> = currencyRates.rates
+
     private val usage = MutableStateFlow(Usage.NONE)
 
     // Los nombres van resueltos dentro del índice y este ViewModel sobrevive a un cambio de idioma
@@ -293,6 +314,7 @@ class SearchViewModel(
         query: String,
         source: SearchSource,
         options: QuickOptions,
+        rates: DatedRates?,
         hasChannel: (Person, Channel) -> Boolean
     ): SearchState {
         // «+ texto» es una nota antes que cualquier otra cosa: el «+» del principio no busca nada.
@@ -324,12 +346,14 @@ class SearchViewModel(
         val calculation = calculate(query, NumberSymbols.of(Locale.getDefault()))
         // Una operación gana a todo: lo que se lee como cuenta no se interpreta además como orden.
         // La agenda va la última: «alarma 7:30» sin etiqueta sigue siendo del reloj, y las órdenes
-        // del teléfono son frases cerradas que nunca llevan fecha.
+        // del teléfono son frases cerradas que nunca llevan fecha. Las respuestas van justo antes
+        // que ella: «días hasta 25 dic» no es un evento llamado «días hasta» (docs/PLAN.md, fase 7).
         val quick =
             if (calculation == null) {
                 parseClockCommand(query)?.let(Quick::Clock)
                     ?: parsePhoneCommand(query)?.takeIf { options.phone }?.let(Quick::Phone)
                     ?: music.app.value?.takeIf { isMusicCommand(query) }?.let(Quick::Music)
+                    ?: answer(query, options, rates)?.let { Quick.Answer(it, query) }
                     ?: if (options.agenda) agenda(query) else null
             } else {
                 null
@@ -343,6 +367,28 @@ class SearchViewModel(
                 .toSections(sectionOf = { sectionOf(it.item.payload) }, limitOf = Section::limit)
                 .map { (section, hits) -> section to hits.map { Result(it.item.payload, it.positions) } }
         return SearchState(query, sections, calculation, quick, source.recents, source.recentPeople)
+    }
+
+    /**
+     * Lee lo escrito como respuesta al momento. Las unidades van antes que las divisas: «libra» es
+     * las dos cosas y la otra mitad decide («10 libras a kg» frente a «10 libras a euros»).
+     */
+    private fun answer(query: String, options: QuickOptions, rates: DatedRates?): InlineAnswer? {
+        if (!options.answers) return null
+        convertUnits(query)?.let { return InlineAnswer.Units(it) }
+        percentAnswer(query)?.let { return InlineAnswer.Percent(it) }
+        if (options.currency) {
+            parseCurrencyQuery(query)?.let { currency ->
+                // Solo aquí se piden los tipos: con el interruptor encendido y una conversión escrita.
+                // No espera: si llegan, `rates` cambia y la pantalla vuelve a buscar.
+                currencyRates.request()
+                val dated = rates ?: return null
+                return convertCurrency(currency, dated.rates)?.let { InlineAnswer.Money(it, dated.date) }
+            }
+        }
+        val now = Instant.ofEpochMilli(clock.now())
+        timeIn(query, now)?.let { return InlineAnswer.Time(it) }
+        return daysUntil(query, now.atZone(ZoneId.systemDefault()).toLocalDate())?.let(InlineAnswer::Days)
     }
 
     /** Lee lo escrito como evento o alarma con nombre, con la hora y la zona de ahora. */
@@ -542,7 +588,9 @@ class SearchViewModel(
                         "portapapeles", "clipboard", "personas", "people", "fotos de contacto", "contact photos",
                         "órdenes", "commands", "órdenes del teléfono", "phone commands",
                         "crear evento", "create event", "recordatorio", "reminder", "lenguaje natural",
-                        "natural language", "alarma con nombre", "alarm label"
+                        "natural language", "alarma con nombre", "alarm label", "respuestas rápidas",
+                        "quick answers", "unidades", "units", "divisas", "currency", "cambio de moneda",
+                        "exchange rate"
                     )
                 ),
                 AlisioPage(
@@ -589,6 +637,7 @@ class SearchViewModel(
                     container.notes,
                     container.phoneControls,
                     container.music,
+                    container.currencyRates,
                     // El contexto de la aplicación: sus recursos siguen el idioma actual del sistema.
                     context::getString
                 )

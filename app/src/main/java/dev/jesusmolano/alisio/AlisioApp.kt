@@ -16,6 +16,7 @@ import dev.jesusmolano.alisio.data.apps.SystemApps
 import dev.jesusmolano.alisio.data.backup.BackupRepository
 import dev.jesusmolano.alisio.data.bluetooth.BluetoothAudio
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
+import dev.jesusmolano.alisio.data.currency.CurrencyRatesSource
 import dev.jesusmolano.alisio.data.db.AlisioDatabase
 import dev.jesusmolano.alisio.data.db.MIGRATION_2_3
 import dev.jesusmolano.alisio.data.db.MIGRATION_3_4
@@ -122,6 +123,7 @@ class AppContainer(context: Context) {
     val globalActions = GlobalActions(context)
     val notes = NotesRepository(database.homeNotes(), clock, appScope)
     val phoneControls = PhoneControls(context)
+    val currencyRates = CurrencyRatesSource(context, clock, appScope)
     val wallpaperRotation = WallpaperRotation(context)
 
     init {

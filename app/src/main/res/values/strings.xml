@@ -232,6 +232,17 @@
     <string name="search_do_open">Open</string>
     <string name="search_do_copy">Copy</string>
     <string name="search_copied">Result copied</string>
+    <string name="search_answer_today">Today</string>
+    <plurals name="search_answer_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="search_answer_days_ago">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <string name="search_answer_time_in">Time in %1$s · %2$s</string>
+    <string name="search_answer_rate">1 %1$s = %2$s %3$s · ECB rate of %4$s</string>
     <string name="search_ask_assistant">Ask %1$s: “%2$s”</string>
     <string name="search_ask_web">Search the web: “%1$s”</string>
     <string name="search_chip_web" translatable="false">Web</string>
@@ -330,8 +341,8 @@
     <string name="accessibility_notice_does_lock">Locks the screen when you double tap an empty area of the home screen</string>
     <string name="accessibility_notice_does_notifications">Pulls down the notifications when you swipe down on the home screen</string>
     <string name="accessibility_notice_does_not_label">What it doesn\'t do</string>
-    <string name="accessibility_notice_does_not">It doesn\'t read the screen or what you type, or tap anything for you. No Internet.</string>
-    <string name="accessibility_notice_why">It doesn\'t watch other apps: it asks Android for no events and no window content, and Alisio has no Internet permission. Android only lets an accessibility service lock the screen or open the notifications. Without it those two gestures do nothing, and the rest of Alisio works the same. Some apps, such as banking apps, check for active accessibility services and may warn you.</string>
+    <string name="accessibility_notice_does_not">It doesn\'t read the screen or what you type, or tap anything for you. It sends nothing anywhere.</string>
+    <string name="accessibility_notice_why">It doesn\'t watch other apps: it asks Android for no events and no window content, so it has nothing to send. Alisio only uses the internet for the weather and currency exchange, each behind its own switch. Android only lets an accessibility service lock the screen or open the notifications. Without it those two gestures do nothing, and the rest of Alisio works the same. Some apps, such as banking apps, check for active accessibility services and may warn you.</string>
     <string name="accessibility_notice_how">On the next screen, find Alisio (on Samsung, under Installed apps) and turn it on. Android shows its own generic warning about full control: it is the same for every service. You can turn it off there at any time.</string>
     <string name="accessibility_notice_continue">Open accessibility settings</string>
     <string name="accessibility_notice_dismiss">Not now</string>
@@ -608,6 +619,11 @@
     <string name="settings_natural_agenda">Events and reminders</string>
     <string name="settings_natural_agenda_hint">Write “tomorrow 9 dentist”, “remind me bread at 6pm” or “alarm 7:30 gym”</string>
     <string name="settings_natural_agenda_sample">Dentist</string>
+    <string name="settings_inline_answers">Quick answers</string>
+    <string name="settings_inline_answers_hint">Units, percentages, days until a date and the time in another city, without leaving the bar</string>
+    <string name="settings_inline_answers_sample">10 km in miles</string>
+    <string name="settings_currency_rates">Currency exchange</string>
+    <string name="settings_currency_rates_hint">Uses the internet: asks frankfurter.app for the European Central Bank rates, at most once a day and only when you type a conversion. It sends nothing about you or what you type. Offline, the last saved rates are used with their date.</string>
     <string name="settings_write_settings">Change system settings</string>
     <string name="settings_write_settings_hint">For “brightness 40” and “rotation” in the bar</string>
     <string name="settings_write_settings_on">The bar changes brightness and rotation</string>
@@ -697,7 +713,7 @@
     <string name="welcome_music_body">When something plays, the player shows up at the bottom with its artwork. Pick your music app and you can start it from the home screen without opening it.</string>
     <string name="welcome_music_none">We couldn\'t find a music app. You can pick one later in Settings.</string>
     <string name="welcome_access_title">You decide what Alisio sees</string>
-    <string name="welcome_access_body">Each permission turns on something specific, and you can grant it now or later in Settings. What Alisio reads stays on your phone; only the weather uses the internet, with your approximate location.</string>
+    <string name="welcome_access_body">Each permission turns on something specific, and you can grant it now or later in Settings. What Alisio reads stays on your phone. Only two things use the internet, each with its own switch: the weather, with your approximate location, and currency exchange in the bar.</string>
     <string name="welcome_access_notifications">Notifications</string>
     <string name="welcome_access_notifications_why">The player, what\'s ongoing and the dots on apps</string>
     <string name="welcome_access_contacts">Contacts</string>

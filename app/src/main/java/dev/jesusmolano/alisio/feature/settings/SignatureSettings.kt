@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
+import dev.jesusmolano.alisio.core.calc.convertUnits
 import dev.jesusmolano.alisio.core.command.PhoneCommand
 import dev.jesusmolano.alisio.core.command.Switch
 import dev.jesusmolano.alisio.core.draw.LETTER_TEMPLATES
@@ -73,6 +74,8 @@ import dev.jesusmolano.alisio.feature.home.favoritePeople
 import dev.jesusmolano.alisio.feature.home.rememberLiveApps
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
 import dev.jesusmolano.alisio.feature.search.AgendaRow
+import dev.jesusmolano.alisio.feature.search.AnswerRow
+import dev.jesusmolano.alisio.feature.search.InlineAnswer
 import dev.jesusmolano.alisio.feature.search.Quick
 import dev.jesusmolano.alisio.feature.search.phoneHint
 import dev.jesusmolano.alisio.feature.search.phoneIcon
@@ -633,4 +636,38 @@ internal fun AgendaOption(context: SettingsContext) {
     Box(Modifier.clearAndSetSemantics {}) {
         AgendaRow(sample, enter = true, onClick = {})
     }
+}
+
+/**
+ * Respuestas al momento en la barra: un interruptor con, debajo, la fila real de «10 km en millas».
+ * Encendidas, el interruptor de divisas, que es el único de la barra que usa la red y dice a quién
+ * pregunta. Sin vista previa de divisas: enseñaría un tipo inventado con fecha del BCE.
+ */
+@Composable
+internal fun InlineAnswersOption(context: SettingsContext) {
+    val prefs = context.prefs
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_inline_answers)),
+        leadingIcon = R.drawable.ic_swap_horiz,
+        subtitle = stringResource(R.string.settings_inline_answers_hint),
+        subtitleLines = 2,
+        checked = prefs.inlineAnswers,
+        onClick = { context.settings.toggleInlineAnswers() }
+    )
+    if (!prefs.inlineAnswers) return
+    val query = stringResource(R.string.settings_inline_answers_sample)
+    val sample = remember(query) { convertUnits(query)?.let { Quick.Answer(InlineAnswer.Units(it), query) } }
+    if (sample != null) {
+        Box(Modifier.clearAndSetSemantics {}) {
+            AnswerRow(sample, onClick = {})
+        }
+    }
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_currency_rates)),
+        leadingIcon = R.drawable.ic_swap_horiz,
+        subtitle = stringResource(R.string.settings_currency_rates_hint),
+        subtitleLines = 5,
+        checked = prefs.currencyRates,
+        onClick = { context.settings.toggleCurrencyRates() }
+    )
 }
