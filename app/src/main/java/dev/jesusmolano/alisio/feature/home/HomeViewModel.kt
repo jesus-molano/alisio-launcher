@@ -2,6 +2,7 @@ package dev.jesusmolano.alisio.feature.home
 
 import android.graphics.Bitmap
 import android.os.Process
+import android.os.UserHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -14,6 +15,8 @@ import dev.jesusmolano.alisio.core.glance.Place
 import dev.jesusmolano.alisio.core.icons.CustomIcon
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.icons.customLabel
+import dev.jesusmolano.alisio.core.lock.LockAction
+import dev.jesusmolano.alisio.core.lock.LockTarget
 import dev.jesusmolano.alisio.core.media.PlayerSeen
 import dev.jesusmolano.alisio.core.media.hiddenAfter
 import dev.jesusmolano.alisio.core.media.musicKey
@@ -65,6 +68,8 @@ import dev.jesusmolano.alisio.data.home.SlotConfig
 import dev.jesusmolano.alisio.data.home.StackIcon
 import dev.jesusmolano.alisio.data.home.SwipeTarget
 import dev.jesusmolano.alisio.data.home.dockAppKeys
+import dev.jesusmolano.alisio.data.lock.AppLock
+import dev.jesusmolano.alisio.data.lock.LockState
 import dev.jesusmolano.alisio.data.media.LiveNow
 import dev.jesusmolano.alisio.data.media.MediaSessions
 import dev.jesusmolano.alisio.data.media.MusicStarter
@@ -161,7 +166,8 @@ class HomeViewModel(
     private val playerEnabled: StateFlow<Boolean?>,
     // `Prefs.nowEnabled` y `Prefs.liveNow`, para el tic de minuto de Ahora; `null` hasta leerlas.
     private val nowEnabled: StateFlow<Boolean?>,
-    private val liveNowEnabled: StateFlow<Boolean?>
+    private val liveNowEnabled: StateFlow<Boolean?>,
+    private val appLock: AppLock
 ) : ViewModel() {
     /** La app de música por defecto; la usan la pieza «Música» y la sugerencia «Reanudar». */
     val musicApp: StateFlow<AppEntry?> = music.app
@@ -690,7 +696,7 @@ class HomeViewModel(
 
     /** Abre lo que está en curso por su propia pantalla, con la pausa de su app si la lleva. */
     fun openLive(live: LiveNow, label: String, icon: Bitmap?, send: () -> Boolean): Boolean =
-        pause.open(live.packageName, label, icon, send)
+        pause.open(live.packageName, live.user, label, icon, send)
 
     /** Descarta la sugerencia y dice qué pasa con ella, para contarlo junto a «Deshacer». */
     fun dismissNow(suggestion: NowSuggestion): NowDismissal {
@@ -792,7 +798,8 @@ class HomeViewModel(
     /** Para una app que suena pero no tiene icono de inicio en la lista. */
     fun openPlayerApp(): Boolean {
         val playing = mediaSessions.playing.value ?: return false
-        return pause.open(playing.packageName, playing.appLabel, icon = null) { mediaSessions.openApp() }
+        // Las sesiones multimedia no dicen de qué perfil son: cuenta el principal (lockTarget).
+        return pause.open(playing.packageName, user = null, playing.appLabel, icon = null) { mediaSessions.openApp() }
     }
 
     fun setDockApp(position: Int, app: AppEntry) = homeConfig.setApp(position, app.key.toString())
@@ -812,6 +819,44 @@ class HomeViewModel(
 
     /** Oculta o vuelve a enseñar [app] en Zonas, Trazo, Recientes y Ahora. Devuelve cómo deshacerlo. */
     fun setAppHidden(app: AppEntry, hidden: Boolean): () -> Unit = appCustom.setHidden(app.key.toString(), hidden)
+
+    /** El candado de las apps ocultas, para callar el reproductor y En curso y para los ajustes. */
+    val lock: StateFlow<LockState> = appLock.state
+
+    /** La app que abriría lo que suena o lo que está en curso; `null` es el perfil principal. */
+    fun lockTarget(packageName: String, user: UserHandle?): LockTarget = appLock.target(packageName, user)
+
+    fun lockTarget(app: AppEntry): LockTarget = appLock.target(app)
+
+    /**
+     * Vuelve a mostrar [app] después de la huella, si el candado la pide. [onShown] recibe cómo
+     * deshacerlo, para la barra de «Deshacer».
+     */
+    fun unhideApp(app: AppEntry, onShown: (() -> Unit) -> Unit) {
+        appLock.guard(LockAction.UNHIDE_APP, appLock.target(app), app.label) {
+            onShown(setAppHidden(app, false))
+            true
+        }
+    }
+
+    /** Enseña la lista de ocultas, pidiendo antes la huella si el candado está encendido. */
+    fun revealHiddenList() {
+        appLock.guard(LockAction.SEE_HIDDEN_LIST, null, null) { true }
+    }
+
+    /** Enciende o apaga el candado; siempre después de la huella o el PIN. */
+    fun toggleHiddenLock(toggle: () -> Unit) {
+        appLock.guard(LockAction.TOGGLE_LOCK, null, null) {
+            toggle()
+            true
+        }
+    }
+
+    /** «Probar»: el diálogo real del candado, sin abrir nada. */
+    fun previewHiddenLock() = appLock.preview()
+
+    /** Si hay huella fuerte o bloqueo de pantalla; sin ellos el candado no se puede encender. */
+    fun hiddenLockAvailable(): Boolean = appLock.available()
 
     /** El dibujo de cada paquete de iconos instalado que tiene uno para [app]. */
     suspend fun packIconsFor(app: AppEntry): List<PackIcon> = iconPacks.iconsFor(app.component)
@@ -862,7 +907,8 @@ class HomeViewModel(
                     container.music,
                     container.settings.playerEnabled,
                     container.settings.nowEnabled,
-                    container.settings.liveNowEnabled
+                    container.settings.liveNowEnabled,
+                    container.appLock
                 )
             }
         }

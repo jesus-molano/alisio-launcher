@@ -12,7 +12,8 @@ import dev.jesusmolano.alisio.core.icons.CustomIcon
  * elegido).
  *
  * @param updatedAt cuándo se instaló o actualizó por última vez; 0 si no se ha podido saber.
- * @param hidden no sale en Zonas, Trazo, Recientes ni Ahora; solo al buscar su nombre entero.
+ * @param hidden no sale en Zonas, Trazo, Recientes ni Ahora; solo al buscar su nombre entero. Con
+ *   el candado encendido (`data/lock/AppLock`), abrirla desde Alisio pide la huella o el PIN.
  * @param customIcon el icono elegido para ella, si no es el suyo.
  * @param suspended en pausa por Bienestar digital (o un Modo de concentración): su icono ya viene
  *   atenuado y al abrirla el sistema enseña su propio aviso.

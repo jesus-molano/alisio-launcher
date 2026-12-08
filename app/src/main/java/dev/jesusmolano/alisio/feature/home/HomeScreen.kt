@@ -286,6 +286,8 @@ fun HomeScreen(
     var explaining by remember { mutableStateOf<Pair<NowSuggestion, AppEntry>?>(null) }
     val nowPlaying by viewModel.player.collectAsStateWithLifecycle()
     val player = nowPlaying?.takeIf { prefs.playerEnabled }
+    val lock by viewModel.lock.collectAsStateWithLifecycle()
+    val concealedLabel = stringResource(R.string.hidden_lock_concealed)
     val unread by viewModel.unread.collectAsStateWithLifecycle()
     val dotted =
         remember(unread, prefs.unreadDots, prefs.unreadMuted) {
@@ -584,10 +586,12 @@ fun HomeScreen(
             }
             if (live != null) {
                 val label = liveApp?.label ?: live.packageName
+                // Con el candado, una app oculta no se delata aquí: ni su nombre ni su icono.
+                val concealed = lock.conceals(viewModel.lockTarget(live.packageName, live.user))
                 LiveCard(
                     live = live,
-                    appLabel = label,
-                    icon = liveApp?.icon,
+                    appLabel = if (concealed) concealedLabel else label,
+                    icon = liveApp?.icon?.takeUnless { concealed },
                     onOpen = {
                         val opened =
                             viewModel.openLive(live, label, liveApp?.icon) {
@@ -644,6 +648,11 @@ fun HomeScreen(
             ) {
                 val playing = lastPlayer ?: return@AnimatedVisibility
                 val playingApp = apps.orEmpty().firstOrNull { it.component.packageName == playing.packageName }
+                // Igual que En curso: con el candado, el reproductor no dice qué app oculta suena.
+                val concealed =
+                    lock.conceals(
+                        playingApp?.let { viewModel.lockTarget(it) } ?: viewModel.lockTarget(playing.packageName, null)
+                    )
                 val leaving = player == null
                 // Mientras se desvanece, la placa ya no es de ninguna sesión: no atiende toques.
                 Column(
@@ -662,8 +671,8 @@ fun HomeScreen(
                     }
                 ) {
                     PlayerBar(
-                        player = playing,
-                        appIcon = playingApp?.icon,
+                        player = if (concealed) playing.copy(appLabel = concealedLabel) else playing,
+                        appIcon = playingApp?.icon?.takeUnless { concealed },
                         // Por la lista de apps siempre que se pueda: así la apertura cuenta en el historial.
                         onOpen = { if (playingApp != null) launch(playingApp) else viewModel.openPlayerApp() },
                         onToggle = viewModel::togglePlayback,

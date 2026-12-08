@@ -4,8 +4,10 @@ import android.Manifest
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.Choreographer
@@ -49,10 +51,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import dev.jesusmolano.alisio.core.icons.CustomIcon
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.zones.ZoneId
+import dev.jesusmolano.alisio.data.lock.AppLock
+import dev.jesusmolano.alisio.data.lock.UnlockRequest
 import dev.jesusmolano.alisio.data.pause.PendingLaunch
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.data.usage.AppToday
@@ -365,6 +370,12 @@ class MainActivity : ComponentActivity() {
         }
         isDefaultHome = holdsHomeRole()
         StartupTrace.mark("actividad creada")
+        // El candado pide la huella con el diálogo del sistema, que necesita una actividad a la vista.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                (application as AlisioApp).container.appLock.request.collect { it?.let(::authenticate) }
+            }
+        }
 
         setContent {
             val settings = (application as AlisioApp).container.settings
@@ -807,6 +818,12 @@ class MainActivity : ComponentActivity() {
         (application as AlisioApp).container.glance.stop()
         // Al volver, la placa de Ahora espera invisible al cálculo nuevo de onResume (refreshNow).
         homeViewModel.onHomeStopped()
+        // El diálogo de la huella (o la pantalla del PIN) también para el Inicio: esa parada no cierra
+        // la barra ni los ajustes, no cancela la pausa y no vuelve a bloquear. Si lo hiciera, lo que
+        // pidió la huella se perdería justo al autenticarse (B2).
+        if ((application as AlisioApp).container.appLock.ignoresStop) return
+        // Fuera de eso, dejar de verse el Inicio vuelve a bloquear las apps ocultas.
+        (application as AlisioApp).container.appLock.onHomeStopped()
         // Al volver de otra app el Inicio aparece limpio, sin la barra, Zonas ni los ajustes a medias.
         searchOpen = false
         accessibilityNoticeOpen = false
@@ -841,6 +858,57 @@ class MainActivity : ComponentActivity() {
             (application as AlisioApp).container.launchPause.cancel()
             homePresses++
         }
+    }
+
+    /**
+     * El diálogo del sistema para el candado de las apps ocultas: huella fuerte o PIN, sin botón de
+     * cancelar propio (el PIN ya es la alternativa). Cancelarlo no abre nada; acertar hace lo que
+     * esperaba ([UnlockRequest.onUnlocked]), que pasa después por la pausa si la app la lleva.
+     */
+    private fun authenticate(request: UnlockRequest) {
+        val lock = (application as AlisioApp).container.appLock
+        lock.startAuthentication(request)
+        val prompt =
+            BiometricPrompt.Builder(this)
+                .setTitle(getString(R.string.hidden_lock_title))
+                .setSubtitle(getString(R.string.hidden_lock_subtitle))
+                .setAllowedAuthenticators(AppLock.AUTHENTICATORS)
+                .build()
+        val callback =
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    lock.authenticated(request)
+                    if (!request.onUnlocked()) {
+                        request.label?.let {
+                            Toast.makeText(
+                                this@MainActivity,
+                                getString(R.string.app_launch_failed, it),
+                                Toast.LENGTH_SHORT
+                            )
+                                .show()
+                        }
+                    }
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    lock.authenticationFailed()
+                    // Si el diálogo se cerró porque se salió del Inicio (botón de inicio, apagar la
+                    // pantalla), la parada se ignoró mientras estaba abierto: se bloquea ahora.
+                    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) lock.onHomeStopped()
+                    val message =
+                        when (errorCode) {
+                            BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED,
+                            BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> null
+
+                            BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT,
+                            BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT -> R.string.hidden_lock_lockout
+
+                            else -> R.string.settings_hidden_lock_unavailable
+                        }
+                    message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_SHORT).show() }
+                }
+            }
+        prompt.authenticate(CancellationSignal(), mainExecutor, callback)
     }
 
     /** Abre los ajustes de Alisio en su portada o, desde un resultado de la barra, en una sección. */

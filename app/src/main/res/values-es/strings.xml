@@ -762,4 +762,17 @@
     <string name="settings_kofi">Invítame a un café</string>
     <string name="settings_kofi_hint">Apoya Alisio en Ko-fi</string>
     <string name="settings_credits">Alisio %1$s · Hecho con cariño por Jesús Molano</string>
+
+    <!-- Candado de apps ocultas (E11) -->
+    <string name="hidden_lock_title">Desbloquear apps ocultas</string>
+    <string name="hidden_lock_subtitle">Usa la huella o el bloqueo de pantalla</string>
+    <string name="hidden_lock_lockout">Demasiados intentos. Prueba más tarde.</string>
+    <string name="hidden_lock_concealed">App oculta</string>
+    <string name="settings_hidden_lock">Abrir con huella</string>
+    <string name="settings_hidden_lock_hint">Las apps ocultas y esta lista piden la huella o el PIN</string>
+    <string name="settings_hidden_lock_unavailable">Primero pon una huella o un bloqueo de pantalla en los ajustes del teléfono</string>
+    <string name="settings_hidden_lock_try">Probar</string>
+    <string name="settings_hidden_reveal">Ver la lista</string>
+    <string name="settings_hidden_lock_note">Solo lo pide Alisio. Desde Recientes, una notificación u otra app, una app oculta se abre como siempre. Un desbloqueo dura hasta que sales del Inicio.</string>
+    <string name="search_app_locked">Oculta · pide la huella</string>
 </resources>

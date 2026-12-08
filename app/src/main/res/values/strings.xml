@@ -777,4 +777,17 @@
     <string name="settings_kofi">Buy me a coffee</string>
     <string name="settings_kofi_hint">Support Alisio on Ko-fi</string>
     <string name="settings_credits">Alisio %1$s · Made with care by Jesús Molano</string>
+
+    <!-- Candado de apps ocultas (E11) -->
+    <string name="hidden_lock_title">Unlock hidden apps</string>
+    <string name="hidden_lock_subtitle">Use your fingerprint or screen lock</string>
+    <string name="hidden_lock_lockout">Too many attempts. Try again later.</string>
+    <string name="hidden_lock_concealed">Hidden app</string>
+    <string name="settings_hidden_lock">Open with fingerprint</string>
+    <string name="settings_hidden_lock_hint">Hidden apps and this list ask for your fingerprint or PIN</string>
+    <string name="settings_hidden_lock_unavailable">Set up a fingerprint or screen lock in the phone settings first</string>
+    <string name="settings_hidden_lock_try">Try it</string>
+    <string name="settings_hidden_reveal">See the list</string>
+    <string name="settings_hidden_lock_note">Only Alisio asks. From Recents, a notification or another app, a hidden app opens as usual. One unlock lasts until you leave the Home screen.</string>
+    <string name="search_app_locked">Hidden · asks for fingerprint</string>
 </resources>
