@@ -67,6 +67,54 @@ class DayAccentTest {
     }
 
     @Test
+    fun `a mediodia manda el de dia hasta la puesta`() {
+        assertEquals(AccentNow(AccentPhase.DAY, sun.sunset), accentPhase(12 * 60, sun))
+    }
+
+    @Test
+    fun `a las once de la noche manda la noche hasta la salida de manana`() {
+        assertEquals(AccentNow(AccentPhase.NIGHT, sun.sunrise + DAY_MINUTES), accentPhase(23 * 60, sun))
+        // Pasada la medianoche, la salida ya es la de hoy.
+        assertEquals(AccentNow(AccentPhase.NIGHT, sun.sunrise), accentPhase(3 * 60, sun))
+    }
+
+    @Test
+    fun `en la hora y media del paso cambia hasta que acaba`() {
+        assertEquals(AccentNow(AccentPhase.DUSK, 18 * 60 + 45), accentPhase(18 * 60 - 45, sun))
+        assertEquals(AccentNow(AccentPhase.DUSK, 18 * 60 + 45), accentPhase(18 * 60 + 44, sun))
+        assertEquals(AccentNow(AccentPhase.DUSK, 8 * 60 + 45), accentPhase(8 * 60, sun))
+        // Fuera del paso, a cada lado, ya manda uno de los dos tonos.
+        assertEquals(AccentPhase.NIGHT, accentPhase(18 * 60 + 45, sun).phase)
+        assertEquals(AccentPhase.DAY, accentPhase(18 * 60 - 46, sun).phase)
+    }
+
+    @Test
+    fun `el tramo coincide con lo que pinta la franja`() {
+        (0 until DAY_MINUTES).forEach { minute ->
+            val light = daylight(minute, sun)
+            when (accentPhase(minute, sun).phase) {
+                AccentPhase.DAY -> assertEquals(1f, light, 0f)
+                AccentPhase.NIGHT -> assertEquals(0f, light, 0f)
+                AccentPhase.DUSK -> Unit
+            }
+        }
+    }
+
+    @Test
+    fun `con dias polares o salidas raras no falla`() {
+        val polar = sunMinutes(LocalDate.of(2026, 6, 21), ZoneId.of("Europe/Oslo"), 78.22, 15.65)
+        val odd = SunMinutes(sunrise = 10, sunset = DAY_MINUTES - 10)
+        val short = SunMinutes(sunrise = 12 * 60, sunset = 12 * 60 + 30)
+        listOf(polar, odd, short).forEach { sun ->
+            (-60 until DAY_MINUTES + 60).forEach { minute ->
+                val now = accentPhase(minute, sun)
+                assertTrue(now.until > Math.floorMod(minute, DAY_MINUTES))
+                assertTrue(now.until <= Math.floorMod(minute, DAY_MINUTES) + DAY_MINUTES)
+            }
+        }
+    }
+
+    @Test
     fun `dos tonos iguales no se distinguen`() {
         assertFalse(accentsDiffer(teal, teal))
         assertTrue(accentsDiffer(teal, amber))

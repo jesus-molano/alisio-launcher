@@ -71,6 +71,36 @@ fun dayAccent(day: Int, night: Int, daylight: Float, text: Int): Int {
 fun dayStrip(day: Int, night: Int, sun: SunMinutes, text: Int, step: Int = 30): List<Int> =
     (0 until DAY_MINUTES step step).map { minute -> dayAccent(day, night, daylight(minute + step / 2, sun), text) }
 
+/** En qué tramo del día está el acento: el de día, el de la noche o el paso de uno a otro. */
+enum class AccentPhase { DAY, NIGHT, DUSK }
+
+/**
+ * El tramo del color del día a [minute] y hasta cuándo dura.
+ *
+ * @property until minuto del cambio contado desde la medianoche de hoy: pasa de [DAY_MINUTES] cuando
+ *   el cambio cae mañana (de noche, la salida del día siguiente).
+ */
+data class AccentNow(val phase: AccentPhase, val until: Int)
+
+/**
+ * Qué tono manda a [minute] y cuándo cambia, para decirlo debajo de la franja. De día dura hasta la
+ * puesta y de noche hasta la salida (las horas que la nota del sol enseña); dentro de la hora y media
+ * del paso ([daylight]), hasta que el paso acaba.
+ */
+fun accentPhase(minute: Int, sun: SunMinutes): AccentNow {
+    val now = Math.floorMod(minute, DAY_MINUTES)
+    val half = TRANSITION_MINUTES / 2
+    fun next(target: Int): Int = Math.floorMod(target, DAY_MINUTES).let { if (it <= now) it + DAY_MINUTES else it }
+    fun inTransition(center: Int): Boolean =
+        Math.floorMod(now - center + DAY_MINUTES / 2, DAY_MINUTES) - DAY_MINUTES / 2 in -half until half
+    return when {
+        inTransition(sun.sunrise) -> AccentNow(AccentPhase.DUSK, next(sun.sunrise + half))
+        inTransition(sun.sunset) -> AccentNow(AccentPhase.DUSK, next(sun.sunset + half))
+        now in sun.sunrise until sun.sunset -> AccentNow(AccentPhase.DAY, next(sun.sunset))
+        else -> AccentNow(AccentPhase.NIGHT, next(sun.sunrise))
+    }
+}
+
 /** Si dos acentos se distinguen a la vista: elegir dos iguales no tendría nada que cambiar. */
 fun accentsDiffer(a: Int, b: Int): Boolean {
     val x = hsvOf(a)

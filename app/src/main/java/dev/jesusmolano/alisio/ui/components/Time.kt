@@ -28,6 +28,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.core.time.clockPattern
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -137,3 +138,22 @@ fun formatShortTime(at: Long, format: ClockFormat): String {
         Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(pattern, locale))
     }
 }
+
+/**
+ * Una hora en punto para marcar una escala de 24 h, sin minutos: «18» en 24 h y «6 p. m.» en 12 h.
+ * [hour] admite 24, el final del día, que en 24 h se escribe «24» y no «0».
+ */
+@Composable
+fun formatHourMark(hour: Int, format: ClockFormat): String {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(hour, locale, format) {
+        if (clockPattern(format, DateFormat.is24HourFormat(context)) == "H:mm") {
+            hour.toString()
+        } else {
+            LocalTime.of(hour % HOURS_PER_DAY, 0).format(DateTimeFormatter.ofPattern("h a", locale))
+        }
+    }
+}
+
+private const val HOURS_PER_DAY = 24

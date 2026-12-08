@@ -394,7 +394,12 @@ Si falta algún permiso que una opción encendida necesita, la fila Permisos sub
 
 **Gestos** (sin vista previa): «Dibujar la inicial» con su muestra, «Pellizcar para abrir Zonas», los dos gestos del servicio de accesibilidad con la fila que lo pide, «Dock» (deslizar sobre el dock y sus destinos) e «Índice de letras».
 
-**Aspecto** (con vista previa). Desde la fase 7: fondo de pantalla, fondos que rotan, velo, acento (con el propio y el color del día) y tipografía; lo de iconos y nombres pasa a Iconos.
+**Aspecto** (con vista previa). Desde la fase 7: fondo de pantalla, fondos que rotan, velo, acento (con el propio y el color del día) y tipografía; lo de iconos y nombres pasa a Iconos. Va en cinco grupos con `SectionLabel`, en el orden en que se mira el Inicio: Fondo (fondo de pantalla, fondos que rotan y velo, con `Note` como subtítulo), «Barra, Ahora y reproductor» (opacidad de las placas), Color (acento y color del día), Tipografía y Pantalla («Ocultar la barra de estado», con la ayuda en dos líneas).
+
+- «Barra, Ahora y reproductor»: bajo el velo y la píldora real, cada tesela lleva franjas verticales con los colores del fondo de pantalla (o los cuatro acentos sin ellos) alternadas con `TextSecondary`; sobre un fondo liso las tres opacidades no se distinguían.
+- «Color del día»: el tono de la noche igual al acento de día sale con `AlisioTokens.DISABLED_ALPHA`, sin toque y con «Turquesa, el mismo que el de día» para TalkBack. Bajo la franja de 24 h, las horas 0, 6, 12, 18 y 24 en `bodySmall` secundario (la primera y la última pegadas a los bordes) y la nota «Ahora: acento de día hasta las 18:12» (o tono de la noche, o «cambiando de tono» dentro de la hora y media del paso), antes de la de la salida y la puesta.
+- «Tipografía» e «Iconos»: la fila de teselas abre con la opción elegida a la vista. La hora de las teselas de tipografía va en `FontWeight.Light`, como la del Inicio; Inter lleva ese peso.
+- «Fondos que rotan» → «Carpeta»: sin `ic_open_in_new`, porque no sale de Alisio a otra app sino al selector de carpetas.
 
 - Fila `ic_wallpaper` «Fondo de pantalla», con `ic_open_in_new` al final: abre `Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER))`.
 - «Velo»: tres `PreviewChoice` de 96 × 120 dp. Cada una es una ventana al fondo real con su `WallpaperVeil` y «9:41» en `Numeral`. Nombres: Poco, Medio, Mucho.

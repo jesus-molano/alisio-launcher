@@ -208,6 +208,9 @@
     <string name="settings_web_search_system">Que elija el sistema</string>
     <string name="settings_change">Cambiar</string>
     <string name="settings_section_people">Personas</string>
+    <string name="settings_section_wallpaper">Fondo</string>
+    <string name="settings_section_color">Color</string>
+    <string name="settings_section_display">Pantalla</string>
     <string name="settings_contacts">Contactos</string>
     <string name="settings_contacts_on">Las personas salen en la búsqueda</string>
     <string name="settings_photos_on">Foto</string>
@@ -588,6 +591,10 @@
     <string name="settings_day_accent_hint">El acento pasa con el sol al tono de la noche y vuelve</string>
     <string name="settings_day_accent_night">Tono de la noche</string>
     <string name="settings_day_accent_sun">Sale a las %1$s · se pone a las %2$s</string>
+    <string name="settings_day_accent_now_day">Ahora: acento de día hasta las %1$s</string>
+    <string name="settings_day_accent_now_night">Ahora: tono de la noche hasta las %1$s</string>
+    <string name="settings_day_accent_now_dusk">Ahora: cambiando de tono hasta las %1$s</string>
+    <string name="settings_day_accent_same">%1$s, el mismo que el de día</string>
 
     <!-- Fondos que rotan -->
     <string name="settings_wallpaper_rotation">Fondos que rotan</string>

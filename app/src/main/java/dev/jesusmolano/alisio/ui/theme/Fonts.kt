@@ -14,8 +14,16 @@ private fun variable(resource: Int, vararg weights: FontWeight) = FontFamily(
     weights.map { Font(resource, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight))) }
 )
 
+// Lleva el peso Light: con «Todo en Inter» la hora ([AlisioTokens.Clock]) es la de Inter y se pide fina.
 internal val Inter =
-    variable(R.font.inter, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
+    variable(
+        R.font.inter,
+        FontWeight.Light,
+        FontWeight.Normal,
+        FontWeight.Medium,
+        FontWeight.SemiBold,
+        FontWeight.Bold
+    )
 
 // Lleva también los pesos de lectura: con «Todo en Space Grotesk» hace de familia de texto.
 internal val SpaceGrotesk =

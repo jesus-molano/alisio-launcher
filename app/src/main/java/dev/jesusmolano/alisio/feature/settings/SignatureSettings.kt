@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -53,7 +54,9 @@ import dev.jesusmolano.alisio.core.draw.LETTER_TEMPLATES
 import dev.jesusmolano.alisio.core.draw.initialOf
 import dev.jesusmolano.alisio.core.people.MAX_FAVORITES
 import dev.jesusmolano.alisio.core.people.personKey
+import dev.jesusmolano.alisio.core.theme.AccentPhase
 import dev.jesusmolano.alisio.core.theme.DAY_MINUTES
+import dev.jesusmolano.alisio.core.theme.accentPhase
 import dev.jesusmolano.alisio.core.theme.accentsDiffer
 import dev.jesusmolano.alisio.core.theme.dayStrip
 import dev.jesusmolano.alisio.core.theme.sunMinutes
@@ -82,6 +85,7 @@ import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.ProgressOutline
 import dev.jesusmolano.alisio.ui.components.TextAction
+import dev.jesusmolano.alisio.ui.components.formatHourMark
 import dev.jesusmolano.alisio.ui.components.formatShortTime
 import dev.jesusmolano.alisio.ui.components.liveLookFor
 import dev.jesusmolano.alisio.ui.components.rememberNow
@@ -102,6 +106,10 @@ private val FavoriteTileSize = 44.dp
 
 // Un tramo de la franja del color del día cada diez minutos: el paso se ve suave, no a saltos.
 private const val STRIP_STEP_MINUTES = 10
+
+// Las horas que se marcan bajo la franja: cada cuarto del día.
+private val STRIP_MARK_HOURS = listOf(0, 6, 12, 18, 24)
+private const val HOURS_PER_DAY = 24
 
 // Fondos que se enseñan por delante: el de hoy y los dos siguientes.
 private const val WALLPAPER_PREVIEW = 3
@@ -317,8 +325,8 @@ internal fun LiveIconChoices(context: SettingsContext) {
 
 /**
  * El color del día: el interruptor y, encendido, el tono de la noche (los cuatro de la paleta) y la
- * franja de las 24 horas con el acento de cada media hora, la hora de ahora marcada y la salida y la
- * puesta del sol de este sitio debajo.
+ * franja de las 24 horas con el acento de cada tramo, la hora de ahora marcada y, debajo, la escala de
+ * horas, qué tono manda ahora y hasta cuándo, y la salida y la puesta del sol de este sitio.
  */
 @Composable
 internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
@@ -347,13 +355,16 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
             dayStrip(day.toArgb(), night.toArgb(), sun, AlisioTokens.Background.toArgb(), step = STRIP_STEP_MINUTES)
         }
     Note(stringResource(R.string.settings_day_accent_night))
-    Row(Modifier.padding(horizontal = 12.dp - (AlisioTokens.MinTouch - AccentSwatchSize) / 2)) {
+    Row(Modifier.padding(horizontal = AlisioTokens.Outset - (AlisioTokens.MinTouch - AccentSwatchSize) / 2)) {
         AlisioTokens.Accents.forEachIndexed { index, color ->
+            // El mismo tono que el de día no tendría nada que cambiar: se ve apagado y lo dice.
             val distinct = accentsDiffer(color.toArgb(), day.toArgb())
+            val name = stringResource(accentName(index))
             AccentSwatch(
-                name = stringResource(accentName(index)),
+                name = if (distinct) name else stringResource(R.string.settings_day_accent_same, name),
                 chosen = index == prefs.nightAccent,
-                onClick = { if (distinct) context.settings.setNightAccent(index) }
+                onClick = { context.settings.setNightAccent(index) },
+                enabled = distinct
             ) { Box(Modifier.size(AccentSwatchSize).background(color, CircleShape)) }
         }
     }
@@ -377,10 +388,56 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
             size = Size(StripMarkWidth.toPx(), size.height)
         )
     }
+    StripHourMarks(prefs)
     val today = now.toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+    // La marca del acento elegido arriba no es lo que se ve de noche: la nota dice qué tono manda ahora.
+    val phase = remember(minute, sun) { accentPhase(minute, sun) }
+    val until = formatShortTime(today + phase.until * 60_000L, prefs.clockFormat)
+    Note(
+        stringResource(
+            when (phase.phase) {
+                AccentPhase.DAY -> R.string.settings_day_accent_now_day
+                AccentPhase.NIGHT -> R.string.settings_day_accent_now_night
+                AccentPhase.DUSK -> R.string.settings_day_accent_now_dusk
+            },
+            until
+        )
+    )
     val sunrise = formatShortTime(today + sun.sunrise * 60_000L, prefs.clockFormat)
     val sunset = formatShortTime(today + sun.sunset * 60_000L, prefs.clockFormat)
     Note(stringResource(R.string.settings_day_accent_sun, sunrise, sunset))
+}
+
+/**
+ * Las horas 0, 6, 12, 18 y 24 bajo la franja del color del día, cada una centrada bajo su sitio; la
+ * primera y la última, pegadas a los bordes para no salirse. Es solo escala: TalkBack lee la nota.
+ */
+@Composable
+private fun StripHourMarks(prefs: Prefs) {
+    val labels = STRIP_MARK_HOURS.map { formatHourMark(it, prefs.clockFormat) }
+    Layout(
+        content = {
+            labels.forEach {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = AlisioTokens.TextSecondary, maxLines = 1)
+            }
+        },
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AlisioTokens.Edge - AlisioTokens.Outset)
+                .clearAndSetSemantics {}
+    ) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0)) }
+        val width = constraints.maxWidth
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        layout(width, height) {
+            placeables.forEachIndexed { index, placeable ->
+                val center = width * STRIP_MARK_HOURS[index] / HOURS_PER_DAY
+                val x = (center - placeable.width / 2).coerceIn(0, (width - placeable.width).coerceAtLeast(0))
+                placeable.placeRelative(x, 0)
+            }
+        }
+    }
 }
 
 /** El acento elegido en la paleta o el propio, sin el color del día: es el tono de día. */
@@ -400,7 +457,6 @@ internal fun WallpaperRotationOptions(context: SettingsContext, wallpaper: Wallp
         title = AnnotatedString(stringResource(R.string.settings_wallpaper_folder)),
         leadingIcon = R.drawable.ic_folder,
         subtitle = if (folder == null) stringResource(R.string.settings_wallpaper_folder_none) else name,
-        titleMark = R.drawable.ic_open_in_new,
         trailing = stringResource(if (folder == null) R.string.settings_choose else R.string.settings_change),
         onClick = wallpaper.pickFolder
     )

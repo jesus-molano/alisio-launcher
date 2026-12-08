@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -120,15 +121,26 @@ internal fun AccentChoices(context: SettingsContext) {
     }
 }
 
-/** Un círculo de acento en su toque de 48 dp, con la marca encima si es el elegido. */
+/**
+ * Un círculo de acento en su toque de 48 dp, con la marca encima si es el elegido.
+ *
+ * @param enabled sin él, el círculo se atenúa, no responde y TalkBack lo anuncia desactivado.
+ */
 @Composable
-internal fun AccentSwatch(name: String, chosen: Boolean, onClick: () -> Unit, swatch: @Composable () -> Unit) {
+internal fun AccentSwatch(
+    name: String,
+    chosen: Boolean,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    swatch: @Composable () -> Unit
+) {
     Box(
         Modifier
             .padding(end = 4.dp)
             .size(AlisioTokens.MinTouch)
+            .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
             .clip(CircleShape)
-            .selectable(selected = chosen, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center
     ) {

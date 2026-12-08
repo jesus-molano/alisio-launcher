@@ -23,10 +23,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.dock.DOCK_ITEM_SPARE_DP
@@ -50,11 +55,13 @@ import dev.jesusmolano.alisio.ui.components.AppPickerSheet
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.ItemRow
+import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.SectionLabel
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
 import dev.jesusmolano.alisio.ui.components.rememberNow
+import dev.jesusmolano.alisio.ui.components.rememberWallpaperColors
 import dev.jesusmolano.alisio.ui.components.wallpaperVeil
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.fontsFor
@@ -90,25 +97,18 @@ internal fun LookPage(
 ) {
     val prefs = context.prefs
     val settings = context.settings
+    // Cinco grupos, en el orden en que se mira el Inicio: el fondo, lo que va encima, el color, la
+    // letra y, al final, la pantalla, que no es del aspecto de Alisio sino del sistema.
+    SectionLabel(stringResource(R.string.settings_section_wallpaper), first = true)
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_wallpaper)),
         leadingIcon = R.drawable.ic_wallpaper,
         titleMark = R.drawable.ic_open_in_new,
         onClick = onWallpaper
     )
-    // Se ve el efecto al momento en la propia página: la barra de arriba se va o vuelve.
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_hide_status_bar)),
-        subtitle = stringResource(R.string.settings_hide_status_bar_hint),
-        leadingIcon = R.drawable.ic_smartphone,
-        checked = prefs.hideStatusBar,
-        onClick = { settings.toggleHideStatusBar() }
-    )
-
-    SectionLabel(stringResource(R.string.settings_wallpaper_rotation))
+    Note(stringResource(R.string.settings_wallpaper_rotation))
     WallpaperRotationOptions(context, wallpaper)
-
-    SectionLabel(stringResource(R.string.settings_wallpaper_dim))
+    Note(stringResource(R.string.settings_wallpaper_dim))
     VeilChoices(prefs.wallpaperDim, settings::setWallpaperDim)
 
     // Cuánto tapan el fondo la barra, Ahora y el reproductor: la miniatura de arriba lo enseña
@@ -116,12 +116,24 @@ internal fun LookPage(
     SectionLabel(stringResource(R.string.settings_plate_opacity))
     PlateChoices(prefs.plateOpacity, prefs.wallpaperDim, settings::setPlateOpacity)
 
-    SectionLabel(stringResource(R.string.settings_accent))
+    SectionLabel(stringResource(R.string.settings_section_color))
+    Note(stringResource(R.string.settings_accent))
     AccentChoices(context)
     DayAccentOptions(context, home)
 
     SectionLabel(stringResource(R.string.settings_font))
     FontChoices(prefs.font, settings::setFont)
+
+    SectionLabel(stringResource(R.string.settings_section_display))
+    // Se ve el efecto al momento en la propia página: la barra de arriba se va o vuelve.
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_hide_status_bar)),
+        subtitle = stringResource(R.string.settings_hide_status_bar_hint),
+        subtitleLines = 2,
+        leadingIcon = R.drawable.ic_smartphone,
+        checked = prefs.hideStatusBar,
+        onClick = { settings.toggleHideStatusBar() }
+    )
 }
 
 /**
@@ -278,11 +290,19 @@ private fun VeilChoices(current: WallpaperDim, onChoose: (WallpaperDim) -> Unit)
 
 /**
  * Las opacidades de las placas del Inicio, cada una con una píldora de la barra dibujada con ella
- * sobre el velo elegido: se ve cuánto del fondo deja pasar.
+ * sobre el velo elegido: se ve cuánto del fondo deja pasar. Debajo van franjas con los colores del
+ * fondo de pantalla (o los acentos, sin ellos) alternadas con gris: sobre un fondo liso las tres
+ * opacidades se verían iguales.
  */
 @Composable
 private fun PlateChoices(current: PlateOpacity, dim: WallpaperDim, onChoose: (PlateOpacity) -> Unit) {
     val lightWallpaper = rememberLightWallpaper()
+    val wallpaperColors = rememberWallpaperColors()
+    val stripes =
+        remember(wallpaperColors) {
+            val colors = wallpaperColors.map { Color(it) }.ifEmpty { AlisioTokens.Accents }
+            colors.flatMap { listOf(it, AlisioTokens.TextSecondary) }
+        }
     ChoiceRow(PlateOpacity.entries.size) { tile ->
         PlateOpacity.entries.forEach { opacity ->
             PreviewChoice(
@@ -300,7 +320,7 @@ private fun PlateChoices(current: PlateOpacity, dim: WallpaperDim, onChoose: (Pl
                 previewHeight = VeilPreviewHeight,
                 backdrop =
                     Modifier
-                        .background(AlisioTokens.TextSecondary)
+                        .sampleStripes(stripes)
                         .wallpaperVeil(dim.factor, lightWallpaper)
             ) {
                 // Con el icono gris de la píldora real: se ve cómo se lee de verdad, no mejor.
@@ -324,6 +344,15 @@ private fun PlateChoices(current: PlateOpacity, dim: WallpaperDim, onChoose: (Pl
     }
 }
 
+/** Franjas verticales de igual ancho con [colors], de izquierda a derecha: el fondo de muestra. */
+private fun Modifier.sampleStripes(colors: List<Color>): Modifier = drawBehind {
+    val step = size.width / colors.size
+    colors.forEachIndexed { index, color ->
+        // Un píxel de más para que no quede una raya del fondo entre dos franjas al redondear.
+        drawRect(color, topLeft = Offset(index * step, 0f), size = Size(step + 1f, size.height))
+    }
+}
+
 /**
  * Los estilos de iconos y los paquetes instalados, cada uno con cuatro apps del dock dibujadas en
  * ese estilo. Con paquetes instalados las opciones pasan de tres y la fila se desplaza.
@@ -337,7 +366,21 @@ private fun IconStyleChoices(context: SettingsContext, home: HomeViewModel) {
         remember(context.apps, context.dock) {
             (context.dock.dockApps() + context.apps).distinctBy { it.key }.take(STYLE_APPS)
         }
-    ChoiceRow(BUILT_IN_ICON_STYLES + packs.size) { tile ->
+    // La fila abre con el estilo elegido a la vista, aunque sea un paquete del final.
+    val chosen =
+        when (val style = context.prefs.iconStyle) {
+            IconStyle.Color -> 0
+
+            IconStyle.Monochrome -> 1
+
+            IconStyle.System -> 2
+
+            is IconStyle.Pack ->
+                packs.indexOfFirst { it.packageName == style.packageName }.let {
+                    if (it < 0) 0 else BUILT_IN_ICON_STYLES + it
+                }
+        }
+    ChoiceRow(BUILT_IN_ICON_STYLES + packs.size, shown = chosen) { tile ->
         IconStyleChoice(stringResource(R.string.icons_color), IconStyle.Color, sample, context, home, tile)
         IconStyleChoice(stringResource(R.string.icons_mono), IconStyle.Monochrome, sample, context, home, tile)
         IconStyleChoice(stringResource(R.string.icons_system), IconStyle.System, sample, context, home, tile)
@@ -407,7 +450,7 @@ private fun LabelChoices(shown: Boolean, onToggle: () -> Unit, icons: @Composabl
 @Composable
 private fun FontChoices(current: FontChoice, onChoose: (FontChoice) -> Unit) {
     val time = formatClock(rememberNow())
-    ChoiceRow(FontChoice.entries.size) { tile ->
+    ChoiceRow(FontChoice.entries.size, shown = current.ordinal) { tile ->
         FontChoice.entries.forEach { choice ->
             val fonts = remember(choice) { fontsFor(choice) }
             PreviewChoice(
@@ -417,9 +460,14 @@ private fun FontChoices(current: FontChoice, onChoose: (FontChoice) -> Unit) {
                 modifier = tile
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    // En el peso de la hora del Inicio (AlisioTokens.Clock): fina, como quedará.
                     Text(
                         text = time,
-                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = fonts.display),
+                        style =
+                            MaterialTheme.typography.headlineSmall.copy(
+                                fontFamily = fonts.display,
+                                fontWeight = FontWeight.Light
+                            ),
                         color = AlisioTokens.Text,
                         maxLines = 1
                     )
