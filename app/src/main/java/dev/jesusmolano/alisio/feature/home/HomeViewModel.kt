@@ -12,6 +12,7 @@ import dev.jesusmolano.alisio.core.dock.MAX_DOCK_SLOTS
 import dev.jesusmolano.alisio.core.dock.mostUsed
 import dev.jesusmolano.alisio.core.glance.Place
 import dev.jesusmolano.alisio.core.icons.CustomIcon
+import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.icons.customLabel
 import dev.jesusmolano.alisio.core.media.PlayerSeen
@@ -602,9 +603,9 @@ class HomeViewModel(
 
     suspend fun shortcutIcon(shortcut: ShortcutEntry): Bitmap? = appsRepository.shortcutIcon(shortcut)
 
-    /** Los iconos de [apps] en otro estilo, para la vista previa de cada estilo en los ajustes. */
-    suspend fun previewIcons(style: IconStyle, apps: List<AppEntry>): List<Bitmap> =
-        appsRepository.previewIcons(style, apps)
+    /** Los iconos de [apps] en otro estilo o forma, para la vista previa de cada opción en los ajustes. */
+    suspend fun previewIcons(style: IconStyle, shape: IconShape, apps: List<AppEntry>): List<Bitmap> =
+        appsRepository.previewIcons(style, shape, apps)
 
     fun togglePlayback() = mediaSessions.toggle()
 

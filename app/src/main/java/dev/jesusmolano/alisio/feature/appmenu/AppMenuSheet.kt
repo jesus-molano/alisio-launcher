@@ -77,6 +77,7 @@ import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalIconShape
 
 // Los que caben sin que la hoja se convierta en una lista: las acciones de la app van primero.
 private const val MENU_SHORTCUTS = 6
@@ -517,7 +518,7 @@ private fun TargetRow(target: SwipeTarget?, icons: Map<String, Bitmap>, onClick:
  */
 @Composable
 private fun DockSlots(dock: DockPlacement) {
-    val shape = AlisioTokens.DockIconShape
+    val shape = LocalIconShape.current
     val view = LocalView.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = SlotRowInset),

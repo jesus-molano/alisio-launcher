@@ -97,11 +97,19 @@ class AppContainer(context: Context) {
 
     val clock = Clock.System
     val settings = AlisioSettings(context, appScope)
-    val customImages = CustomImages(context)
+    val customImages = CustomImages(context, settings.iconShape)
     val iconPacks = IconPackCatalog(context)
     val appCustom = AppCustomRepository(database.appCustom(), customImages, appScope)
     val appsRepository =
-        AppsRepository(context, appScope, settings.iconStyle, appCustom.all, customImages, iconPacks)
+        AppsRepository(
+            context,
+            appScope,
+            settings.iconStyle,
+            settings.iconShape,
+            appCustom.all,
+            customImages,
+            iconPacks
+        )
     val bluetoothAudio = BluetoothAudio(context, clock)
     val launchHistory = LaunchHistory(database.launchEvents(), clock, appScope) { bluetoothAudio.connected.value }
     val homeConfig = HomeConfigRepository(database.homeConfig(), appScope, settings.dockSlots)

@@ -22,6 +22,7 @@ import androidx.core.graphics.drawable.toBitmap
 import dev.jesusmolano.alisio.StartupTrace
 import dev.jesusmolano.alisio.core.apps.removalFor
 import dev.jesusmolano.alisio.core.icons.CustomIcon
+import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.data.db.AppCustom
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,6 +66,7 @@ class AppsRepository(
     context: Context,
     private val scope: CoroutineScope,
     private val iconStyle: StateFlow<IconStyle?>,
+    private val iconShape: StateFlow<IconShape?>,
     private val custom: StateFlow<Map<String, AppCustom>?>,
     private val images: CustomImages,
     private val packs: IconPackCatalog
@@ -119,8 +122,14 @@ class AppsRepository(
 
     init {
         launcherApps.registerCallback(callback, Handler(Looper.getMainLooper()))
-        // La primera carga espera al estilo guardado; cada cambio de estilo vuelve a dibujar los iconos.
-        scope.launch { iconStyle.filterNotNull().collect { reload() } }
+        // La primera carga espera al estilo y a la forma guardados; cada cambio de cualquiera de los
+        // dos vuelve a dibujar los iconos. Salen de la misma lectura de preferencias: `combine` solo
+        // emite cuando están los dos, así que el arranque no dibuja dos veces.
+        scope.launch {
+            combine(iconStyle.filterNotNull(), iconShape.filterNotNull(), ::Pair)
+                .distinctUntilChanged()
+                .collect { reload() }
+        }
         // Lo leído y lo propio de cada app se juntan aquí; un cambio nuevo cancela el que se estaba
         // aplicando. La primera publicación espera también a lo propio: si no, saldrían un instante
         // los nombres y los iconos sin cambiar.
@@ -388,40 +397,46 @@ class AppsRepository(
     }
 
     /**
-     * Los iconos de [apps] dibujados con [style], sin cambiar el estilo elegido: es lo que enseña cada
-     * opción de estilo en los ajustes. Son pocos iconos y se guardan en memoria hasta la próxima
-     * recarga de apps; una app que ya no está se queda con el icono que tenía.
+     * Los iconos de [apps] dibujados con [style] y [shape], sin cambiar lo elegido: es lo que enseña
+     * cada opción de estilo y de forma en los ajustes. Son pocos iconos y se guardan en memoria hasta
+     * la próxima recarga de apps; una app que ya no está se queda con el icono que tenía.
      */
-    suspend fun previewIcons(style: IconStyle, apps: List<AppEntry>): List<Bitmap> = withContext(Dispatchers.IO) {
-        // El paquete solo se lee si algún icono no está ya dibujado.
-        val pack by lazy { (style as? IconStyle.Pack)?.let { IconPack.load(appContext, it.packageName) } }
-        apps.map { app ->
-            previewIcons.getOrPut(style.id + "|" + app.key) {
-                val info =
-                    try {
-                        launcherApps
-                            .getActivityList(app.component.packageName, app.user)
-                            .firstOrNull { it.componentName == app.component }
-                    } catch (e: RuntimeException) {
-                        // Perfil bloqueado o app desinstalada mientras se pedía.
-                        Log.w(TAG, "No se ha podido leer ${app.key} para su vista previa", e)
-                        null
+    suspend fun previewIcons(style: IconStyle, shape: IconShape, apps: List<AppEntry>): List<Bitmap> =
+        withContext(Dispatchers.IO) {
+            // El paquete solo se lee si algún icono no está ya dibujado.
+            val pack by lazy { (style as? IconStyle.Pack)?.let { IconPack.load(appContext, it.packageName) } }
+            apps.map { app ->
+                previewIcons.getOrPut(style.id + "|" + shape.id + "|" + app.key) {
+                    val info =
+                        try {
+                            launcherApps
+                                .getActivityList(app.component.packageName, app.user)
+                                .firstOrNull { it.componentName == app.component }
+                        } catch (e: RuntimeException) {
+                            // Perfil bloqueado o app desinstalada mientras se pedía.
+                            Log.w(TAG, "No se ha podido leer ${app.key} para su vista previa", e)
+                            null
+                        }
+                    if (info == null) {
+                        app.icon
+                    } else {
+                        safeIcon(info.getIcon(0), pack?.iconFor(app.component), style, shape)
                     }
-                if (info == null) app.icon else safeIcon(info.getIcon(0), pack?.iconFor(app.component), style)
+                }
             }
         }
-    }
 
     private fun loadApps(): List<AppEntry> {
         val style = iconStyle.value ?: IconStyle.Color
+        val shape = iconShape.value ?: IconShape.ROUNDED
         val pack = (style as? IconStyle.Pack)?.let { IconPack.load(appContext, it.packageName) }
-        return loadApps(style, pack)
+        return loadApps(style, shape, pack)
     }
 
     // De uno en uno a propósito: repartir los iconos entre 2, 4 u 8 hilos tardó lo mismo en el S26
     // (docs/PLAN.md §11, fase 5). Casi todo el tiempo se va la primera vez que el proceso lee cada
     // app: una segunda lectura completa tarda la quinta parte.
-    private fun loadApps(style: IconStyle, pack: IconPack?): List<AppEntry> = launcherApps.profiles
+    private fun loadApps(style: IconStyle, shape: IconShape, pack: IconPack?): List<AppEntry> = launcherApps.profiles
         .flatMap { user ->
             val serial = userManager.getSerialNumberForUser(user)
             val unsuggested = HashMap<String, Boolean>()
@@ -429,7 +444,7 @@ class AppsRepository(
                 val packageName = info.componentName.packageName
                 val flags = info.applicationInfo.flags
                 val suspended = flags and ApplicationInfo.FLAG_SUSPENDED != 0
-                val icon = safeIcon(info.getIcon(0), pack?.iconFor(info.componentName), style)
+                val icon = safeIcon(info.getIcon(0), pack?.iconFor(info.componentName), style, shape)
                 AppEntry(
                     key = AppKey(packageName, info.componentName.className, serial),
                     label = info.label.toString(),
@@ -465,14 +480,14 @@ class AppsRepository(
      * Un dibujo defectuoso de un paquete de iconos (enorme, o que falla al pintarse) no puede tumbar
      * la carga: el estilo está guardado y Alisio se cerraría en cada arranque. Esa app usa su icono a color.
      */
-    private fun safeIcon(drawable: Drawable, packIcon: Drawable?, style: IconStyle): Bitmap =
-        tryRender(drawable, packIcon, style)
-            ?: tryRender(drawable, null, IconStyle.Color)
+    private fun safeIcon(drawable: Drawable, packIcon: Drawable?, style: IconStyle, shape: IconShape): Bitmap =
+        tryRender(drawable, packIcon, style, shape)
+            ?: tryRender(drawable, null, IconStyle.Color, shape)
             // Ni el icono de la propia app se deja dibujar: se queda en blanco antes que cerrar Alisio.
             ?: createBitmap(iconSizePx, iconSizePx)
 
-    private fun tryRender(drawable: Drawable, packIcon: Drawable?, style: IconStyle): Bitmap? = try {
-        renderIcon(drawable, packIcon, style, iconSizePx, ICON_TINT, ICON_SURFACE)
+    private fun tryRender(drawable: Drawable, packIcon: Drawable?, style: IconStyle, shape: IconShape): Bitmap? = try {
+        renderIcon(drawable, packIcon, style, shape, iconSizePx, ICON_TINT, ICON_SURFACE)
     } catch (e: RuntimeException) {
         Log.w(TAG, "Icono imposible de dibujar con $style", e)
         null

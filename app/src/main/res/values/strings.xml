@@ -695,4 +695,9 @@
     <string name="settings_kofi">Buy me a coffee</string>
     <string name="settings_kofi_hint">Support Alisio on Ko-fi</string>
     <string name="settings_credits">Alisio %1$s · Made with care by Jesús Molano</string>
+    <!-- Forma de los iconos (E12) -->
+    <string name="settings_icon_shape">Shape</string>
+    <string name="icon_shape_rounded">Rounded</string>
+    <string name="icon_shape_soft">Soft</string>
+    <string name="icon_shape_circle">Circle</string>
 </resources>

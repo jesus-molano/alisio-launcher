@@ -12,9 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -27,7 +25,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.core.icons.IconStyle
+import dev.jesusmolano.alisio.core.icons.PathOp
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalIconShape
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -45,7 +45,6 @@ fun liveLookFor(style: IconStyle): LiveLook = if (style is IconStyle.Monochrome)
 // Lo que ocupa cada pieza dentro del icono, como fracción de su lado.
 private const val WEEKDAY_RATIO = 0.19f
 private const val DAY_RATIO = 0.44f
-private const val CORNER_RATIO = 17f / 52f
 private const val HOUR_HAND = 0.22f
 private const val MINUTE_HAND = 0.32f
 private const val TIMER_RADIUS = 0.39f
@@ -79,7 +78,7 @@ fun CalendarLiveIcon(day: Int, weekday: String, size: Dp, look: LiveLook, modifi
     val dayStyle = AlisioTokens.Numeral
     val labelStyle = AlisioTokens.DockLabel
     Box(
-        modifier.size(size).background(faceColor(look), AlisioTokens.DockIconShape).clearAndSetSemantics {},
+        modifier.size(size).background(faceColor(look), LocalIconShape.current).clearAndSetSemantics {},
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -117,9 +116,10 @@ fun ClockLiveIcon(
     val face = faceColor(look)
     val ink = inkColor(look)
     val accent = AlisioTokens.Accent
+    val shape = LocalIconShape.current
     Canvas(modifier.size(size).clearAndSetSemantics {}) {
         val side = this.size.minDimension
-        drawRoundRect(face, cornerRadius = CornerRadius(side * CORNER_RATIO))
+        drawPath(shape.path(this.size.width, this.size.height), face)
         val center = Offset(this.size.width / 2, this.size.height / 2)
         if (timer != null) {
             val radius = side * TIMER_RADIUS
@@ -160,36 +160,26 @@ fun ClockLiveIcon(
 fun ProgressOutline(fraction: Float, size: Dp, modifier: Modifier = Modifier) {
     val accent = AlisioTokens.Accent
     val track = AlisioTokens.Text.copy(alpha = TrackAlpha)
+    val shape = LocalIconShape.current
     Canvas(modifier.size(size).clearAndSetSemantics {}) {
         val stroke = RingWidth.toPx()
         val inset = stroke / 2
-        val outline = outlineFromTop(this.size.width, this.size.height, inset, this.size.minDimension * CORNER_RATIO)
+        val width = this.size.width - stroke
+        val height = this.size.height - stroke
+        // El contorno de la forma, metido medio trazo para que el anillo no se salga del icono.
+        val outline = shape.path(width, height, inset, inset)
         drawPath(outline, track, style = Stroke(stroke))
         val measure = PathMeasure().apply { setPath(outline, false) }
+        val length = measure.length
+        // `IconShape.outline` empieza en el borde de arriba, a la izquierda del centro o en él: el
+        // progreso arranca ese trecho más allá, arriba en el centro, y da la vuelta por el principio.
+        val first = shape.shape.outline(width, height, inset, inset).first() as PathOp.MoveTo
+        val start = (inset + width / 2 - first.x).coerceIn(0f, length)
+        val end = start + length * fraction.coerceIn(0f, 1f)
         val done = Path()
-        measure.getSegment(0f, measure.length * fraction.coerceIn(0f, 1f), done, true)
+        measure.getSegment(start, minOf(end, length), done, true)
+        if (end > length) measure.getSegment(0f, end - length, done, false)
         drawPath(done, accent, style = Stroke(stroke, cap = StrokeCap.Round))
-    }
-}
-
-/** El contorno redondeado del icono empezando arriba en el centro, para que el progreso salga de ahí. */
-private fun outlineFromTop(width: Float, height: Float, inset: Float, corner: Float): Path {
-    val radius = (corner - inset).coerceAtLeast(0f)
-    val left = inset
-    val top = inset
-    val right = width - inset
-    val bottom = height - inset
-    return Path().apply {
-        moveTo(width / 2, top)
-        lineTo(right - radius, top)
-        arcTo(Rect(right - 2 * radius, top, right, top + 2 * radius), -90f, 90f, false)
-        lineTo(right, bottom - radius)
-        arcTo(Rect(right - 2 * radius, bottom - 2 * radius, right, bottom), 0f, 90f, false)
-        lineTo(left + radius, bottom)
-        arcTo(Rect(left, bottom - 2 * radius, left + 2 * radius, bottom), 90f, 90f, false)
-        lineTo(left, top + radius)
-        arcTo(Rect(left, top, left + 2 * radius, top + 2 * radius), 180f, 90f, false)
-        close()
     }
 }
 

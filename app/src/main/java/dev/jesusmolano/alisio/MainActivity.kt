@@ -401,7 +401,7 @@ class MainActivity : ComponentActivity() {
             // deslizar desde arriba.
             val hideBar = prefs.hideStatusBar
             LaunchedEffect(hideBar) { applyStatusBar(hideBar) }
-            AlisioTheme(accent = accent, font = prefs.font) {
+            AlisioTheme(accent = accent, font = prefs.font, iconShape = prefs.iconShape) {
                 // Una sola barra de deshacer para toda la actividad: la usan el Inicio, Zonas y los ajustes.
                 val undo = rememberUndoState()
                 // Las placas del Inicio y de su miniatura en los ajustes, con la opacidad elegida.

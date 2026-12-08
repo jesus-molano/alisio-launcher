@@ -47,6 +47,7 @@ import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
+import dev.jesusmolano.alisio.ui.theme.LocalIconShape
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
@@ -183,7 +184,7 @@ internal fun PlayerBar(
 
 @Composable
 private fun Cover(art: Bitmap?, appIcon: Bitmap?) {
-    val shape = AlisioTokens.DockIconShape
+    val shape = LocalIconShape.current
     when {
         art != null ->
             Image(

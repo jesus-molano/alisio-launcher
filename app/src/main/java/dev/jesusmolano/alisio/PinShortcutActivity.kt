@@ -86,7 +86,11 @@ class PinShortcutActivity : ComponentActivity() {
                         }
                     }
             }
-            AlisioTheme(accent = accentColor(loaded.accent, loaded.customAccent), font = loaded.font) {
+            AlisioTheme(
+                accent = accentColor(loaded.accent, loaded.customAccent),
+                font = loaded.font,
+                iconShape = loaded.iconShape
+            ) {
                 PinSheet(
                     label = (shortcut.shortLabel ?: shortcut.longLabel)?.toString().orEmpty(),
                     appLabel = app?.label ?: shortcut.`package`,

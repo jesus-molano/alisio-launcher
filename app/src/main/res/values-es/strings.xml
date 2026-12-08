@@ -683,4 +683,9 @@
     <string name="settings_kofi">Invítame a un café</string>
     <string name="settings_kofi_hint">Apoya Alisio en Ko-fi</string>
     <string name="settings_credits">Alisio %1$s · Hecho con cariño por Jesús Molano</string>
+    <!-- Forma de los iconos (E12) -->
+    <string name="settings_icon_shape">Forma</string>
+    <string name="icon_shape_rounded">Redondeada</string>
+    <string name="icon_shape_soft">Suave</string>
+    <string name="icon_shape_circle">Círculo</string>
 </resources>

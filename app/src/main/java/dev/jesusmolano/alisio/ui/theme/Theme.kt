@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
@@ -175,11 +176,11 @@ object AlisioTokens {
         ClockSize.LARGE -> 1f
     }
 
-    // Radios (§2.3). No hay un quinto: los avatares van en círculo.
+    // Radios (§2.3). No hay un quinto: los avatares van en círculo. Los iconos de app siguen la forma
+    // elegida en los ajustes, que no es un radio fijo: es [LocalIconShape].
     val PillShape = RoundedCornerShape(28.dp)
     val CardShape = RoundedCornerShape(22.dp)
     val RowShape = RoundedCornerShape(20.dp)
-    val DockIconShape = RoundedCornerShape(17.dp)
 
     /** Esquinas superiores de una hoja y del cuerpo de los ajustes. */
     val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -377,12 +378,14 @@ fun dayAccentColor(day: Color, nightIndex: Int, now: ZonedDateTime, latitude: Do
 /**
  * @param accent el acento de toda la app ([accentColor]).
  * @param font familias de toda la interfaz.
+ * @param iconShape forma de los iconos de app y de lo que los acompaña ([LocalIconShape]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlisioTheme(
     accent: Color = AlisioTokens.Accents.first(),
     font: FontChoice = FontChoice.PAIR,
+    iconShape: IconShape = IconShape.ROUNDED,
     content: @Composable () -> Unit
 ) {
     val color = accent
@@ -396,6 +399,7 @@ fun AlisioTheme(
         CompositionLocalProvider(
             LocalAlisioFonts provides fonts,
             LocalRippleConfiguration provides Pressed,
+            LocalIconShape provides IconOutlineShape.of(iconShape),
             content = content
         )
     }

@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.glance.GlanceItem
+import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.settings.Access
 import dev.jesusmolano.alisio.core.settings.AccessUse
@@ -197,8 +198,16 @@ private fun summary(page: SettingsDestination, context: SettingsContext, zones: 
                             ?: stringResource(R.string.icons_color)
                 }
             val custom = context.apps.count { it.customIcon != null }
+            // La forma solo se nombra si no es la de serie, como las demás piezas del resumen.
+            val shape =
+                when (prefs.iconShape) {
+                    IconShape.ROUNDED -> null
+                    IconShape.SOFT -> stringResource(R.string.icon_shape_soft)
+                    IconShape.CIRCLE -> stringResource(R.string.icon_shape_circle)
+                }
             listOfNotNull(
                 style,
+                shape,
                 stringResource(R.string.settings_live_icons).takeIf { prefs.liveIcons },
                 pluralStringResource(R.plurals.settings_summary_custom_icons, custom, custom).takeIf { custom > 0 }
             ).joinToString(separator)

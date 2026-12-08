@@ -467,7 +467,10 @@ class SearchViewModel(
                         "iconos", "icons", "estilo de iconos", "icon style", "monocromo", "monochrome",
                         "paquete de iconos", "icon pack", "iconos vivos", "live icons", "icono propio", "custom icon",
                         "cambiar icono", "change icon", "nombres en el dock", "dock labels", "nombres en zonas",
-                        "zones labels", "nombres", "labels"
+                        "zones labels", "nombres", "labels",
+                        // Forma de los iconos (E12).
+                        "forma de los iconos", "icon shape", "forma", "shape", "redondeada", "rounded",
+                        "suave", "squircle", "círculo", "circle", "redondos", "round icons"
                     )
                 ),
                 AlisioPage(

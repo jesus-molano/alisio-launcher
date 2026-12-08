@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalIconShape
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 
 private const val FOLDER_APPS = 4
@@ -133,7 +134,7 @@ private fun BoxScope.SwipeMark() {
 @Composable
 private fun IconPlate(size: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
-        modifier.size(size).background(AlisioTokens.Plate, AlisioTokens.DockIconShape),
+        modifier.size(size).background(AlisioTokens.Plate, LocalIconShape.current),
         contentAlignment = Alignment.Center
     ) { content() }
 }
