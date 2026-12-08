@@ -24,8 +24,10 @@ private const val MAX_SPAN_RATIO = 2.5
  *
  * @param letters si valen las letras en orden; los sinónimos descriptivos no las usan
  *   (`IndexItem.synonymsAreNames`).
+ * @param queryLetters las letras y cifras de [query]; `search` las calcula una vez por tecla para
+ *   no repetirlo en cada elemento del índice.
  */
-fun match(query: String, name: String, letters: Boolean = true): Match? {
+fun match(query: String, name: String, letters: Boolean = true, queryLetters: String = lettersOf(query)): Match? {
     if (query.isEmpty() || name.isEmpty()) return null
     if (name == query) return Match(QUALITY_EXACT, range(0, query.length))
     if (name.startsWith(query)) return Match(QUALITY_PREFIX, range(0, query.length))
@@ -40,12 +42,15 @@ fun match(query: String, name: String, letters: Boolean = true): Match? {
             return Match(QUALITY_INITIALS, initials.toIntArray())
         }
     }
-    if (letters) subsequence(query, name, starts)?.let { return Match(QUALITY_SUBSEQUENCE, it) }
+    if (letters) subsequence(queryLetters, name, starts)?.let { return Match(QUALITY_SUBSEQUENCE, it) }
     if (query.length >= TYPO_MIN_LENGTH && starts.any { hasTypoAt(query, name, it) }) {
         return Match(QUALITY_TYPO, IntArray(0))
     }
     return null
 }
+
+/** Lo que cuenta de la consulta para las letras en orden: los espacios y signos no. */
+internal fun lettersOf(query: String): String = query.filter(Char::isLetterOrDigit)
 
 private fun range(start: Int, length: Int) = IntArray(length) { start + it }
 
@@ -60,8 +65,7 @@ private fun wordStarts(name: String): List<Int> =
  * Prueba todas las formas de colocar las letras (con memoria de las que fallan), porque la primera
  * letra que encaja no siempre es la buena: puede convenir saltar a la palabra siguiente.
  */
-private fun subsequence(query: String, name: String, starts: List<Int>): IntArray? {
-    val letters = query.filter(Char::isLetterOrDigit)
+private fun subsequence(letters: String, name: String, starts: List<Int>): IntArray? {
     if (letters.isEmpty()) return null
     val maxSpan = letters.length * MAX_SPAN_RATIO
     val positions = IntArray(letters.length)

@@ -113,7 +113,6 @@ fun parsePhoneCommand(input: String): PhoneCommand? {
 object PhoneSettingId {
     const val WIFI = "wifi"
     const val BLUETOOTH = "bluetooth"
-    const val MOBILE_DATA = "mobile_data"
     const val LOCATION = "location"
     const val AIRPLANE = "airplane"
     const val DISPLAY = "display"
@@ -128,14 +127,19 @@ val PhoneCommand.settingId: String?
         is PhoneCommand.Panel ->
             when (panel) {
                 PhonePanel.WIFI -> PhoneSettingId.WIFI
+
                 PhonePanel.BLUETOOTH -> PhoneSettingId.BLUETOOTH
-                PhonePanel.MOBILE_DATA -> PhoneSettingId.MOBILE_DATA
+
                 PhonePanel.LOCATION -> PhoneSettingId.LOCATION
+
                 PhonePanel.AIRPLANE -> PhoneSettingId.AIRPLANE
+
+                // Abre el panel de internet; la fila «Datos móviles» es otra pantalla (SIM e itinerancia).
+                PhonePanel.MOBILE_DATA -> null
             }
 
         // El brillo sin porcentaje abre el ajuste de pantalla, que es el que lleva «brillo».
-        is PhoneCommand.Brightness -> PhoneSettingId.DISPLAY
+        is PhoneCommand.Brightness -> PhoneSettingId.DISPLAY.takeIf { percent == null }
 
         is PhoneCommand.Torch, is PhoneCommand.DoNotDisturb, is PhoneCommand.Rotation -> null
     }

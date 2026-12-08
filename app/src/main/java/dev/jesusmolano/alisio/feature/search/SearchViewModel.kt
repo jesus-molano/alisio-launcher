@@ -33,6 +33,7 @@ import dev.jesusmolano.alisio.core.search.Usage
 import dev.jesusmolano.alisio.core.search.mostRecentKeys
 import dev.jesusmolano.alisio.core.search.search
 import dev.jesusmolano.alisio.core.search.toSections
+import dev.jesusmolano.alisio.core.search.withoutRepeated
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.data.apps.AppEntry
@@ -313,7 +314,7 @@ class SearchViewModel(
         val repeated = (quick as? Quick.Phone)?.command?.settingId
         val sections =
             search(source.index, query, source.usage)
-                .filter { repeated == null || (it.item.payload as? Target.Setting)?.setting?.commandId != repeated }
+                .withoutRepeated(repeated) { (it.item.payload as? Target.Setting)?.setting?.commandId }
                 .toSections(sectionOf = { sectionOf(it.item.payload) }, limitOf = Section::limit)
                 .map { (section, hits) -> section to hits.map { Result(it.item.payload, it.positions) } }
         return SearchState(query, sections, calculation, quick, source.recents, source.recentPeople)

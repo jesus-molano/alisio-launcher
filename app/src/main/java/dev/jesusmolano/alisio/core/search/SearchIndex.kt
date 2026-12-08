@@ -28,8 +28,8 @@ class IndexItem<T>(
     val normalizedSynonyms: List<String> = synonyms.map(::normalize)
 }
 
-private fun synonymQuality(query: String, synonym: String, letters: Boolean): Double =
-    match(query, synonym, letters)?.quality ?: 0.0
+private fun synonymQuality(query: String, queryLetters: String, synonym: String, letters: Boolean): Double =
+    match(query, synonym, letters, queryLetters)?.quality ?: 0.0
 
 class SearchHit<T>(val item: IndexItem<T>, val score: Double, val positions: IntArray)
 
@@ -52,6 +52,7 @@ class Usage(val frecency: Map<String, Double>, val hourBonus: Map<String, Double
 fun <T> search(items: List<IndexItem<T>>, query: String, usage: Usage): List<SearchHit<T>> {
     val normalizedQuery = normalize(query)
     if (normalizedQuery.isEmpty()) return emptyList()
+    val queryLetters = lettersOf(normalizedQuery)
     val hits = ArrayList<SearchHit<T>>()
     for (item in items) {
         if (item.exactOnly && item.normalized != normalizedQuery &&
@@ -59,9 +60,11 @@ fun <T> search(items: List<IndexItem<T>>, query: String, usage: Usage): List<Sea
         ) {
             continue
         }
-        val onLabel = match(normalizedQuery, item.normalized)
+        val onLabel = match(normalizedQuery, item.normalized, queryLetters = queryLetters)
         val onSynonym =
-            item.normalizedSynonyms.maxOfOrNull { synonymQuality(normalizedQuery, it, item.synonymsAreNames) } ?: 0.0
+            item.normalizedSynonyms.maxOfOrNull {
+                synonymQuality(normalizedQuery, queryLetters, it, item.synonymsAreNames)
+            } ?: 0.0
         val quality = maxOf(onLabel?.quality ?: 0.0, onSynonym)
         if (quality == 0.0) continue
         val total =

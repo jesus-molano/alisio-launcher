@@ -10,6 +10,13 @@ fun <T, S> List<T>.toSections(sectionOf: (T) -> S, limitOf: (S) -> Int): List<Pa
     groupBy(sectionOf).map { (section, items) -> section to items.take(limitOf(section)) }
 
 /**
+ * La lista sin los elementos que repiten la orden escrita: los que [idOf] marca con [repeated]
+ * («wifi» ya da la orden y no enseña además el ajuste Wi‑Fi). Con [repeated] nulo no quita nada.
+ */
+fun <T> List<T>.withoutRepeated(repeated: String?, idOf: (T) -> String?): List<T> =
+    if (repeated == null) this else filter { idOf(it) != repeated }
+
+/**
  * Filtra una lista por nombre con las mismas reglas que la barra, de mejor a peor coincidencia.
  * Con la consulta vacía devuelve la lista tal cual.
  */

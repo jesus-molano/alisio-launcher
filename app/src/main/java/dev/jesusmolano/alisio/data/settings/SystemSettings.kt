@@ -110,8 +110,9 @@ val SYSTEM_SETTINGS: List<SystemSetting> =
         SystemSetting(
             Settings.ACTION_DATA_ROAMING_SETTINGS,
             R.string.setting_mobile_data,
-            "datos móviles, roaming, sim, mobile data",
-            PhoneSettingId.MOBILE_DATA
+            // Sin commandId: la orden «datos móviles» abre el panel de internet, no esta pantalla de SIM
+            // e itinerancia, así que la fila no la repite y debe seguir saliendo.
+            "datos móviles, roaming, sim, mobile data"
         ),
         SystemSetting(
             Settings.ACTION_DATA_USAGE_SETTINGS,

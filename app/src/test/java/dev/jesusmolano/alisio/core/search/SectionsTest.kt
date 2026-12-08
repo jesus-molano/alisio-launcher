@@ -37,4 +37,16 @@ class SectionsTest {
         assertEquals(apps, apps.moved(1, 1))
         assertEquals(apps, apps.moved(1, 9))
     }
+
+    @Test
+    fun `quita solo lo que repite la orden`() {
+        val hits = listOf("Wi-Fi" to "wifi", "Smart WiFi" to null, "Bluetooth" to "bluetooth")
+        assertEquals(
+            listOf("Smart WiFi" to null, "Bluetooth" to "bluetooth"),
+            hits.withoutRepeated("wifi") {
+                it.second
+            }
+        )
+        assertEquals(hits, hits.withoutRepeated(null) { it.second })
+    }
 }

@@ -70,10 +70,11 @@ class PhoneCommandTest {
     fun `cada orden dice que ajuste repite`() {
         assertEquals(PhoneSettingId.WIFI, parsePhoneCommand("wifi")?.settingId)
         assertEquals(PhoneSettingId.BLUETOOTH, parsePhoneCommand("bluetooth off")?.settingId)
-        assertEquals(PhoneSettingId.MOBILE_DATA, parsePhoneCommand("datos móviles")?.settingId)
         assertEquals(PhoneSettingId.LOCATION, parsePhoneCommand("gps")?.settingId)
         assertEquals(PhoneSettingId.AIRPLANE, parsePhoneCommand("modo avión")?.settingId)
         assertEquals(PhoneSettingId.DISPLAY, parsePhoneCommand("brillo")?.settingId)
+        assertNull(parsePhoneCommand("brillo 40")?.settingId)
+        assertNull(parsePhoneCommand("datos móviles")?.settingId)
         assertNull(parsePhoneCommand("linterna")?.settingId)
         assertNull(parsePhoneCommand("no molestar")?.settingId)
     }
