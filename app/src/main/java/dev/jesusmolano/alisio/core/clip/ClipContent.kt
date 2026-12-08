@@ -74,6 +74,9 @@ const val MAX_ACTION_LENGTH = 2_000
  */
 const val MAX_ASK_LENGTH = 20_000
 
+// El mismo tope que un aviso de envío (Tracking.kt): por encima, un correo dentro del texto no se busca.
+private const val MAX_EMAIL_TEXT = 300
+
 private const val MAX_ADDRESS_LENGTH = 160
 private const val MAX_ADDRESS_LINES = 4
 
@@ -156,7 +159,11 @@ private fun url(text: String): ClipContent.Url? {
     return if (BARE_DOMAIN.matches(text)) ClipContent.Url("https://$text") else null
 }
 
-private fun email(text: String): ClipContent.Email? = EMAIL.find(text)?.let { ClipContent.Email(it.value) }
+private fun email(text: String): ClipContent.Email? {
+    // Un párrafo con una firma al final es una pregunta para el asistente, no un correo que escribir.
+    if (text.length > MAX_EMAIL_TEXT) return null
+    return EMAIL.find(text)?.let { ClipContent.Email(it.value) }
+}
 
 private fun tracking(text: String): ClipContent.Tracking? =
     detectShipment(text)?.let { ClipContent.Tracking(it.carrier, it.code) }

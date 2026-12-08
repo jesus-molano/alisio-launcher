@@ -230,6 +230,9 @@
     <string name="search_hint_plain">Search</string>
     <string name="search_clear">Clear</string>
     <string name="search_do_open">Open</string>
+    <string name="search_do_ask">Ask</string>
+    <string name="search_do_write">Write</string>
+    <string name="search_do_call">Call</string>
     <string name="search_do_copy">Copy</string>
     <string name="search_copied">Result copied</string>
     <string name="search_answer_today">Today</string>
@@ -296,7 +299,8 @@
     <string name="carrier_amazon" translatable="false">Amazon</string>
     <string name="settings_clipboard">Clipboard</string>
     <string name="settings_clipboard_hint">Offers to open a copied link, email, parcel code, phone number or address, or to ask about a long text</string>
-    <string name="settings_clipboard_preview_label">What it offers when you copy</string>    <string name="settings_clipboard_on">Android tells you each time Alisio reads it</string>
+    <string name="settings_clipboard_preview_label">What it offers when you copy</string>
+    <string name="settings_clipboard_on">Android tells you each time Alisio reads it</string>
 
     <string name="setting_all">Settings</string>
     <string name="setting_wifi" translatable="false">Wi-Fi</string>

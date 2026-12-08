@@ -82,6 +82,9 @@ class TrackingTest {
         assertNull(detectShipment("DHL 1234567890 o 0987654321"))
         // Un teléfono de 9 cifras con el nombre al lado no es un envío de DHL Express.
         assertNull(detectShipment("DHL 612345678"))
+        // Ni un teléfono con el nombre de SEUR al lado.
+        assertNull(detectShipment("Llama a SEUR al 902101010"))
+        assertNull(detectShipment("SEUR 612345678"))
     }
 
     @Test

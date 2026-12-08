@@ -1193,7 +1193,16 @@ private fun ClipRow(
         subtitle = clipSubtitle(content),
         enterTarget = enter,
         stateDescription = enterState(enter),
-        onClickLabel = stringResource(R.string.search_do_open),
+        // TalkBack anuncia la acción real: con un texto largo, que se manda al asistente.
+        onClickLabel =
+            stringResource(
+                when (content) {
+                    is ClipContent.LongText -> R.string.search_do_ask
+                    is ClipContent.Email -> R.string.search_do_write
+                    is ClipContent.Phone -> R.string.search_do_call
+                    else -> R.string.search_do_open
+                }
+            ),
         onClick = onClick,
         actions =
             whatsappDigits?.let { digits ->

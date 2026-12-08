@@ -146,6 +146,13 @@ class ClipContentTest {
     }
 
     @Test
+    fun `un parrafo largo con un correo dentro es texto largo`() {
+        val paragraph = "Hola, te paso el resumen de la reunión de ayer. ".repeat(8) + "Un saludo, ana@empresa.es"
+        assertTrue(paragraph.length > 300)
+        assertTrue(detectClip(paragraph) is LongText)
+    }
+
+    @Test
     fun `un texto corto o sin palabras no es texto largo`() {
         // Menos de 60 caracteres.
         assertNull(detectClip("Una frase con ocho palabras pero muy corta aquí"))

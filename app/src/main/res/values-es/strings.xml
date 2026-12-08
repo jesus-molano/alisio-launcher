@@ -227,6 +227,9 @@
     <string name="search_hint_plain">Busca</string>
     <string name="search_clear">Borrar</string>
     <string name="search_do_open">Abrir</string>
+    <string name="search_do_ask">Preguntar</string>
+    <string name="search_do_write">Escribir</string>
+    <string name="search_do_call">Llamar</string>
     <string name="search_do_copy">Copiar</string>
     <string name="search_copied">Resultado copiado</string>
     <string name="search_answer_today">Hoy</string>
@@ -285,7 +288,8 @@
     </plurals>
     <string name="settings_clipboard">Portapapeles</string>
     <string name="settings_clipboard_hint">Ofrece abrir el enlace, el correo, el envío, el teléfono o la dirección que hayas copiado, o preguntar por un texto largo</string>
-    <string name="settings_clipboard_preview_label">Lo que ofrece al copiar</string>    <string name="settings_clipboard_on">Android te avisa cada vez que Alisio lo lee</string>
+    <string name="settings_clipboard_preview_label">Lo que ofrece al copiar</string>
+    <string name="settings_clipboard_on">Android te avisa cada vez que Alisio lo lee</string>
 
     <string name="setting_all">Ajustes</string>
     <string name="setting_display">Pantalla</string>

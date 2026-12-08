@@ -34,7 +34,10 @@ private val DHL_PARCEL = Regex("""^(?:JJD\d{18,21}|JVGL\d{8,20})$""")
 private val DHL_NAME = Regex("""(?<![A-Za-z])DHL(?![A-Za-z])""", RegexOption.IGNORE_CASE)
 private val SEUR_NAME = Regex("""(?<![A-Za-z])SEUR(?![A-Za-z])""", RegexOption.IGNORE_CASE)
 private val DHL_EXPRESS = Regex("""^\d{10}$""")
-private val SEUR_NUMBER = Regex("""^\d{8,20}$""")
+
+// Un número con forma de teléfono español (9 cifras desde 6, 7, 8 o 9) no es de SEUR: «Llama a SEUR
+// al 902101010» no es un envío.
+private val SEUR_NUMBER = Regex("""^(?![6-9]\d{8}$)\d{8,20}$""")
 
 // Un código de Correos lleva muchas cifras: así una palabra larga que empiece por «P» no pasa.
 private const val MIN_CORREOS_DIGITS = 10
