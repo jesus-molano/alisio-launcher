@@ -42,7 +42,12 @@ Hábitos que hay que respetar: una interfaz limpia y abrir apps «dentro de otra
 
 **Opcional:** doble toque para bloquear y deslizar ↓ para notificaciones (necesitan el servicio de accesibilidad), pausa antes de abrir X y YouTube, y una página «Hoy».
 
-**Descartado:** perfiles que cambian el inicio entero, dock que se reordena solo, mapa o zoom como pantalla principal, inicio como línea de tiempo, resumen propio de notificaciones, widgets de Android, IA propia o en la nube, iconos que pierden color con el uso, limpieza de apps, conversión de divisas (pediría Internet), S Pen y AppFunctions (su permiso está reservado a apps del sistema).
+**Descartado:** perfiles que cambian el inicio entero, dock que se reordena solo, mapa o zoom como pantalla principal, inicio como línea de tiempo, resumen propio de notificaciones, widgets de Android, IA propia o en la nube, iconos que pierden color con el uso, limpieza de apps, S Pen y AppFunctions (su permiso está reservado a apps del sistema).
+
+**Cambios de la fase 7 (decisiones del dueño, 8 de diciembre de 2026):**
+
+- **Escenas (Coche, Noche y Auriculares).** Son una excepción consciente a «Nada cambia de sitio solo» (§1) y a «dock que se reordena solo». Con una escena activa, el Inicio cambia el dock, la calma o el orden del pie sin que el dueño toque nada. Se aceptan con tres condiciones: las tres vienen **apagadas** y cada una tiene su interruptor; el cambio solo se aplica al calcular el Inicio (al abrirlo o al pulsar «inicio»), nunca bajo el dedo; y mientras una escena manda, una pieza visible dice cuál es y por qué, con «Salir hasta la próxima vez». No son perfiles: no cambian el Inicio entero ni la configuración guardada.
+- **Conversión de divisas.** Sale de lo descartado: la nueva política de §7 permite la red detrás de un interruptor. Entra en E7 (§8, fase 7).
 
 ## 4. Stack y estructura
 
@@ -234,7 +239,7 @@ Los textos de la interfaz siguen el idioma del sistema: inglés por defecto (`va
 | `BLUETOOTH_CONNECT` | 3 | Saber qué audio está conectado | No |
 | `SET_ALARM` | 5 | Comandos de alarma | Se concede al instalar |
 | Accesibilidad | 5 | Bloquear y bajar notificaciones | No |
-| `INTERNET` | 7 | El tiempo junto a la hora | Se concede al instalar |
+| `INTERNET` | 7 | El tiempo junto a la hora y, desde E7, el cambio de divisas | Se concede al instalar |
 | `READ_CALENDAR` | 7 | El próximo evento junto a la hora | Solo con esa pieza |
 | `ACCESS_COARSE_LOCATION` | 7 | El tiempo y el sol sin una ciudad fijada | No; sin él, una ciudad escrita a mano |
 | `SET_WALLPAPER` | 7 | Fondos que rotan | Se concede al instalar |
@@ -242,7 +247,7 @@ Los textos de la interfaz siguen el idioma del sistema: inglés por defecto (`va
 | `ACCESS_NOTIFICATION_POLICY` | 7 | «no molestar» en la barra | No; se da en los ajustes del sistema y sin él la orden abre el ajuste |
 | `REQUEST_DELETE_PACKAGES` | 7 | «Desinstalar» en el Interior de app (abre el diálogo del sistema) | Se concede al instalar |
 
-El dueño levantó en la fase 7 la regla de no usar la red. La red queda solo para funciones que la necesitan de verdad, cada una con su interruptor, que sigue funcionando sin red (enseña lo último guardado o se oculta) y que no envía nada personal salvo lo imprescindible (la ubicación aproximada para el tiempo). Sin cuentas, sin analítica y sin SDKs de terceros. Se quitó el task anti-`INTERNET` de Gradle.
+El dueño levantó en la fase 7 la regla de no usar la red, y el 8 de diciembre de 2026 la amplió: Alisio puede usar cualquier permiso o dato (red, ubicación, contactos, llamadas, calendario…) si le saca partido al teléfono, con una condición: cada uso va detrás de un interruptor que el dueño enciende y que dice qué se usa y para qué. Sin el interruptor encendido no se usa nada. Cada función con red sigue funcionando sin ella (enseña lo último guardado o se oculta). La batería manda: nada de sondeos ni trabajo continuo en segundo plano; se consulta al abrir el Inicio o ante eventos del sistema, y el resultado se guarda un rato. Sin cuentas ni analítica; un servicio externo solo si no pide cuenta o si el dueño la da. Se quitó el task anti-`INTERNET` de Gradle.
 
 ## 8. Fases
 
@@ -308,6 +313,47 @@ Pedida expresamente para el final, con todo lo anterior ya construido.
 
 **Cómo se hacen las fases 3 a 6:** seguidas, sin esperar el visto bueno entre una y otra, con permiso para subir a la rama lo que vaya pasando sus comprobaciones. Lo que falle o no convenza se arregla después.
 
+### Fase 7 · Personalización, buscador e ideas propias (alcance fijado el 8 de diciembre de 2026)
+
+Ya hecho en esta fase y apuntado en §11: Trazo nuevo, Inicio personalizable, color e iconos, tacto y movimiento, ideas de `docs/IDEAS.md`, seña propia, música a mano, gestos sin pisarse, bienvenida nueva y desinstalar. Lo que sigue es el resto de la fase, en entregas pequeñas. Cada entrega pasa `./gradlew spotlessCheck check assembleDebug`, tiene su commit y deja su nota en §11 con lo que falta probar en el S26. La fluidez se juzga con `installRelease`.
+
+Decisiones comunes a todas las entregas:
+
+- Enter nunca saca texto del usuario hacia la nube ni hacia otra app sin un toque.
+- Toda salida con texto del usuario en la URI o en un extra se abre con `secret = true`, para que no llegue al registro.
+- Orden de las respuestas rápidas de la barra: cálculo → reloj (con etiqueta) → teléfono → música (reanudar) → respuestas en línea → agenda → búsqueda de música.
+- Prioridad del acento: borrador de ajustes > calma de Noche > acento del día > acento elegido. Todo pasa por `legibleAccent`.
+- Biometría con `android.hardware.biometrics.BiometricPrompt`, sin `androidx.biometric`.
+- Permisos y red, como dice §7: cada uso detrás de un interruptor del dueño y sin trabajo continuo en segundo plano.
+
+Entregas, en este orden:
+
+- [x] **E0 · Alcance.** Esta sección, la decisión de las escenas en §3 y el estado en `CLAUDE.md`.
+- [ ] **N1 · Ahora no sugiere lo que ya suena.** El motor recibe lo que suena y lo que enseña el reproductor (`inUse`, `playerShown`, `playerIsMusic`) y no lo propone; «Reanudar» calla si el reproductor ya enseña música. `MediaSessions.ready`: *Ahora* no calcula hasta saber qué suena, para que no parpadee en frío. Recencia por app de lo que sonó hace un momento y la pieza «Música» con el mismo criterio. Todo con tests en `core/now` y `core/media`.
+- [ ] **N2 · Ahora al volver al Inicio.** Sin la placa vieja al volver (`nowFresh`: la placa espera en su sitio con alfa 0 hasta el cálculo nuevo, sin mover el pie). Descartar oculta la app 6 h con cualquier regla; el silencio sigue siendo por regla. `ACTIVITY_PAUSED` en el filtro de uso de API 35+. Notas en §5.5 y §11.
+- [ ] **E1 · La barra encuentra lo correcto.** Matcher más estricto (sinónimos solo por coincidencia fuerte; subsecuencia desde un inicio de palabra, con «ytm» y «gmaps» válidos y «spo» contra «las perdomo» no), resaltado de lo que coincide, sin el ajuste que repite una orden del teléfono y cálculo con la salida del Locale.
+- [ ] **E2 · Aspecto se entiende a la primera.** Página de Aspecto más clara, con `AlisioTokens.DISABLED_ALPHA` e Inter Light.
+- [ ] **E3 · Salidas limpias y Enter accesible.** `searchOutputs`, chips según `visibleOutputs`, fila de respaldo de dos líneas y cierre por arrastre según DISENO §2.7.
+- [ ] **E4 · La miniatura enseña lo que eliges.** La vista previa del Inicio en los ajustes refleja cada opción.
+- [ ] **E5 · Eventos y alarmas con nombre.** «mañana 9 dentista» crea un evento y «alarma 7 gimnasio» lleva etiqueta (`core/agenda`, `naturalAgenda`). Admite palabras sin tilde.
+- [ ] **E6 · La hora y la noche a tu gusto.** Grosor y formato de la hora (se apunta en DISENO §2.1).
+- [ ] **E7 · Respuestas al momento.** Unidades, porcentajes, días hasta una fecha, hora en otra ciudad y **divisas** (`inlineAnswers`, con vista previa). Las divisas usan la red: van detrás de su propio interruptor, apagado por defecto, que dice qué servicio se consulta. Ese servicio no pide cuenta y no recibe nada personal, solo el par de monedas. El cambio se pide solo al escribir una conversión, como mucho una vez al día, y se guarda; sin red se usa el último guardado con su fecha, y sin ninguno la fila no sale.
+- [ ] **E8 · Música desde la barra.** «pon …» busca en la app de música (`musicSearch`), sin confundir órdenes del reloj o del teléfono y sin `<queries>` nuevo.
+- [ ] **E9 · Portapapeles que entiende más.** Números de envío, correos y teléfonos internacionales, con el prefijo desde una tabla pura en `core`.
+- [ ] **E10 · Barra vacía a tu manera.** Recientes (`recentApps`, `searchRecents`, `recentsSkipDock`) y `searchKeyboardOnOpen`.
+- [ ] **E11 · Candado de apps ocultas.** Abrir una app oculta pide huella o PIN por cualquier ruta (barra, música, WhatsApp del portapapeles). Restaurar una copia no cambia `hidden_lock`.
+- [ ] **E12 · Forma de los iconos.** Una sola geometría en `core/icons/IconShape.kt` para los iconos, las imágenes propias y las pilas (se apunta en DISENO §2.3).
+- [ ] **E13a · Escenas: núcleo y Coche.** `core/scene`, `LocalCalm`, `ScenesPage` y el dock del coche, guardado por dirección Bluetooth (§3).
+- [ ] **E13b · Escena Noche.** Rango que cruza la medianoche, zonas ocultas de noche y calma que quita saturación a los iconos.
+- [ ] **E13c · Escena Auriculares.** El reproductor primero y «Reanudar» al conectar unos auriculares Bluetooth.
+- [ ] **E14a, E14b y E14c · Sin definir.** Reservadas al final de la fase. Su alcance se escribe aquí, con el visto bueno del dueño, antes de empezar la primera.
+
+**Descartado a propósito** (para que no vuelva): barra arriba, píldora cuadrada, tamaño de los iconos del dock, tamaño de letra de la barra, tintes, vidrio o temas de placa, acento tomado del fondo, el tipo «código de un solo uso» del portapapeles, `ACTION_PROCESS_TEXT`, `<queries>` para la música y una orden de evento aparte (`EventCommand`): la agenda en lenguaje natural de E5 la sustituye.
+
+**Para más tarde:** `searchDensity` y `searchAutoOpen`; `MediaSessions.playFromSearch`; auriculares con cable o USB, «No molestar», un reproductor más grande y docks por escena en Room; en *Ahora*, que los descartes caduquen, la costumbre por franja y un tic que retire lo caducado (los tres, con decisión del dueño).
+
+- **Puerta:** cada entrega pasa sus pruebas en el S26 antes de darla por buena; la fase se cierra cuando el dueño lo diga.
+
 ## 9. Riesgos
 
 | Riesgo | Mitigación |
@@ -322,7 +368,7 @@ Pedida expresamente para el final, con todo lo anterior ya construido.
 
 - Leer este plan antes de empezar cada fase y no salirse de su alcance.
 - Si una API no se comporta en One UI como dice el plan, apuntarlo en §11 y preguntar antes de cambiar el enfoque.
-- Ninguna dependencia nueva sin justificarla en el resumen de la fase. La red, solo como dice §7.
+- Ninguna dependencia nueva sin justificarla en el resumen de la fase. Permisos, red y datos, como dice §7: detrás de un interruptor del dueño y sin gastar batería.
 - La lógica pura (ranking, parsers y reglas de *Ahora*) va sin dependencias de Android y con tests.
 - Accesibilidad: `contentDescription` en todo lo que solo es un icono, y toque mínimo de 48 dp.
 
@@ -828,6 +874,8 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 - **Visto en el S26:** los vídeos avanzan, solo el del paso visible, y el foco de audio no cambia. **Por probar:** el recorrido completo con un usuario nuevo y TalkBack.
 
 **Desinstalar desde el Interior de app** (pedido del dueño: al mantener una app, poder desinstalarla y no solo ocultarla). Última fila de la hoja, aparte: abre `Intent.ACTION_DELETE`, y el diálogo del sistema confirma y desinstala. Desde Android 9 ese diálogo necesita `REQUEST_DELETE_PACKAGES`, un permiso normal (§7). Lo que se ofrece se calcula al cargar las apps, con los flags que ya trae `getActivityList` (`AppEntry.removal`, `core/apps/Removal.kt`, con tests): nada en apps del sistema que nunca se han actualizado (Android no deja quitarlas); «Desinstalar actualizaciones» en las del sistema actualizadas, que es lo que hace el diálogo; nada en las de otro perfil. Esto último es una decisión de alcance: el diálogo admite `EXTRA_USER` de un perfil propio (Launcher3 lo usa con el de trabajo), pero no se ha probado con el perfil de trabajo ni con la Carpeta segura. La hoja se cierra al tocar la fila, antes del diálogo: si se cancela, se vuelve al Inicio. Al irse la app, la lista se recarga. Visto en el emulador: YouTube, del sistema, no la enseña. **Por probar en el S26:** con una app instalada por el usuario.
+
+**Alcance del resto de la fase 7** (8 de diciembre de 2026). §10 pide no salirse del alcance de la fase, y §8 no tenía fase 7: ahora la tiene, con las entregas N1–N2, E1–E13c y E14a–c, lo descartado y lo que queda para más tarde. Decisiones: las escenas son una excepción del dueño a «Nada cambia de sitio solo» y vienen apagadas (§3); las divisas salen de lo descartado y entran en E7 con su interruptor, por la política nueva de §7. N1 y N2 reparten el plan de mejoras de *Ahora*: N1 lleva lo que cambia qué se sugiere y N2 cómo se ve al volver y cómo se descarta. E14a–c no tienen alcance todavía. Solo documentación: no hay nada que probar en el S26.
 
 ## 12. Referencias
 
