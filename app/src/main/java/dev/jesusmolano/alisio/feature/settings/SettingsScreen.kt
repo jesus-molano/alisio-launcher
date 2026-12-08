@@ -239,9 +239,12 @@ fun SettingsScreen(
     // las caras y el dock cambian con cada opción, con la letra y con el tamaño de la hora). Hasta la
     // primera medida vale el alto de siempre.
     var measured by remember { mutableStateOf<Dp?>(null) }
-    // Lo que mide su pie (Ahora, el reproductor, el dock y la píldora): las páginas ancladas abajo lo
-    // dejan entero a la vista al plegar, porque es lo que cambian sus opciones.
+    // Lo que mide su pie (el reproductor, el dock y la píldora): las páginas ancladas abajo lo dejan
+    // entero a la vista al plegar, porque es lo que cambian sus opciones.
     var footer by remember { mutableStateOf(0.dp) }
+    // Con el mismo ritmo que la ventana: si el pie cambiara de golpe (otra letra con la página plegada),
+    // el cuerpo y la miniatura saltarían en vez de seguir la animación.
+    val footerAnimated by animateDpAsState(footer, AlisioMotion.standard(), label = "settings-footer")
     // La ventana incluye la barra de estado: el fondo de pantalla llega hasta arriba, como en el Inicio.
     val window by animateDpAsState(
         targetValue = if (page.hasPreview) statusBar + (measured ?: PreviewHeight) else 0.dp,
@@ -255,7 +258,13 @@ fun SettingsScreen(
     // sitio sin quitar la vista previa. Lo que queda a la vista depende de la página (previewAnchor):
     // la hora, o el pie, que sube con el cuerpo.
     val anchor = page.previewAnchor
-    val foldedVisible = if (anchor == PreviewAnchor.BOTTOM) maxOf(PreviewMinVisible, footer) else PreviewMinVisible
+    val foldedVisible = if (anchor ==
+        PreviewAnchor.BOTTOM
+    ) {
+        maxOf(PreviewMinVisible, footerAnimated)
+    } else {
+        PreviewMinVisible
+    }
     val contentPx = with(density) { (window - statusBar).coerceAtLeast(0.dp).toPx() }
     val maxCollapse =
         with(density) { (window - statusBar - foldedVisible).coerceAtLeast(0.dp).toPx() }
@@ -287,10 +296,7 @@ fun SettingsScreen(
                 },
                 musicLabel = musicApp?.label,
                 // Se lee al dibujar: el pliegue cambia en cada evento del dedo.
-                contentOffset = {
-                    val fold = if (maxCollapse > 0f) collapse.floatValue.coerceAtMost(maxCollapse) / maxCollapse else 0f
-                    previewOffset(contentPx, contentPx - maxCollapse, anchor, fold)
-                }
+                contentOffset = { previewOffset(contentPx, contentPx - maxCollapse, anchor, collapse.floatValue) }
             )
         }
         Column(

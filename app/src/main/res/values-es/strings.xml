@@ -195,6 +195,7 @@
     <string name="settings_plate_solid">Opacas</string>
     <string name="settings_plate_medium">Medias</string>
     <string name="settings_plate_low">Translúcidas</string>
+    <string name="settings_plates_summary">Placas: %1$s</string>
     <string name="settings_font">Tipografía</string>
     <string name="font_pair">Original</string>
     <string name="font_system">Sistema</string>

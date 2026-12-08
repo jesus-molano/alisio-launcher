@@ -22,7 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -90,8 +91,9 @@ private const val SAMPLE_LIVE_MILLIS = 12 * 60_000L
  * @param notificationsGranted sin el acceso a notificaciones el Inicio real no tiene reproductor ni
  *   puntos, y la miniatura tampoco los enseña aunque estén encendidos.
  * @param onContentHeight recibe el alto que necesita la miniatura para que nada se pise, medido;
- *   quien la pone le da ese alto (más la barra de estado). Recibe también el del pie (Ahora, el
- *   reproductor, el dock y la píldora, con su aire), para saber cuánto dejar a la vista al plegarla.
+ *   quien la pone le da ese alto (más la barra de estado). Recibe también el del pie (el
+ *   reproductor, el dock y la píldora, con su aire; sin Ahora ni En curso), para saber cuánto dejar a
+ *   la vista al plegarla.
  * @param musicLabel el nombre de la app de música por defecto, para la pieza «Música».
  * @param contentOffset cuánto sube el contenido dentro de la ventana, en píxeles (`previewOffset`):
  *   así el pie sigue a la vista cuando los ajustes tapan la parte de abajo. Se lee al dibujar.
@@ -130,9 +132,13 @@ fun HomePreview(
     // Lo que miden de verdad la columna de arriba y la de abajo, en píxeles de pantalla.
     var topPx by remember { mutableIntStateOf(0) }
     var bottomPx by remember { mutableIntStateOf(0) }
+    var nowPx by remember { mutableIntStateOf(0) }
     if (onContentHeight != null && topPx > 0 && bottomPx > 0) {
         val content = with(density) { (topPx + bottomPx).toDp() } + PreviewTopGap + PreviewBottomGap + PreviewMiddleGap
-        val footer = with(density) { bottomPx.toDp() } + PreviewMiddleGap + PreviewBottomGap
+        // El pie que queda a la vista al plegar: reproductor, dock y píldora. Ahora o En curso no
+        // cuentan: con ellos y la letra grande el cuerpo apenas subiría.
+        val footer =
+            with(density) { (bottomPx - nowPx).coerceAtLeast(0).toDp() } + PreviewMiddleGap + PreviewBottomGap
         LaunchedEffect(content, footer) { onContentHeight(content, footer) }
     }
     Box(
@@ -146,7 +152,10 @@ fun HomePreview(
                 // Como el Inicio: con la barra de estado oculta la miniatura no sube hasta la cámara.
                 .windowInsetsPadding(stableStatusBars())
                 // Lo que sube con contentOffset se corta bajo la barra de estado, no junto a la cámara.
-                .clipToBounds()
+                // Solo en vertical: las sombras o el punto de no leído pueden salirse del ancho.
+                .drawWithContent {
+                    clipRect(left = -size.width, right = size.width * 2) { this@drawWithContent.drawContent() }
+                }
                 .graphicsLayer { translationY = -contentOffset() }
                 .padding(top = PreviewTopGap, bottom = PreviewBottomGap)
                 .width(width)
@@ -209,26 +218,30 @@ fun HomePreview(
                         .wrapContentHeight(Alignment.Bottom, unbounded = true)
                         .onSizeChanged { bottomPx = it.height }
                 ) {
-                    // Con «En curso» encendido, el Inicio pone en el sitio de Ahora lo que está pasando
-                    // (HomeScreen hace la misma cuenta): aquí, un temporizador de muestra.
-                    if (prefs.nowEnabled && prefs.liveNow && notificationsGranted) {
-                        LiveCard(
-                            live = sampleLive(now.toInstant().toEpochMilli()),
-                            appLabel = stringResource(R.string.settings_preview_live_app),
-                            icon = null,
-                            onOpen = {},
-                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                        )
-                        Spacer(Modifier.height(AlisioTokens.PlateGap))
-                    } else if (prefs.nowEnabled && sampleApp != null) {
-                        NowCard(
-                            suggestion = NowSuggestion(NowRule.HABIT, sampleApp.key.toString()),
-                            app = sampleApp,
-                            onOpen = {},
-                            onDismiss = {},
-                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                        )
-                        Spacer(Modifier.height(AlisioTokens.PlateGap))
+                    // Ahora o En curso se miden aparte: no cuentan en el pie que queda a la vista al plegar.
+                    // Sin tarjeta, la columna mide 0.
+                    Column(Modifier.onSizeChanged { nowPx = it.height }) {
+                        // Con «En curso» encendido, el Inicio pone en el sitio de Ahora lo que está pasando
+                        // (HomeScreen hace la misma cuenta): aquí, un temporizador de muestra.
+                        if (prefs.nowEnabled && prefs.liveNow && notificationsGranted) {
+                            LiveCard(
+                                live = sampleLive(now.toInstant().toEpochMilli()),
+                                appLabel = stringResource(R.string.settings_preview_live_app),
+                                icon = null,
+                                onOpen = {},
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                            )
+                            Spacer(Modifier.height(AlisioTokens.PlateGap))
+                        } else if (prefs.nowEnabled && sampleApp != null) {
+                            NowCard(
+                                suggestion = NowSuggestion(NowRule.HABIT, sampleApp.key.toString()),
+                                app = sampleApp,
+                                onOpen = {},
+                                onDismiss = {},
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                            )
+                            Spacer(Modifier.height(AlisioTokens.PlateGap))
+                        }
                     }
                     if (prefs.playerEnabled && notificationsGranted) {
                         PlayerBar(

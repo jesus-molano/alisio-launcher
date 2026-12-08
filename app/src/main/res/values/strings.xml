@@ -195,6 +195,7 @@
     <string name="settings_plate_solid">Solid</string>
     <string name="settings_plate_medium">Medium</string>
     <string name="settings_plate_low">See-through</string>
+    <string name="settings_plates_summary">Plates: %1$s</string>
     <string name="settings_font">Typeface</string>
     <string name="font_pair">Original</string>
     <string name="font_inter" translatable="false">Inter</string>

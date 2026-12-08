@@ -184,7 +184,7 @@ private fun summary(page: SettingsDestination, context: SettingsContext, zones: 
                     PlateOpacity.SOLID -> null
                     PlateOpacity.MEDIUM -> stringResource(R.string.settings_plate_medium)
                     PlateOpacity.LOW -> stringResource(R.string.settings_plate_low)
-                },
+                }?.let { stringResource(R.string.settings_plates_summary, it) },
                 stringResource(R.string.settings_wallpaper_rotation).takeIf {
                     prefs.wallpaperRotation && prefs.wallpaperFolder != null
                 }
