@@ -1,45 +1,86 @@
 package dev.jesusmolano.alisio.core.calc
 
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CalculatorTest {
+    private val es = NumberSymbols(decimal = ',', grouping = '.')
+    private val en = NumberSymbols(decimal = '.', grouping = ',')
+
+    private fun shown(input: String, symbols: NumberSymbols = es) = calculate(input, symbols)?.shown
+
     @Test
     fun `operaciones basicas`() {
-        assertEquals("4", calculate("2+2"))
-        assertEquals("7", calculate("10 - 3"))
-        assertEquals("42", calculate("6*7"))
-        assertEquals("2,5", calculate("5/2"))
+        assertEquals("4", shown("2+2"))
+        assertEquals("7", shown("10 - 3"))
+        assertEquals("42", shown("6*7"))
+        assertEquals("2,5", shown("5/2"))
     }
 
     @Test
     fun `precedencia y parentesis`() {
-        assertEquals("14", calculate("2+3*4"))
-        assertEquals("20", calculate("(2+3)*4"))
-        assertEquals("-6", calculate("-2*3"))
-        assertEquals("1", calculate("3 - -2 - 4"))
+        assertEquals("14", shown("2+3*4"))
+        assertEquals("20", shown("(2+3)*4"))
+        assertEquals("-6", shown("-2*3"))
+        assertEquals("1", shown("3 - -2 - 4"))
     }
 
     @Test
     fun `decimales con coma o punto y simbolos de teclado`() {
-        assertEquals("3,75", calculate("1,5 × 2.5"))
-        assertEquals("4", calculate("12 ÷ 3"))
-        assertEquals("6", calculate("2x3"))
-        assertEquals("0,3", calculate("0,1+0,2"))
-        assertEquals("0,33333333", calculate("1/3"))
+        assertEquals("3,75", shown("1,5 × 2.5"))
+        assertEquals("4", shown("12 ÷ 3"))
+        assertEquals("6", shown("2x3"))
+        assertEquals("0,3", shown("0,1+0,2"))
+        assertEquals("0,33333333", shown("1/3"))
+    }
+
+    @Test
+    fun `al leer la coma y el punto son decimales en los dos idiomas`() {
+        assertEquals("5", shown("2.5*2", es))
+        assertEquals("5", shown("2,5*2", es))
+        assertEquals("5", shown("2.5*2", en))
+        assertEquals("5", shown("2,5*2", en))
+    }
+
+    @Test
+    fun `la salida usa el decimal del idioma`() {
+        assertEquals("2.5", shown("10/4", en))
+        assertEquals("2,5", shown("10/4", es))
+    }
+
+    @Test
+    fun `la salida agrupa los miles y lo copiado no`() {
+        assertEquals("1.000.000", shown("1000*1000", es))
+        assertEquals("1,000,000", shown("1000*1000", en))
+        assertEquals("-1.234.567,5", shown("-1234567-0.5", es))
+        assertEquals("999", shown("900+99", es))
+        val copied = calculate("1000000/4*3+0.25", en)!!.copied
+        assertEquals("750000.25", copied)
+        assertEquals("-1234567,5", calculate("-1234567-0.5", es)!!.copied)
+    }
+
+    @Test
+    fun `los separadores salen del Locale`() {
+        val spanish = NumberSymbols.of(Locale.forLanguageTag("es-ES"))
+        assertEquals(',', spanish.decimal)
+        assertEquals('.', spanish.grouping)
+        val english = NumberSymbols.of(Locale.US)
+        assertEquals('.', english.decimal)
+        assertEquals(',', english.grouping)
     }
 
     @Test
     fun `lo que no es una operacion completa devuelve null`() {
-        assertNull(calculate("12"))
-        assertNull(calculate("-5"))
-        assertNull(calculate("12 café"))
-        assertNull(calculate("2+"))
-        assertNull(calculate("(2+3"))
-        assertNull(calculate("wi-fi 6"))
-        assertNull(calculate("xbox 360"))
-        assertNull(calculate("1/0"))
-        assertNull(calculate(""))
+        assertNull(shown("12"))
+        assertNull(shown("-5"))
+        assertNull(shown("12 café"))
+        assertNull(shown("2+"))
+        assertNull(shown("(2+3"))
+        assertNull(shown("wi-fi 6"))
+        assertNull(shown("xbox 360"))
+        assertNull(shown("1/0"))
+        assertNull(shown(""))
     }
 }

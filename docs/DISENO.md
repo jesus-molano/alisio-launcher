@@ -299,7 +299,8 @@ Gestos, sin cambio: deslizar arriba o tocar la píldora abre la barra; pellizcar
 - **Salidas**, 8 dp sobre el campo, fuera de la lista: a la izquierda, `Chip` con icono para el asistente (icono de su app), Web (`ic_search`) y Play Store (icono de su app); a la derecha, fijos, `RoundIconButton(ic_zones)` «Zonas» y `RoundIconButton(ic_settings)` «Ajustes de Alisio». La fila «Zonas» de la lista desaparece.
 - **Lista** con `reverseLayout`, 8 dp sobre las salidas, con `contentPadding` superior igual a la barra de estado más 16 dp. El mejor resultado es la fila más baja y lleva `enterTarget`. Solo una fila lo lleva.
 - **Etiquetas** solo en Personas, Apps, Acciones de apps, Ajustes y Recientes.
-- **Cálculo:** una fila sin etiqueta con `ic_calculate`, la expresión en secundario y el resultado en `Numeral`. Enter copia, como hoy.
+- **Cálculo:** una fila sin etiqueta con `ic_calculate`, la expresión en secundario y el resultado en `Numeral`, con el decimal y los miles del idioma («1,000,000» en inglés, «1.000.000» en español). Enter copia, como hoy, sin miles.
+- **Letras coincidentes:** en acento solo los tramos seguidos y las letras sueltas que abren palabra (`highlightRuns`): «ytm» pinta la Y y la M de YouTube Music, no la t de en medio.
 - **Reloj, gasto, portapapeles, preguntar al asistente:** una fila sin etiqueta con su vector (`ic_schedule`, `ic_receipt`, `ic_link`, icono de la app del asistente).
 - **Portapapeles con la barra vacía:** Enter sigue abriendo el enlace; el título dice el dominio («Abrir example.org»).
 - **Persona en la lista:** `Avatar` de 44 dp, nombre y, al final, sus canales. El canal principal es un `RoundIconButton` con `container = Accent` e icono `Background`; los demás, sin fondo. `contentDescription` con el nombre («Llamar a Laura»); el principal añade `stateDescription` «Principal».

@@ -2,25 +2,61 @@ package dev.jesusmolano.alisio.core.calc
 
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.text.DecimalFormatSymbols
+import java.util.Locale
 
 private const val MAX_DECIMALS = 8
+private const val GROUP = 3
+
+/** El separador decimal y el de miles con que se escribe el resultado. */
+class NumberSymbols(val decimal: Char, val grouping: Char) {
+    companion object {
+        fun of(locale: Locale): NumberSymbols {
+            val symbols = DecimalFormatSymbols.getInstance(locale)
+            return NumberSymbols(symbols.decimalSeparator, symbols.groupingSeparator)
+        }
+    }
+}
 
 /**
- * Calcula lo escrito en la barra si es una operación: `+ - * / × ÷ x`, paréntesis y decimales con
- * coma o punto. Devuelve el resultado con coma decimal, o `null` si no es una operación completa
- * (un número suelto no lo es) o no tiene resultado (división entre cero).
+ * Resultado de una operación. [shown] lleva el decimal y los miles del idioma; [copied], solo el
+ * decimal, porque los miles pegados en otra app (una calculadora, una hoja) se leen como decimales.
  */
-fun calculate(input: String): String? {
+class Calculation(val shown: String, val copied: String)
+
+/**
+ * Calcula lo escrito en la barra si es una operación: `+ - * / × ÷ x`, paréntesis y decimales.
+ * Al leer, la coma y el punto son siempre decimales y nunca miles: «2.5*2» da 5 en cualquier
+ * idioma. Devuelve `null` si no es una operación completa (un número suelto no lo es) o no tiene
+ * resultado (división entre cero).
+ */
+fun calculate(input: String, symbols: NumberSymbols): Calculation? {
     val text = input.trim()
     if (text.none { it in OPERATORS } || text.none(Char::isDigit)) return null
     val parser = Parser(text)
     val value = parser.parse() ?: return null
     if (!parser.usedOperator || value.isNaN() || value.isInfinite()) return null
-    return BigDecimal(value)
-        .setScale(MAX_DECIMALS, RoundingMode.HALF_UP)
-        .stripTrailingZeros()
-        .toPlainString()
-        .replace('.', ',')
+    val plain =
+        BigDecimal(value)
+            .setScale(MAX_DECIMALS, RoundingMode.HALF_UP)
+            .stripTrailingZeros()
+            .toPlainString()
+    val sign = if (plain.startsWith('-')) "-" else ""
+    val integer = plain.removePrefix("-").substringBefore('.')
+    val fraction = plain.substringAfter('.', "")
+    val tail = if (fraction.isEmpty()) "" else "${symbols.decimal}$fraction"
+    return Calculation(
+        shown = sign + grouped(integer, symbols.grouping) + tail,
+        copied = sign + integer + tail
+    )
+}
+
+/** «1234567» → «1.234.567» con el separador dado. */
+private fun grouped(integer: String, separator: Char): String = buildString {
+    integer.forEachIndexed { index, digit ->
+        if (index > 0 && (integer.length - index) % GROUP == 0) append(separator)
+        append(digit)
+    }
 }
 
 private const val OPERATORS = "+-*/×÷x"

@@ -67,6 +67,18 @@ class PhoneCommandTest {
     }
 
     @Test
+    fun `cada orden dice que ajuste repite`() {
+        assertEquals(PhoneSettingId.WIFI, parsePhoneCommand("wifi")?.settingId)
+        assertEquals(PhoneSettingId.BLUETOOTH, parsePhoneCommand("bluetooth off")?.settingId)
+        assertEquals(PhoneSettingId.MOBILE_DATA, parsePhoneCommand("datos móviles")?.settingId)
+        assertEquals(PhoneSettingId.LOCATION, parsePhoneCommand("gps")?.settingId)
+        assertEquals(PhoneSettingId.AIRPLANE, parsePhoneCommand("modo avión")?.settingId)
+        assertEquals(PhoneSettingId.DISPLAY, parsePhoneCommand("brillo")?.settingId)
+        assertNull(parsePhoneCommand("linterna")?.settingId)
+        assertNull(parsePhoneCommand("no molestar")?.settingId)
+    }
+
+    @Test
     fun `el brillo nunca deja la pantalla negra`() {
         assertEquals(1, brightnessLevel(0))
         assertEquals(255, brightnessLevel(100))

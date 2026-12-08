@@ -3,9 +3,20 @@ package dev.jesusmolano.alisio.data.settings
 import android.provider.Settings
 import androidx.annotation.StringRes
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.command.PhoneSettingId
 
-/** Pantalla de Ajustes del sistema que la barra puede abrir. Los sinónimos solo sirven para encontrarla. */
-class SystemSetting(val action: String, @param:StringRes val label: Int, synonyms: String) {
+/**
+ * Pantalla de Ajustes del sistema que la barra puede abrir. Los sinónimos solo sirven para encontrarla.
+ *
+ * @param commandId el [PhoneSettingId] de la orden del teléfono que ya abre este ajuste: con esa
+ *   orden escrita, la barra no lo enseña otra vez.
+ */
+class SystemSetting(
+    val action: String,
+    @param:StringRes val label: Int,
+    synonyms: String,
+    val commandId: String? = null
+) {
     val key: String get() = "setting:$action"
     val synonyms: List<String> = synonyms.split(',').map(String::trim).filter(String::isNotEmpty)
 }
@@ -17,12 +28,23 @@ class SystemSetting(val action: String, @param:StringRes val label: Int, synonym
 val SYSTEM_SETTINGS: List<SystemSetting> =
     listOf(
         SystemSetting(Settings.ACTION_SETTINGS, R.string.setting_all, "ajustes, configuración, settings"),
-        SystemSetting(Settings.ACTION_WIFI_SETTINGS, R.string.setting_wifi, "wifi, red, internet, network"),
-        SystemSetting(Settings.ACTION_BLUETOOTH_SETTINGS, R.string.setting_bluetooth, "auriculares, headphones"),
+        SystemSetting(
+            Settings.ACTION_WIFI_SETTINGS,
+            R.string.setting_wifi,
+            "wifi, red, internet, network",
+            PhoneSettingId.WIFI
+        ),
+        SystemSetting(
+            Settings.ACTION_BLUETOOTH_SETTINGS,
+            R.string.setting_bluetooth,
+            "auriculares, headphones",
+            PhoneSettingId.BLUETOOTH
+        ),
         SystemSetting(
             Settings.ACTION_DISPLAY_SETTINGS,
             R.string.setting_display,
-            "pantalla, brillo, modo oscuro, display, brightness, dark mode"
+            "pantalla, brillo, modo oscuro, display, brightness, dark mode",
+            PhoneSettingId.DISPLAY
         ),
         SystemSetting(
             Settings.ACTION_SOUND_SETTINGS,
@@ -52,7 +74,8 @@ val SYSTEM_SETTINGS: List<SystemSetting> =
         SystemSetting(
             Settings.ACTION_LOCATION_SOURCE_SETTINGS,
             R.string.setting_location,
-            "ubicación, gps, localización, location"
+            "ubicación, gps, localización, location",
+            PhoneSettingId.LOCATION
         ),
         SystemSetting(
             Settings.ACTION_SECURITY_SETTINGS,
@@ -87,7 +110,8 @@ val SYSTEM_SETTINGS: List<SystemSetting> =
         SystemSetting(
             Settings.ACTION_DATA_ROAMING_SETTINGS,
             R.string.setting_mobile_data,
-            "datos móviles, roaming, sim, mobile data"
+            "datos móviles, roaming, sim, mobile data",
+            PhoneSettingId.MOBILE_DATA
         ),
         SystemSetting(
             Settings.ACTION_DATA_USAGE_SETTINGS,
@@ -97,7 +121,8 @@ val SYSTEM_SETTINGS: List<SystemSetting> =
         SystemSetting(
             Settings.ACTION_AIRPLANE_MODE_SETTINGS,
             R.string.setting_airplane,
-            "modo avión, modo vuelo, airplane mode, flight mode"
+            "modo avión, modo vuelo, airplane mode, flight mode",
+            PhoneSettingId.AIRPLANE
         ),
         SystemSetting(Settings.ACTION_NFC_SETTINGS, R.string.setting_nfc, "nfc, pago sin contacto, contactless"),
         SystemSetting(Settings.ACTION_VPN_SETTINGS, R.string.setting_vpn, "vpn"),

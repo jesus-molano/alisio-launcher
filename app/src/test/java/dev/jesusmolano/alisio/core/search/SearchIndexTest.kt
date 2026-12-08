@@ -83,4 +83,19 @@ class SearchIndexTest {
         val renamed = IndexItem("w", "Chat", "app", synonyms = listOf("WhatsApp"))
         assertEquals(listOf("app"), search(listOf(renamed), "whats", Usage.NONE).map { it.item.payload })
     }
+
+    @Test
+    fun `un sinonimo descriptivo no vale por letras sueltas`() {
+        val gestures = IndexItem("g", "Gestos", "ajuste", synonyms = listOf("pull down notifications"))
+        val wifi = IndexItem("w", "Wi-Fi", "wifi", synonyms = listOf("wifi"))
+        assertEquals(listOf("wifi"), search(listOf(gestures, wifi), "wifi", Usage.NONE).map { it.item.payload })
+        assertEquals(listOf("ajuste"), search(listOf(gestures), "notif", Usage.NONE).map { it.item.payload })
+    }
+
+    @Test
+    fun `el nombre de siempre vale con todas las reglas`() {
+        val renamed = IndexItem("w", "Chat", "app", synonyms = listOf("WhatsApp"), synonymsAreNames = true)
+        val described = IndexItem("d", "Chat", "frase", synonyms = listOf("WhatsApp"))
+        assertEquals(listOf("app"), search(listOf(renamed, described), "wapp", Usage.NONE).map { it.item.payload })
+    }
 }

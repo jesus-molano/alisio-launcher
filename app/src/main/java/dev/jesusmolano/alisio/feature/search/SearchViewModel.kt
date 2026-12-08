@@ -8,10 +8,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.jesusmolano.alisio.AppContainer
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.calc.Calculation
+import dev.jesusmolano.alisio.core.calc.NumberSymbols
 import dev.jesusmolano.alisio.core.calc.calculate
 import dev.jesusmolano.alisio.core.command.PhoneCommand
 import dev.jesusmolano.alisio.core.command.isMusicCommand
 import dev.jesusmolano.alisio.core.command.parsePhoneCommand
+import dev.jesusmolano.alisio.core.command.settingId
 import dev.jesusmolano.alisio.core.extras.ClockCommand
 import dev.jesusmolano.alisio.core.extras.parseClockCommand
 import dev.jesusmolano.alisio.core.notes.parseNoteCommand
@@ -49,6 +52,7 @@ import dev.jesusmolano.alisio.data.settings.SystemSetting
 import dev.jesusmolano.alisio.data.system.PhoneControls
 import dev.jesusmolano.alisio.data.system.PhoneResult
 import java.time.ZoneId
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -121,7 +125,7 @@ sealed interface Quick {
 class SearchState(
     val query: String = "",
     val sections: List<Pair<Section, List<Result>>> = emptyList(),
-    val calculation: String? = null,
+    val calculation: Calculation? = null,
     val quick: Quick? = null,
     val recents: List<AppEntry> = emptyList(),
     val recentPeople: List<Person> = emptyList(),
@@ -219,7 +223,8 @@ class SearchViewModel(
                         label = app.label,
                         payload = Target.App(app),
                         synonyms = if (app.renamed) listOf(app.originalLabel) else emptyList(),
-                        exactOnly = app.hidden
+                        exactOnly = app.hidden,
+                        synonymsAreNames = true
                     )
                 } +
                 actions.map { IndexItem<Target>(it.key, it.label, Target.Shortcut(it), weight = SHORTCUT_WEIGHT) } +
@@ -293,11 +298,7 @@ class SearchViewModel(
                 )
             }
         }
-        val sections =
-            search(source.index, query, source.usage)
-                .toSections(sectionOf = { sectionOf(it.item.payload) }, limitOf = Section::limit)
-                .map { (section, hits) -> section to hits.map { Result(it.item.payload, it.positions) } }
-        val calculation = calculate(query)
+        val calculation = calculate(query, NumberSymbols.of(Locale.getDefault()))
         // Una operación gana a todo: lo que se lee como cuenta no se interpreta además como orden.
         val quick =
             if (calculation == null) {
@@ -307,6 +308,14 @@ class SearchViewModel(
             } else {
                 null
             }
+        // La orden ya abre su ajuste: «wifi» no enseña además la fila del ajuste Wi‑Fi. Se quita antes
+        // de repartir en secciones para que no ocupe el sitio de otro ajuste.
+        val repeated = (quick as? Quick.Phone)?.command?.settingId
+        val sections =
+            search(source.index, query, source.usage)
+                .filter { repeated == null || (it.item.payload as? Target.Setting)?.setting?.commandId != repeated }
+                .toSections(sectionOf = { sectionOf(it.item.payload) }, limitOf = Section::limit)
+                .map { (section, hits) -> section to hits.map { Result(it.item.payload, it.positions) } }
         return SearchState(query, sections, calculation, quick, source.recents, source.recentPeople)
     }
 

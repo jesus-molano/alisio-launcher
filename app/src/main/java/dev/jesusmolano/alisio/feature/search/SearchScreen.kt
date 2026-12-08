@@ -88,11 +88,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.TouchTrace
+import dev.jesusmolano.alisio.core.calc.Calculation
 import dev.jesusmolano.alisio.core.extras.ClipContent
 import dev.jesusmolano.alisio.core.extras.ClockCommand
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.initials
 import dev.jesusmolano.alisio.core.people.personKey
+import dev.jesusmolano.alisio.core.search.highlightRuns
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
@@ -326,8 +328,8 @@ fun SearchScreen(
         }
     }
 
-    fun copyCalculation(result: String) {
-        context.copyToClipboard(result)
+    fun copyCalculation(result: Calculation) {
+        context.copyToClipboard(result.copied)
         Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
         onClose()
     }
@@ -677,7 +679,7 @@ private fun LazyListScope.results(
     assistantIcon: Bitmap?,
     onOpen: (Target) -> Unit,
     onAppMenu: (AppEntry) -> Unit,
-    onCopy: (String) -> Unit,
+    onCopy: (Calculation) -> Unit,
     onQuick: (Quick) -> Unit,
     onFallback: (String) -> Unit,
     personActions: @Composable RowScope.(Person) -> Unit
@@ -687,7 +689,7 @@ private fun LazyListScope.results(
     state.calculation?.let { result ->
         item(key = "calc") {
             ItemRow(
-                title = AnnotatedString(result),
+                title = AnnotatedString(result.shown),
                 leadingIcon = R.drawable.ic_calculate,
                 // La cuenta escrita, para comprobar de un vistazo que el resultado es de lo que se quería.
                 subtitle = state.query.trim(),
@@ -905,12 +907,11 @@ private val Target.icon
             is Target.Contact -> null
         }
 
-/** Pinta en acento las letras del título que coinciden con lo escrito. */
+/** Pinta en acento los tramos del título que coinciden con lo escrito ([highlightRuns]). */
 private fun highlight(title: String, positions: IntArray): AnnotatedString = buildAnnotatedString {
     append(title)
-    positions.forEach { position ->
-        // Las posiciones son del nombre normalizado; solo valen si el título tiene esa letra.
-        if (position < title.length) addStyle(SpanStyle(color = AlisioTokens.Accent), position, position + 1)
+    highlightRuns(positions, title).forEach { run ->
+        addStyle(SpanStyle(color = AlisioTokens.Accent), run.first, run.last + 1)
     }
 }
 

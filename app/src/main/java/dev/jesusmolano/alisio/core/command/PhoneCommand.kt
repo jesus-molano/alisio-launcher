@@ -109,6 +109,37 @@ fun parsePhoneCommand(input: String): PhoneCommand? {
     }
 }
 
+/** Ids de los ajustes del sistema que una orden ya abre; `data` los asigna a cada ajuste de la barra. */
+object PhoneSettingId {
+    const val WIFI = "wifi"
+    const val BLUETOOTH = "bluetooth"
+    const val MOBILE_DATA = "mobile_data"
+    const val LOCATION = "location"
+    const val AIRPLANE = "airplane"
+    const val DISPLAY = "display"
+}
+
+/**
+ * El ajuste del sistema que la orden ya abre o cambia, para no enseñarlo dos veces en la barra
+ * («wifi» da la orden y el ajuste Wi‑Fi). `null` si ningún ajuste de la barra la repite.
+ */
+val PhoneCommand.settingId: String?
+    get() = when (this) {
+        is PhoneCommand.Panel ->
+            when (panel) {
+                PhonePanel.WIFI -> PhoneSettingId.WIFI
+                PhonePanel.BLUETOOTH -> PhoneSettingId.BLUETOOTH
+                PhonePanel.MOBILE_DATA -> PhoneSettingId.MOBILE_DATA
+                PhonePanel.LOCATION -> PhoneSettingId.LOCATION
+                PhonePanel.AIRPLANE -> PhoneSettingId.AIRPLANE
+            }
+
+        // El brillo sin porcentaje abre el ajuste de pantalla, que es el que lleva «brillo».
+        is PhoneCommand.Brightness -> PhoneSettingId.DISPLAY
+
+        is PhoneCommand.Torch, is PhoneCommand.DoNotDisturb, is PhoneCommand.Rotation -> null
+    }
+
 /**
  * Lo que hará la orden con el estado de ahora: lo pedido o, sin pedir nada, lo contrario de lo que
  * hay. `null` si no se sabe cómo está.

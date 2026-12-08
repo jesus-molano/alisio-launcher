@@ -15,8 +15,41 @@ class MatcherTest {
         assertEquals(QUALITY_PREFIX, quality("you", "youtube"))
         assertEquals(QUALITY_WORD_START, quality("maps", "google maps"))
         assertEquals(QUALITY_INITIALS, quality("gm", "google maps"))
-        assertEquals(QUALITY_SUBSEQUENCE, quality("tube", "youtube"))
+        assertEquals(QUALITY_SUBSEQUENCE, quality("ytb", "youtube"))
         assertEquals(QUALITY_TYPO, quality("spotufy", "spotify music"))
+    }
+
+    @Test
+    fun `las letras en orden empiezan en un inicio de palabra`() {
+        assertNull(match("tube", "youtube"))
+        assertNull(match("spo", "las perdomo y compania"))
+        assertNull(match("spo", "losbros #privado"))
+        assertEquals(QUALITY_PREFIX, quality("spo", "spotify"))
+    }
+
+    @Test
+    fun `dentro de una palabra el tramo mide como mucho dos veces y media`() {
+        // s…p…o en «subscriptions» ocupa 11 letras, más que 3 × 2,5.
+        assertNull(match("spo", "subscriptions"))
+        assertEquals(QUALITY_SUBSEQUENCE, quality("wapp", "whatsapp"))
+        assertEquals(QUALITY_SUBSEQUENCE, quality("wa", "whatsapp"))
+    }
+
+    @Test
+    fun `pasar a otra palabra solo vale en su inicio`() {
+        assertEquals(QUALITY_SUBSEQUENCE, quality("ytm", "youtube music"))
+        assertArrayEquals(intArrayOf(0, 3, 8), match("ytm", "youtube music")!!.positions)
+        assertEquals(QUALITY_SUBSEQUENCE, quality("gmaps", "google maps"))
+        // La «s» solo está dentro de «music», no en su inicio.
+        assertNull(match("yus", "you music"))
+    }
+
+    @Test
+    fun `sin letras en orden solo valen las reglas fuertes`() {
+        assertNull(match("wifi", "pull down notifications", letters = false))
+        assertNull(match("wapp", "whatsapp", letters = false))
+        assertEquals(QUALITY_PREFIX, match("wi", "wifi", letters = false)?.quality)
+        assertEquals(QUALITY_INITIALS, match("am", "airplane mode", letters = false)?.quality)
     }
 
     @Test
@@ -48,7 +81,7 @@ class MatcherTest {
     fun `las posiciones marcan lo que coincide`() {
         assertArrayEquals(intArrayOf(7, 8, 9, 10), match("maps", "google maps")!!.positions)
         assertArrayEquals(intArrayOf(0, 7), match("gm", "google maps")!!.positions)
-        assertArrayEquals(intArrayOf(3, 4, 5, 6), match("tube", "youtube")!!.positions)
+        assertArrayEquals(intArrayOf(0, 3, 5), match("ytb", "youtube")!!.positions)
         assertTrue(match("spotufy", "spotify")!!.positions.isEmpty())
     }
 
