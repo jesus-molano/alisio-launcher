@@ -12,6 +12,7 @@ import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.agenda.agendaTakesEnter
 import dev.jesusmolano.alisio.core.agenda.parseAgenda
 import dev.jesusmolano.alisio.core.calc.Calculation
+import dev.jesusmolano.alisio.core.calc.CurrencyQuery
 import dev.jesusmolano.alisio.core.calc.DatedRates
 import dev.jesusmolano.alisio.core.calc.NumberSymbols
 import dev.jesusmolano.alisio.core.calc.calculate
@@ -155,7 +156,8 @@ class SearchState(
     val quick: Quick? = null,
     val recents: List<AppEntry> = emptyList(),
     val recentPeople: List<Person> = emptyList(),
-    val channel: Channel? = null
+    val channel: Channel? = null,
+    val needsRates: Boolean = false
 ) {
     /**
      * Si [quick] es lo que abre Enter: la alarma y el temporizador empiezan por su palabra, la nota
@@ -344,6 +346,10 @@ class SearchViewModel(
             }
         }
         val calculation = calculate(query, NumberSymbols.of(Locale.getDefault()))
+        // Una conversión de divisas escrita con el interruptor encendido: la pantalla pide los tipos
+        // con [requestRates]. Buscar solo lee: la pantalla llama a [search] durante la composición.
+        val currency =
+            if (calculation == null && options.answers && options.currency) parseCurrencyQuery(query) else null
         // Una operación gana a todo: lo que se lee como cuenta no se interpreta además como orden.
         // La agenda va la última: «alarma 7:30» sin etiqueta sigue siendo del reloj, y las órdenes
         // del teléfono son frases cerradas que nunca llevan fecha. Las respuestas van justo antes
@@ -353,7 +359,7 @@ class SearchViewModel(
                 parseClockCommand(query)?.let(Quick::Clock)
                     ?: parsePhoneCommand(query)?.takeIf { options.phone }?.let(Quick::Phone)
                     ?: music.app.value?.takeIf { isMusicCommand(query) }?.let(Quick::Music)
-                    ?: answer(query, options, rates)?.let { Quick.Answer(it, query) }
+                    ?: answer(query, options, currency, rates)?.let { Quick.Answer(it, query) }
                     ?: if (options.agenda) agenda(query) else null
             } else {
                 null
@@ -366,25 +372,40 @@ class SearchViewModel(
                 .withoutRepeated(repeated) { (it.item.payload as? Target.Setting)?.setting?.commandId }
                 .toSections(sectionOf = { sectionOf(it.item.payload) }, limitOf = Section::limit)
                 .map { (section, hits) -> section to hits.map { Result(it.item.payload, it.positions) } }
-        return SearchState(query, sections, calculation, quick, source.recents, source.recentPeople)
+        return SearchState(
+            query,
+            sections,
+            calculation,
+            quick,
+            source.recents,
+            source.recentPeople,
+            needsRates = currency != null
+        )
     }
+
+    /**
+     * Pide los tipos de cambio si han caducado ([CurrencyRatesSource.request]). La llama la pantalla
+     * cuando [SearchState.needsRates] pasa a cierto, nunca la búsqueda. No espera: si llegan, [rates]
+     * cambia y la pantalla vuelve a buscar.
+     */
+    fun requestRates() = currencyRates.request()
 
     /**
      * Lee lo escrito como respuesta al momento. Las unidades van antes que las divisas: «libra» es
      * las dos cosas y la otra mitad decide («10 libras a kg» frente a «10 libras a euros»).
      */
-    private fun answer(query: String, options: QuickOptions, rates: DatedRates?): InlineAnswer? {
+    private fun answer(
+        query: String,
+        options: QuickOptions,
+        currency: CurrencyQuery?,
+        rates: DatedRates?
+    ): InlineAnswer? {
         if (!options.answers) return null
         convertUnits(query)?.let { return InlineAnswer.Units(it) }
         percentAnswer(query)?.let { return InlineAnswer.Percent(it) }
-        if (options.currency) {
-            parseCurrencyQuery(query)?.let { currency ->
-                // Solo aquí se piden los tipos: con el interruptor encendido y una conversión escrita.
-                // No espera: si llegan, `rates` cambia y la pantalla vuelve a buscar.
-                currencyRates.request()
-                val dated = rates ?: return null
-                return convertCurrency(currency, dated.rates)?.let { InlineAnswer.Money(it, dated.date) }
-            }
+        // Sin tipos todavía no hay fila; lo demás se sigue leyendo, aunque una divisa nunca es una hora.
+        if (currency != null && rates != null) {
+            convertCurrency(currency, rates.rates)?.let { return InlineAnswer.Money(it, rates.date) }
         }
         val now = Instant.ofEpochMilli(clock.now())
         timeIn(query, now)?.let { return InlineAnswer.Time(it) }

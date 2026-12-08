@@ -666,7 +666,8 @@ internal fun InlineAnswersOption(context: SettingsContext) {
         title = AnnotatedString(stringResource(R.string.settings_currency_rates)),
         leadingIcon = R.drawable.ic_swap_horiz,
         subtitle = stringResource(R.string.settings_currency_rates_hint),
-        subtitleLines = 5,
+        // Es el aviso de privacidad y no se puede cortar: unas 4 líneas a escala 1,0 y 6 a 1,3.
+        subtitleLines = 6,
         checked = prefs.currencyRates,
         onClick = { context.settings.toggleCurrencyRates() }
     )

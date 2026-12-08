@@ -234,6 +234,10 @@ fun SearchScreen(
                 channel in person.channels(whatsappWithoutRows)
             }
         }
+    // La petición de tipos es un efecto: va aquí y no dentro de `search`, que se ejecuta al componer.
+    LaunchedEffect(state.needsRates) {
+        if (state.needsRates) viewModel.requestRates()
+    }
     val scope = rememberCoroutineScope()
 
     // Con un canal delante del nombre («wa laura»), ese canal es el primero: el del botón y el de Enter.

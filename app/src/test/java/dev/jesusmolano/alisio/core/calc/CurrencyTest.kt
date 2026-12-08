@@ -119,6 +119,28 @@ class CurrencyTest {
     }
 
     @Test
+    fun `toda moneda de la lista sale en una respuesta real de frankfurter`() {
+        // Respuesta de /v1/latest del 8 de diciembre de 2026, guardada tal cual: si la barra lee una
+        // moneda que el BCE no publica, pediría los tipos y nunca podría convertirla.
+        val json = javaClass.getResource("/frankfurter_latest.json")!!.readText()
+        val rates = parseEcbRates(json)!!.rates
+        val missing = CURRENCY_CODES.filter { rates.rate(it) == null }
+        assertTrue("Sin tipo del BCE: $missing", missing.isEmpty())
+    }
+
+    @Test
+    fun `tras un fallo se espera antes de volver a pedir`() {
+        val now = 1_000_000_000L
+        assertTrue(shouldFetchRates(null, null, now))
+        // Caché al día: no se pide aunque no haya fallado nunca.
+        assertFalse(shouldFetchRates(now - 1, null, now))
+        assertFalse(shouldFetchRates(null, now - RATES_RETRY_AFTER_FAILURE_MILLIS + 1, now))
+        assertTrue(shouldFetchRates(null, now - RATES_RETRY_AFTER_FAILURE_MILLIS, now))
+        // Reloj hacia atrás tras el fallo: no se queda bloqueado hasta que el reloj vuelva a pasarlo.
+        assertTrue(shouldFetchRates(null, now + 60_000, now))
+    }
+
+    @Test
     fun `decimales por moneda`() {
         assertEquals(2, currencyDecimals("EUR"))
         assertEquals(0, currencyDecimals("JPY"))

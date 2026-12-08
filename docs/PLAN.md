@@ -985,6 +985,15 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 - **Desviaciones.** La corrección de la fase dejaba las divisas fuera; el dueño las pidió detrás de su interruptor. Sin vista previa de divisas en los ajustes: enseñaría un tipo inventado con fecha del BCE. `search_answer_time_in` es «Hora en %1$s · %2$s» (ciudad y día) en el secundario, y la hora va sola en `Numeral`: «14:32 en Tokio» a 40 sp no cabía en una línea. `DaysUntil` lleva aún su propio lector de fechas (TODO para unirlo a `parseDay`). No hay test del ViewModel (no existe ninguno).
 - **Por probar en el S26:** «10 km en millas», «30 c a f», «15% de 80», «80 + 15%», «días hasta 25 dic», «hora en tokio» y «lunes» o «9 reinas» (sin respuesta). Enter copia la cifra. Con divisas apagado, «50 usd en euros» no sale ni pide nada; al encenderlo, la fila aparece al llegar los tipos sin teclear más. En modo avión, con tipos guardados, sale con su fecha; sin ninguno, no sale. `api.frankfurter.app` puede redirigir a `api.frankfurter.dev`: comprobar que la redirección se sigue (`logcat -s CurrencyRates`). Escribir deprisa en release sin tirones. TalkBack en la fila («Copiar»). La vista previa en inglés («10 km in miles»).
 
+**Revisión de E7.**
+
+- **Monedas solo del BCE.** Fuera ARS, COP y CLP: Frankfurter no las publica, la barra pedía los tipos y la fila no salía nunca. `CURRENCY_CODES` y un test con una respuesta real guardada (`src/test/resources/frankfurter_latest.json`, 8 dic 2026) comprueban que toda moneda de la lista tiene tipo.
+- **La búsqueda solo lee.** `search` ya no pide los tipos (corría al componer): marca `SearchState.needsRates` y `SearchScreen` llama a `requestRates()` desde un `LaunchedEffect`. Sin tipos, la cadena sigue con «hora en» y «días hasta» en vez de cortarse.
+- **Reintento puro.** `shouldFetchRates(fetchedAt, lastFailure, now)` en `core/calc/Currency.kt`, con test: 15 min tras un fallo y un fallo «en el futuro» (reloj hacia atrás) ya no bloquea. La URL pasa a `https://api.frankfurter.dev/v1/latest`, adonde redirigía la antigua.
+- **Textos.** El aviso de privacidad del interruptor se acorta (unas 4 líneas) y admite 6 para escala 1,3. El tipo de la fila lleva siempre hasta 4 decimales; cifras y fechas usan el mismo idioma (el de la configuración); «hace 3 días» copia «3».
+- **Sin vista previa de divisas todavía.** Los tipos solo están en memoria después de una búsqueda; enseñarlos en Ajustes pide llevar `CurrencyRatesSource` hasta `SettingsScreen`. Queda pendiente.
+- **Por probar en el S26:** «50 usd en euros» con divisas encendido (la fila sale al llegar los tipos, `logcat -s CurrencyRates` sin redirección); «100 pesos argentinos a euros» no sale ni pide nada; «días hasta 1 dic» copia el número sin signo; el aviso de Ajustes entero con letra al máximo.
+
 ## 12. Referencias
 
 - [LauncherApps](https://developer.android.com/reference/android/content/pm/LauncherApps): quién puede leer los accesos directos de otras apps.

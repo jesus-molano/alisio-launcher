@@ -613,7 +613,7 @@
     <string name="settings_inline_answers_hint">Unidades, porcentajes, días hasta una fecha y la hora en otra ciudad, sin salir de la barra</string>
     <string name="settings_inline_answers_sample">10 km en millas</string>
     <string name="settings_currency_rates">Cambio de divisas</string>
-    <string name="settings_currency_rates_hint">Usa internet: pide a frankfurter.app los tipos del Banco Central Europeo, como mucho una vez al día y solo cuando escribes una conversión. No envía nada tuyo ni lo que escribes. Sin red, usa los últimos guardados con su fecha.</string>
+    <string name="settings_currency_rates_hint">Pide a frankfurter.dev los tipos del BCE, como mucho una vez al día. No envía lo que escribes. Sin red, usa los últimos con su fecha.</string>
     <string name="settings_write_settings">Cambiar ajustes del sistema</string>
     <string name="settings_write_settings_hint">Para «brillo 40» y «rotación» en la barra</string>
     <string name="settings_write_settings_on">La barra cambia el brillo y el giro</string>

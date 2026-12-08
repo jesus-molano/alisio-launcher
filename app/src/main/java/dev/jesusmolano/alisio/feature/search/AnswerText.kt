@@ -15,7 +15,7 @@ import dev.jesusmolano.alisio.core.time.DaysUntil
 import dev.jesusmolano.alisio.core.time.TimeIn
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
+import kotlin.math.abs
 
 /**
  * Respuesta al momento de la barra (E7): se calcula sin salir de ella y Enter la copia. Lleva datos,
@@ -47,8 +47,9 @@ internal class AnswerText(val title: String, val subtitle: String, val copied: S
  * el resultado no dice ya de qué es.
  */
 internal fun Context.answerText(answer: InlineAnswer, query: String): AnswerText {
-    val symbols = NumberSymbols.of(Locale.getDefault())
+    // Un solo idioma para cifras y fechas: el de la configuración, que es el que usan los textos.
     val locale = resources.configuration.locales[0]
+    val symbols = NumberSymbols.of(locale)
     val written = query.trim()
     return when (answer) {
         is InlineAnswer.Units -> {
@@ -73,7 +74,8 @@ internal fun Context.answerText(answer: InlineAnswer, query: String): AnswerText
             val to = conversion.query.to
             val decimals = currencyDecimals(to)
             val number = formatNumber(conversion.result, symbols, decimals, decimals)
-            val rate = formatNumber(conversion.rate, symbols, answerDecimals(conversion.rate)).shown
+            // El tipo con la misma precisión en los dos sentidos: «1,0846» y «0,9220», no «1,08» y «0,9220».
+            val rate = formatNumber(conversion.rate, symbols, RATE_DECIMALS).shown
             // La fecha del tipo va siempre: sin red se usa el último guardado y así se sabe de cuándo es.
             val date = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "dMMM"), locale)
             val subtitle =
@@ -91,7 +93,8 @@ internal fun Context.answerText(answer: InlineAnswer, query: String): AnswerText
                 }
             val pattern = DateFormat.getBestDateTimePattern(locale, "EEEEdMMMMy")
             val date = DateTimeFormatter.ofPattern(pattern, locale).format(answer.until.date)
-            AnswerText(title, date.replaceFirstChar { it.titlecase(locale) }, days.toString(), R.drawable.ic_event)
+            // Se copia el número que dice la fila: «hace 3 días» copia «3», no «-3».
+            AnswerText(title, date.replaceFirstChar { it.titlecase(locale) }, abs(days).toString(), R.drawable.ic_event)
         }
 
         is InlineAnswer.Time -> {
@@ -109,3 +112,6 @@ internal fun Context.answerText(answer: InlineAnswer, query: String): AnswerText
         }
     }
 }
+
+// Decimales del tipo de cambio en el secundario de la fila de divisas.
+private const val RATE_DECIMALS = 4

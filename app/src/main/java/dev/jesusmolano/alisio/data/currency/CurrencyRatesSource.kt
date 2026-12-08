@@ -9,7 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dev.jesusmolano.alisio.core.calc.DatedRates
 import dev.jesusmolano.alisio.core.calc.parseEcbRates
-import dev.jesusmolano.alisio.core.calc.ratesExpired
+import dev.jesusmolano.alisio.core.calc.shouldFetchRates
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.data.net.httpGetText
 import java.io.IOException
@@ -27,15 +27,13 @@ private val Context.currencyStore by preferencesDataStore("currency")
 private const val TAG = "CurrencyRates"
 
 // Tipos del BCE, sin clave ni cuenta. La petición no lleva nada del usuario: ni la cantidad ni el par
-// de monedas, porque se piden todos los tipos de una vez y se convierte en el teléfono.
-private const val RATES_URL = "https://api.frankfurter.app/latest"
-
-// Sin red, cada conversión escrita volvería a intentarlo; se espera un rato entre intentos fallidos.
-private const val RETRY_AFTER_FAILURE_MILLIS = 15 * 60 * 1_000L
+// de monedas, porque se piden todos los tipos de una vez y se convierte en el teléfono. Es la
+// dirección a la que redirige la antigua api.frankfurter.app: se pide directamente, sin el salto.
+private const val RATES_URL = "https://api.frankfurter.dev/v1/latest"
 
 /**
  * Los tipos de cambio de la barra (docs/PLAN.md §7): solo se piden al escribir una conversión con el
- * interruptor de divisas encendido y la caché caducada ([ratesExpired], 24 h). La última respuesta se
+ * interruptor de divisas encendido y la caché caducada ([shouldFetchRates], 24 h). La última respuesta se
  * guarda en disco y sirve sin red; la fila enseña siempre su fecha. Nada corre en segundo plano.
  */
 class CurrencyRatesSource(context: Context, private val clock: Clock, private val scope: CoroutineScope) {
@@ -47,7 +45,7 @@ class CurrencyRatesSource(context: Context, private val clock: Clock, private va
 
     private var fetchedAt: Long? = null
     private var loaded = false
-    private var lastFailure = Long.MIN_VALUE / 2
+    private var lastFailure: Long? = null
     private var job: Job? = null
 
     /**
@@ -60,7 +58,7 @@ class CurrencyRatesSource(context: Context, private val clock: Clock, private va
             scope.launch {
                 if (!loaded) load()
                 val now = clock.now()
-                if (!ratesExpired(fetchedAt, now) || now - lastFailure < RETRY_AFTER_FAILURE_MILLIS) return@launch
+                if (!shouldFetchRates(fetchedAt, lastFailure, now)) return@launch
                 val body = httpGetText(RATES_URL, TAG, "Frankfurter")
                 val dated = body?.let(::parseEcbRates)
                 if (body == null || dated == null) {

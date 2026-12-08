@@ -24,7 +24,9 @@ data class CurrencyRates(val base: String, val perBase: Map<String, Double>) {
 data class CurrencyConversion(val query: CurrencyQuery, val result: Double, val rate: Double)
 
 // Lista cerrada de nombres normalizados (minúsculas, sin tildes) y símbolos. El «$» suelto se lee
-// como dólar estadounidense, que es lo que se espera al escribir «20$ a €».
+// como dólar estadounidense, que es lo que se espera al escribir «20$ a €». Solo monedas que el BCE
+// publica en su tabla de referencia: con otra (el peso argentino, por ejemplo) la barra pediría los
+// tipos y nunca podría convertir. CurrencyTest lo comprueba con una respuesta real de Frankfurter.
 private val CURRENCY_NAMES: Map<String, String> =
     buildMap {
         fun add(code: String, vararg names: String) {
@@ -42,9 +44,6 @@ private val CURRENCY_NAMES: Map<String, String> =
         add("CAD", "dolar canadiense", "dolares canadienses", "canadian dollar", "canadian dollars")
         add("AUD", "dolar australiano", "dolares australianos", "australian dollar", "australian dollars")
         add("MXN", "peso mexicano", "pesos mexicanos", "mexican peso", "mexican pesos")
-        add("ARS", "peso argentino", "pesos argentinos", "argentine peso", "argentine pesos")
-        add("COP", "peso colombiano", "pesos colombianos", "colombian peso", "colombian pesos")
-        add("CLP", "peso chileno", "pesos chilenos", "chilean peso", "chilean pesos")
         add("BRL", "real brasileno", "reales brasilenos", "brazilian real", "brazilian reais")
         add("CNY", "yuan", "yuanes", "renminbi")
         add("INR", "rupia", "rupias", "rupee", "rupees")
@@ -58,6 +57,9 @@ private val CURRENCY_NAMES: Map<String, String> =
 
 // Símbolo delante del número («$20», «€ 20,5»): se pasa detrás para leerlo como «20 $».
 private val SYMBOL_FIRST = Regex("""^([$€£¥])\s*(\d+(?:[.,]\d+)?)(.*)$""")
+
+/** Códigos ISO de las monedas que la barra sabe leer. */
+val CURRENCY_CODES: Set<String> = CURRENCY_NAMES.values.toSet()
 
 /** Código ISO de una moneda escrita por su código, nombre o símbolo; `null` si no está en la lista. */
 fun currencyCode(name: String): String? = CURRENCY_NAMES[name.trim()]
@@ -136,8 +138,21 @@ const val RATES_MAX_AGE_MILLIS = 24 * 60 * 60 * 1_000L
 fun ratesExpired(fetchedAt: Long?, now: Long): Boolean =
     fetchedAt == null || now < fetchedAt || now - fetchedAt >= RATES_MAX_AGE_MILLIS
 
+/** Lo que se espera tras un intento fallido: sin red, cada conversión escrita volvería a intentarlo. */
+const val RATES_RETRY_AFTER_FAILURE_MILLIS = 15 * 60 * 1_000L
+
+/**
+ * Si hay que pedir los tipos ahora: han caducado ([ratesExpired]) y no hubo un fallo hace menos de
+ * [RATES_RETRY_AFTER_FAILURE_MILLIS]. Un fallo «en el futuro» (el reloj fue hacia atrás) no bloquea.
+ */
+fun shouldFetchRates(fetchedAt: Long?, lastFailure: Long?, now: Long): Boolean {
+    val recentFailure =
+        lastFailure != null && now >= lastFailure && now - lastFailure < RATES_RETRY_AFTER_FAILURE_MILLIS
+    return ratesExpired(fetchedAt, now) && !recentFailure
+}
+
 // Monedas que no usan céntimos en el día a día: «7.812 JPY» y no «7.812,00 JPY».
-private val WITHOUT_CENTS = setOf("JPY", "KRW", "CLP")
+private val WITHOUT_CENTS = setOf("JPY", "KRW")
 
 /** Decimales con que se escribe un importe en [code]. */
 fun currencyDecimals(code: String): Int = if (code in WITHOUT_CENTS) 0 else 2
