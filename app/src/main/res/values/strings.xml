@@ -53,6 +53,11 @@
 
     <string name="dock_swipe_open">Swipe up: open %1$s</string>
     <string name="dock_app_menu">Shortcuts and options</string>
+    <string name="dock_slot_menu">Edit slot</string>
+    <string name="dock_move_left">Move left</string>
+    <string name="dock_move_right">Move right</string>
+    <string name="undo_dock_moved">%1$s, moved to position %2$d</string>
+    <string name="undo_dock_empty_moved">Empty slot, moved to position %1$d</string>
     <string name="app_usage_today">%1$s today</string>
     <string name="app_usage_none">Not opened today</string>
     <string name="usage_under_minute">&lt; 1 min</string>
@@ -479,6 +484,7 @@
         <item quantity="other">%1$d slots</item>
     </plurals>
     <string name="settings_dock_slots_note">Slots you remove keep their app and come back when you add them again.</string>
+    <string name="settings_dock_move_note">To change the order, hold an icon on the dock and drag it.</string>
     <string name="settings_calendar">Calendar</string>
     <string name="settings_calendar_hint">Needed to show your next event next to the time</string>
     <string name="settings_calendar_on">Your next event shows next to the time</string>

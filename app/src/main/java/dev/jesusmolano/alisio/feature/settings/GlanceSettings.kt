@@ -218,6 +218,9 @@ internal fun DockSlotChoices(context: SettingsContext, all: List<DockSlot>) {
         }
     }
     Note(stringResource(R.string.settings_dock_slots_note))
+    // El orden se cambia en el propio dock: la miniatura no recibe toques y otra lista sería un
+    // segundo sitio para lo mismo.
+    Note(stringResource(R.string.settings_dock_move_note))
 }
 
 /** Cómo se presenta cada pieza en los ajustes: su nombre y su dibujo. */

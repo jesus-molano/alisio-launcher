@@ -1,6 +1,7 @@
 package dev.jesusmolano.alisio.data.home
 
 import dev.jesusmolano.alisio.core.dock.MAX_DOCK_SLOTS
+import dev.jesusmolano.alisio.core.dock.dockMoves
 import dev.jesusmolano.alisio.data.db.DockSlot
 import dev.jesusmolano.alisio.data.db.HomeConfigDao
 import dev.jesusmolano.alisio.data.db.StackItem
@@ -192,6 +193,18 @@ class HomeConfigRepository(
     fun clear(position: Int): () -> Unit = replace(position) {
         dao.clearStack(position)
         dao.clearSlot(position)
+    }
+
+    /**
+     * Lleva el hueco [from] a [to] y corre los de en medio, solo entre los visibles: los ocultos se
+     * quedan donde estaban. Devuelve cómo deshacerlo: el movimiento inverso, encolado detrás.
+     */
+    fun move(from: Int, to: Int): () -> Unit {
+        // Se fija aquí y no al deshacer: si entretanto el dock encoge, deshacer sigue moviendo el
+        // mismo tramo en vez de no hacer nada.
+        val count = visibleSlots.value
+        write { dao.moveSlots(dockMoves(from, to, count)) }
+        return { write { dao.moveSlots(dockMoves(to, from, count)) } }
     }
 
     /** Guarda el orden elegido a mano: cada app queda en el puesto que ocupa en [appKeys]. */

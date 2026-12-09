@@ -91,7 +91,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -106,6 +108,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -127,6 +130,7 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.TouchTrace
 import dev.jesusmolano.alisio.core.apps.Removal
 import dev.jesusmolano.alisio.core.dock.DOCK_ITEM_SPARE_DP
+import dev.jesusmolano.alisio.core.dock.MAX_DOCK_SLOTS
 import dev.jesusmolano.alisio.core.dock.dockIconSize
 import dev.jesusmolano.alisio.core.draw.InitialPick
 import dev.jesusmolano.alisio.core.draw.StrokePoint
@@ -208,6 +212,7 @@ import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val DockIconSize = AlisioTokens.DockIconSize
@@ -407,6 +412,26 @@ fun HomeScreen(
                 }
             )
         undo.show(message, viewModel.clearDockSlot(position))
+    }
+
+    // El arrastre de los huecos del dock: vive con el Inicio para que el orden pendiente de Room
+    // sobreviva a que el dock se recomponga.
+    val dockScope = rememberCoroutineScope()
+    val dockDrag = remember { DockDragState(dockScope) }
+
+    // Mover un hueco se guarda al soltar (o con la acción de TalkBack) y se puede deshacer. La barra
+    // dice el puesto nuevo, que TalkBack lee: el foco va con el hueco y no basta con oírlo moverse.
+    fun moveSlot(from: Int, to: Int): Boolean {
+        val slot = dock.getOrNull(from) ?: return false
+        if (to !in dock.indices || to == from) return false
+        val message =
+            when (slot) {
+                DockSlot.Empty -> resources.getString(R.string.undo_dock_empty_moved, to + 1)
+                is DockSlot.App -> resources.getString(R.string.undo_dock_moved, slot.app.label, to + 1)
+                is DockSlot.Stack -> resources.getString(R.string.undo_dock_moved, slot.name, to + 1)
+            }
+        undo.show(message, viewModel.moveDockSlot(from, to))
+        return true
     }
 
     /**
@@ -787,58 +812,136 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.height(AlisioTokens.PlateGap))
             } else if (dock.isNotEmpty()) {
+                dockDrag.animated = AlisioMotion.animationsOn()
+                val identities = dock.map { it.identity() }
+                // El dock ya trae el orden del último soltar: desde aquí los huecos se cuentan en su sitio nuevo.
+                val settled = dockDrag.expected == identities
+                LaunchedEffect(settled) { if (settled) dockDrag.settle() }
+                LaunchedEffect(dockDrag.expected) {
+                    if (dockDrag.expected != null) {
+                        delay(DOCK_SETTLE_TIMEOUT_MILLIS)
+                        dockDrag.giveUp()
+                    }
+                }
+                val keys = dock.compositionKeys()
+                val moveLeft = stringResource(R.string.dock_move_left)
+                val moveRight = stringResource(R.string.dock_move_right)
                 DockRow {
                     dock.forEachIndexed { position, slot ->
-                        val itemModifier = Modifier.width(iconSize + DOCK_ITEM_SPARE_DP.dp)
-                        val showLabel = prefs.dockLabels
-                        when (slot) {
-                            DockSlot.Empty ->
-                                DockItem(
-                                    label = "",
-                                    description = stringResource(R.string.dock_empty_description),
-                                    onClick = { editing = position },
-                                    onLongClick = { editing = position },
-                                    clickLabel = stringResource(R.string.dock_empty_action),
-                                    // Un hueco vacío no tiene nombre que enseñar.
-                                    showLabel = false,
-                                    iconSize = iconSize,
-                                    modifier = itemModifier
-                                ) { VectorTileIcon(R.drawable.ic_add, size = iconSize) }
+                        key(keys[position]) {
+                            val dragged = dockDrag.isDragged(position, settled)
+                            val scale by animateFloatAsState(
+                                targetValue = if (dragged && dockDrag.lifted) DOCK_DRAG_SCALE else 1f,
+                                animationSpec = AlisioMotion.follow(),
+                                label = "dock-drag-scale"
+                            )
+                            val itemModifier =
+                                Modifier
+                                    .width(iconSize + DOCK_ITEM_SPARE_DP.dp)
+                                    // El que se arrastra pasa por encima de los demás.
+                                    .zIndex(if (dragged) 1f else 0f)
+                                    .onPlaced {
+                                        if (position < MAX_DOCK_SLOTS) {
+                                            dockDrag.centers[position] = it.positionInParent().x + it.size.width / 2f
+                                        }
+                                    }
+                            val layer =
+                                Modifier.graphicsLayer {
+                                    translationX = dockDrag.offsetOf(position, settled)
+                                    translationY = if (dragged) dockDrag.liftY else 0f
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                            val handler =
+                                object : DockDragHandler {
+                                    // Con la barra abierta los toques son suyos; con un hueco no hay orden.
+                                    override fun lift(): Boolean = !searchOpen && dockDrag.start(position, dock.size)
 
-                            is DockSlot.App -> {
-                                // Con los gestos apagados el destino sigue guardado, pero el icono no lo anuncia.
-                                val target = swipeTargets[slot.app.key.toString()]?.takeIf { prefs.dockGestures }
-                                DockItem(
-                                    label = slot.app.label,
-                                    description = null,
-                                    onClick = { launch(slot.app) },
-                                    onLongClick = { appMenu = MenuTarget(slot.app.key.toString(), position) },
-                                    longClickLabel = stringResource(R.string.dock_app_menu),
-                                    showLabel = showLabel,
-                                    unread = slot.app.component.packageName in dotted,
-                                    swipe = target?.let { DockSwipe(it.label) { launch(it) } },
-                                    iconSize = iconSize,
-                                    modifier = itemModifier
-                                ) {
-                                    if (prefs.liveIcons) {
-                                        LiveAppIcon(slot.app, iconSize, liveApps, liveLook, nowPlaying, timers)
-                                    } else {
-                                        AppIcon(slot.app.icon, iconSize)
+                                    override fun drag(dx: Float, lift: Float) {
+                                        if (dockDrag.drag(dx, lift)) AlisioHaptics.step(view)
+                                    }
+
+                                    override fun release(dropped: Boolean) {
+                                        if (!dropped) {
+                                            dockDrag.cancel()
+                                            return
+                                        }
+                                        val (from, to) = dockDrag.drop(identities) ?: return
+                                        AlisioHaptics.done(view)
+                                        moveSlot(from, to)
                                     }
                                 }
-                            }
+                            // TalkBack mueve de uno en uno, sin arrastre; en los extremos no hay acción.
+                            val actions =
+                                listOfNotNull(
+                                    CustomAccessibilityAction(moveLeft) {
+                                        !dockDrag.busy && moveSlot(position, position - 1)
+                                    }.takeIf { position > 0 },
+                                    CustomAccessibilityAction(moveRight) {
+                                        !dockDrag.busy && moveSlot(position, position + 1)
+                                    }.takeIf { position < dock.lastIndex }
+                                )
+                            val showLabel = prefs.dockLabels
+                            when (slot) {
+                                DockSlot.Empty ->
+                                    DockItem(
+                                        label = "",
+                                        description = stringResource(R.string.dock_empty_description),
+                                        onClick = { editing = position },
+                                        onLongClick = { editing = position },
+                                        clickLabel = stringResource(R.string.dock_empty_action),
+                                        longClickLabel = stringResource(R.string.dock_slot_menu),
+                                        // Un hueco vacío no tiene nombre que enseñar.
+                                        showLabel = false,
+                                        drag = handler,
+                                        actions = actions,
+                                        layer = layer,
+                                        iconSize = iconSize,
+                                        modifier = itemModifier
+                                    ) { VectorTileIcon(R.drawable.ic_add, size = iconSize) }
 
-                            is DockSlot.Stack ->
-                                DockItem(
-                                    label = slot.name,
-                                    description = null,
-                                    onClick = { if (slot.isEmpty) editing = position else openStack = position },
-                                    onLongClick = { editing = position },
-                                    showLabel = showLabel,
-                                    unread = slot.apps.any { it.component.packageName in dotted },
-                                    iconSize = iconSize,
-                                    modifier = itemModifier
-                                ) { StackSlotIcon(slot, iconSize) }
+                                is DockSlot.App -> {
+                                    // Con los gestos apagados el destino sigue guardado, pero el icono no lo anuncia.
+                                    val target = swipeTargets[slot.app.key.toString()]?.takeIf { prefs.dockGestures }
+                                    DockItem(
+                                        label = slot.app.label,
+                                        description = null,
+                                        onClick = { launch(slot.app) },
+                                        onLongClick = { appMenu = MenuTarget(slot.app.key.toString(), position) },
+                                        longClickLabel = stringResource(R.string.dock_app_menu),
+                                        showLabel = showLabel,
+                                        unread = slot.app.component.packageName in dotted,
+                                        swipe = target?.let { DockSwipe(it.label) { launch(it) } },
+                                        drag = handler,
+                                        actions = actions,
+                                        layer = layer,
+                                        iconSize = iconSize,
+                                        modifier = itemModifier
+                                    ) {
+                                        if (prefs.liveIcons) {
+                                            LiveAppIcon(slot.app, iconSize, liveApps, liveLook, nowPlaying, timers)
+                                        } else {
+                                            AppIcon(slot.app.icon, iconSize)
+                                        }
+                                    }
+                                }
+
+                                is DockSlot.Stack ->
+                                    DockItem(
+                                        label = slot.name,
+                                        description = null,
+                                        onClick = { if (slot.isEmpty) editing = position else openStack = position },
+                                        onLongClick = { editing = position },
+                                        longClickLabel = stringResource(R.string.dock_slot_menu),
+                                        showLabel = showLabel,
+                                        unread = slot.apps.any { it.component.packageName in dotted },
+                                        drag = handler,
+                                        actions = actions,
+                                        layer = layer,
+                                        iconSize = iconSize,
+                                        modifier = itemModifier
+                                    ) { StackSlotIcon(slot, iconSize) }
+                            }
                         }
                     }
                 }
@@ -1283,6 +1386,12 @@ private class DockSwipe(val label: String, val open: () -> Unit)
 /**
  * @param swipe con destino secundario, deslizar hacia arriba sobre el icono lo abre y el icono lleva
  *   una marca; sin él, el gesto sigue de largo y abre la barra, como en una zona vacía.
+ * @param drag con él, mantener despega el hueco para arrastrarlo y [onLongClick] llega al soltar
+ *   sin haberlo movido, no al vencer el plazo; sin él (el dock del coche), mantener es una
+ *   pulsación larga de siempre.
+ * @param actions acciones de TalkBack que se suman a la del destino secundario.
+ * @param layer se aplica por dentro de los detectores, al icono y al nombre: el desplazamiento del
+ *   arrastre. Por fuera movería también las coordenadas del dedo que lo provoca.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1297,6 +1406,9 @@ private fun DockItem(
     longClickLabel: String? = null,
     unread: Boolean = false,
     swipe: DockSwipe? = null,
+    drag: DockDragHandler? = null,
+    actions: List<CustomAccessibilityAction> = emptyList(),
+    layer: Modifier = Modifier,
     iconSize: Dp = DockIconSize,
     icon: @Composable () -> Unit
 ) {
@@ -1306,6 +1418,9 @@ private fun DockItem(
     val swipeAction = swipe?.let { stringResource(R.string.dock_swipe_open, it.label) }
     // El detector vive lo que vive el icono; así abre siempre el destino de ahora, no el de cuando empezó.
     val currentSwipe by rememberUpdatedState(swipe)
+    val currentDrag by rememberUpdatedState(drag)
+    val currentLongClick by rememberUpdatedState(onLongClick)
+    val movable = drag != null
     val lift = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val view = LocalView.current
@@ -1324,8 +1439,10 @@ private fun DockItem(
                     indication = null,
                     onClickLabel = clickLabel,
                     onClick = onClick,
-                    onLongClickLabel = longClickLabel,
-                    onLongClick = onLongClick
+                    // Con arrastre, mantener es de dockDrag: aquí dispararía en el plazo, antes de
+                    // saber si el dedo se va a mover. TalkBack la recibe en la semántica de abajo.
+                    onLongClickLabel = longClickLabel.takeUnless { movable },
+                    onLongClick = onLongClick.takeUnless { movable }
                 )
                 .then(
                     if (swipe == null) {
@@ -1387,21 +1504,43 @@ private fun DockItem(
                         }
                     }
                 )
+                .then(
+                    if (movable) {
+                        // Por dentro del deslizar: antes del plazo se retira sin consumir, así que
+                        // deslizar hacia arriba sigue siendo del detector de arriba.
+                        Modifier.dockDrag(
+                            view = view,
+                            maxLift = SwipeMaxLift,
+                            liftRatio = SWIPE_LIFT_RATIO,
+                            handler = { currentDrag },
+                            onHold = { currentLongClick() }
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
                 // Sin etiqueta visible, el nombre sigue llegando a TalkBack.
                 .semantics {
                     contentDescription = spoken
-                    // El gesto no existe para TalkBack: el destino secundario va como acción con nombre.
-                    if (swipeAction != null) {
-                        customActions =
-                            listOf(
-                                CustomAccessibilityAction(swipeAction) {
-                                    currentSwipe?.open?.invoke()
-                                    true
-                                }
-                            )
+                    if (movable) {
+                        onLongClick(longClickLabel) {
+                            currentLongClick()
+                            true
+                        }
                     }
+                    // El gesto no existe para TalkBack: el destino secundario va como acción con nombre.
+                    val swipeOpen =
+                        swipeAction?.let {
+                            CustomAccessibilityAction(it) {
+                                currentSwipe?.open?.invoke()
+                                true
+                            }
+                        }
+                    val all = listOfNotNull(swipeOpen) + actions
+                    if (all.isNotEmpty()) customActions = all
                 }
-                .padding(vertical = 4.dp),
+                .padding(vertical = 4.dp)
+                .then(layer),
         icon = icon
     )
 }

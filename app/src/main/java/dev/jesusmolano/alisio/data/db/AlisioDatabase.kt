@@ -521,6 +521,43 @@ interface HomeConfigDao {
 
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM stack_item WHERE slot = :slot")
     suspend fun nextStackPosition(slot: Int): Int
+
+    @Query("SELECT * FROM dock_slot WHERE position BETWEEN :lo AND :hi")
+    suspend fun slotsBetween(lo: Int, hi: Int): List<DockSlot>
+
+    @Query("SELECT * FROM stack_item WHERE slot BETWEEN :lo AND :hi")
+    suspend fun stackItemsBetween(lo: Int, hi: Int): List<StackItem>
+
+    @Query("DELETE FROM dock_slot WHERE position BETWEEN :lo AND :hi")
+    suspend fun clearSlotsBetween(lo: Int, hi: Int)
+
+    @Query("DELETE FROM stack_item WHERE slot BETWEEN :lo AND :hi")
+    suspend fun clearStacksBetween(lo: Int, hi: Int)
+
+    @Insert
+    suspend fun insertSlots(slots: List<DockSlot>)
+
+    @Insert
+    suspend fun insertStackItems(items: List<StackItem>)
+
+    /**
+     * Cambia de puesto los huecos según [moves] (puesto viejo → nuevo, `dockMoves`), cada uno con su
+     * pila, su icono y sus apps. Lee el tramo, lo borra y lo vuelve a escribir en una transacción: a
+     * medias, una pila quedaría sin sus apps o con las del hueco de al lado. Los huecos vacíos no
+     * tienen fila, así que viajan solos.
+     */
+    @Transaction
+    suspend fun moveSlots(moves: Map<Int, Int>) {
+        if (moves.isEmpty()) return
+        val lo = moves.keys.min()
+        val hi = moves.keys.max()
+        val slots = slotsBetween(lo, hi)
+        val items = stackItemsBetween(lo, hi)
+        clearSlotsBetween(lo, hi)
+        clearStacksBetween(lo, hi)
+        insertSlots(slots.map { it.copy(position = moves[it.position] ?: it.position) })
+        insertStackItems(items.map { it.copy(slot = moves[it.slot] ?: it.slot) })
+    }
 }
 
 @Database(

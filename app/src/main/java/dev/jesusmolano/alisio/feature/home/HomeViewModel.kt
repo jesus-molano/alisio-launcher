@@ -1215,6 +1215,12 @@ class HomeViewModel(
 
     fun clearDockSlot(position: Int) = homeConfig.clear(position)
 
+    /**
+     * Lleva el hueco [from] a [to] con lo que tenga (app, pila o nada) y corre los de en medio. Lo
+     * usan el arrastre del dock y las acciones de TalkBack. Devuelve cómo deshacerlo.
+     */
+    fun moveDockSlot(from: Int, to: Int): () -> Unit = homeConfig.move(from, to)
+
     fun reorderStack(position: Int, apps: List<AppEntry>) =
         homeConfig.reorderStack(position, apps.map { it.key.toString() })
 
