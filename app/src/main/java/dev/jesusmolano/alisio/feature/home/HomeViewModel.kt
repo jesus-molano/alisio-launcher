@@ -512,22 +512,18 @@ class HomeViewModel(
     private val bluetoothInput =
         combine(
             bluetoothAudio.connected,
-            bluetoothAudio.all,
             settings.prefs.map { it?.carDevice }.distinctUntilChanged(),
             history.bluetoothOpenings,
             forgotten.marks
-        ) { connected, all, carDevice, openings, marks ->
+        ) { connected, carDevice, openings, marks ->
             val kept =
                 openings.filter { opening ->
                     val since = marks[NowRule.BLUETOOTH.id to opening.key]
                     since == null || opening.at >= since
                 }
-            // `all` lleva la dirección; el conectado se reconoce en él por su nombre y su hora.
             val current =
                 connected?.let { audio ->
-                    val chosenCar =
-                        carDevice != null &&
-                            all.any { it.address == carDevice && it.name == audio.name && it.since == audio.since }
+                    val chosenCar = carDevice != null && audio.address == carDevice
                     if (chosenCar) audio.copy(car = true) else audio
                 }
             current to bluetoothCases(kept)
@@ -783,8 +779,16 @@ class HomeViewModel(
     private val nowClock = MutableStateFlow(0L)
     private var nowClockJob: Job? = null
 
+    // Los paquetes de música (`countsAsMusic`) en una sola consulta al sistema y fuera del hilo
+    // principal: nowComputed corre en él y no debe preguntar app por app con `isMusic`.
+    private val musicPackages =
+        appsRepository.apps
+            .map { music.musicPackages() }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.IO)
+
     private val nowComputed =
-        combine(appsRepository.apps, history.openings, nowInputs) { apps, openings, inputs ->
+        combine(appsRepository.apps, history.openings, nowInputs, musicPackages) { apps, openings, inputs, audio ->
             val generation = inputs.extras.generation
             val dockKeys = inputs.dockKeys
             val sound = inputs.music
@@ -830,12 +834,12 @@ class HomeViewModel(
                         },
                     nearby = nearbyNow(inputs.nearby, inputs.extras.placedOpenings, nowMillis, zone),
                     calls = inputs.calls,
-                    // Solo se miran las aprendidas con el dispositivo conectado: son las únicas que la
-                    // regla de Bluetooth puede proponer, y cada consulta de `isMusic` va al sistema.
+                    // Solo hacen falta las aprendidas con el dispositivo conectado: son las únicas que la
+                    // regla de Bluetooth puede proponer.
                     audioKeys =
                         inputs.bluetooth?.let { connected ->
                             inputs.bluetoothOpenings[connected.name].orEmpty().keys.filterTo(HashSet()) { key ->
-                                byKey[key]?.let { music.isMusic(it.component.packageName) } == true
+                                byKey[key]?.let { it.component.packageName in audio } == true
                             }
                         }.orEmpty(),
                     inUse =

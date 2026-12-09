@@ -139,7 +139,7 @@ class BluetoothAudio(context: Context, private val clock: Clock) {
         val link =
             links[address] ?: run {
                 val name = audioName(device) ?: return
-                Link(address, ConnectedAudio(name, clock.now(), isCar(device))).also { links[address] = it }
+                Link(address, ConnectedAudio(name, clock.now(), isCar(device), address)).also { links[address] = it }
             }
         link.profiles += profile
     }

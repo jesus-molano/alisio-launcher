@@ -24,9 +24,12 @@ class NowBluetoothAudioTest {
         bluetooth: ConnectedAudio,
         cases: Map<String, Int>,
         audioKeys: Set<String> = setOf("ytmusic"),
-        music: NowMusic? = null
+        music: NowMusic? = null,
+        feedback: Map<Pair<NowRule, String>, NowFeedback> = emptyMap(),
+        calls: List<CallRecord> = emptyList(),
+        at: Long = now
     ) = NowInput(
-        now = now,
+        now = at,
         zone = zone,
         apps = apps,
         openings = emptyMap(),
@@ -34,8 +37,19 @@ class NowBluetoothAudioTest {
         bluetooth = bluetooth,
         bluetoothOpenings = mapOf(bluetooth.name to cases),
         audioKeys = audioKeys,
-        music = music
+        music = music,
+        feedback = feedback,
+        calls = calls
     )
+
+    private val headphonesMusic =
+        NowMusic(
+            "ytmusic",
+            starts = emptyList(),
+            playing = false,
+            headphonesSince = buds.since,
+            headphones = buds.name
+        )
 
     @Test
     fun `con los cascos no se propone la mensajeria aprendida`() {
@@ -69,17 +83,34 @@ class NowBluetoothAudioTest {
 
     @Test
     fun `con la escena auriculares reanudar va antes que bluetooth`() {
-        val music =
-            NowMusic(
-                "ytmusic",
-                starts = emptyList(),
-                playing = false,
-                headphonesSince = buds.since,
-                headphones = buds.name
-            )
         assertEquals(
             NowSuggestion(NowRule.MUSIC, "ytmusic", device = "Powerbeats Pro"),
-            suggest(input(buds, mapOf("ytmusic" to 4), music = music))
+            suggest(input(buds, mapOf("ytmusic" to 4), music = headphonesMusic))
+        )
+    }
+
+    @Test
+    fun `descartar reanudar con los cascos no trae la misma app por bluetooth`() {
+        // Un descarte la oculta seis horas con cualquier regla.
+        val once = mapOf((NowRule.MUSIC to "ytmusic") to NowFeedback(1, now - minute))
+        assertNull(suggest(input(buds, mapOf("ytmusic" to 4), music = headphonesMusic, feedback = once)))
+        // Silenciada «Reanudar», pasadas las seis horas, Bluetooth tampoco la propone con otro motivo.
+        val silenced =
+            mapOf((NowRule.MUSIC to "ytmusic") to NowFeedback(DISMISSALS_TO_SILENCE, now - DISMISS_HIDE_MILLIS))
+        assertNull(suggest(input(buds, mapOf("ytmusic" to 4), music = headphonesMusic, feedback = silenced)))
+    }
+
+    @Test
+    fun `con la escena auriculares reanudar va antes que la llamada y la llamada sigue despues`() {
+        val missed = CallRecord("+34 600 11 22 33", "lookup-laura", CallKind.MISSED, now - 5 * minute)
+        assertEquals(
+            NowRule.MUSIC,
+            suggest(input(buds, emptyMap(), music = headphonesMusic, calls = listOf(missed)))?.rule
+        )
+        val later = buds.since + BLUETOOTH_SUGGEST_MILLIS
+        assertEquals(
+            NowRule.CALL_BACK,
+            suggest(input(buds, emptyMap(), music = headphonesMusic, calls = listOf(missed), at = later))?.rule
         )
     }
 }

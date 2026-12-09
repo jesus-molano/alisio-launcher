@@ -223,21 +223,25 @@ const val MUSIC_RECENT_MILLIS = HOUR_MILLIS
 /**
  * La primera regla que tenga algo que proponer; `null` si ninguna (el hueco se queda vacío). Recién
  * puestos los auriculares de la escena, «Reanudar» va antes que Bluetooth: lo que se espera es la
- * música de siempre, no la app que más se abrió con ellos.
+ * música de siempre, no la app que más se abrió con ellos. Las dos van antes que devolver la llamada
+ * porque solo duran los minutos de conectar ([BLUETOOTH_SUGGEST_MILLIS]); la llamada sigue después.
  */
 fun suggest(input: NowInput): NowSuggestion? =
     newVersion(input) ?: headphonesMusic(input) ?: bluetooth(input) ?: returnCall(input) ?: place(input)
         ?: music(input) ?: habit(input) ?: nearby(input)
 
 /** [music] solo en la ventana de recién conectados los auriculares de la escena Auriculares. */
-private fun headphonesMusic(input: NowInput): NowSuggestion? {
-    val since = input.music?.headphonesSince ?: return null
-    return if (input.now - since in 0 until BLUETOOTH_SUGGEST_MILLIS) music(input) else null
+private fun headphonesMusic(input: NowInput): NowSuggestion? = if (input.headphonesFresh()) music(input) else null
+
+/** Están puestos los auriculares de la escena Auriculares desde hace menos de [BLUETOOTH_SUGGEST_MILLIS]. */
+private fun NowInput.headphonesFresh(): Boolean {
+    val since = music?.headphonesSince ?: return false
+    return now - since in 0 until BLUETOOTH_SUGGEST_MILLIS
 }
 
 /**
- * Devolver una llamada: tras Bluetooth, que solo dura los minutos de conectar, y antes de todo lo
- * aprendido, porque es lo único urgente. Descartarla da por vista esa llamada: no vuelve hasta otra
+ * Devolver una llamada: tras Bluetooth y «Reanudar» con los auriculares, que solo duran los minutos
+ * de conectar, y antes de todo lo aprendido, porque es lo único urgente. Descartarla da por vista esa llamada: no vuelve hasta otra
  * perdida posterior de esa persona, y nunca se silencia a alguien para siempre.
  */
 private fun returnCall(input: NowInput): NowSuggestion? {
@@ -333,8 +337,7 @@ private fun music(input: NowInput): NowSuggestion? {
     if (recent.any { input.now - it in 0 until MUSIC_RECENT_MILLIS }) return null
     // Recién puestos los auriculares, lo esperable es la música: no hace falta costumbre. La misma
     // ventana que la regla de Bluetooth, para no proponerlo durante horas con ellos puestos.
-    val headphones = music.headphonesSince
-    if (headphones != null && input.now - headphones in 0 until BLUETOOTH_SUGGEST_MILLIS) {
+    if (input.headphonesFresh()) {
         return NowSuggestion(NowRule.MUSIC, key, device = music.headphones)
     }
     val days = matchingDays(starts, input)
@@ -372,7 +375,10 @@ private fun bluetooth(input: NowInput): NowSuggestion? {
                 !input.usedSince(key, connected.since) &&
                 // El coche suele poner la música él solo al conectar, sin abrir la app.
                 !input.covered(key) &&
-                !input.suppressed(NowRule.BLUETOOTH, key)
+                !input.suppressed(NowRule.BLUETOOTH, key) &&
+                // Con los auriculares de la escena, su app de música es la placa de «Reanudar»: si
+                // está silenciada, Bluetooth no la vuelve a traer con otro motivo.
+                !(key == input.music?.appKey && input.headphonesFresh() && input.suppressed(NowRule.MUSIC, key))
         }
         .maxWithOrNull(compareBy<Map.Entry<String, Int>> { it.value }.thenByDescending { it.key })
         ?.let { NowSuggestion(NowRule.BLUETOOTH, it.key, device = connected.name, evidence = it.value) }
