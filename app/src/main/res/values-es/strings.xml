@@ -208,7 +208,6 @@
     <string name="settings_font">Tipografía</string>
     <string name="font_pair">Original</string>
     <string name="font_system">Sistema</string>
-    <string name="settings_dock_labels">Nombres en el dock</string>
     <string name="settings_labels_on">Con nombres</string>
     <string name="settings_labels_off">Sin nombres</string>
     <string name="settings_search">Búsqueda</string>
@@ -499,7 +498,8 @@
         <item quantity="other">%1$d huecos</item>
     </plurals>
     <string name="settings_dock_slots_note">Los huecos que quitas guardan su app y vuelven al ampliar el dock.</string>
-    <string name="settings_dock_move_note">Para cambiar el orden, mantén un icono del dock y arrástralo.</string>
+    <string name="settings_dock_move_note">Para cambiar el orden, mantén un icono del dock y arrástralo, o mantenlo y elige Mover.</string>
+    <string name="settings_dock_off_note">Sin dock, el resto de sus opciones sale al elegir al menos un hueco.</string>
     <string name="settings_calendar">Calendario</string>
     <string name="settings_calendar_hint">Para ver tu próximo evento junto a la hora</string>
     <string name="settings_calendar_on">Tu próximo evento sale junto a la hora</string>

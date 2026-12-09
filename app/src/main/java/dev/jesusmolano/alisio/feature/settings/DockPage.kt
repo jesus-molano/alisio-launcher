@@ -49,9 +49,13 @@ internal fun DockPage(context: SettingsContext, home: HomeViewModel) {
     val access = context.access
     val allSlots by home.allSlots.collectAsStateWithLifecycle()
 
+    // Sin huecos no hay dock en la miniatura: el resto de grupos se elegiría sin ver el resultado.
+    val noDock = prefs.dockSlots == 0
     SettingsGroup(stringResource(R.string.settings_dock_group_slots), first = true) {
         DockSlotChoices(context, allSlots.orEmpty())
+        if (noDock) Note(stringResource(R.string.settings_dock_off_note))
     }
+    if (noDock) return
 
     // El orden se cambia en el propio dock: la miniatura no recibe toques y otra lista sería un
     // segundo sitio para lo mismo. Aquí solo se dice cómo.

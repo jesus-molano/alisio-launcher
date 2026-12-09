@@ -103,9 +103,6 @@ fun blockingAccess(granted: Set<Access>, use: AccessUse): Set<Access> {
     return needed - granted
 }
 
-/** Los accesos en el orden en que se enseñan: primero los que faltan, cada grupo en su orden de siempre. */
-fun accessOrder(granted: Set<Access>): List<Access> = Access.entries.sortedBy { it in granted }
-
 /**
  * Los accesos de la página Permisos en sus tres grupos, cada uno en el orden de siempre.
  *

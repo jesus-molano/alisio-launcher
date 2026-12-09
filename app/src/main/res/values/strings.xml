@@ -211,7 +211,6 @@
     <string name="font_grotesk" translatable="false">Grotesk</string>
     <string name="font_system">System</string>
     <string name="settings_dock" translatable="false">Dock</string>
-    <string name="settings_dock_labels">Names in the dock</string>
     <string name="settings_labels_on">With names</string>
     <string name="settings_labels_off">No names</string>
     <string name="settings_search">Search</string>
@@ -515,7 +514,8 @@
         <item quantity="other">%1$d slots</item>
     </plurals>
     <string name="settings_dock_slots_note">Slots you remove keep their app and come back when you add them again.</string>
-    <string name="settings_dock_move_note">To change the order, hold an icon on the dock and drag it.</string>
+    <string name="settings_dock_move_note">To change the order, hold an icon on the dock and drag it, or hold it and choose Move.</string>
+    <string name="settings_dock_off_note">With no dock, its other options appear when you choose at least one slot.</string>
     <string name="settings_calendar">Calendar</string>
     <string name="settings_calendar_hint">Needed to show your next event next to the time</string>
     <string name="settings_calendar_on">Your next event shows next to the time</string>

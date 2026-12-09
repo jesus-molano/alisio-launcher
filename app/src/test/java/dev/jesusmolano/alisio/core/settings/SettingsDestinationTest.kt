@@ -79,26 +79,6 @@ class SettingsDestinationTest {
     }
 
     @Test
-    fun `los accesos que faltan van primero y cada grupo conserva su orden`() {
-        val granted = setOf(Access.HOME_ROLE, Access.BLUETOOTH)
-        assertEquals(
-            listOf(
-                Access.CONTACTS,
-                Access.CALENDAR,
-                Access.LOCATION,
-                Access.NOTIFICATIONS,
-                Access.USAGE,
-                Access.ACCESSIBILITY,
-                Access.SYSTEM_SETTINGS,
-                Access.DO_NOT_DISTURB,
-                Access.HOME_ROLE,
-                Access.BLUETOOTH
-            ),
-            accessOrder(granted)
-        )
-    }
-
-    @Test
     fun `las caras sobre el dock piden los contactos`() {
         assertEquals(
             setOf(Access.CONTACTS),

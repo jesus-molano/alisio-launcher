@@ -712,7 +712,7 @@ class SearchViewModel(
                         "custom color", "color del día", "day color", "velo", "veil", "fondo de pantalla",
                         "wallpaper", "fondos que rotan", "rotating wallpapers", "tipografía", "letra", "fuente", "font",
                         "opacidad", "transparencia", "translúcido", "opacity", "transparency", "see-through",
-                        "barra de estado", "status bar"
+                        "barra de estado", "status bar", "tono de la noche", "night tone"
                     )
                 ),
                 AlisioPage(
@@ -747,6 +747,7 @@ class SearchViewModel(
                     R.string.settings_dock,
                     listOf(
                         "dock", "huecos del dock", "dock slots", "orden del dock", "reorder dock",
+                        "mover", "move", "reordenar", "reorder",
                         "nombres en el dock", "dock labels", "puntos", "no leído", "unread", "dots",
                         "deslizar sobre el dock", "swipe on the dock"
                     )
@@ -789,7 +790,10 @@ class SearchViewModel(
                 AlisioPage(
                     SettingsDestination.PAUSE,
                     R.string.settings_pause,
-                    listOf("pausa", "pause", "esperar", "delay", "apps con pausa", "veces hoy", "times today")
+                    listOf(
+                        "pausa", "pause", "esperar", "delay", "apps con pausa", "veces hoy", "times today",
+                        "uso de hoy", "today's use", "today’s use"
+                    )
                 ),
                 AlisioPage(
                     SettingsDestination.PERMISSIONS,
@@ -808,7 +812,7 @@ class SearchViewModel(
                     listOf(
                         "escenas", "scenes", "coche", "car", "modo coche", "car mode", "dock del coche", "car dock",
                         "conducir", "driving", "noche", "night", "calma", "calm", "modo noche", "night mode",
-                        "auriculares", "cascos", "headphones", "earbuds"
+                        "auriculares", "cascos", "headphones", "earbuds", "tono de la noche", "night tone"
                     )
                 )
             )
