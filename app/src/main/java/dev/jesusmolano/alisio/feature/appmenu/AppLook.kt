@@ -93,12 +93,15 @@ class AppLook(
 )
 
 /**
- * El grupo «Aspecto» del Interior de app: el icono y el nombre (cada uno abre su paso en la misma
- * hoja) y ocultar la app. Un secundario dice lo que no se ve a simple vista: de dónde sale el icono,
- * el nombre original y qué hace ocultarla.
+ * El grupo «Personalizar» del Interior de app: el icono, el nombre y la isla, cada uno abre su paso
+ * en la misma hoja. Un secundario dice lo que no se ve a simple vista: de dónde sale el icono, el
+ * nombre original y la isla en la que está.
+ *
+ * @param zone `null` mientras Zonas no ha cargado; con una sola isla posible no hay nada que elegir
+ *   y tampoco sale la fila.
  */
 @Composable
-internal fun LookRows(app: AppEntry, onIcon: () -> Unit, onName: () -> Unit, onHide: (Boolean) -> Unit) {
+internal fun LookRows(app: AppEntry, onIcon: () -> Unit, onName: () -> Unit, zone: ZoneMove?, onZone: () -> Unit) {
     SectionLabel(stringResource(R.string.appmenu_look))
     ItemRow(
         title = AnnotatedString(stringResource(R.string.icon_title)),
@@ -122,6 +125,23 @@ internal fun LookRows(app: AppEntry, onIcon: () -> Unit, onName: () -> Unit, onH
         trailing = stringResource(R.string.settings_change),
         onClick = onName
     )
+    if (zone != null && zone.choices.size > 1) {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.appmenu_zone)),
+            leadingIcon = R.drawable.ic_zones,
+            subtitle = zone.choices.firstOrNull { it.id == zone.current }?.name,
+            trailing = stringResource(R.string.settings_change),
+            onClick = onZone
+        )
+    }
+}
+
+/**
+ * Ocultar la app: va en la zona de quitar del Interior y no en «Personalizar», porque la saca de
+ * Zonas, del índice y de Recientes; no cambia cómo se ve. El secundario lo dice cuando está oculta.
+ */
+@Composable
+internal fun HideRow(app: AppEntry, onHide: (Boolean) -> Unit) {
     ItemRow(
         title = AnnotatedString(stringResource(R.string.hide_title)),
         leadingIcon = R.drawable.ic_visibility_off,

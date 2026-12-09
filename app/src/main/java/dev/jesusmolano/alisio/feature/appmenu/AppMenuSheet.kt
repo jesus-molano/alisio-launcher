@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +34,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -48,8 +47,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -67,7 +68,6 @@ import dev.jesusmolano.alisio.data.apps.ShortcutEntry
 import dev.jesusmolano.alisio.data.home.SwipeTarget
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
-import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.PillTextField
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
@@ -90,8 +90,21 @@ private val SlotRowInset = 12.dp - (AlisioTokens.MinTouch - AlisioTokens.IconSlo
 /** Lo que el Interior de app necesita saber del uso de hoy y cómo pedirlo. */
 class AppUsage(val granted: Boolean, val today: suspend () -> Long?, val onGrant: () -> Unit)
 
-/** Lo que se puede hacer con el hueco del dock que ocupa la app; es lo mismo que ofrece su hoja. */
-class SlotActions(val onChangeApp: () -> Unit, val onMakeStack: () -> Unit, val onClear: () -> Unit)
+/**
+ * Lo que se puede hacer con el hueco del dock que ocupa la app; es lo que ofrece su hoja y, además,
+ * moverlo sin arrastrar.
+ *
+ * @param position el hueco de la app, desde 0.
+ * @param move los huecos a los que llevarla; `null` con un solo hueco, donde no hay orden que cambiar.
+ *   Su `onPlace` mueve el hueco como el arrastre del dock y cierra la hoja.
+ */
+class SlotActions(
+    val position: Int,
+    val move: DockPlacement?,
+    val onChangeApp: () -> Unit,
+    val onMakeStack: () -> Unit,
+    val onClear: () -> Unit
+)
 
 /**
  * «Poner en el dock»: los huecos del dock en miniatura, para llevar a uno la app de la hoja.
@@ -119,10 +132,10 @@ class ZoneChoice(val id: ZoneId, val name: String)
 class ZoneMove(val current: ZoneId, val choices: List<ZoneChoice>, val onMove: (ZoneId) -> Unit)
 
 /**
- * Interior de app (§5.6, §6): la hoja que sale al mantener pulsada una app del dock, de una pila,
- * de Zonas o de la barra. Enseña su uso de hoy, abre sus accesos directos, elige a dónde lleva
- * deslizar hacia arriba sobre su icono, la cambia de isla y deja a mano la ficha del sistema y,
- * según de dónde salga, las acciones de su hueco del dock o los huecos donde ponerla.
+ * Interior de app (§5.6, §6, DISENO §6.5): la hoja que sale al mantener pulsada una app del dock, de
+ * una pila, de Zonas o de la barra. Enseña su uso de hoy y abre sus accesos directos; según de dónde
+ * salga, ofrece su hueco del dock (gesto, mover, cambiar, pila) o los huecos donde ponerla; después
+ * personaliza icono, nombre e isla, y al final, aparte, lo que la quita: ocultar, vaciar, desinstalar.
  *
  * @param shortcuts todos los accesos directos conocidos: los de [app] se listan, y cualquiera puede
  *   elegirse como destino.
@@ -133,8 +146,9 @@ class ZoneMove(val current: ZoneId, val choices: List<ZoneChoice>, val onMove: (
  * @param onGrantHomeRole pide ser la app de inicio; con valor, falta ese rol y sin él el sistema no
  *   da los accesos directos de ninguna app.
  * @param zones `null` mientras Zonas no ha cargado: entonces no se ofrece cambiar de isla.
+ *   Elegir isla es un paso de la hoja: la app se mueve al tocarla y se vuelve a lo principal.
  * @param shortcutIcon carga el icono propio de un acceso directo; `null` si no tiene.
- * @param look cambia el icono y el nombre de la app y la oculta; cada uno es un paso de la hoja.
+ * @param look cambia el icono y el nombre de la app (cada uno, un paso de la hoja) y la oculta.
  * @param onUnpin quita un acceso fijado a Alisio; `null` si desde aquí no se ofrece.
  * @param onUninstall pide al sistema desinstalar la app; `null` si no se puede (del sistema u otro perfil).
  */
@@ -187,6 +201,25 @@ fun AppMenuSheet(
 
             MenuStep.NAME -> NameStep(app, look, onDone = onDismiss, onBack = back)
 
+            // El paso solo se abre con su fila, que no sale sin hueco ni destinos; si desaparecen con
+            // la hoja abierta (el dock cambia), se vuelve a lo principal.
+            MenuStep.MOVE -> {
+                val move = slot?.move
+                if (move != null) MoveStep(move, onBack = back) else LaunchedEffect(Unit) { back() }
+            }
+
+            MenuStep.ZONE -> {
+                val zone = zones
+                if (zone != null) {
+                    ZoneStep(zone, onPick = {
+                        if (it != zone.current) zone.onMove(it)
+                        back()
+                    }, onBack = back)
+                } else {
+                    LaunchedEffect(Unit) { back() }
+                }
+            }
+
             MenuStep.MAIN -> MainStep(
                 app, usage, onAppInfo, onGrantHomeRole, own, icons, onOpenShortcut, onUnpin, gesturesEnabled, target,
                 zones, dock, slot, look, onUninstall, onStep = { step = it }
@@ -196,10 +229,12 @@ fun AppMenuSheet(
 }
 
 /** Los pasos de la hoja: lo principal, o uno de sus segundos pasos. */
-private enum class MenuStep { MAIN, TARGET, ICON, NAME }
+private enum class MenuStep { MAIN, TARGET, ICON, NAME, MOVE, ZONE }
 
-/** Lo principal del Interior: cabecera, accesos directos, gesto, aspecto, isla y dock. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Lo principal del Interior, con tres etiquetas como mucho: cabecera; «Accesos directos»; «En el
+ * dock» o «Poner en el dock»; «Personalizar»; y, sin etiqueta, la zona de quitar y Desinstalar.
+ */
 @Composable
 private fun MainStep(
     app: AppEntry,
@@ -228,9 +263,11 @@ private fun MainStep(
         Header(app, usage, onAppInfo)
         if (onGrantHomeRole != null) {
             SectionLabel(stringResource(R.string.appmenu_shortcuts))
+            // El secundario dice por qué se pide: sin el rol, el sistema no da accesos directos.
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.settings_home_role)),
                 leadingIcon = R.drawable.ic_home,
+                subtitle = stringResource(R.string.appmenu_home_role_hint),
                 trailing = stringResource(R.string.settings_allow),
                 onClick = onGrantHomeRole
             )
@@ -259,43 +296,12 @@ private fun MainStep(
                 )
             }
         }
-        // Una sola fila no forma grupo: va sin etiqueta, y su título dice el gesto. El aire
-        // la separa de los accesos directos, para que no se lea como uno más.
-        if (gesturesEnabled) {
-            Spacer(Modifier.height(AlisioTokens.GroupGap - AlisioTokens.LabelGap))
-            TargetRow(target, icons, onClick = { onStep(MenuStep.TARGET) })
-        }
-        LookRows(
-            app = app,
-            onIcon = { onStep(MenuStep.ICON) },
-            onName = { onStep(MenuStep.NAME) },
-            onHide = { look.onHide(app, it) }
-        )
-        // Con una sola isla posible no hay nada que elegir.
-        if (zones != null && zones.choices.size > 1) {
-            SectionLabel(stringResource(R.string.appmenu_zone))
-            // La isla actual va marcada; tocar otra mueve la app y la marca pasa a ella. En
-            // varias líneas si no caben: una fila con desplazamiento escondería la última.
-            FlowRow(
-                Modifier.padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                zones.choices.forEach { choice ->
-                    val current = choice.id == zones.current
-                    Chip(
-                        label = choice.name,
-                        selected = current,
-                        onClick = { if (!current) zones.onMove(choice.id) }
-                    )
-                }
-            }
-        }
-        if (dock != null) {
-            SectionLabel(stringResource(R.string.appmenu_dock))
-            DockSlots(dock)
-        }
+        // Lo que se busca al mantener un icono del dock va antes que el aspecto. El gesto solo existe
+        // en apps sueltas del dock, así que va en su grupo.
         if (slot != null) {
-            SectionLabel(stringResource(R.string.appmenu_slot))
+            SectionLabel(stringResource(R.string.appmenu_in_dock))
+            if (gesturesEnabled) TargetRow(target, icons, onClick = { onStep(MenuStep.TARGET) })
+            slot.move?.let { move -> MoveRow(slot.position, move, onClick = { onStep(MenuStep.MOVE) }) }
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.appmenu_change_app)),
                 leadingIcon = R.drawable.ic_swap_horiz,
@@ -306,8 +312,22 @@ private fun MainStep(
                 leadingIcon = R.drawable.ic_stacks,
                 onClick = slot.onMakeStack
             )
-            // Lo que borra va lo último y aparte; se puede deshacer.
-            Spacer(Modifier.height(AlisioTokens.GroupGap))
+        }
+        if (dock != null) {
+            SectionLabel(stringResource(R.string.appmenu_dock))
+            DockSlots(dock)
+        }
+        LookRows(
+            app = app,
+            onIcon = { onStep(MenuStep.ICON) },
+            onName = { onStep(MenuStep.NAME) },
+            zone = zones,
+            onZone = { onStep(MenuStep.ZONE) }
+        )
+        // La zona de quitar, sin etiqueta y aparte: ocultar y vaciar el hueco se pueden deshacer.
+        Spacer(Modifier.height(AlisioTokens.GroupGap))
+        HideRow(app, onHide = { look.onHide(app, it) })
+        if (slot != null) {
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.picker_clear)),
                 leadingIcon = R.drawable.ic_close,
@@ -541,6 +561,66 @@ private fun DockSlots(dock: DockPlacement) {
                     .semantics { contentDescription = description },
                 contentAlignment = Alignment.Center
             ) { dock.icon(position, AlisioTokens.IconSlot) }
+        }
+    }
+}
+
+/**
+ * «Mover»: dónde está la app en el dock y el paso para llevarla a otro hueco sin arrastrar. TalkBack
+ * ofrece además moverla un hueco a cada lado, sin abrir el paso; en los extremos falta la que no cabe.
+ */
+@Composable
+private fun MoveRow(position: Int, move: DockPlacement, onClick: () -> Unit) {
+    val left = stringResource(R.string.dock_move_left)
+    val right = stringResource(R.string.dock_move_right)
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.appmenu_dock_move)),
+        leadingIcon = R.drawable.ic_drag_indicator,
+        subtitle = stringResource(R.string.appmenu_dock_position, position + 1, move.slots),
+        trailing = stringResource(R.string.settings_change),
+        onClick = onClick,
+        modifier =
+            Modifier.semantics {
+                customActions =
+                    listOfNotNull(
+                        CustomAccessibilityAction(left) {
+                            move.onPlace(position - 1)
+                            true
+                        }.takeIf { position > 0 },
+                        CustomAccessibilityAction(right) {
+                            move.onPlace(position + 1)
+                            true
+                        }.takeIf { position < move.slots - 1 }
+                    )
+            }
+    )
+}
+
+/** El paso «Mover en el dock»: los huecos en miniatura; el de la app va marcado y tocar otro la lleva allí. */
+@Composable
+private fun ColumnScope.MoveStep(move: DockPlacement, onBack: () -> Unit) {
+    SheetTitle(stringResource(R.string.appmenu_dock_move_title), onBack = onBack)
+    Box(Modifier.padding(horizontal = AlisioTokens.Outset)) { DockSlots(move) }
+    Spacer(Modifier.height(24.dp))
+}
+
+/** El paso «Isla»: una fila por isla, la actual marcada; tocar otra mueve la app allí. */
+@Composable
+private fun ColumnScope.ZoneStep(zones: ZoneMove, onPick: (ZoneId) -> Unit, onBack: () -> Unit) {
+    SheetTitle(stringResource(R.string.appmenu_zone), onBack = onBack)
+    Column(
+        Modifier
+            .weight(1f, fill = false)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = AlisioTokens.Outset)
+            .padding(bottom = 16.dp)
+    ) {
+        zones.choices.forEach { choice ->
+            ItemRow(
+                title = AnnotatedString(choice.name),
+                selected = choice.id == zones.current,
+                onClick = { onPick(choice.id) }
+            )
         }
     }
 }

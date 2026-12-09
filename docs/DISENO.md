@@ -344,11 +344,17 @@ Gestos, sin cambio: deslizar arriba o tocar la píldora abre la barra; pellizcar
 ### 6.5 Interior de app (hoja)
 
 - **Cabecera:** icono de 56 dp en el filo; nombre en `headlineSmall`; debajo, el uso de hoy en `bodyMedium` `TextSecondary`, o `TextAction` «Ver el uso de hoy» si falta el acceso; a la derecha, `RoundIconButton(ic_info)` «Información de la app».
-- **«Accesos directos»:** filas con su icono de 44 dp. Sin el rol de inicio, una sola fila `ic_home` «Aplicación de inicio» con acción «Permitir».
-- **Fila única, sin etiqueta:** `ic_swipe_up`, título «Al deslizar hacia arriba», secundario con el destino (o «Sin destino»), y acción «Elegir» o «Cambiar». El selector se abre en la misma hoja con `AppPicker` (grupo fijo: accesos directos de la app; y «Sin destino»). Solo en apps del dock.
-- **«Isla»:** chips de elección en `FlowRow`.
-- **«Hueco del dock»** (si se abrió desde el dock): fila `ic_swap_horiz` «Cambiar la app», fila `ic_stacks` «Convertir en pila» y, separada `GroupGap`, fila `ic_remove` «Dejar vacío» en `TextSecondary` con `UndoBar`.
-- **«Poner en el dock»** (si se abrió desde Zonas, la barra o una pila): los seis huecos en miniatura (iconos de 44 dp, sin nombre) en una fila; un toque sustituye ese hueco, con `UndoBar`.
+- Como mucho tres etiquetas: «Accesos directos», «En el dock» o «Poner en el dock», y «Personalizar». Cada segundo paso ocupa la misma hoja con `SheetTitle` y volver; nunca una hoja sobre otra.
+- **«Accesos directos»:** hasta seis filas con su icono de 44 dp; las fijadas con «Añadir a inicio» llevan `RoundIconButton(ic_close)` «Quitar … de fijados», con `UndoBar`. Sin el rol de inicio, una sola fila `ic_home` «Aplicación de inicio», secundario «Para ver sus accesos directos» y acción «Permitir».
+- **«En el dock»** (solo si se abrió desde un hueco), en este orden:
+  1. `ic_swipe_up` «Al deslizar hacia arriba», secundario con el destino (o «Sin destino»), acción «Elegir» o «Cambiar»; abre el paso `TargetPicker` (accesos de la app, apps y «Quitar el destino»). Solo con los gestos del dock encendidos.
+  2. `ic_drag_indicator` «Mover», secundario «Posición 3 de 6», acción «Cambiar»; solo con más de un hueco. Abre el paso «Mover en el dock»: los huecos en miniatura, el propio con `selectedTile` y sin acción; tocar otro mueve el hueco como el arrastre (`moveDockSlot`), cierra la hoja y saca `UndoBar` «WhatsApp, movida a la posición 3». TalkBack: la fila tiene las acciones «Mover a la izquierda» y «Mover a la derecha» (no en los extremos).
+  3. `ic_swap_horiz` «Cambiar la app».
+  4. `ic_stacks` «Convertir en pila».
+- **«Poner en el dock»** (si se abrió desde Zonas, la barra o una pila): los huecos en miniatura (iconos de 44 dp, sin nombre) en una fila; un toque sustituye ese hueco (o mete la app en la pila), con `UndoBar`.
+- Las miniaturas de los dos casos se leen en TalkBack «Posición 3: WhatsApp».
+- **«Personalizar»:** «Icono» (el icono actual, secundario con su origen, «Cambiar»), `ic_edit` «Nombre» (secundario con el original si está renombrada, «Cambiar») y `ic_zones` «Isla» (secundario con la isla actual, «Cambiar»; abre el paso «Isla», una `ItemRow(selected)` por isla; tocar otra la mueve y vuelve). «Isla» no sale con una sola isla posible ni antes de cargar Zonas.
+- **Zona de quitar**, sin etiqueta y separada `GroupGap`: `ic_visibility_off` «Ocultar la app» con interruptor (secundario con qué hace cuando está oculta) y, si se abrió desde un hueco, `ic_close` «Dejar vacío» en `TextSecondary`. Los dos con `UndoBar`; volver a mostrar pide la huella con el candado de ocultas.
 - **«Desinstalar»**, lo último y separado `GroupGap`: fila `ic_delete` en `TextSecondary` con el secundario «El teléfono te pedirá confirmarlo». Abre el diálogo del sistema; no hay `UndoBar`. En una app del sistema actualizada dice «Desinstalar actualizaciones». No sale en apps del sistema sin actualizar ni en las de otro perfil.
 
 ### 6.6 Pausa

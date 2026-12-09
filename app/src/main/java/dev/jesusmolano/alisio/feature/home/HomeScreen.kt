@@ -1107,6 +1107,30 @@ fun HomeScreen(
                 slot =
                     position?.let {
                         SlotActions(
+                            position = position,
+                            // Con un solo hueco no hay orden; con el arrastre del dock comparte moveSlot y su deshacer.
+                            move =
+                                if (dock.size > 1) {
+                                    DockPlacement(
+                                        slots = dock.size,
+                                        holds = { slot -> slot == position },
+                                        description = { slot ->
+                                            stringResource(
+                                                R.string.appmenu_dock_slot_at,
+                                                slot + 1,
+                                                dockSlotName(dock[slot])
+                                            )
+                                        },
+                                        icon = { slot, size -> DockSlotIcon(dock[slot], size) },
+                                        onPlace = { slot ->
+                                            // Se cierra para que se vea la barra de deshacer, que dice el puesto nuevo.
+                                            appMenu = null
+                                            moveSlot(position, slot)
+                                        }
+                                    )
+                                } else {
+                                    null
+                                },
                             onChangeApp = {
                                 appMenu = null
                                 editing = position
@@ -1129,7 +1153,9 @@ fun HomeScreen(
                         DockPlacement(
                             slots = dock.size,
                             holds = { slot -> dock[slot].holds(app) },
-                            description = { slot -> dockSlotName(dock[slot]) },
+                            description = { slot ->
+                                stringResource(R.string.appmenu_dock_slot_at, slot + 1, dockSlotName(dock[slot]))
+                            },
                             icon = { slot, size -> DockSlotIcon(dock[slot], size) },
                             onPlace = { slot ->
                                 // La hoja se cierra: el dock no se ve desde Zonas ni desde la barra, y

@@ -1133,6 +1133,12 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 - **Sin exclusión del gesto atrás** de entrada (el presupuesto del borde derecho ya lo gasta Trazo). Si One UI roba el arrastre que empieza en el primer o el último hueco, excluir solo el hueco 0 y apuntarlo aquí.
 - **Por probar en el S26 (release):** mover una app, una pila y un hueco vacío, y deshacer; mantener y soltar abre la hoja; deslizar arriba antes del plazo abre el destino; pellizcar durante el arrastre; gesto atrás desde los huecos de los bordes; atrás o recientes a mitad de arrastre; con 7 u 8 huecos; con «Quitar animaciones»; TalkBack mover a izquierda y derecha.
 
+**Interior de app reorganizado** (9 de diciembre de 2026).
+
+- **Orden.** Tres etiquetas como mucho (DISENO §6.5): «Accesos directos»; «En el dock» (gesto, Mover, Cambiar la app, Convertir en pila) o «Poner en el dock»; «Personalizar» (icono, nombre, isla). Aparte, sin etiqueta, Ocultar y Dejar vacío; Desinstalar lo último. Ocultar sale de «Personalizar» (`HideRow` en `AppLook.kt`): quita la app de varios sitios, no cambia cómo se ve. La isla deja los chips y es una fila que abre el paso `ZoneStep`. Sin el rol de inicio, la fila dice «Para ver sus accesos directos».
+- **Mover sin arrastrar.** `SlotActions` lleva `position` y `move` (`DockPlacement`, `null` con un hueco). El paso `MoveStep` reutiliza `DockSlots`; tocar un hueco llama a `moveSlot` del Inicio, el mismo del arrastre y de TalkBack (`moveDockSlot` con su deshacer), y cierra la hoja. Las acciones de TalkBack de la fila Mover también. Si el paso se queda sin datos con la hoja abierta, vuelve a lo principal con un `LaunchedEffect` (no en la composición). Las miniaturas, también las de «Poner en el dock», se leen «Posición 3: WhatsApp». Se borra `appmenu_slot`; `appmenu_move` sigue en Zonas.
+- **Por probar en el S26:** los tres orígenes (hueco, pila o barra, Zonas) y que ninguna hoja pasa de tres etiquetas; Mover a otro hueco y deshacer; TalkBack: navegar por encabezados, acciones de la fila Mover y lectura de las miniaturas; letra a 1,3 con la hoja larga; ocultar y volver a mostrar con el candado (pide la huella); cambiar de isla desde el paso.
+
 ## 12. Referencias
 
 - [LauncherApps](https://developer.android.com/reference/android/content/pm/LauncherApps): quién puede leer los accesos directos de otras apps.

@@ -78,7 +78,12 @@
     <string name="appmenu_uninstall_updates">Desinstalar actualizaciones</string>
     <string name="appmenu_uninstall_hint">El teléfono te pedirá confirmarlo</string>
     <string name="appmenu_uninstall_failed">No se ha podido desinstalar %1$s</string>
-    <string name="appmenu_slot">Hueco del dock</string>
+    <string name="appmenu_in_dock">En el dock</string>
+    <string name="appmenu_home_role_hint">Para ver sus accesos directos</string>
+    <string name="appmenu_dock_move">Mover</string>
+    <string name="appmenu_dock_move_title">Mover en el dock</string>
+    <string name="appmenu_dock_position">Posición %1$d de %2$d</string>
+    <string name="appmenu_dock_slot_at">Posición %1$d: %2$s</string>
     <string name="appmenu_dock">Poner en el dock</string>
     <string name="appmenu_change_app">Cambiar la app</string>
     <string name="settings_dock_gestures">Deslizar sobre el dock</string>

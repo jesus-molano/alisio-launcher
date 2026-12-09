@@ -79,7 +79,12 @@
     <string name="appmenu_uninstall_updates">Uninstall updates</string>
     <string name="appmenu_uninstall_hint">Your phone will ask you to confirm</string>
     <string name="appmenu_uninstall_failed">Couldn\'t uninstall %1$s</string>
-    <string name="appmenu_slot">Dock slot</string>
+    <string name="appmenu_in_dock">In the dock</string>
+    <string name="appmenu_home_role_hint">To see its shortcuts</string>
+    <string name="appmenu_dock_move">Move</string>
+    <string name="appmenu_dock_move_title">Move in the dock</string>
+    <string name="appmenu_dock_position">Position %1$d of %2$d</string>
+    <string name="appmenu_dock_slot_at">Position %1$d: %2$s</string>
     <string name="appmenu_dock">Put in the dock</string>
     <string name="appmenu_change_app">Change app</string>
     <string name="settings_dock_gestures">Swipe up on the dock</string>
