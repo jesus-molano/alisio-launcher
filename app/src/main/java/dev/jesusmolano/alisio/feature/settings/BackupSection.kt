@@ -18,7 +18,6 @@ import dev.jesusmolano.alisio.feature.search.openPlayStoreApp
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
-import dev.jesusmolano.alisio.ui.components.SectionLabel
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
@@ -37,10 +36,12 @@ class BackupResult(val missing: List<Pair<String, String>>, val undo: () -> Unit
  */
 class BackupActions(val save: () -> Unit, val load: () -> Unit)
 
-/** Al pie de la portada: la copia no es de ninguna sección. Cargar sustituye toda la configuración. */
+/**
+ * Guardar y cargar la copia, en el grupo Alisio de la portada: no es de ninguna sección. Sin etiqueta
+ * propia: la pone el grupo. Cargar sustituye toda la configuración.
+ */
 @Composable
 internal fun BackupRows(actions: BackupActions) {
-    SectionLabel(stringResource(R.string.backup_title))
     ItemRow(
         title = AnnotatedString(stringResource(R.string.backup_save)),
         leadingIcon = R.drawable.ic_download,

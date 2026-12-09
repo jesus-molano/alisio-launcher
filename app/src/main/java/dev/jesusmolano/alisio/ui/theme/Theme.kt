@@ -155,6 +155,15 @@ object AlisioTokens {
     /** Aire después de una etiqueta de sección. */
     val LabelGap = 8.dp
 
+    /**
+     * Aire antes de cada grupo de una página de ajustes: más que [GroupGap], porque allí los grupos son
+     * cortos y muchos, y sin tarjetas ni divisores (§4.1) solo el aire los separa.
+     */
+    val SettingsGroupGap = 36.dp
+
+    /** Aire antes de una sub-etiqueta, dentro de un grupo: menos que entre grupos. */
+    val SubGroupGap = 16.dp
+
     /** Bajo un título de pantalla. */
     val TitleGap = 24.dp
 
@@ -247,6 +256,22 @@ object AlisioTokens {
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 color = TextSecondary
+            )
+
+    /**
+     * Sub-etiqueta: el nombre de un control dentro de un grupo («Grosor», «Tono de la noche»). Mismo
+     * tamaño que [SectionLabel] pero en Medium y en [Text]: pesa menos que la etiqueta del grupo, que
+     * además lleva más aire, y se distingue del texto de ayuda (`Note`), que es gris y Regular.
+     */
+    val SubLabel: TextStyle
+        @Composable @ReadOnlyComposable
+        get() =
+            TextStyle(
+                fontFamily = LocalAlisioFonts.current.text,
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = Text
             )
 
     /** Nombre bajo un icono: dock, Zonas, Trazo y teselas. */

@@ -140,7 +140,6 @@
     <string name="player_next">Next track</string>
     <string name="player_hide">Pause and hide player</string>
     <string name="player_subtitle" translatable="false">%1$s · %2$s</string>
-    <string name="settings_notifications">Notifications</string>
     <string name="settings_notification_access">Notification access</string>
     <string name="settings_notification_access_hint">Needed for the player and the unread dots</string>
     <string name="settings_notification_access_on">Alisio only counts them, it never reads them</string>
@@ -201,7 +200,7 @@
     <string name="settings_dim_light">Light</string>
     <string name="settings_dim_medium">Medium</string>
     <string name="settings_dim_strong">Strong</string>
-    <string name="settings_plate_opacity">Bar, Now and player</string>
+    <string name="settings_plate_opacity">Transparency</string>
     <string name="settings_plate_solid">Solid</string>
     <string name="settings_plate_medium">Medium</string>
     <string name="settings_plate_low">See-through</string>
@@ -223,8 +222,35 @@
     <string name="settings_change">Change</string>
     <string name="settings_section_people">People</string>
     <string name="settings_section_wallpaper">Wallpaper</string>
-    <string name="settings_section_color">Colour</string>
     <string name="settings_section_display">Screen</string>
+    <string name="settings_group_home_screen">Home screen</string>
+    <string name="settings_group_features">Features</string>
+    <string name="settings_group_apps">Apps</string>
+    <string name="settings_section_now">Now</string>
+    <string name="settings_section_now_inputs">What it takes into account</string>
+    <string name="settings_section_silenced">Silenced suggestions</string>
+    <string name="settings_section_on_home">On Home</string>
+    <string name="settings_section_accessibility_gestures">With the accessibility service</string>
+    <string name="settings_section_on_open">On open</string>
+    <string name="settings_section_search_out">Search elsewhere</string>
+    <string name="settings_section_answers">Answers</string>
+    <string name="settings_section_lock">Lock</string>
+    <string name="settings_access_needed">Needed</string>
+    <string name="settings_access_missing">Not granted</string>
+    <string name="settings_access_granted">Granted</string>
+    <string name="settings_dock_group_slots">Slots</string>
+    <string name="settings_dock_group_order">Order</string>
+    <string name="settings_dock_group_names">Names</string>
+    <string name="settings_dock_group_swipe">Swipe up</string>
+    <string name="settings_summary_dots">Dots</string>
+    <string name="settings_summary_swipe">Swipe</string>
+    <plurals name="settings_summary_glance">
+        <item quantity="one">%1$d piece</item>
+        <item quantity="other">%1$d pieces</item>
+    </plurals>
+    <string name="settings_night_hours">Hours</string>
+    <string name="settings_plate_opacity_hint">How much of the wallpaper shows through the bar, Now and the player.</string>
+    <string name="settings_wallpaper_rotating">Changes by itself every day: see Rotating wallpapers, below.</string>
     <string name="settings_contacts">Contacts</string>
     <string name="settings_contacts_on">People show up in search</string>
     <string name="settings_photos_on">Photo</string>
@@ -557,7 +583,7 @@
 
     <!-- La pausa que cuenta (docs/IDEAS.md §2.4). -->
     <string name="pause_today_time">Today, time no. %1$d</string>
-    <string name="settings_pause_stats">Under the title</string>
+    <string name="settings_pause_stats">Today’s use</string>
     <string name="settings_pause_stats_off">Pause only</string>
     <string name="settings_pause_stats_on">With today’s use</string>
 
@@ -590,7 +616,6 @@
     <string name="app_suspended">Paused by Digital Wellbeing</string>
 
     <!-- Alisio en un archivo (docs/IDEAS.md, A16). -->
-    <string name="backup_title">Settings backup</string>
     <string name="backup_save">Save to a file</string>
     <string name="backup_load">Load from a file</string>
     <string name="backup_load_hint">Replaces the current settings. You can undo it.</string>
@@ -710,7 +735,6 @@
     <string name="settings_section_notes">Notes</string>
     <string name="settings_favorites_count">%1$d of %2$d</string>
     <string name="settings_favorite_remove">Remove %1$s</string>
-    <string name="settings_needs_contacts">Contacts access is missing</string>
     <string name="undo_favorite_removed">Removed from the search bar</string>
     <string name="favorite_open">Contact</string>
     <string name="favorite_channels">See their channels</string>

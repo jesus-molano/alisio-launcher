@@ -136,7 +136,6 @@
     <string name="player_pause">Pausar</string>
     <string name="player_next">Pista siguiente</string>
     <string name="player_hide">Pausar y ocultar reproductor</string>
-    <string name="settings_notifications">Notificaciones</string>
     <string name="settings_notification_access">Acceso a notificaciones</string>
     <string name="settings_notification_access_hint">Hace falta para el reproductor y los puntos de no leído</string>
     <string name="settings_notification_access_on">Alisio solo las cuenta, nunca las lee</string>
@@ -201,7 +200,7 @@
     <string name="settings_dim_light">Poco</string>
     <string name="settings_dim_medium">Medio</string>
     <string name="settings_dim_strong">Mucho</string>
-    <string name="settings_plate_opacity">Barra, Ahora y reproductor</string>
+    <string name="settings_plate_opacity">Transparencia</string>
     <string name="settings_plate_solid">Opacas</string>
     <string name="settings_plate_medium">Medias</string>
     <string name="settings_plate_low">Translúcidas</string>
@@ -220,8 +219,36 @@
     <string name="settings_change">Cambiar</string>
     <string name="settings_section_people">Personas</string>
     <string name="settings_section_wallpaper">Fondo</string>
-    <string name="settings_section_color">Color</string>
     <string name="settings_section_display">Pantalla</string>
+    <string name="settings_group_home_screen">Pantalla de inicio</string>
+    <string name="settings_group_features">Funciones</string>
+    <string name="settings_group_apps">Apps</string>
+    <string name="settings_section_now">Ahora</string>
+    <string name="settings_section_now_inputs">Qué tiene en cuenta</string>
+    <string name="settings_section_silenced">Sugerencias silenciadas</string>
+    <string name="settings_section_on_home">En el Inicio</string>
+    <string name="settings_section_accessibility_gestures">Con el servicio de accesibilidad</string>
+    <string name="settings_section_on_open">Al abrir</string>
+    <string name="settings_section_search_out">Buscar fuera</string>
+    <string name="settings_section_answers">Respuestas</string>
+    <string name="settings_section_lock">Candado</string>
+    <string name="settings_access_needed">Hace falta</string>
+    <string name="settings_access_missing">Sin conceder</string>
+    <string name="settings_access_granted">Concedidos</string>
+    <string name="settings_dock_group_slots">Huecos</string>
+    <string name="settings_dock_group_order">Orden</string>
+    <string name="settings_dock_group_names">Nombres</string>
+    <string name="settings_dock_group_swipe">Deslizar hacia arriba</string>
+    <string name="settings_summary_dots">Puntos</string>
+    <string name="settings_summary_swipe">Deslizar</string>
+    <plurals name="settings_summary_glance">
+        <item quantity="one">%1$d pieza</item>
+        <item quantity="many">%1$d piezas</item>
+        <item quantity="other">%1$d piezas</item>
+    </plurals>
+    <string name="settings_night_hours">Horas</string>
+    <string name="settings_plate_opacity_hint">Cuánto fondo dejan ver la barra, Ahora y el reproductor.</string>
+    <string name="settings_wallpaper_rotating">Cambia solo cada día: mira Fondos que rotan, más abajo.</string>
     <string name="settings_contacts">Contactos</string>
     <string name="settings_contacts_on">Las personas salen en la búsqueda</string>
     <string name="settings_photos_on">Foto</string>
@@ -540,7 +567,7 @@
 
     <!-- La pausa que cuenta (docs/IDEAS.md §2.4). -->
     <string name="pause_today_time">%1$d.ª vez hoy</string>
-    <string name="settings_pause_stats">Bajo el título</string>
+    <string name="settings_pause_stats">Uso de hoy</string>
     <string name="settings_pause_stats_off">Solo la pausa</string>
     <string name="settings_pause_stats_on">Con el uso de hoy</string>
 
@@ -575,7 +602,6 @@
     <string name="app_suspended">En pausa por Bienestar digital</string>
 
     <!-- Alisio en un archivo (docs/IDEAS.md, A16). -->
-    <string name="backup_title">Copia de la configuración</string>
     <string name="backup_save">Guardar en un archivo</string>
     <string name="backup_load">Cargar de un archivo</string>
     <string name="backup_load_hint">Sustituye la configuración de ahora. Se puede deshacer.</string>
@@ -695,7 +721,6 @@
     <string name="settings_section_notes">Notas</string>
     <string name="settings_favorites_count">%1$d de %2$d</string>
     <string name="settings_favorite_remove">Quitar a %1$s</string>
-    <string name="settings_needs_contacts">Falta el acceso a los contactos</string>
     <string name="undo_favorite_removed">Quitada de la barra</string>
     <string name="favorite_open">Contactar</string>
     <string name="favorite_channels">Ver sus canales</string>

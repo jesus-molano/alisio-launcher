@@ -42,7 +42,6 @@ import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
-import dev.jesusmolano.alisio.ui.components.SectionLabel
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
@@ -73,77 +72,60 @@ internal fun PausePage(context: SettingsContext, onPreviewPause: (AppEntry) -> U
     val candidates =
         remember(pausable, picking) { pausedFirst(pausable, prefs.pausedApps) { it.component.packageName } }
 
-    Note(stringResource(R.string.settings_pause_hint))
-    AppGrid(Modifier.padding(top = 8.dp)) {
-        paused.forEach { app ->
-            AppTile(
-                label = app.label,
-                description = stringResource(R.string.settings_pause_remove, app.label),
-                interaction =
-                    Modifier.clickable(role = Role.Button) {
-                        val packageName = app.component.packageName
-                        settings.togglePauseFor(packageName)
-                        undo.show(resources.getString(R.string.undo_pause_removed, app.label)) {
-                            settings.addPauseFor(packageName)
-                        }
-                    }
-            ) {
-                Box(Modifier.size(AlisioTokens.DockIconSize)) {
-                    AppIcon(app.icon, AlisioTokens.DockIconSize)
-                    RemoveBadge(Modifier.align(Alignment.TopEnd))
-                }
+    SettingsGroup(stringResource(R.string.settings_pause_apps), first = true) {
+        PausedApps(paused, onPick = { picking = true }) { app ->
+            val packageName = app.component.packageName
+            settings.togglePauseFor(packageName)
+            undo.show(resources.getString(R.string.undo_pause_removed, app.label)) {
+                settings.addPauseFor(packageName)
             }
         }
-        val add = stringResource(R.string.settings_pause_add)
-        AppTile(
-            label = add,
-            description = stringResource(R.string.settings_pause_apps),
-            interaction = Modifier.clickable(role = Role.Button) { picking = true }
-        ) { VectorTileIcon(R.drawable.ic_add) }
     }
 
     if (paused.isNotEmpty()) {
-        SectionLabel(stringResource(R.string.settings_pause_duration))
-        Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PAUSE_SECONDS.forEach { seconds ->
-                Chip(
-                    label = stringResource(R.string.pause_seconds_short, seconds),
-                    selected = prefs.pauseSeconds == seconds,
-                    onClick = { settings.setPauseSeconds(seconds) },
-                    modifier = Modifier.padding(end = 8.dp)
+        SettingsGroup(stringResource(R.string.settings_pause_duration)) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PAUSE_SECONDS.forEach { seconds ->
+                    Chip(
+                        label = stringResource(R.string.pause_seconds_short, seconds),
+                        selected = prefs.pauseSeconds == seconds,
+                        onClick = { settings.setPauseSeconds(seconds) },
+                        modifier = Modifier.padding(end = 8.dp)
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                // Con la duración elegida al lado: se toca y se ve lo que durará.
+                RoundIconButton(
+                    R.drawable.ic_play,
+                    stringResource(R.string.settings_pause_preview),
+                    AlisioTokens.Text,
+                    onClick = { onPreviewPause(paused.first()) },
+                    container = AlisioTokens.Fill
                 )
             }
-            Spacer(Modifier.weight(1f))
-            // Con la duración elegida al lado: se toca y se ve lo que durará.
-            RoundIconButton(
-                R.drawable.ic_play,
-                stringResource(R.string.settings_pause_preview),
-                AlisioTokens.Text,
-                onClick = { onPreviewPause(paused.first()) },
-                container = AlisioTokens.Fill
-            )
         }
 
         // Con o sin el dato de hoy bajo el título (docs/IDEAS.md §2.4): se elige viéndolo, y «Ver la
         // pausa» lo enseña con el uso real de la app. Sin acceso a uso no hay dato que poner.
-        SectionLabel(stringResource(R.string.settings_pause_stats))
-        if (!context.access.usage) RequirementRow(R.string.settings_needs_usage, context.access.onUsage)
-        val sample = paused.first().label
-        ChoiceRow(count = 2) { tile ->
-            listOf(false, true).forEach { stats ->
-                PreviewChoice(
-                    label = stringResource(
-                        if (stats) R.string.settings_pause_stats_on else R.string.settings_pause_stats_off
-                    ),
-                    selected = prefs.pauseStats == stats,
-                    onClick = { settings.setPauseStats(stats) },
-                    enabled = !stats || context.access.usage,
-                    previewHeight = PauseSampleHeight,
-                    modifier = tile
-                ) { PauseSample(sample, stats) }
+        SettingsGroup(stringResource(R.string.settings_pause_stats)) {
+            if (!context.access.usage) RequirementRow(R.string.settings_needs_usage, context.access.onUsage)
+            val sample = paused.first().label
+            ChoiceRow(count = 2) { tile ->
+                listOf(false, true).forEach { stats ->
+                    PreviewChoice(
+                        label = stringResource(
+                            if (stats) R.string.settings_pause_stats_on else R.string.settings_pause_stats_off
+                        ),
+                        selected = prefs.pauseStats == stats,
+                        onClick = { settings.setPauseStats(stats) },
+                        enabled = !stats || context.access.usage,
+                        previewHeight = PauseSampleHeight,
+                        modifier = tile
+                    ) { PauseSample(sample, stats) }
+                }
             }
         }
     }
@@ -161,6 +143,36 @@ internal fun PausePage(context: SettingsContext, onPreviewPause: (AppEntry) -> U
             onDismiss = { picking = false },
             multiple = true
         )
+    }
+}
+
+/**
+ * Las apps con pausa, cada una con su insignia de quitar, y la tesela que añade otras.
+ *
+ * @param onRemove le quita la pausa a esa app (quien llama ofrece deshacerlo).
+ */
+@Composable
+private fun PausedApps(paused: List<AppEntry>, onPick: () -> Unit, onRemove: (AppEntry) -> Unit) {
+    Note(stringResource(R.string.settings_pause_hint))
+    AppGrid(Modifier.padding(top = 8.dp)) {
+        paused.forEach { app ->
+            AppTile(
+                label = app.label,
+                description = stringResource(R.string.settings_pause_remove, app.label),
+                interaction = Modifier.clickable(role = Role.Button) { onRemove(app) }
+            ) {
+                Box(Modifier.size(AlisioTokens.DockIconSize)) {
+                    AppIcon(app.icon, AlisioTokens.DockIconSize)
+                    RemoveBadge(Modifier.align(Alignment.TopEnd))
+                }
+            }
+        }
+        val add = stringResource(R.string.settings_pause_add)
+        AppTile(
+            label = add,
+            description = stringResource(R.string.settings_pause_apps),
+            interaction = Modifier.clickable(role = Role.Button, onClick = onPick)
+        ) { VectorTileIcon(R.drawable.ic_add) }
     }
 }
 

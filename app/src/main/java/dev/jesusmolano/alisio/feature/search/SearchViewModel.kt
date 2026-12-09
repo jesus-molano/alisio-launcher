@@ -701,7 +701,7 @@ class SearchViewModel(
                     R.string.settings_title,
                     listOf(
                         "ajustes de alisio", "alisio settings", "launcher", "configuración", "preferences",
-                        "copia", "backup", "exportar", "importar", "export", "import"
+                        "copia", "backup", "exportar", "importar", "export", "import", "bienvenida", "welcome"
                     )
                 ),
                 AlisioPage(
@@ -711,7 +711,8 @@ class SearchViewModel(
                         "aspecto", "apariencia", "look", "appearance", "acento", "accent", "color propio",
                         "custom color", "color del día", "day color", "velo", "veil", "fondo de pantalla",
                         "wallpaper", "fondos que rotan", "rotating wallpapers", "tipografía", "letra", "fuente", "font",
-                        "opacidad", "transparencia", "translúcido", "opacity", "transparency", "see-through"
+                        "opacidad", "transparencia", "translúcido", "opacity", "transparency", "see-through",
+                        "barra de estado", "status bar"
                     )
                 ),
                 AlisioPage(
@@ -720,8 +721,7 @@ class SearchViewModel(
                     listOf(
                         "iconos", "icons", "estilo de iconos", "icon style", "monocromo", "monochrome",
                         "paquete de iconos", "icon pack", "iconos vivos", "live icons", "icono propio", "custom icon",
-                        "cambiar icono", "change icon", "nombres en el dock", "dock labels", "nombres en zonas",
-                        "zones labels", "nombres", "labels",
+                        "cambiar icono", "change icon",
                         // Forma de los iconos (E12).
                         "forma de los iconos", "icon shape", "forma", "shape", "redondeada", "rounded",
                         "suave", "squircle", "círculo", "circle", "redondos", "round icons"
@@ -731,13 +731,24 @@ class SearchViewModel(
                     SettingsDestination.HOME,
                     R.string.settings_home,
                     listOf(
-                        "inicio", "home screen", "dock", "huecos del dock", "dock slots", "hora", "reloj",
+                        "inicio", "home screen", "hora", "reloj",
                         "clock", "formato de la hora", "time format", "12 h", "24 h", "junto a la hora",
                         "next to the time", "alarma", "batería", "battery", "tiempo", "weather", "salida del sol",
                         "puesta del sol", "sunrise", "sunset", "evento", "event", "uso del teléfono", "screen time",
                         "notas", "notes", "sugerencia", "ahora", "suggestion", "en curso", "reproductor", "player",
-                        "puntos", "no leído", "unread", "dots", "personas en la barra", "favoritos", "favorites",
-                        "bluetooth"
+                        "bluetooth", "apps de cada sitio", "apps for this place", "sitios cercanos",
+                        "places nearby", "devolver llamadas", "return calls",
+                        // Sin «música» suelta: esta página saldría al buscar una canción o una app de música.
+                        "app de música", "music app"
+                    )
+                ),
+                AlisioPage(
+                    SettingsDestination.DOCK,
+                    R.string.settings_dock,
+                    listOf(
+                        "dock", "huecos del dock", "dock slots", "orden del dock", "reorder dock",
+                        "nombres en el dock", "dock labels", "puntos", "no leído", "unread", "dots",
+                        "deslizar sobre el dock", "swipe on the dock"
                     )
                 ),
                 AlisioPage(
@@ -745,7 +756,7 @@ class SearchViewModel(
                     R.string.settings_gestures,
                     listOf(
                         "gestos", "gestures", "índice de letras", "letter index", "trazo", "trace",
-                        "dibujar la inicial", "draw the initial", "deslizar sobre el dock", "swipe on the dock",
+                        "dibujar la inicial", "draw the initial",
                         "deslizar", "swipe", "pellizcar", "pinch", "dos toques", "double tap", "bloquear", "lock",
                         "bajar las notificaciones", "pull down notifications"
                     )
@@ -756,6 +767,7 @@ class SearchViewModel(
                     listOf(
                         "búsqueda", "barra", "search", "asistente", "assistant", "búsqueda web", "web search",
                         "portapapeles", "clipboard", "personas", "people", "fotos de contacto", "contact photos",
+                        "personas en la barra", "favoritos", "favorites",
                         "órdenes", "commands", "órdenes del teléfono", "phone commands",
                         "crear evento", "create event", "recordatorio", "reminder", "lenguaje natural",
                         "natural language", "alarma con nombre", "alarm label", "respuestas rápidas",
@@ -769,6 +781,7 @@ class SearchViewModel(
                     R.string.settings_islands,
                     listOf(
                         "islas propias", "nueva isla", "your islands", "new island", "ajustes de zonas",
+                        "nombres en zonas", "zones labels",
                         "apps ocultas", "hidden apps", "ocultar apps", "hide apps",
                         "huella", "fingerprint", "candado", "app lock"
                     )

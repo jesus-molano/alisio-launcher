@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dibujo propio: tres iconos en fila sobre una barra, el dock del Inicio. Va en la portada de los
+     ajustes y en la barra (página Dock); su nombre lo pone el título de la fila. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4,11h4v4H4V11zM10,11h4v4h-4V11zM16,11h4v4h-4V11zM3,18h18v2H3V18z" />
+</vector>

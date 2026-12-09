@@ -76,21 +76,50 @@ private val CalmFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSatu
  * separadores. TalkBack la trata como encabezado, para saltar de grupo en grupo.
  *
  * @param first la primera de una pantalla o de una hoja no lleva el aire de separación de grupos.
+ * @param gap el aire de separación: [AlisioTokens.GroupGap] o, en los ajustes, `SettingsGroupGap`.
  */
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier, first: Boolean = false) {
+fun SectionLabel(text: String, modifier: Modifier = Modifier, first: Boolean = false, gap: Dp = AlisioTokens.GroupGap) {
     Text(
         text = text,
         style = AlisioTokens.SectionLabel,
-        maxLines = 1,
+        // Dos líneas: con la letra del sistema al máximo, títulos como «Con el servicio de
+        // accesibilidad» no caben en una y cortados no se entienden.
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier =
             modifier
                 .padding(
                     start = RowInset,
                     end = RowInset,
-                    top = if (first) 0.dp else AlisioTokens.GroupGap,
+                    top = if (first) 0.dp else gap,
                     bottom = AlisioTokens.LabelGap
+                )
+                .semantics { heading() }
+    )
+}
+
+/**
+ * Sub-etiqueta dentro de un grupo (docs/DISENO.md §4.2): el nombre del control que la sigue, como
+ * «Grosor» bajo «Hora». Pesa menos que [SectionLabel] y no es texto de ayuda ([Note]). También es
+ * encabezado para TalkBack.
+ *
+ * @param first justo bajo la etiqueta del grupo, sin el aire de separación.
+ */
+@Composable
+fun SubLabel(text: String, modifier: Modifier = Modifier, first: Boolean = false) {
+    Text(
+        text = text,
+        style = AlisioTokens.SubLabel,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier =
+            modifier
+                .padding(
+                    start = RowInset,
+                    end = RowInset,
+                    top = if (first) 0.dp else AlisioTokens.SubGroupGap,
+                    bottom = 4.dp
                 )
                 .semantics { heading() }
     )

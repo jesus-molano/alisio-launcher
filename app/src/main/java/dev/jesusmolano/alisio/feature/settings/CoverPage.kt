@@ -22,8 +22,10 @@ import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.settings.Access
 import dev.jesusmolano.alisio.core.settings.AccessUse
+import dev.jesusmolano.alisio.core.settings.CoverGroup
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.settings.blockingAccess
+import dev.jesusmolano.alisio.core.settings.coverSections
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
@@ -51,8 +53,9 @@ internal fun FontChoice.label(): Int = when (this) {
 }
 
 /**
- * La portada: una fila por sección, con lo elegido en ella como resumen. Permisos va la última, salvo
- * que falte un acceso que algo encendido necesita: entonces es lo primero que hay que ver.
+ * La portada: una fila por sección, con lo elegido en ella como resumen, en grupos ([coverSections]).
+ * Permisos va en el grupo Alisio, salvo que falte un acceso que algo encendido necesita: entonces va
+ * sola arriba del todo, porque es lo primero que hay que ver.
  */
 @Composable
 internal fun CoverPage(
@@ -62,39 +65,39 @@ internal fun CoverPage(
     onNavigate: (SettingsDestination) -> Unit
 ) {
     val blocked = context.blockingAccess().isNotEmpty()
-    val sections =
-        listOf(
-            SettingsDestination.LOOK,
-            SettingsDestination.ICONS,
-            SettingsDestination.HOME,
-            SettingsDestination.SCENES,
-            SettingsDestination.GESTURES,
-            SettingsDestination.SEARCH,
-            SettingsDestination.ZONES,
-            SettingsDestination.PAUSE
-        )
-    val pages =
-        if (blocked) {
-            listOf(SettingsDestination.PERMISSIONS) + sections
-        } else {
-            sections + SettingsDestination.PERMISSIONS
+    coverSections(blocked).forEachIndexed { index, section ->
+        SettingsGroup(section.group?.let { stringResource(it.title()) }, first = index == 0) {
+            section.pages.forEach { page ->
+                ItemRow(
+                    title = AnnotatedString(stringResource(page.title())),
+                    leadingIcon = page.icon(),
+                    subtitle = summary(page, context, zones),
+                    onClick = { onNavigate(page) }
+                )
+            }
+            if (section.group == CoverGroup.ALISIO) {
+                BackupRows(backup)
+                ItemRow(
+                    title = AnnotatedString(stringResource(R.string.settings_replay_welcome)),
+                    leadingIcon = R.drawable.ic_restart,
+                    // Al dejar de estar vista, MainActivity enseña la bienvenida en lugar de todo lo demás.
+                    onClick = { context.settings.replayWelcome() }
+                )
+            }
         }
-    pages.forEach { page ->
-        ItemRow(
-            title = AnnotatedString(stringResource(page.title())),
-            leadingIcon = page.icon(),
-            subtitle = summary(page, context, zones),
-            onClick = { onNavigate(page) }
-        )
     }
-    BackupRows(backup)
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_replay_welcome)),
-        leadingIcon = R.drawable.ic_restart,
-        // Al dejar de estar vista, MainActivity enseña la bienvenida en lugar de todo lo demás.
-        onClick = { context.settings.replayWelcome() }
-    )
-    Credits()
+    // Sin título, separado del grupo Alisio solo por el aire: no es un ajuste.
+    SettingsGroup(null) {
+        Credits()
+    }
+}
+
+@StringRes
+private fun CoverGroup.title(): Int = when (this) {
+    CoverGroup.HOME_SCREEN -> R.string.settings_group_home_screen
+    CoverGroup.FEATURES -> R.string.settings_group_features
+    CoverGroup.APPS -> R.string.settings_group_apps
+    CoverGroup.ALISIO -> R.string.app_name
 }
 
 /**
@@ -132,8 +135,11 @@ private const val KOFI_URL = "https://ko-fi.com/jesusmolano"
 // Nombre propio: igual en todos los idiomas.
 private const val KOFI_NAME = "Ko-fi"
 
-/** Los accesos que faltan y que algo encendido necesita (ver [blockingAccess]). */
-private fun SettingsContext.blockingAccess(): Set<Access> = blockingAccess(
+/**
+ * Los accesos que faltan y que algo encendido necesita (ver [blockingAccess]). Lo usan la portada,
+ * para subir Permisos y su resumen, y la página Permisos, para su grupo «Hace falta».
+ */
+internal fun SettingsContext.blockingAccess(): Set<Access> = blockingAccess(
     access.granted,
     AccessUse(
         player = prefs.playerEnabled,
@@ -162,6 +168,7 @@ internal fun SettingsDestination.icon(): Int = when (this) {
     SettingsDestination.LOOK -> R.drawable.ic_palette
     SettingsDestination.ICONS -> R.drawable.ic_apps
     SettingsDestination.HOME -> R.drawable.ic_home
+    SettingsDestination.DOCK -> R.drawable.ic_dock
     SettingsDestination.GESTURES -> R.drawable.ic_gesture
     SettingsDestination.SEARCH -> R.drawable.ic_search
     SettingsDestination.ZONES -> R.drawable.ic_zones
@@ -226,25 +233,35 @@ private fun summary(page: SettingsDestination, context: SettingsContext, zones: 
             ).joinToString(separator)
         }
 
-        SettingsDestination.HOME -> {
-            // Sin acceso a notificaciones no hay reproductor ni puntos, estén como estén sus opciones.
-            val notified = context.access.notifications
-            val dock =
-                if (prefs.dockSlots == 0) {
-                    stringResource(R.string.settings_summary_no_dock)
-                } else {
-                    pluralStringResource(R.plurals.settings_summary_dock, prefs.dockSlots, prefs.dockSlots)
-                }
-            (
-                listOf(dock) +
-                    listOfNotNull(
-                        stringResource(R.string.settings_now).takeIf { prefs.nowEnabled },
-                        stringResource(R.string.settings_section_notes).takeIf { prefs.homeNotes },
-                        stringResource(R.string.settings_player).takeIf { prefs.playerEnabled && notified },
-                        stringResource(R.string.settings_unread).takeIf { prefs.unreadDots && notified }
-                    )
-                ).take(SUMMARY_ITEMS).joinToString(separator)
-        }
+        SettingsDestination.HOME ->
+            listOfNotNull(
+                stringResource(R.string.settings_now).takeIf { prefs.nowEnabled },
+                pluralStringResource(R.plurals.settings_summary_glance, prefs.glance.size, prefs.glance.size)
+                    .takeIf { prefs.glance.isNotEmpty() },
+                stringResource(R.string.settings_section_notes).takeIf { prefs.homeNotes },
+                // Sin acceso a notificaciones no hay reproductor, esté como esté su opción.
+                stringResource(R.string.settings_player).takeIf { prefs.playerEnabled && context.access.notifications }
+            ).take(SUMMARY_ITEMS)
+                .ifEmpty { listOf(stringResource(R.string.settings_clock)) }
+                .joinToString(separator)
+
+        SettingsDestination.DOCK ->
+            if (prefs.dockSlots == 0) {
+                // Sin dock, lo demás de la página no se ve en ningún sitio.
+                stringResource(R.string.settings_summary_no_dock)
+            } else {
+                (
+                    listOf(pluralStringResource(R.plurals.settings_summary_dock, prefs.dockSlots, prefs.dockSlots)) +
+                        listOfNotNull(
+                            stringResource(R.string.settings_dock_group_names).takeIf { prefs.dockLabels },
+                            // Sin acceso a notificaciones no hay puntos, esté como esté su opción.
+                            stringResource(R.string.settings_summary_dots).takeIf {
+                                prefs.unreadDots && context.access.notifications
+                            },
+                            stringResource(R.string.settings_summary_swipe).takeIf { prefs.dockGestures }
+                        )
+                    ).take(SUMMARY_ITEMS).joinToString(separator)
+            }
 
         SettingsDestination.GESTURES -> {
             // Los dos gestos del servicio no hacen nada sin él: no se cuentan.
@@ -252,7 +269,6 @@ private fun summary(page: SettingsDestination, context: SettingsContext, zones: 
             listOfNotNull(
                 stringResource(R.string.settings_draw_initial).takeIf { prefs.drawInitial },
                 stringResource(R.string.settings_summary_pinch).takeIf { prefs.zonesPinch },
-                stringResource(R.string.settings_dock_gestures).takeIf { prefs.dockGestures },
                 stringResource(R.string.settings_summary_double_tap).takeIf { prefs.lockDoubleTap && served },
                 stringResource(R.string.settings_notifications_swipe).takeIf { prefs.notificationsSwipe && served }
             ).take(SUMMARY_ITEMS)

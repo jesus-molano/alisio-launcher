@@ -34,6 +34,7 @@ import dev.jesusmolano.alisio.core.search.SearchOutputs
 import dev.jesusmolano.alisio.core.search.SearchRecents
 import dev.jesusmolano.alisio.core.search.visibleOutputs
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
+import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
 import dev.jesusmolano.alisio.feature.search.appLabel
 import dev.jesusmolano.alisio.feature.search.webSearchApps
@@ -43,7 +44,7 @@ import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
-import dev.jesusmolano.alisio.ui.components.SectionLabel
+import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 private val PhotoPreviewSize = 56.dp
@@ -65,13 +66,14 @@ internal val KNOWN_ASSISTANTS =
     )
 
 /**
- * Búsqueda: a quién pregunta la barra, con qué busca en la web, qué mira del portapapeles y cómo
- * enseña a las personas.
+ * Búsqueda: qué enseña la barra al abrirla, a quién pregunta y con qué busca en la web, qué mira del
+ * portapapeles, cómo enseña a las personas y qué órdenes y respuestas entiende.
  *
  * @param contacts la agenda: de ella sale la foto real de la tesela «Foto».
+ * @param home las personas de la agenda y sus fotos, para las caras de la barra.
  */
 @Composable
-internal fun SearchPage(context: SettingsContext, contacts: ContactsRepository) {
+internal fun SearchPage(context: SettingsContext, contacts: ContactsRepository, home: HomeViewModel) {
     val android = LocalContext.current
     val prefs = context.prefs
     val settings = context.settings
@@ -82,87 +84,106 @@ internal fun SearchPage(context: SettingsContext, contacts: ContactsRepository) 
     var picking by remember { mutableStateOf<SearchChoice?>(null) }
     val assistantName = remember(prefs.assistantPackage) { android.appLabel(prefs.assistantPackage) }
 
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_assistant)),
-        icon = iconByPackage[prefs.assistantPackage],
-        leadingIcon = R.drawable.ic_help,
-        subtitle = assistantName ?: stringResource(R.string.settings_assistant_missing),
-        subtitleLines = 2,
-        trailing = stringResource(R.string.settings_change),
-        onClick = { picking = SearchChoice.ASSISTANT }
-    )
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_web_search)),
-        icon = prefs.webSearchPackage?.let(iconByPackage::get),
-        leadingIcon = R.drawable.ic_search,
-        subtitle =
-            prefs.webSearchPackage?.let { android.appLabel(it) }
-                ?: stringResource(R.string.settings_web_search_system),
-        trailing = stringResource(R.string.settings_change),
-        onClick = { picking = SearchChoice.WEB_SEARCH }
-    )
-    Note(
-        if (assistantName != null) {
-            stringResource(R.string.settings_search_outputs, assistantName)
-        } else {
-            stringResource(R.string.settings_search_outputs_no_assistant)
+    // Lo que se ve al abrir la barra, que es lo que se usa a diario, va primero.
+    SettingsGroup(stringResource(R.string.settings_section_on_open), first = true) {
+        SubLabel(stringResource(R.string.settings_search_keyboard), first = true)
+        KeyboardChoices(prefs.searchKeyboardOnOpen) { show ->
+            if (show != prefs.searchKeyboardOnOpen) settings.toggleSearchKeyboardOnOpen()
         }
-    )
-    OutputsChoices(prefs.searchOutputs, settings::setSearchOutputs)
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_clipboard)),
-        leadingIcon = R.drawable.ic_paste,
-        // Encendido, lo que importa saber es el aviso del sistema, que es por lo que se apagaría.
-        subtitle =
-            stringResource(
-                if (prefs.clipboardActions) R.string.settings_clipboard_on else R.string.settings_clipboard_hint
-            ),
-        subtitleLines = 2,
-        checked = prefs.clipboardActions,
-        onClick = { settings.toggleClipboardActions() }
-    )
-    ClipboardPreview()
-
-    SectionLabel(stringResource(R.string.settings_search_recents))
-    RecentsChoices(prefs.searchRecents, settings::setSearchRecents)
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_recents_skip_dock)),
-        leadingIcon = R.drawable.ic_home,
-        subtitle = stringResource(R.string.settings_recents_skip_dock_hint),
-        subtitleLines = 2,
-        checked = prefs.recentsSkipDock,
-        // Sin apps en Recientes no hay nada que saltar.
-        enabled = prefs.searchRecents.showsApps,
-        onClick = { settings.toggleRecentsSkipDock() }
-    )
-    Note(stringResource(R.string.settings_search_keyboard))
-    KeyboardChoices(prefs.searchKeyboardOnOpen) { show ->
-        if (show != prefs.searchKeyboardOnOpen) settings.toggleSearchKeyboardOnOpen()
-    }
-
-    SectionLabel(stringResource(R.string.settings_section_people))
-    if (!access.contacts) {
+        SubLabel(stringResource(R.string.settings_search_recents))
+        RecentsChoices(prefs.searchRecents, settings::setSearchRecents)
         ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_contacts)),
-            leadingIcon = R.drawable.ic_contacts,
-            subtitle = stringResource(R.string.people_allow_hint),
+            title = AnnotatedString(stringResource(R.string.settings_recents_skip_dock)),
+            leadingIcon = R.drawable.ic_home,
+            subtitle = stringResource(R.string.settings_recents_skip_dock_hint),
             subtitleLines = 2,
-            trailing = stringResource(R.string.settings_allow),
-            onClick = access.onContacts
+            checked = prefs.recentsSkipDock,
+            // Sin apps en Recientes no hay nada que saltar.
+            enabled = prefs.searchRecents.showsApps,
+            onClick = { settings.toggleRecentsSkipDock() }
         )
     }
-    ContactPhotoChoices(
-        photos = prefs.contactPhotos,
-        enabled = access.contacts,
-        contacts = contacts,
-        onToggle = { settings.toggleContactPhotos() }
-    )
 
-    SectionLabel(stringResource(R.string.settings_section_commands))
-    PhoneCommandsOption(context)
-    AgendaOption(context)
-    InlineAnswersOption(context)
-    MusicSearchOption(context)
+    // A dónde sale la barra cuando lo escrito no es de Alisio.
+    SettingsGroup(stringResource(R.string.settings_section_search_out)) {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_assistant)),
+            icon = iconByPackage[prefs.assistantPackage],
+            leadingIcon = R.drawable.ic_help,
+            subtitle = assistantName ?: stringResource(R.string.settings_assistant_missing),
+            subtitleLines = 2,
+            trailing = stringResource(R.string.settings_change),
+            onClick = { picking = SearchChoice.ASSISTANT }
+        )
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_web_search)),
+            icon = prefs.webSearchPackage?.let(iconByPackage::get),
+            leadingIcon = R.drawable.ic_search,
+            subtitle =
+                prefs.webSearchPackage?.let { android.appLabel(it) }
+                    ?: stringResource(R.string.settings_web_search_system),
+            trailing = stringResource(R.string.settings_change),
+            onClick = { picking = SearchChoice.WEB_SEARCH }
+        )
+        Note(
+            if (assistantName != null) {
+                stringResource(R.string.settings_search_outputs, assistantName)
+            } else {
+                stringResource(R.string.settings_search_outputs_no_assistant)
+            }
+        )
+        OutputsChoices(prefs.searchOutputs, settings::setSearchOutputs)
+    }
+
+    // Una sola función (el interruptor y su muestra): sin etiqueta (docs/DISENO.md §4.2).
+    SettingsGroup(null) {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_clipboard)),
+            leadingIcon = R.drawable.ic_paste,
+            // Encendido, lo que importa saber es el aviso del sistema, que es por lo que se apagaría.
+            subtitle =
+                stringResource(
+                    if (prefs.clipboardActions) R.string.settings_clipboard_on else R.string.settings_clipboard_hint
+                ),
+            subtitleLines = 2,
+            checked = prefs.clipboardActions,
+            onClick = { settings.toggleClipboardActions() }
+        )
+        ClipboardPreview()
+    }
+
+    SettingsGroup(stringResource(R.string.settings_section_people)) {
+        // Va primero porque las dos opciones de debajo dependen de ella.
+        if (!access.contacts) {
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.settings_contacts)),
+                leadingIcon = R.drawable.ic_contacts,
+                subtitle = stringResource(R.string.people_allow_hint),
+                subtitleLines = 2,
+                trailing = stringResource(R.string.settings_allow),
+                onClick = access.onContacts
+            )
+        }
+        ContactPhotoChoices(
+            photos = prefs.contactPhotos,
+            enabled = access.contacts,
+            contacts = contacts,
+            onToggle = { settings.toggleContactPhotos() }
+        )
+        SubLabel(stringResource(R.string.settings_favorites))
+        FavoritesOptions(context, home)
+    }
+
+    SettingsGroup(stringResource(R.string.settings_section_commands)) {
+        PhoneCommandsOption(context)
+        AgendaOption(context)
+        MusicSearchOption(context)
+    }
+
+    // Al final: Cambio de divisas, dentro de las respuestas, es lo único de la barra que usa la red.
+    SettingsGroup(stringResource(R.string.settings_section_answers)) {
+        InlineAnswersOption(context)
+    }
 
     when (picking) {
         SearchChoice.ASSISTANT -> {

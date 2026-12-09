@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,8 +56,8 @@ import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PillTextField
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
-import dev.jesusmolano.alisio.ui.components.SectionLabel
 import dev.jesusmolano.alisio.ui.components.SheetTitle
+import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.clockAutoSize
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.rememberNow
@@ -94,7 +93,7 @@ internal fun ClockChoices(context: SettingsContext) {
     val now = rememberNow()
     val clock = AlisioTokens.Clock.copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
     // Cada tesela de grosor dibuja la hora de ahora en ese peso, al tamaño mayor: así se nota la diferencia.
-    Note(stringResource(R.string.settings_clock_weight))
+    SubLabel(stringResource(R.string.settings_clock_weight), first = true)
     ChoiceRow(ClockWeight.entries.size) { tile ->
         ClockWeight.entries.forEach { weight ->
             PreviewChoice(
@@ -117,8 +116,7 @@ internal fun ClockChoices(context: SettingsContext) {
             }
         }
     }
-    Spacer(Modifier.height(AlisioTokens.LabelGap * 2))
-    Note(stringResource(R.string.settings_clock_size))
+    SubLabel(stringResource(R.string.settings_clock_size))
     ChoiceRow(ClockSize.entries.size) { tile ->
         ClockSize.entries.forEach { size ->
             PreviewChoice(
@@ -137,9 +135,7 @@ internal fun ClockChoices(context: SettingsContext) {
             }
         }
     }
-    // Aire entre las dos filas de teselas: la nota es del grupo de abajo, no del de arriba.
-    Spacer(Modifier.height(AlisioTokens.LabelGap * 2))
-    Note(stringResource(R.string.settings_clock_format))
+    SubLabel(stringResource(R.string.settings_clock_format))
     val afternoon = remember { ZonedDateTime.now().withHour(FORMAT_SAMPLE_HOUR).withMinute(FORMAT_SAMPLE_MINUTE) }
     ChoiceRow(ClockFormat.entries.size) { tile ->
         ClockFormat.entries.forEach { format ->
@@ -218,9 +214,6 @@ internal fun DockSlotChoices(context: SettingsContext, all: List<DockSlot>) {
         }
     }
     Note(stringResource(R.string.settings_dock_slots_note))
-    // El orden se cambia en el propio dock: la miniatura no recibe toques y otra lista sería un
-    // segundo sitio para lo mismo.
-    Note(stringResource(R.string.settings_dock_move_note))
 }
 
 /** Cómo se presenta cada pieza en los ajustes: su nombre y su dibujo. */
@@ -241,9 +234,12 @@ private fun GlanceItem.info(): GlanceInfo = when (this) {
  * cada una; las apagadas después. Cada fila dice lo que su pieza enseña ahora mismo, y la miniatura
  * de arriba la pone en su sitio al encenderla. Si a una pieza encendida le falta un permiso, la
  * primera fila del grupo lo pide.
+ *
+ * @param askNotifications pinta la fila que pide el acceso a notificaciones si la pieza de música lo
+ *   necesita. Inicio pinta esa fila una sola vez, en el primer grupo que la necesita ([HomePage]).
  */
 @Composable
-internal fun GlanceChoices(context: SettingsContext, home: HomeViewModel) {
+internal fun GlanceChoices(context: SettingsContext, home: HomeViewModel, askNotifications: Boolean) {
     val prefs = context.prefs
     val access = context.access
     val data by home.glance.collectAsStateWithLifecycle()
@@ -270,7 +266,7 @@ internal fun GlanceChoices(context: SettingsContext, home: HomeViewModel) {
         RequirementRow(R.string.settings_needs_usage, access.onUsage)
     }
     // Sin el acceso, Alisio no sabe si algo suena y la pieza sale también con la música puesta.
-    if (GlanceItem.MUSIC in prefs.glance && !access.notifications) {
+    if (askNotifications && GlanceItem.MUSIC in prefs.glance && !access.notifications) {
         RequirementRow(R.string.settings_needs_notifications, access.onNotifications)
     }
 
@@ -303,29 +299,28 @@ internal fun GlanceChoices(context: SettingsContext, home: HomeViewModel) {
         )
     }
 
+    // Las opciones de cada pieza, como sub-etiquetas del mismo grupo: solo con la pieza encendida.
     if (GlanceItem.BATTERY in prefs.glance) {
-        SectionLabel(stringResource(R.string.settings_glance_battery))
+        SubLabel(stringResource(R.string.settings_glance_battery))
         BatteryChoices(context)
     }
     if (GlanceItem.WEATHER in prefs.glance || GlanceItem.SUN in prefs.glance) {
-        SectionLabel(stringResource(R.string.settings_glance_weather))
+        SubLabel(stringResource(R.string.settings_glance_weather))
         WeatherOptions(context, home)
     }
-    // Siempre a la vista, no solo con la pieza: la app de música también decide qué enseña el
-    // reproductor, qué reanuda Ahora y qué abre «música» en la barra.
-    SectionLabel(stringResource(R.string.settings_music))
-    MusicAppOption(context, musicApp, home::musicPackages)
 }
 
 /**
  * La app de música por defecto, con el selector de apps de siempre. La primera opción es no elegir
- * ninguna: entonces vale la última que sonó, y la fila dice cuál es.
+ * ninguna: entonces vale la última que sonó, y la fila dice cuál es. Va junto al reproductor, siempre
+ * a la vista: también decide qué reanuda Ahora, qué dice la pieza de música bajo la hora y qué abre
+ * «música» en la barra.
  *
  * @param current la que se usa ahora (elegida, la última que sonó o una conocida instalada).
  * @param musicPackages las apps que cuentan como de música; se leen al abrir el selector.
  */
 @Composable
-private fun MusicAppOption(context: SettingsContext, current: AppEntry?, musicPackages: () -> Set<String>) {
+internal fun MusicAppOption(context: SettingsContext, current: AppEntry?, musicPackages: () -> Set<String>) {
     val prefs = context.prefs
     var choosing by remember { mutableStateOf(false) }
     ItemRow(

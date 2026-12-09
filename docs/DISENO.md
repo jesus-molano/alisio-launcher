@@ -29,7 +29,8 @@ Todos viven en `ui/theme` (`AlisioTokens`, `AlisioTypography`, `AlisioMotion`). 
 | Texto y campo | `bodyLarge` | Inter Regular | 15 / 22 sp | La fecha del Inicio usa este estilo en Medium |
 | Secundario | `bodyMedium` | Inter Regular | 13 / 18 sp | `TextSecondary` |
 | Acción, botón y chip | `labelLarge` | Inter SemiBold | 14 / 20 sp | |
-| Etiqueta de sección | `AlisioTokens.SectionLabel` | Inter SemiBold | 13 / 18 sp | Sin interletrado, `TextSecondary`, mayúscula solo inicial |
+| Etiqueta de sección | `AlisioTokens.SectionLabel` | Inter SemiBold | 13 / 18 sp | Sin interletrado, `TextSecondary`, mayúscula solo inicial. Hasta dos líneas |
+| Sub-etiqueta | `AlisioTokens.SubLabel` | Inter Medium | 13 / 18 sp | `Text`. Nombre de un control dentro de un grupo de ajustes; pesa menos que la etiqueta de sección |
 | Nombre bajo icono | `AlisioTokens.DockLabel` | Inter Medium | 11,5 / 14 sp | Dock, Zonas, Trazo y teselas |
 | Letra del índice | `AlisioTokens.RailLetter` | Inter SemiBold | 11 / 14 sp | Índice de Trazo y de Resto |
 
@@ -48,6 +49,8 @@ Todos viven en `ui/theme` (`AlisioTokens`, `AlisioTypography`, `AlisioMotion`). 
 | `RowMinHeight` | 56 dp | 68 dp con secundario. Entre filas: 0 |
 | `GroupGap` | 28 dp | Aire antes de una etiqueta de sección |
 | `LabelGap` | 8 dp | Aire después de la etiqueta |
+| `SettingsGroupGap` | 36 dp | Aire antes de cada grupo de una página de ajustes |
+| `SubGroupGap` | 16 dp | Aire antes de una sub-etiqueta; 4 dp después |
 | `TitleGap` | 24 dp | Bajo un título de pantalla; 20 dp bajo un título de hoja |
 | `PlateGap` | 12 dp | Entre piezas del pie del Inicio y entre islas |
 
@@ -168,6 +171,7 @@ Normas:
 - Se separan con `GroupGap` y una `SectionLabel` con `semantics { heading() }`.
 - La etiqueta solo existe si el grupo puede tener más de una fila. Un resultado único (cálculo, reloj, gasto, portapapeles) no lleva etiqueta.
 - Como máximo tres etiquetas en una hoja.
+- **En las páginas de ajustes** (`SettingsGroup`): cada grupo lleva título, también el primero de la página, salvo que sea de una sola fila; es de una sola cosa y no pasa de unas seis filas; lo más usado va arriba y lo avanzado al final. Entre grupos, `SettingsGroupGap`. Dentro de un grupo, el nombre de cada control va en `SubLabel`, no en `Note`.
 
 ### 4.3 Fila (`ItemRow`, la única)
 
@@ -263,7 +267,7 @@ Abajo, de abajo arriba, con `PlateGap` entre piezas:
    - Punto de no leído y marca de deslizar: como hoy, en acento.
    - **Hueco vacío:** placa `LocalIconShape` de 52 dp con `ic_add` de 24 dp en `TextSecondary`. Sin etiqueta. `contentDescription` «Hueco vacío del dock», `onClickLabel` «Elegir una app».
    - **Pila:** placa `LocalIconShape` de 52 dp con rejilla 2 × 2 de iconos de 20 dp y 4 dp de separación, o la primera app, o el símbolo del dueño. Sin borde.
-   - **Mover un hueco** (fase 7): mantener vibra `dragStart` y el hueco sube a escala 1,04 con `Follow`; moverlo más de la holgura lo arrastra (sigue al dedo en X y sube como mucho 14 dp). Los demás se apartan un puesto con `Follow` y `step` al cambiar de destino; soltar en otro sitio vibra `done`, el hueco se asienta y sale `UndoBar` «WhatsApp, movida a la posición 3 · Deshacer» («Hueco vacío, movido a la posición 3» en un hueco vacío). Soltar sin mover abre la hoja de siempre (el Interior o la del hueco): sale al levantar el dedo, no al vencer el plazo. Vale para apps, pilas y huecos vacíos; no en el dock del coche. TalkBack: acciones «Mover a la izquierda» y «Mover a la derecha» (no en los extremos). En Ajustes, bajo los huecos, una `Note` lo explica.
+   - **Mover un hueco** (fase 7): mantener vibra `dragStart` y el hueco sube a escala 1,04 con `Follow`; moverlo más de la holgura lo arrastra (sigue al dedo en X y sube como mucho 14 dp). Los demás se apartan un puesto con `Follow` y `step` al cambiar de destino; soltar en otro sitio vibra `done`, el hueco se asienta y sale `UndoBar` «WhatsApp, movida a la posición 3 · Deshacer» («Hueco vacío, movido a la posición 3» en un hueco vacío). Soltar sin mover abre la hoja de siempre (el Interior o la del hueco): sale al levantar el dedo, no al vencer el plazo. Vale para apps, pilas y huecos vacíos; no en el dock del coche. TalkBack: acciones «Mover a la izquierda» y «Mover a la derecha» (no en los extremos). En Ajustes → Dock, el grupo «Orden» lo explica con una `Note`.
 3. **Reproductor** (si suena algo y está encendido): placa `PillShape`, `heightIn(min = 64.dp)`, `Outset`. Carátula de 44 dp `LocalIconShape`, título `titleMedium`, app en `bodyMedium`, y dos `RoundIconButton` (pausa o reproducir, y siguiente; `iconSize` 26 dp). Tocar la placa abre la app. Deslizarla en horizontal la oculta hasta que algo vuelva a sonar; acción de TalkBack «Ocultar reproductor». El alto real se mide y se pasa al índice de Trazo.
 4. **Ahora** (si hay sugerencia): placa `CardShape`, `heightIn(min = 68.dp)`, `Outset`, relleno 12 dp. Icono de la app de 44 dp sin tesela, nombre en `titleMedium`, motivo en `bodyMedium`, `RoundIconButton(ic_close)`. Sin la etiqueta «Ahora»: va en el `contentDescription` del conjunto. Lo que no es una app («Comer cerca», «Gasolinera cerca») lleva el icono de la app de mapas o, sin ella, `VectorTileIcon(ic_place)`; su motivo es el sitio y la distancia («La Tasca, a 250 m») o «Buscar en el mapa». «Devolver la llamada a …» lleva el `Avatar` de la persona (foto o iniciales) en el sitio del icono. Al descartar: `UndoBar` «Oculta 6 h · Deshacer»; al tercer descarte, «No volverá a sugerirse · Deshacer». Al volver al Inicio la placa espera en su sitio con alfa 0 (sus botones no atienden; los gestos del Inicio sí pasan) hasta el cálculo nuevo y entra con `Standard`, solo alfa; si ya no hay sugerencia, se quita.
 
@@ -384,40 +388,43 @@ Gestos, sin cambio: deslizar arriba o tocar la píldora abre la barra; pellizcar
 
 **Requisito del dueño, no negociable:** los ajustes son una portada con su menú de secciones y una subpágina por sección. Nunca un único listado largo con todas las opciones. Si algo de esta sección choca con eso, gana el requisito.
 
-**Estructura.** Una portada y nueve subpáginas dentro de `SettingsScreen`, con `AnimatedContent` (`Standard`). Desde la fase 7, Iconos sale de Aspecto y Gestos sale de Inicio: con lo añadido, las dos páginas se habían vuelto listados largos. Escenas es nueva en la fase 7 y lleva la miniatura. Atrás vuelve de la subpágina a la portada y de la portada al Inicio. Cada opción queda a dos toques. La barra indexa la portada y cada subpágina (`Target.AlisioSettings(destino)`, enum `SettingsDestination`) con sinónimos en los dos idiomas.
+**Estructura.** Una portada y diez subpáginas dentro de `SettingsScreen`, con `AnimatedContent` (`Standard`). Desde la fase 7, Iconos sale de Aspecto y Gestos sale de Inicio: con lo añadido, las dos páginas se habían vuelto listados largos. Escenas es nueva en la fase 7 y lleva la miniatura. Dock también es nueva: junta lo del dock que estaba en Inicio, Iconos y Gestos. Cada página va en grupos titulados según §4.2. Atrás vuelve de la subpágina a la portada y de la portada al Inicio. Cada opción queda a dos toques. La barra indexa la portada y cada subpágina (`Target.AlisioSettings(destino)`, enum `SettingsDestination`) con sinónimos en los dos idiomas.
 
 **Marco común.**
 
 - Cabecera fija: `RoundIconButton(ic_arrow_back)` («Cerrar» en la portada, «Volver» en las subpáginas) y título en `headlineLarge`.
 - **Vista previa viva** en la portada, en Aspecto y en Inicio: una ventana fija de 220 dp, sin fondo propio, arriba del todo. El Inicio real está oculto (§3, punto 6) y ahí se pinta el Inicio en miniatura con las mismas piezas: `WallpaperVeil`, reloj a 48 sp, Ahora de muestra, reproductor de muestra, dock real y píldora. Cambia en el acto con cada opción. Para ello, `DockItem`, `DockLabel` y `StackSlotIcon` salen de `HomeScreen.kt` a `ui/components` con un parámetro de escala; no se copian.
-- Debajo de la ventana, el cuerpo: `Background` opaco con esquinas superiores `PillShape`, desplazable. La miniatura sigue `SheetCorner` (28 dp) por debajo del borde del cuerpo, solo fondo y velo (`HomePreview(bleed)`): en la curva de las esquinas se ve la miniatura, también al plegar. Al desplazar, el cuerpo sube primero sobre la miniatura (como una hoja) y baja al volver arriba (`SheetCollapse`). Lo que queda a la vista depende de la página (`SettingsDestination.previewAnchor`): en la portada e Inicio, la hora y su primera línea; en Aspecto e Iconos, el reproductor, el dock y la píldora, que suben pegados al cuerpo mientras la hora y Ahora (o En curso) salen por arriba (`previewOffset`, sin saltos). Si el pie cambia de alto (otra letra con la página plegada), lo que queda a la vista se anima con `Standard`, como la ventana.
+- Debajo de la ventana, el cuerpo: `Background` opaco con esquinas superiores `PillShape`, desplazable. La miniatura sigue `SheetCorner` (28 dp) por debajo del borde del cuerpo, solo fondo y velo (`HomePreview(bleed)`): en la curva de las esquinas se ve la miniatura, también al plegar. Al desplazar, el cuerpo sube primero sobre la miniatura (como una hoja) y baja al volver arriba (`SheetCollapse`). Lo que queda a la vista depende de la página (`SettingsDestination.previewAnchor`): en la portada, Inicio y Escenas, la hora y su primera línea; en Aspecto, Iconos y Dock, el reproductor, el dock y la píldora, que suben pegados al cuerpo mientras la hora y Ahora (o En curso) salen por arriba (`previewOffset`, sin saltos). Si el pie cambia de alto (otra letra con la página plegada), lo que queda a la vista se anima con `Standard`, como la ventana.
 - En Gestos, Búsqueda, Zonas, Pausa y Permisos no hay ventana: el cuerpo ocupa toda la pantalla.
 - Se abran desde donde se abran (barra, mantener el Inicio, Zonas, una sección buscada), debajo de la miniatura solo está el Inicio oculto: Zonas se retira mientras los ajustes están encima y vuelve con atrás.
 - Si la ventana transparente no sale limpia, plan B: la misma miniatura sobre `Surface`, sin foto.
 
-**Portada.** Nueve filas de 68 dp con vector, título y un resumen de lo elegido como secundario (hasta cuatro cosas), y al pie la copia de la configuración:
+**Portada.** Diez filas de 68 dp con vector, título y un resumen de lo elegido como secundario (hasta cuatro cosas), en cuatro grupos (`coverSections`): «Pantalla de inicio» (Aspecto, Iconos, Inicio, Dock), «Funciones» (Búsqueda, Gestos, Escenas), «Apps» (Zonas, Pausa) y «Alisio» (Permisos, Guardar y Cargar la copia, Ver la bienvenida). Al pie, sin título, Ko-fi y los créditos:
 
 | Fila | Vector | Resumen de ejemplo |
 | --- | --- | --- |
 | Aspecto | `ic_palette` | «Turquesa · Original · Fondos que rotan» (o «Color del día») |
 | Iconos | `ic_apps` | «A color · Iconos vivos · 2 iconos propios» |
-| Inicio | `ic_home` | «6 huecos · Sugerencia · Notas · Reproductor» |
-| Escenas | `ic_tune` | «Coche · Noche · Auriculares» o «Apagadas» |
-| Gestos | `ic_gesture` | «Dibujar la inicial · Pellizcar · Deslizar sobre el dock» |
+| Inicio | `ic_home` | «Sugerencia · 4 piezas · Notas · Reproductor» |
+| Dock | `ic_dock` | «6 huecos · Nombres · Puntos · Deslizar» o «Sin dock» |
 | Búsqueda | `ic_search` | «Gemini · Portapapeles · Personas · Órdenes» |
+| Gestos | `ic_gesture` | «Dibujar la inicial · Pellizcar · Dos toques» |
+| Escenas | `ic_tune` | «Coche · Noche · Auriculares» o «Apagadas» |
 | Zonas | `ic_zones` | «1 isla propia» |
 | Pausa | `ic_hourglass` | «2 apps · 5 s» |
 | Permisos | `ic_lock` | «Falta 1», «Lo que usas, permitido» o «Todo permitido» |
 
-Si falta algún permiso que una opción encendida necesita, la fila Permisos sube al primer lugar. «Falta N» cuenta solo esos (`blockingAccess`); un acceso opcional sin conceder (Bluetooth, brillo, no molestar) no es un aviso.
+Si falta algún permiso que una opción encendida necesita, la fila Permisos va sola arriba del todo, sin título, y no se repite en «Alisio». «Falta N» cuenta solo esos (`blockingAccess`); un acceso opcional sin conceder (Bluetooth, brillo, no molestar) no es un aviso.
 
-**Iconos** (con vista previa): «Estilo» (A color, Monocromo, Del sistema y cada paquete), «Iconos vivos», «Iconos de apps», «Nombres en el dock» y «Nombres en Zonas».
+**Iconos** (con vista previa): «Estilo» (A color, Monocromo, Del sistema y cada paquete), «Forma», «Iconos vivos» y, al final, «Iconos de apps». Los nombres bajo los iconos están en Dock y en Zonas.
 
-**Gestos** (sin vista previa): «Dibujar la inicial» con su muestra, «Pellizcar para abrir Zonas», los dos gestos del servicio de accesibilidad con la fila que lo pide, «Dock» (deslizar sobre el dock y sus destinos) e «Índice de letras».
+**Dock** (con vista previa, anclada abajo): «Huecos» (las teselas de 0 a 8 y su `Note`), «Orden» (`Note`: el orden se cambia en el propio dock), «Nombres» (dos `PreviewChoice` con tres huecos reales, con nombre y sin él), «Puntos de no leído» (la fila que pide las notificaciones, el interruptor y la rejilla de apps del dock con su punto) y «Deslizar hacia arriba» (el interruptor y la rejilla de apps con su destino en la esquina).
 
-**Aspecto** (con vista previa). Desde la fase 7: fondo de pantalla, fondos que rotan, velo, acento (con el propio y el color del día) y tipografía; lo de iconos y nombres pasa a Iconos. Va en cinco grupos con `SectionLabel`, en el orden en que se mira el Inicio: Fondo (fondo de pantalla, fondos que rotan y velo, con `Note` como subtítulo), «Barra, Ahora y reproductor» (opacidad de las placas), Color (acento y color del día), Tipografía y Pantalla («Ocultar la barra de estado», con la ayuda en dos líneas).
+**Gestos** (sin vista previa): «En el Inicio» (Dibujar la inicial con su muestra y Pellizcar para abrir Zonas), «Con el servicio de accesibilidad» (la fila que lo pide, Dos toques para bloquear y Bajar las notificaciones) e «Índice de letras» (Trazo).
 
-- «Barra, Ahora y reproductor»: bajo el velo y la píldora real, cada tesela lleva franjas verticales con los colores del fondo de pantalla (o los cuatro acentos sin ellos) alternadas con `TextSecondary`; sobre un fondo liso las tres opacidades no se distinguían.
+**Aspecto** (con vista previa). Desde la fase 7: fondo de pantalla, velo, acento (con el propio), color del día, transparencia, tipografía y fondos que rotan; lo de iconos y nombres pasa a Iconos, Dock y Zonas. Siete grupos, en el orden en que se mira el Inicio y con lo avanzado al final: «Fondo» (fondo de pantalla y la sub-etiqueta Oscurecer con el velo), «Acento», «Color del día» (lo de dentro solo encendido, con la sub-etiqueta «Tono de la noche»), «Transparencia» (una `Note` con a qué afecta y la opacidad de las placas), «Tipografía», «Fondos que rotan» y «Pantalla» («Ocultar la barra de estado», con la ayuda en dos líneas). Con los fondos que rotan encendidos, «Fondo de pantalla» lo dice en su secundario.
+
+- «Transparencia»: bajo el velo y la píldora real, cada tesela lleva franjas verticales con los colores del fondo de pantalla (o los cuatro acentos sin ellos) alternadas con `TextSecondary`; sobre un fondo liso las tres opacidades no se distinguían.
 - «Color del día»: el tono de la noche igual al acento de día sale con `AlisioTokens.DISABLED_ALPHA`, sin toque y con «Turquesa, el mismo que el de día» para TalkBack. Bajo la franja de 24 h, las horas 0, 6, 12, 18 y 24 en `bodySmall` secundario (la primera y la última pegadas a los bordes) y la nota «Ahora: acento de día hasta las 18:12» (o tono de la noche, o «cambiando de tono» dentro de la hora y media del paso), antes de la de la salida y la puesta. Tras los cuatro tonos va un quinto círculo, «Propio» (`CustomSwatch`), que abre el mismo editor que el acento propio (`CustomAccentEditor`); mientras se arrastra, la franja y todo Alisio se pintan con el tono del dedo, ya legible.
 - «Tipografía» e «Iconos»: la fila de teselas abre con la opción elegida a la vista. La hora de las teselas de tipografía va en el grosor elegido para la hora del Inicio (Light de serie); Inter y Space Grotesk llevan los tres pesos.
 - «Fondos que rotan» → «Carpeta»: sin `ic_open_in_new`, porque no sale de Alisio a otra app sino al selector de carpetas.
@@ -426,53 +433,56 @@ Si falta algún permiso que una opción encendida necesita, la fila Permisos sub
 - «Velo»: tres `PreviewChoice` de 96 × 120 dp. Cada una es una ventana al fondo real con su `WallpaperVeil` y «9:41» en `Numeral`. Nombres: Poco, Medio, Mucho.
 - «Acento»: cuatro círculos de 36 dp, separados 16 dp, en 48 dp de toque. El elegido lleva `ic_check` en `Background`; ninguno cambia de tamaño. `contentDescription` con el nombre del color.
 - «Iconos»: `PreviewChoice` en fila horizontal, una tesela por estilo (A color, Monocromo, Del sistema) y otra por paquete instalado. Cada una enseña las cuatro primeras apps del dock en ese estilo, en 2 × 2 a 40 dp. Los iconos se dibujan en `Dispatchers.IO` con una función de vista previa de `AppsRepository`, con caché en memoria.
-- «Nombres en el dock»: dos `PreviewChoice` (tres iconos reales del dock con nombre y sin nombre).
-- «Nombres en Zonas»: dos `PreviewChoice` (mini isla con nombre y sin nombre).
+- «Nombres» (en Dock): dos `PreviewChoice` (tres iconos reales del dock con nombre y sin nombre).
+- «Nombres en Zonas» (en Zonas): dos `PreviewChoice` (tres apps de fuera del dock con nombre y sin nombre).
 
-**Inicio** (con vista previa). Desde la fase 7, en este orden: Sugerencia, En curso y Audio Bluetooth; Hora (grosor, tamaño y formato, cada uno en tres teselas con la hora así); Junto a la hora (con Batería y Tiempo); Notas; Notificaciones; Personas sobre el dock; Dock (huecos). «Deslizar sobre el dock» y «Gestos» pasan a la página Gestos.
+**Inicio** (con vista previa). En este orden: «Ahora» (Sugerencia y En curso); «Qué tiene en cuenta» (Audio Bluetooth, Apps de cada sitio, Sitios cercanos y Devolver llamadas); «Sugerencias silenciadas», solo si hay alguna; «Hora» (las sub-etiquetas Grosor, Tamaño y Formato, cada una con tres teselas con la hora así); «Junto a la hora» (excepción a las seis filas: es una lista ordenable; con las sub-etiquetas Batería y Tiempo si su pieza está encendida); Notas, sin título; «Música» (Reproductor y App de música). La fila que pide las notificaciones sale una sola vez, en el primer grupo que la necesita. Huecos y puntos pasan a Dock; Personas en la barra, a Búsqueda; los gestos, a Gestos.
 
 - Fila con interruptor «Sugerencia» (`ic_auto_awesome`). Debajo, fila «Audio Bluetooth» (`ic_bluetooth`): con permiso, el dispositivo conectado como secundario; sin él, acción «Permitir».
-- Fila «Sugerencias silenciadas», solo si hay alguna: los iconos de esas apps en una fila; un toque devuelve una.
-- Fila con interruptor «Reproductor» (`ic_play`).
-- Fila con interruptor «Puntos de no leído» (`ic_notifications`). Debajo, la fila de apps del dock con su punto, como hoy: un toque enciende o apaga el punto de esa app.
-- Fila con interruptor «Deslizar sobre el dock» (`ic_swipe_up`). Debajo, la fila de apps del dock, cada una con el icono de su destino en pequeño en la esquina; un toque abre el `AppPicker` de destino.
-- «Gestos»: filas con interruptor «Pellizcar para Zonas» (`ic_pinch`), «Dos toques para bloquear» (`ic_lock`) y «Bajar las notificaciones» (`ic_swipe_down`).
-- **Requisitos:** si falta el acceso a notificaciones, la primera fila del grupo es «Falta el acceso a notificaciones» con acción «Permitir», y Reproductor y Puntos quedan en «sin requisito». Lo mismo con el servicio de accesibilidad para los dos gestos (la acción abre el aviso de §6.8). Sale de generalizar `GestureRow` a una opción dependiente.
+- «Sugerencias silenciadas», solo si hay alguna: los iconos de esas apps en una fila; un toque devuelve una.
+- Fila con interruptor «Reproductor» (`ic_play`) y, debajo, «App de música» con acción «Cambiar».
+- En Dock, fila con interruptor «Puntos de no leído» (`ic_dot`). Debajo, la fila de apps del dock con su punto: un toque enciende o apaga el punto de esa app.
+- En Dock, fila con interruptor «Deslizar sobre el dock» (`ic_swipe_up`). Debajo, la fila de apps del dock, cada una con el icono de su destino en pequeño en la esquina; un toque abre el `AppPicker` de destino.
+- **Requisitos:** si falta el acceso a notificaciones, la primera fila del grupo es «Falta el acceso a notificaciones» con acción «Permitir», y lo que depende de él queda en «sin requisito» (`DependentSwitch`). En Inicio sale en un solo grupo; en Dock, en «Puntos de no leído». Lo mismo con el servicio de accesibilidad para los dos gestos de Gestos (la acción abre el aviso de §6.8).
 
 **Escenas** (con vista previa; fase 7):
 
-- `Note` con lo que hacen («Al volver al Inicio, se adapta…») y una `ChoiceRow` de `PreviewChoice` (Normal, Coche, Noche, Auriculares; la fila se desplaza si no caben) con el vector de cada escena: solo cambian lo que enseña la miniatura, no guardan nada. Encender una escena la enseña en la miniatura.
+- Las opciones de Coche y Noche se ven con la escena encendida o con su tesela elegida (si no, la miniatura enseñaría algo que no se puede cambiar). «Bluetooth del coche» es una fila; «Dock del coche», «Horas», «Tono de la noche» y «Ocultar islas en Zonas» son sub-etiquetas (`SubLabel`).
+- Preámbulo sin título: `Note` con lo que hacen («Al volver al Inicio, se adapta…») y una `ChoiceRow` de `PreviewChoice` (Normal, Coche, Noche, Auriculares; la fila se desplaza si no caben) con el vector de cada escena: solo cambian lo que enseña la miniatura, no guardan nada. Encender una escena la enseña en la miniatura.
 - «Coche»: fila con interruptor (`ic_car`); «Bluetooth del coche» (`ic_bluetooth`) con el nombre elegido como secundario o «Permitir» sin el permiso, y una hoja con los enlazados (`ItemRow` con `selected`); «Dock del coche»: `Note` y `AppGrid` con las apps elegidas (insignia de quitar, como en Pausa) y la tesela `ic_add`, que abre el `AppPicker` múltiple.
-- «Noche»: fila con interruptor (`ic_bedtime`); «Desde» (21, 22, 23 y 0 h) y «Hasta» (6, 7 y 8 h) como `Chip` de elección con el formato de hora elegido; con la escena encendida, «Tono de la noche» (`Note` y los círculos de `NightToneChooser`, los mismos de Color del día, también con este apagado); «Ocultar islas en Zonas» con un `Chip` por isla que se puede ocultar (Dev, pilas y propias). La tesela Noche pinta la miniatura en calma (iconos en grises; el acento de la miniatura sigue siendo el de toda la app, porque es un valor global de `AlisioTokens`).
+- «Noche»: fila con interruptor (`ic_bedtime`); «Desde» (21, 22, 23 y 0 h) y «Hasta» (6, 7 y 8 h) como `Chip` de elección con el formato de hora elegido; «Tono de la noche» (`Note` y los círculos de `NightToneChooser`, los mismos de Color del día, también con este apagado); «Ocultar islas en Zonas» con un `Chip` por isla que se puede ocultar (Dev, pilas y propias). La tesela Noche pinta la miniatura en calma (iconos en grises; el acento de la miniatura sigue siendo el de toda la app, porque es un valor global de `AlisioTokens`).
 - «Auriculares»: fila con interruptor (`ic_headphones`) y, sin el permiso de Bluetooth, una fila `ic_bluetooth` con «Permitir».
 - **Calma de noche.** Los iconos de app van en grises (`LocalCalm`, filtro de saturación 0 en `AppIcon`) en el Inicio, Zonas y la barra, nunca en los ajustes. El acento no pasa a gris: es el tono de la noche (`nightAccent`) con un 35 % de su saturación y pasado por `legibleAccent`, así el texto `Background` sobre él sigue en 4,5:1 (§2.5 y §8). Prioridad: borrador del editor > calma > color del día > acento elegido.
 
-**Búsqueda:**
+**Búsqueda:** seis grupos: «Al abrir», «Buscar fuera», el portapapeles sin título, «Personas», «Órdenes» y «Respuestas».
 
-- Fila «Asistente» y fila «Búsqueda web»: icono y nombre de la app elegida, acción «Cambiar»; abren el `AppPicker` simple (grupo fijo: asistentes conocidos instalados, o «Que elija el sistema»).
-- «Portapapeles»: fila con interruptor (`ic_link`), con el aviso actual como secundario de dos líneas.
-- «Personas»: fila «Contactos» (`ic_contacts`) con `ic_check` o acción «Permitir». «Fotos de contacto»: dos `PreviewChoice` (un `Avatar` con la foto de la primera persona que tenga una, y otro con iniciales); sin el permiso, en «sin requisito».
+- «Al abrir»: las sub-etiquetas «Teclado al abrir» y «Con la barra vacía» (Recientes) con sus teselas, y «Sin las apps del dock».
+- «Buscar fuera»: fila «Asistente» y fila «Búsqueda web»: icono y nombre de la app elegida, acción «Cambiar»; abren el `AppPicker` simple (grupo fijo: asistentes conocidos instalados, o «Que elija el sistema»). Debajo, la `Note` de las salidas y sus teselas.
+- «Portapapeles»: fila con interruptor (`ic_paste`), con el aviso actual como secundario de dos líneas, y su muestra.
+- «Personas»: fila «Contactos» (`ic_contacts`) con acción «Permitir» si falta el permiso. «Fotos de contacto»: dos `PreviewChoice` (un `Avatar` con la foto de la primera persona que tenga una, y otro con iniciales); sin el permiso, en «sin requisito». La sub-etiqueta «Personas en la barra» con las caras elegidas y la fila que abre el selector (atenuada sin el permiso).
+- «Órdenes»: Órdenes del teléfono, Eventos y recordatorios y Música desde la barra, cada una con su muestra. «Respuestas»: Respuestas rápidas y, al final, Cambio de divisas, lo único de la barra que usa la red.
 - **Gasto rápido: eliminado por decisión del dueño** (usa su propia app). No se construye su sección en los ajustes ni se rediseña su fila de la barra. La función está borrada entera (lógica, preferencia, fila de la barra, vector `ic_receipt` y textos); que falte no es una función perdida.
 
 **Zonas:**
 
-- Fila `ic_zones` «Ver Zonas».
+- «Zonas»: fila `ic_zones` «Ver Zonas» y la sub-etiqueta «Nombres en Zonas» con sus dos teselas.
 - «Islas propias»: una fila por isla (`ic_edit` al final; abre la hoja de isla) y fila `ic_add` «Nueva isla».
-- «Apps ocultas» (fase 7, candado): primero la fila con interruptor `ic_lock` «Abrir con huella» (`DependentSwitch`; sin huella fuerte ni bloqueo de pantalla sale desactivada y lo dice en su secundario), después la fila `ic_play` «Probar», que es su vista previa (el diálogo real del sistema, sin abrir nada), y una `Note` con lo que no cubre. Con el candado encendido y sin desbloquear, la lista y «Ocultar apps» se sustituyen por la fila `ic_lock` «Ver la lista». Desbloqueada, o con el candado apagado, la lista de siempre: una fila por app con «Mostrar» y la fila `ic_visibility_off` «Ocultar apps».
-- La opción «Nombres en Zonas» vive en Aspecto.
+- «Apps ocultas»: con el candado encendido y sin desbloquear, la lista y «Ocultar apps» se sustituyen por la fila `ic_lock` «Ver la lista». Desbloqueada, o con el candado apagado, la lista de siempre: una fila por app con «Mostrar» y la fila `ic_visibility_off` «Ocultar apps».
+- «Candado» (fase 7, al final por avanzado): la fila con interruptor `ic_lock` «Abrir con huella» (`DependentSwitch`; sin huella fuerte ni bloqueo de pantalla sale desactivada y lo dice en su secundario), después la fila `ic_play` «Probar», que es su vista previa (el diálogo real del sistema, sin abrir nada), y una `Note` con lo que no cubre.
 
 **Pausa:**
 
-- Una línea de ayuda: «Solo al abrirlas desde Alisio».
-- Fila de teselas de app: icono de 52 dp con `DockLabel`; un toque la quita, con `UndoBar`. La última tesela es `ic_add` «Añadir» y abre el `AppPicker` múltiple.
+- «Apps con pausa»: una línea de ayuda («Solo al abrirlas desde Alisio») y la fila de teselas de app: icono de 52 dp con `DockLabel`; un toque la quita, con `UndoBar`. La última tesela es `ic_add` «Añadir» y abre el `AppPicker` múltiple.
 - «Duración»: chips de elección 3 s, 5 s y 10 s; en la misma línea, a la derecha, `RoundIconButton(ic_play)` «Ver la pausa».
+- «Uso de hoy»: dos `PreviewChoice` con la pausa en pequeño, con el dato de hoy y sin él.
 
 **Permisos:**
 
+- Tres grupos (`accessGroups`): «Hace falta» (lo que algo encendido necesita, `blockingAccess`), «Sin conceder» y «Concedidos». Un grupo vacío no sale.
 - Una fila por acceso, con su vector y una línea sobre para qué sirve: Aplicación de inicio, Contactos, Calendario, Ubicación aproximada, Audio Bluetooth, Acceso a notificaciones, Acceso a uso, Servicio de accesibilidad, Cambiar ajustes del sistema y No molestar.
 - Concedido: `ic_check` en `TextSecondary`, sin acento. Tocar la fila abre el sistema.
 - Pendiente: acción «Permitir». Los que se conceden en una pantalla del sistema llevan `ic_open_in_new` de 16 dp junto al título.
-- Los pendientes van primero.
+- Dentro de cada grupo, el orden de siempre.
 
 ## 7. Textos
 
@@ -509,9 +519,9 @@ Lo que existe en el código tras el paso 1 (fundamentos). Antes de crear algo, s
 | Grupo | Nombres |
 | --- | --- |
 | Color | `Background`, `Surface`, `Text`, `TextSecondary`, `TextTertiary`, `Fill`, `Plate`, `ZonesVeil`, `Scrim`, `Accents`, `Accent`, `AccentSoft`, `DISABLED_ALPHA` (0,38) |
-| Espaciado | `Edge` 24, `Outset` 12, `IconSlot` 44, `IconGap` 16, `RowMinHeight` 56, `GroupGap` 28, `LabelGap` 8, `TitleGap` 24, `SheetTitleGap` 20, `PlateGap` 12, `MinTouch` 48, `InfoRow` 32 (renglones bajo la hora), `DockIconSize` 52 |
+| Espaciado | `Edge` 24, `Outset` 12, `IconSlot` 44, `IconGap` 16, `RowMinHeight` 56, `GroupGap` 28, `LabelGap` 8, `SettingsGroupGap` 36, `SubGroupGap` 16, `TitleGap` 24, `SheetTitleGap` 20, `PlateGap` 12, `MinTouch` 48, `InfoRow` 32 (renglones bajo la hora), `DockIconSize` 52 |
 | Radios | `PillShape`, `CardShape`, `RowShape`, `SheetShape` (esquinas superiores de hoja); los iconos, `LocalIconShape` |
-| Tipografía propia | `Clock`, `Numeral`, `SectionLabel`, `DockLabel`, `RailLetter`. Son propiedades `@Composable`: leen la familia elegida |
+| Tipografía propia | `Clock`, `Numeral`, `SectionLabel`, `SubLabel`, `DockLabel`, `RailLetter`. Son propiedades `@Composable`: leen la familia elegida |
 
 - Ranuras de Material (`MaterialTheme.typography`): `headlineLarge` (título de pantalla), `headlineSmall` (título de hoja), `titleMedium` (título de fila), `bodyLarge`, `bodyMedium`, `labelLarge`.
 - `TextStyle.onWallpaper()`: texto directo sobre el fondo de pantalla (claro, opaco, con la sombra única). `OnWallpaperShadow` no es un token suelto porque el desenfoque depende de la densidad.
@@ -525,8 +535,9 @@ Lo que existe en el código tras el paso 1 (fundamentos). Antes de crear algo, s
 | Archivo | Componente | Para qué |
 | --- | --- | --- |
 | `Rows.kt` | `ItemRow` | La única fila. Inicio: `icon`, `avatarName` (con `icon` como foto) o `leadingIcon`. Final: `checked` (interruptor), `selected` (+ `multiple`), `enterTarget` o `trailing` (verbo). También `subtitleLines`, `enabled`, `secondary` (destructivo), `onLongClick`, `actions` |
-| `Rows.kt` | `SectionLabel(text, first)` | Etiqueta de grupo con su aire y `heading()` |
-| `Rows.kt` | `Note`, `AppIcon` | Texto de apoyo alineado con las filas; icono de app |
+| `Rows.kt` | `SectionLabel(text, first, gap)` | Etiqueta de grupo con su aire y `heading()` |
+| `Rows.kt` | `SubLabel(text, first)` | Sub-etiqueta dentro de un grupo de ajustes, con `SubGroupGap` y `heading()` |
+| `Rows.kt` | `Note`, `AppIcon` | Texto de apoyo alineado con las filas (solo ayuda, nunca subtítulo); icono de app |
 | `Avatar.kt` | `Avatar(name, size, photo)` | Persona: foto o iniciales sobre `Fill` |
 | `Buttons.kt` | `PrimaryButton`, `TonalButton`, `TextAction(secondary)`, `RoundIconButton(iconSize, container)`, `Chip(icon, appIcon, selected)` | `Chip` con `selected = null` es una salida; con valor, una opción |
 | `Fields.kt` | `PillTextField(leadingIcon, maxLines)`, `TitleTextField` | Campo en píldora; nombre editable como título de hoja |

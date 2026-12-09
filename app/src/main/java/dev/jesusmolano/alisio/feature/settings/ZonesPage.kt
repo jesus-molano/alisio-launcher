@@ -29,13 +29,12 @@ import dev.jesusmolano.alisio.ui.components.AppPickerSheet
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.Note
-import dev.jesusmolano.alisio.ui.components.SectionLabel
+import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 /**
- * Zonas: verlas, llevar las islas propias y las apps ocultas. Tocar una isla abre su hoja, la misma
- * que en Zonas, donde se renombra, se llena y se borra. Enseñar o no los nombres de las apps está en
- * Aspecto.
+ * Zonas: verlas y sus nombres, llevar las islas propias, las apps ocultas y su candado. Tocar una
+ * isla abre su hoja, la misma que en Zonas, donde se renombra, se llena y se borra.
  *
  * @param home oculta y vuelve a enseñar apps.
  */
@@ -43,15 +42,40 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 internal fun ZonesPage(context: SettingsContext, zones: ZoneSettings, home: HomeViewModel) {
     // Isla propia que se está creando o cambiando en su hoja.
     var editing by remember { mutableStateOf<ZoneEdit?>(null) }
+
+    // Sin miniatura: las teselas de nombres hacen de vista previa, y «Ver Zonas» enseña el resultado.
+    SettingsGroup(stringResource(R.string.settings_zones), first = true) {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_zones_open)),
+            leadingIcon = R.drawable.ic_zones,
+            onClick = zones.onOpen
+        )
+        SubLabel(stringResource(R.string.settings_zones_labels))
+        ZonesLabelChoices(context)
+    }
+
+    SettingsGroup(stringResource(R.string.settings_islands)) {
+        Islands(zones) { editing = it }
+    }
+
+    SettingsGroup(stringResource(R.string.settings_hidden_apps)) {
+        HiddenApps(context, home)
+    }
+
+    // Al final, como opción avanzada: el candado de las apps ocultas.
+    SettingsGroup(stringResource(R.string.settings_section_lock)) {
+        HiddenLockOption(context, home)
+    }
+
+    editing?.let { edit ->
+        ZoneEditSheet(edit = edit, viewModel = zones.editor, onDismiss = { editing = null })
+    }
+}
+
+/** Una fila por isla propia, que abre su hoja, y la fila que crea otra. */
+@Composable
+private fun Islands(zones: ZoneSettings, onEdit: (ZoneEdit) -> Unit) {
     val editLabel = stringResource(R.string.settings_island_edit)
-
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_zones_open)),
-        leadingIcon = R.drawable.ic_zones,
-        onClick = zones.onOpen
-    )
-
-    SectionLabel(stringResource(R.string.settings_islands))
     zones.islands.forEach { island ->
         val name = island.name.orEmpty()
         ItemRow(
@@ -61,7 +85,7 @@ internal fun ZonesPage(context: SettingsContext, zones: ZoneSettings, home: Home
             leadingIcon = R.drawable.ic_zones,
             subtitle = pluralStringResource(R.plurals.zone_apps, island.apps.size, island.apps.size),
             onClickLabel = editLabel,
-            onClick = { (island.id as? ZoneId.Custom)?.let { editing = ZoneEdit.Existing(it.id, name) } },
+            onClick = { (island.id as? ZoneId.Custom)?.let { onEdit(ZoneEdit.Existing(it.id, name)) } },
             actions = {
                 Icon(
                     painter = painterResource(R.drawable.ic_edit),
@@ -75,23 +99,16 @@ internal fun ZonesPage(context: SettingsContext, zones: ZoneSettings, home: Home
     ItemRow(
         title = AnnotatedString(stringResource(R.string.zone_new)),
         leadingIcon = R.drawable.ic_add,
-        onClick = { editing = ZoneEdit.New }
+        onClick = { onEdit(ZoneEdit.New) }
     )
-
-    SectionLabel(stringResource(R.string.settings_hidden_apps))
-    HiddenApps(context, home)
-
-    editing?.let { edit ->
-        ZoneEditSheet(edit = edit, viewModel = zones.editor, onDismiss = { editing = null })
-    }
 }
 
 /**
  * Las apps ocultas, cada una con «Mostrar» (se puede deshacer), y la fila que abre el selector para
  * marcar las que se ocultan. Sin ninguna oculta, solo esa fila, que dice qué hace ocultar.
  *
- * Antes va el candado ([HiddenLockOption]); encendido y sin desbloquear, la lista y el selector se
- * sustituyen por «Ver la lista», porque enseñarlos ya diría qué se esconde.
+ * Con el candado ([HiddenLockOption], en su grupo al final de la página) encendido y sin desbloquear,
+ * la lista y el selector se sustituyen por «Ver la lista», porque enseñarlos ya diría qué se esconde.
  */
 @Composable
 private fun HiddenApps(context: SettingsContext, home: HomeViewModel) {
@@ -99,7 +116,6 @@ private fun HiddenApps(context: SettingsContext, home: HomeViewModel) {
     val resources = LocalResources.current
     var picking by remember { mutableStateOf(false) }
     val lock by home.lock.collectAsStateWithLifecycle()
-    HiddenLockOption(context, home)
     if (!lock.listShown) {
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_hidden_reveal)),

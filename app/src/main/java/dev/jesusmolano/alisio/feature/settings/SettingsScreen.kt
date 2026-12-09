@@ -195,7 +195,7 @@ internal class SettingsContext(
 
 /**
  * Ajustes de Alisio (docs/DISENO.md §6.9): una portada con sus secciones y una subpágina por
- * sección, nunca una lista única. La portada, Aspecto e Inicio llevan arriba el Inicio en miniatura,
+ * sección, nunca una lista única. Las páginas con `hasPreview` llevan arriba el Inicio en miniatura,
  * que cambia con cada opción; el resto ocupa toda la pantalla. Cada opción se aplica al tocarla.
  *
  * @param page la página que se enseña; la lleva quien llama para que el gesto atrás vuelva de una
@@ -354,15 +354,17 @@ fun SettingsScreen(
 
                                 SettingsDestination.HOME -> HomePage(context, home)
 
-                                SettingsDestination.GESTURES -> GesturesPage(context, home)
+                                SettingsDestination.DOCK -> DockPage(context, home)
 
-                                SettingsDestination.SEARCH -> SearchPage(context, contacts)
+                                SettingsDestination.GESTURES -> GesturesPage(context)
+
+                                SettingsDestination.SEARCH -> SearchPage(context, contacts, home)
 
                                 SettingsDestination.ZONES -> ZonesPage(context, zones, home)
 
                                 SettingsDestination.PAUSE -> PausePage(context, onPreviewPause)
 
-                                SettingsDestination.PERMISSIONS -> PermissionsPage(access)
+                                SettingsDestination.PERMISSIONS -> PermissionsPage(context)
 
                                 SettingsDestination.SCENES ->
                                     ScenesPage(context, home, zones, previewScene) { previewScene = it }
@@ -381,6 +383,7 @@ internal fun SettingsDestination.title(): Int = when (this) {
     SettingsDestination.LOOK -> R.string.settings_appearance
     SettingsDestination.ICONS -> R.string.settings_icons
     SettingsDestination.HOME -> R.string.settings_home
+    SettingsDestination.DOCK -> R.string.settings_dock
     SettingsDestination.GESTURES -> R.string.settings_gestures
     SettingsDestination.SEARCH -> R.string.settings_search
     SettingsDestination.ZONES -> R.string.settings_zones

@@ -107,17 +107,64 @@ class SettingsDestinationTest {
     }
 
     @Test
-    fun `solo la portada, Aspecto, Iconos, Inicio y Escenas llevan la vista previa`() {
+    fun `solo la portada, Aspecto, Iconos, Inicio, Dock y Escenas llevan la vista previa`() {
         assertEquals(
             setOf(
                 SettingsDestination.COVER,
                 SettingsDestination.LOOK,
                 SettingsDestination.ICONS,
                 SettingsDestination.HOME,
+                SettingsDestination.DOCK,
                 SettingsDestination.SCENES
             ),
             SettingsDestination.entries.filter { it.hasPreview }.toSet()
         )
+    }
+
+    @Test
+    fun `la página del dock deja el dock a la vista al plegar`() {
+        assertEquals(PreviewAnchor.BOTTOM, SettingsDestination.DOCK.previewAnchor)
+        assertEquals(SettingsDestination.DOCK, SettingsDestination.entries.single { it.id == "dock" })
+    }
+
+    @Test
+    fun `la portada enseña cada página una sola vez, en sus grupos`() {
+        listOf(false, true).forEach { blocked ->
+            val pages = coverSections(blocked).flatMap { it.pages }
+            assertEquals(SettingsDestination.entries - SettingsDestination.COVER, pages.sortedBy { it.ordinal })
+        }
+        assertEquals(
+            listOf(CoverGroup.HOME_SCREEN, CoverGroup.FEATURES, CoverGroup.APPS, CoverGroup.ALISIO),
+            coverSections(blocked = false).map { it.group }
+        )
+    }
+
+    @Test
+    fun `si falta un acceso, Permisos va sola arriba y no se repite en Alisio`() {
+        val sections = coverSections(blocked = true)
+        assertEquals(CoverSection(null, listOf(SettingsDestination.PERMISSIONS)), sections.first())
+        assertEquals(emptyList<SettingsDestination>(), sections.single { it.group == CoverGroup.ALISIO }.pages)
+        assertEquals(
+            listOf(SettingsDestination.PERMISSIONS),
+            coverSections(blocked = false).single { it.group == CoverGroup.ALISIO }.pages
+        )
+    }
+
+    @Test
+    fun `los permisos se reparten en hace falta, sin conceder y concedidos`() {
+        val granted = setOf(Access.HOME_ROLE, Access.CONTACTS)
+        val groups = accessGroups(granted, blocking = setOf(Access.NOTIFICATIONS, Access.USAGE))
+        assertEquals(listOf(Access.NOTIFICATIONS, Access.USAGE), groups.needed)
+        assertEquals(listOf(Access.HOME_ROLE, Access.CONTACTS), groups.granted)
+        assertEquals(Access.entries - granted - setOf(Access.NOTIFICATIONS, Access.USAGE), groups.missing)
+    }
+
+    @Test
+    fun `sin nada que falte, el grupo hace falta queda vacío`() {
+        val groups = accessGroups(Access.entries.toSet(), blocking = emptySet())
+        assertEquals(emptyList<Access>(), groups.needed)
+        assertEquals(emptyList<Access>(), groups.missing)
+        assertEquals(Access.entries, groups.granted)
     }
 
     @Test

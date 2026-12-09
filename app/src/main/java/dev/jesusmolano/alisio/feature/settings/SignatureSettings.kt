@@ -96,6 +96,7 @@ import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.ProgressOutline
+import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.components.formatHourMark
 import dev.jesusmolano.alisio.ui.components.formatShortTime
@@ -156,7 +157,8 @@ internal fun NotesOption(context: SettingsContext) {
 
 /**
  * Personas en la barra: las caras elegidas tal como salen (un toque quita una, con deshacer) y la
- * fila que abre el selector de personas. Sin acceso a la agenda, la fila que lo pide.
+ * fila que abre el selector de personas. Va en Búsqueda → Personas, porque las caras solo salen en
+ * la barra; sin acceso a la agenda, la fila «Contactos» de ese grupo lo pide.
  */
 @Composable
 internal fun FavoritesOptions(context: SettingsContext, home: HomeViewModel) {
@@ -169,12 +171,12 @@ internal fun FavoritesOptions(context: SettingsContext, home: HomeViewModel) {
     var picking by remember { mutableStateOf(false) }
     val removed = stringResource(R.string.undo_favorite_removed)
     if (!granted) {
-        // Se concede con un diálogo sobre Alisio: sin la marca de salir a una pantalla del sistema.
+        // Sin requisito cumplido, atenuada: la fila «Contactos» de su grupo, justo encima, pide la agenda.
         ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_needs_contacts)),
-            leadingIcon = R.drawable.ic_contacts,
-            trailing = stringResource(R.string.settings_allow),
-            onClick = context.access.onContacts
+            title = AnnotatedString(stringResource(R.string.settings_favorites_pick)),
+            leadingIcon = R.drawable.ic_person,
+            enabled = false,
+            onClick = {}
         )
         return
     }
@@ -436,7 +438,7 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
         remember(day, night, sun) {
             dayStrip(day.toArgb(), night.toArgb(), sun, AlisioTokens.Background.toArgb(), step = STRIP_STEP_MINUTES)
         }
-    Note(stringResource(R.string.settings_day_accent_night))
+    SubLabel(stringResource(R.string.settings_day_accent_night))
     NightToneChooser(context, day, night)
     val minute = now.hour * 60 + now.minute
     Canvas(

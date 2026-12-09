@@ -13,7 +13,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.settings.Access
-import dev.jesusmolano.alisio.core.settings.accessOrder
+import dev.jesusmolano.alisio.core.settings.accessGroups
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
@@ -125,39 +125,53 @@ private fun Access.row(): AccessRow = when (this) {
 }
 
 /**
- * Permisos: todo lo que Alisio le pide al sistema, junto y separado de las preferencias. Lo que
- * falta va primero, con su acción «Permitir»; lo concedido lleva una marca discreta y dice lo que
- * da. Tocar una fila concedida abre la pantalla del sistema donde se retira.
+ * Permisos: todo lo que Alisio le pide al sistema, junto y separado de las preferencias, en tres
+ * grupos ([accessGroups]): lo que hace falta para algo encendido, lo demás sin conceder y lo
+ * concedido. Lo que falta lleva su acción «Permitir»; lo concedido, una marca discreta y lo que da.
+ * Tocar una fila concedida abre la pantalla del sistema donde se retira. Un grupo vacío no sale.
  */
 @Composable
-internal fun PermissionsPage(access: SettingsAccess) {
-    accessOrder(access.granted).forEach { item ->
-        val row = item.row()
-        val held = item in access.granted
-        ItemRow(
-            title = AnnotatedString(stringResource(row.title)),
-            leadingIcon = row.icon,
-            titleMark = R.drawable.ic_open_in_new.takeIf { row.leavesAlisio && !held },
-            subtitle = stringResource(if (held) row.granted else row.pending),
-            subtitleLines = 2,
-            trailing = if (held) null else stringResource(R.string.settings_allow),
-            onClick = access.request(item),
-            actions =
-                if (held) {
-                    {
-                        // Sin acento: concedido es lo normal, no algo elegido.
-                        Icon(
-                            painter = painterResource(R.drawable.ic_check),
-                            contentDescription = stringResource(R.string.settings_granted),
-                            tint = AlisioTokens.TextSecondary,
-                            modifier = Modifier.padding(start = 12.dp, end = 4.dp).size(20.dp)
-                        )
-                    }
-                } else {
-                    null
-                }
-        )
+internal fun PermissionsPage(context: SettingsContext) {
+    val access = context.access
+    val groups = accessGroups(access.granted, context.blockingAccess())
+    listOf(
+        R.string.settings_access_needed to groups.needed,
+        R.string.settings_access_missing to groups.missing,
+        R.string.settings_access_granted to groups.granted
+    ).filter { it.second.isNotEmpty() }.forEachIndexed { index, (title, items) ->
+        SettingsGroup(stringResource(title), first = index == 0) {
+            items.forEach { AccessItem(access, it) }
+        }
     }
+}
+
+@Composable
+private fun AccessItem(access: SettingsAccess, item: Access) {
+    val row = item.row()
+    val held = item in access.granted
+    ItemRow(
+        title = AnnotatedString(stringResource(row.title)),
+        leadingIcon = row.icon,
+        titleMark = R.drawable.ic_open_in_new.takeIf { row.leavesAlisio && !held },
+        subtitle = stringResource(if (held) row.granted else row.pending),
+        subtitleLines = 2,
+        trailing = if (held) null else stringResource(R.string.settings_allow),
+        onClick = access.request(item),
+        actions =
+            if (held) {
+                {
+                    // Sin acento: concedido es lo normal, no algo elegido.
+                    Icon(
+                        painter = painterResource(R.drawable.ic_check),
+                        contentDescription = stringResource(R.string.settings_granted),
+                        tint = AlisioTokens.TextSecondary,
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp).size(20.dp)
+                    )
+                }
+            } else {
+                null
+            }
+    )
 }
 
 private fun SettingsAccess.request(access: Access): () -> Unit = when (access) {

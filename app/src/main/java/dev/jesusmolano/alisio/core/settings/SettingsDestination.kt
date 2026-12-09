@@ -24,6 +24,10 @@ enum class SettingsDestination(
     // Los iconos se ven en el dock de la miniatura; los gestos no tienen nada que enseñar en ella.
     ICONS("icons", hasPreview = true, previewAnchor = PreviewAnchor.BOTTOM),
     HOME("home", hasPreview = true),
+
+    // Todo lo del dock junto (huecos, orden, nombres, puntos y deslizar), antes repartido entre Inicio,
+    // Iconos y Gestos. Anclada abajo como Iconos: plegada, el dock sigue a la vista.
+    DOCK("dock", hasPreview = true, previewAnchor = PreviewAnchor.BOTTOM),
     GESTURES("gestures", hasPreview = false),
     SEARCH("search", hasPreview = false),
     ZONES("zones", hasPreview = false),
@@ -101,3 +105,47 @@ fun blockingAccess(granted: Set<Access>, use: AccessUse): Set<Access> {
 
 /** Los accesos en el orden en que se enseñan: primero los que faltan, cada grupo en su orden de siempre. */
 fun accessOrder(granted: Set<Access>): List<Access> = Access.entries.sortedBy { it in granted }
+
+/**
+ * Los accesos de la página Permisos en sus tres grupos, cada uno en el orden de siempre.
+ *
+ * @param needed los que faltan y algo encendido necesita ([blockingAccess]): son un aviso.
+ * @param missing los demás sin conceder: opcionales con lo que hay encendido ahora.
+ */
+data class AccessGroups(val needed: List<Access>, val missing: List<Access>, val granted: List<Access>)
+
+fun accessGroups(granted: Set<Access>, blocking: Set<Access>): AccessGroups = AccessGroups(
+    needed = Access.entries.filter { it in blocking && it !in granted },
+    missing = Access.entries.filter { it !in blocking && it !in granted },
+    granted = Access.entries.filter { it in granted }
+)
+
+/** Los grupos de la portada de los ajustes, con su título. */
+enum class CoverGroup { HOME_SCREEN, FEATURES, APPS, ALISIO }
+
+/**
+ * Un grupo de filas de la portada.
+ *
+ * @param group su título; `null` es el aviso de arriba, sin título.
+ */
+data class CoverSection(val group: CoverGroup?, val pages: List<SettingsDestination>)
+
+/**
+ * Las páginas de la portada por grupos: la pantalla de inicio, las funciones, las apps y Alisio.
+ * Permisos va en Alisio, salvo que falte un acceso que algo encendido necesita ([blocked]): entonces
+ * va sola arriba del todo, porque es lo primero que hay que ver, y no se repite en Alisio. El grupo
+ * Alisio sale aunque se quede sin páginas: lleva también la copia y la bienvenida.
+ */
+fun coverSections(blocked: Boolean): List<CoverSection> = listOfNotNull(
+    CoverSection(null, listOf(SettingsDestination.PERMISSIONS)).takeIf { blocked },
+    CoverSection(
+        CoverGroup.HOME_SCREEN,
+        listOf(SettingsDestination.LOOK, SettingsDestination.ICONS, SettingsDestination.HOME, SettingsDestination.DOCK)
+    ),
+    CoverSection(
+        CoverGroup.FEATURES,
+        listOf(SettingsDestination.SEARCH, SettingsDestination.GESTURES, SettingsDestination.SCENES)
+    ),
+    CoverSection(CoverGroup.APPS, listOf(SettingsDestination.ZONES, SettingsDestination.PAUSE)),
+    CoverSection(CoverGroup.ALISIO, if (blocked) emptyList() else listOf(SettingsDestination.PERMISSIONS))
+)

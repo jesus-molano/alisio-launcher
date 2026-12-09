@@ -2,48 +2,32 @@ package dev.jesusmolano.alisio.feature.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.glance.GlanceItem
 import dev.jesusmolano.alisio.core.trace.TraceRail
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.toSections
-import dev.jesusmolano.alisio.data.home.SwipeTarget
-import dev.jesusmolano.alisio.feature.appmenu.SwipeTargetSheet
-import dev.jesusmolano.alisio.feature.home.DockSlot
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.TraceRailSample
-import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
-import dev.jesusmolano.alisio.ui.components.SectionLabel
-import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-
-// El destino de un icono va en su esquina, pequeño: es a dónde lleva, no lo que es.
-private val TargetBadgeSize = 24.dp
-private val TargetBadgeOffset = 6.dp
 
 // Muestra de Trazo: cinco letras del índice real y, a su izquierda, tres apps pequeñas.
 private const val TRACE_SAMPLE_LETTERS = 5
@@ -52,11 +36,11 @@ private val TraceSampleIcon = 28.dp
 private val TraceSampleGap = 8.dp
 
 /**
- * Inicio: lo que se ve en la pantalla de inicio (hora, línea bajo ella, notas, sugerencia,
- * reproductor, caras y dock). Todo se ve aparecer y desaparecer en la miniatura de arriba; los
- * gestos están en su propia página ([GesturesPage]).
+ * Inicio: lo que se ve en la pantalla de inicio (Ahora, la hora, la línea bajo ella, las notas y el
+ * reproductor). Todo se ve aparecer y desaparecer en la miniatura de arriba. El dock tiene su página
+ * ([DockPage]) y los gestos la suya ([GesturesPage]).
  *
- * @param home de dónde salen las sugerencias silenciadas, el tiempo y los huecos del dock.
+ * @param home de dónde salen las sugerencias silenciadas, el tiempo y la app de música.
  */
 @Composable
 internal fun HomePage(context: SettingsContext, home: HomeViewModel) {
@@ -64,130 +48,142 @@ internal fun HomePage(context: SettingsContext, home: HomeViewModel) {
     val settings = context.settings
     val access = context.access
     val silenced by home.silencedSuggestions.collectAsStateWithLifecycle()
-    val allSlots by home.allSlots.collectAsStateWithLifecycle()
+    val musicApp by home.musicApp.collectAsStateWithLifecycle()
+    // En Curso, la pieza de música y el reproductor leen las notificaciones. Sin ese acceso, la fila
+    // que lo pide sale una sola vez en la página, en el primer grupo que lo necesita: tres filas
+    // iguales serían ruido.
+    val missingNotifications = !access.notifications
+    val askInNow = missingNotifications && prefs.nowEnabled
+    val askInGlance = missingNotifications && !askInNow && GlanceItem.MUSIC in prefs.glance
+    val askInMusic = missingNotifications && !askInNow && !askInGlance
 
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_now)),
-        leadingIcon = R.drawable.ic_auto_awesome,
-        checked = prefs.nowEnabled,
-        onClick = { settings.toggleNow() }
-    )
-    // Va junto a la sugerencia porque ocupa su sitio: sin ella no tiene dónde salir. Lee las
-    // notificaciones, así que sin ese acceso queda apagado (la fila que lo pide está en Notificaciones).
-    // Apagado de serie hasta probar en el S26 qué publican las apps (docs/IDEAS.md §2.7).
-    DependentSwitch(
-        title = R.string.settings_live_now,
-        icon = R.drawable.ic_timer,
-        on = prefs.liveNow,
-        met = access.notifications && prefs.nowEnabled,
-        onToggle = { settings.toggleLiveNow() },
-        subtitle = stringResource(R.string.settings_live_now_hint)
-    )
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_bluetooth)),
-        leadingIcon = R.drawable.ic_bluetooth,
-        // Con permiso, la fila enseña lo que la regla ve ahora mismo en vez de explicarla.
-        subtitle =
-            when {
-                !access.bluetooth -> stringResource(R.string.settings_bluetooth_hint)
-                access.bluetoothDevice != null -> stringResource(R.string.now_reason_bluetooth, access.bluetoothDevice)
-                else -> stringResource(R.string.settings_bluetooth_none)
-            },
-        subtitleLines = 2,
-        trailing = if (access.bluetooth) null else stringResource(R.string.settings_allow),
-        onClick = access.onBluetooth
-    )
-    NowPlaceOption(context)
-    NowNearbyOption(context)
-    NowCallBackOption(context)
-    // Una sugerencia descartada tres veces no vuelve sola: aquí se le da otra oportunidad.
-    if (silenced.isNotEmpty()) SilencedApps(silenced, home::restoreSuggestion)
-
-    SectionLabel(stringResource(R.string.settings_clock))
-    ClockChoices(context)
-
-    SectionLabel(stringResource(R.string.settings_glance))
-    GlanceChoices(context, home)
-
-    SectionLabel(stringResource(R.string.settings_section_notes))
-    NotesOption(context)
-
-    SectionLabel(stringResource(R.string.settings_notifications))
-    if (!access.notifications) RequirementRow(R.string.settings_needs_notifications, access.onNotifications)
-    DependentSwitch(
-        title = R.string.settings_player,
-        icon = R.drawable.ic_play,
-        on = prefs.playerEnabled,
-        met = access.notifications,
-        onToggle = { settings.togglePlayer() }
-    )
-    DependentSwitch(
-        title = R.string.settings_unread,
-        icon = R.drawable.ic_dot,
-        on = prefs.unreadDots,
-        met = access.notifications,
-        onToggle = { settings.toggleUnreadDots() }
-    )
-    if (prefs.unreadDots && access.notifications) {
-        UnreadApps(context.dock.dockApps(), prefs.unreadMuted, settings::toggleUnreadFor)
+    SettingsGroup(stringResource(R.string.settings_section_now), first = true) {
+        if (askInNow) RequirementRow(R.string.settings_needs_notifications, access.onNotifications)
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_now)),
+            leadingIcon = R.drawable.ic_auto_awesome,
+            checked = prefs.nowEnabled,
+            onClick = { settings.toggleNow() }
+        )
+        // Va junto a la sugerencia porque ocupa su sitio: sin ella no tiene dónde salir. Lee las
+        // notificaciones, así que sin ese acceso queda apagado (lo pide la fila de arriba).
+        // Apagado de serie hasta probar en el S26 qué publican las apps (docs/IDEAS.md §2.7).
+        DependentSwitch(
+            title = R.string.settings_live_now,
+            icon = R.drawable.ic_timer,
+            on = prefs.liveNow,
+            met = access.notifications && prefs.nowEnabled,
+            onToggle = { settings.toggleLiveNow() },
+            subtitle = stringResource(R.string.settings_live_now_hint)
+        )
     }
 
-    SectionLabel(stringResource(R.string.settings_favorites))
-    FavoritesOptions(context, home)
+    // Lo que Ahora mira para elegir la sugerencia: cada regla se puede apagar por separado.
+    SettingsGroup(stringResource(R.string.settings_section_now_inputs)) {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_bluetooth)),
+            leadingIcon = R.drawable.ic_bluetooth,
+            // Con permiso, la fila enseña lo que la regla ve ahora mismo en vez de explicarla.
+            subtitle =
+                when {
+                    !access.bluetooth -> stringResource(R.string.settings_bluetooth_hint)
 
-    SectionLabel(stringResource(R.string.settings_dock))
-    DockSlotChoices(context, allSlots.orEmpty())
+                    access.bluetoothDevice != null -> stringResource(
+                        R.string.now_reason_bluetooth,
+                        access.bluetoothDevice
+                    )
+
+                    else -> stringResource(R.string.settings_bluetooth_none)
+                },
+            subtitleLines = 2,
+            trailing = if (access.bluetooth) null else stringResource(R.string.settings_allow),
+            onClick = access.onBluetooth
+        )
+        NowPlaceOption(context)
+        NowNearbyOption(context)
+        NowCallBackOption(context)
+    }
+
+    // Una sugerencia descartada tres veces no vuelve sola: aquí se le da otra oportunidad.
+    if (silenced.isNotEmpty()) {
+        SettingsGroup(stringResource(R.string.settings_section_silenced)) {
+            SilencedApps(silenced, home::restoreSuggestion)
+        }
+    }
+
+    SettingsGroup(stringResource(R.string.settings_clock)) {
+        ClockChoices(context)
+    }
+
+    // La excepción a «unas seis filas por grupo»: es una lista ordenable con «subir», y partirla
+    // rompería el orden. Lleva dentro las opciones de Batería y Tiempo como sub-etiquetas.
+    SettingsGroup(stringResource(R.string.settings_glance)) {
+        GlanceChoices(context, home, askNotifications = askInGlance)
+    }
+
+    // Una sola fila: sin etiqueta (docs/DISENO.md §4.2).
+    SettingsGroup(null) {
+        NotesOption(context)
+    }
+
+    SettingsGroup(stringResource(R.string.settings_music)) {
+        if (askInMusic) RequirementRow(R.string.settings_needs_notifications, access.onNotifications)
+        DependentSwitch(
+            title = R.string.settings_player,
+            icon = R.drawable.ic_play,
+            on = prefs.playerEnabled,
+            met = access.notifications,
+            onToggle = { settings.togglePlayer() }
+        )
+        MusicAppOption(context, musicApp, home::musicPackages)
+    }
 }
 
 /**
  * Gestos: lo que hace el dedo sobre el Inicio. Sale de Inicio porque allí ya no cabía sin volverse
- * un listado largo. No lleva miniatura: los gestos no se ven; el índice de Trazo y los destinos al
- * deslizar se eligen en sus propias teselas.
- *
- * @param home de dónde salen los destinos al deslizar sobre el dock, y quien los cambia.
+ * un listado largo. No lleva miniatura: los gestos no se ven; el índice de Trazo se elige en sus
+ * propias teselas. Deslizar sobre el dock está en [DockPage].
  */
 @Composable
-internal fun GesturesPage(context: SettingsContext, home: HomeViewModel) {
+internal fun GesturesPage(context: SettingsContext) {
     val prefs = context.prefs
     val settings = context.settings
     val access = context.access
 
-    DrawInitialOption(context)
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_zones_pinch)),
-        leadingIcon = R.drawable.ic_pinch,
-        checked = prefs.zonesPinch,
-        onClick = { settings.toggleZonesPinch() }
-    )
-    if (!access.accessibility) RequirementRow(R.string.settings_needs_accessibility, access.onAccessibility)
-    DependentSwitch(
-        title = R.string.settings_lock_double_tap,
-        icon = R.drawable.ic_lock,
-        on = prefs.lockDoubleTap,
-        met = access.accessibility,
-        onToggle = { settings.toggleLockDoubleTap() },
-        subtitle = stringResource(R.string.settings_lock_double_tap_hint)
-    )
-    DependentSwitch(
-        title = R.string.settings_notifications_swipe,
-        icon = R.drawable.ic_swipe_down,
-        on = prefs.notificationsSwipe,
-        met = access.accessibility,
-        onToggle = { settings.toggleNotificationsSwipe() },
-        subtitle = stringResource(R.string.settings_notifications_swipe_hint)
-    )
+    SettingsGroup(stringResource(R.string.settings_section_on_home), first = true) {
+        DrawInitialOption(context)
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_zones_pinch)),
+            leadingIcon = R.drawable.ic_pinch,
+            checked = prefs.zonesPinch,
+            onClick = { settings.toggleZonesPinch() }
+        )
+    }
 
-    SectionLabel(stringResource(R.string.settings_dock))
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_dock_gestures)),
-        leadingIcon = R.drawable.ic_swipe_up,
-        checked = prefs.dockGestures,
-        onClick = { settings.toggleDockGestures() }
-    )
-    if (prefs.dockGestures) SwipeTargets(context, home)
+    // Los dos gestos que ejecuta el servicio de accesibilidad, con la fila que lo pide al principio.
+    SettingsGroup(stringResource(R.string.settings_section_accessibility_gestures)) {
+        if (!access.accessibility) RequirementRow(R.string.settings_needs_accessibility, access.onAccessibility)
+        DependentSwitch(
+            title = R.string.settings_lock_double_tap,
+            icon = R.drawable.ic_lock,
+            on = prefs.lockDoubleTap,
+            met = access.accessibility,
+            onToggle = { settings.toggleLockDoubleTap() },
+            subtitle = stringResource(R.string.settings_lock_double_tap_hint)
+        )
+        DependentSwitch(
+            title = R.string.settings_notifications_swipe,
+            icon = R.drawable.ic_swipe_down,
+            on = prefs.notificationsSwipe,
+            met = access.accessibility,
+            onToggle = { settings.toggleNotificationsSwipe() },
+            subtitle = stringResource(R.string.settings_notifications_swipe_hint)
+        )
+    }
 
-    SectionLabel(stringResource(R.string.settings_trace))
-    TraceChoices(context)
+    SettingsGroup(stringResource(R.string.settings_trace)) {
+        TraceChoices(context)
+    }
 }
 
 /**
@@ -327,96 +323,4 @@ private fun SilencedApps(apps: List<AppEntry>, onRestore: (AppEntry) -> Unit) {
             ) { AppIcon(app.icon, AlisioTokens.DockIconSize) }
         }
     }
-}
-
-/**
- * Las apps del dock tal como se ven en él: con su punto si está encendido y atenuadas sin él si está
- * apagado. Tocar una lo cambia. Se enseñan con el punto puesto aunque ahora no tengan nada sin leer:
- * aquí se elige cómo quedará, no se mira el estado.
- */
-@Composable
-private fun UnreadApps(apps: List<AppEntry>, muted: Set<String>, onToggle: (String) -> Unit) {
-    Note(
-        stringResource(if (apps.isEmpty()) R.string.settings_unread_apps_empty else R.string.settings_unread_apps)
-    )
-    val view = LocalView.current
-    AppGrid {
-        apps.forEach { app ->
-            val packageName = app.component.packageName
-            val on = packageName !in muted
-            AppTile(
-                label = app.label,
-                description = stringResource(R.string.settings_unread_app, app.label),
-                interaction =
-                    Modifier.toggleable(value = on, role = Role.Switch, onValueChange = {
-                        AlisioHaptics.toggle(view, it)
-                        onToggle(packageName)
-                    }),
-                dimmed = !on,
-                unread = on
-            ) { AppIcon(app.icon, AlisioTokens.DockIconSize) }
-        }
-    }
-}
-
-/**
- * A dónde lleva deslizar hacia arriba sobre cada icono suelto del dock: el destino va en pequeño en
- * su esquina, y un toque abre el selector. Las apps de una pila no tienen este gesto.
- */
-@Composable
-private fun SwipeTargets(context: SettingsContext, home: HomeViewModel) {
-    val targets by home.swipeTargets.collectAsStateWithLifecycle()
-    val shortcuts by home.shortcuts.collectAsStateWithLifecycle()
-    val loose = remember(context.dock) { context.dock.filterIsInstance<DockSlot.App>().map { it.app } }
-    // App cuyo destino se está eligiendo en su hoja.
-    var picking by remember { mutableStateOf<AppEntry?>(null) }
-
-    Note(
-        stringResource(
-            if (loose.isEmpty()) R.string.settings_swipe_targets_empty else R.string.settings_swipe_targets
-        )
-    )
-    AppGrid {
-        loose.forEach { app ->
-            val target = targets[app.key.toString()]
-            AppTile(
-                label = app.label,
-                description =
-                    if (target == null) {
-                        stringResource(R.string.settings_swipe_target_none, app.label)
-                    } else {
-                        stringResource(R.string.settings_swipe_target, app.label, target.label)
-                    },
-                interaction = Modifier.clickable(role = Role.Button) { picking = app }
-            ) {
-                Box(Modifier.size(AlisioTokens.DockIconSize)) {
-                    AppIcon(app.icon, AlisioTokens.DockIconSize)
-                    if (target != null) {
-                        AppIcon(
-                            target.icon(),
-                            TargetBadgeSize,
-                            Modifier.align(Alignment.BottomEnd).offset(x = TargetBadgeOffset, y = TargetBadgeOffset)
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    picking?.let { app ->
-        SwipeTargetSheet(
-            app = app,
-            apps = context.apps,
-            shortcuts = shortcuts,
-            target = targets[app.key.toString()],
-            shortcutIcon = home::shortcutIcon,
-            onSetTarget = { home.setSwipeTarget(app, it) },
-            onDismiss = { picking = null }
-        )
-    }
-}
-
-private fun SwipeTarget.icon() = when (this) {
-    is SwipeTarget.App -> app.icon
-    is SwipeTarget.Shortcut -> shortcut.app.icon
 }

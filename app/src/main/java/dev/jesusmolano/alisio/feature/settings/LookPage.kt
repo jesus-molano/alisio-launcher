@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -58,7 +57,7 @@ import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
-import dev.jesusmolano.alisio.ui.components.SectionLabel
+import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
 import dev.jesusmolano.alisio.ui.components.rememberNow
@@ -77,11 +76,6 @@ private val StyleIconSize = 40.dp
 private val StyleIconGap = 8.dp
 private const val STYLE_APPS = 4
 
-// Las teselas de nombres enseñan tres iconos a este tamaño, para que quepan dos teselas por fila.
-private const val LABEL_APPS = 3
-private val LabelIconSize = 40.dp
-private val LabelCellWidth = 52.dp
-
 /**
  * Aspecto: el fondo, el color y la letra de Alisio. Cada opción se elige tocando su resultado
  * dibujado, y el Inicio en miniatura de arriba lo enseña en su sitio en cuanto se toca.
@@ -98,76 +92,100 @@ internal fun LookPage(
 ) {
     val prefs = context.prefs
     val settings = context.settings
-    // Cinco grupos, en el orden en que se mira el Inicio: el fondo, lo que va encima, el color, la
-    // letra y, al final, la pantalla, que no es del aspecto de Alisio sino del sistema.
-    SectionLabel(stringResource(R.string.settings_section_wallpaper), first = true)
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_wallpaper)),
-        leadingIcon = R.drawable.ic_wallpaper,
-        titleMark = R.drawable.ic_open_in_new,
-        onClick = onWallpaper
-    )
-    Note(stringResource(R.string.settings_wallpaper_rotation))
-    WallpaperRotationOptions(context, wallpaper)
-    Note(stringResource(R.string.settings_wallpaper_dim))
-    VeilChoices(prefs.wallpaperDim, settings::setWallpaperDim)
+    // En el orden en que se mira el Inicio: el fondo, el color, lo que va encima y la letra. Al final
+    // lo avanzado (los fondos que rotan, con su carpeta) y la pantalla, que es del sistema.
+    SettingsGroup(stringResource(R.string.settings_section_wallpaper), first = true) {
+        val rotating = prefs.wallpaperRotation && prefs.wallpaperFolder != null
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_wallpaper)),
+            leadingIcon = R.drawable.ic_wallpaper,
+            titleMark = R.drawable.ic_open_in_new,
+            // Los fondos que rotan van al final de la página: con ellos encendidos, el fondo puesto
+            // cambia solo y la fila lo dice para que no se busque aquí.
+            subtitle = stringResource(R.string.settings_wallpaper_rotating).takeIf { rotating },
+            subtitleLines = 2,
+            onClick = onWallpaper
+        )
+        SubLabel(stringResource(R.string.settings_wallpaper_dim))
+        VeilChoices(prefs.wallpaperDim, settings::setWallpaperDim)
+    }
+
+    SettingsGroup(stringResource(R.string.settings_accent)) {
+        AccentChoices(context)
+    }
+
+    SettingsGroup(stringResource(R.string.settings_day_accent)) {
+        DayAccentOptions(context, home)
+    }
 
     // Cuánto tapan el fondo la barra, Ahora y el reproductor: la miniatura de arriba lo enseña
     // sobre el fondo de verdad, y cada tesela, sobre el velo elegido.
-    SectionLabel(stringResource(R.string.settings_plate_opacity))
-    PlateChoices(prefs.plateOpacity, prefs.wallpaperDim, settings::setPlateOpacity)
+    SettingsGroup(stringResource(R.string.settings_plate_opacity)) {
+        Note(stringResource(R.string.settings_plate_opacity_hint))
+        PlateChoices(prefs.plateOpacity, prefs.wallpaperDim, settings::setPlateOpacity)
+    }
 
-    SectionLabel(stringResource(R.string.settings_section_color))
-    Note(stringResource(R.string.settings_accent))
-    AccentChoices(context)
-    DayAccentOptions(context, home)
+    SettingsGroup(stringResource(R.string.settings_font)) {
+        FontChoices(prefs.font, AlisioTokens.clockWeight(prefs.clockWeight), settings::setFont)
+    }
 
-    SectionLabel(stringResource(R.string.settings_font))
-    FontChoices(prefs.font, AlisioTokens.clockWeight(prefs.clockWeight), settings::setFont)
+    SettingsGroup(stringResource(R.string.settings_wallpaper_rotation)) {
+        WallpaperRotationOptions(context, wallpaper)
+    }
 
-    SectionLabel(stringResource(R.string.settings_section_display))
-    // Se ve el efecto al momento en la propia página: la barra de arriba se va o vuelve.
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_hide_status_bar)),
-        subtitle = stringResource(R.string.settings_hide_status_bar_hint),
-        subtitleLines = 2,
-        leadingIcon = R.drawable.ic_smartphone,
-        checked = prefs.hideStatusBar,
-        onClick = { settings.toggleHideStatusBar() }
-    )
+    SettingsGroup(stringResource(R.string.settings_section_display)) {
+        // Se ve el efecto al momento en la propia página: la barra de arriba se va o vuelve.
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_hide_status_bar)),
+            subtitle = stringResource(R.string.settings_hide_status_bar_hint),
+            subtitleLines = 2,
+            leadingIcon = R.drawable.ic_smartphone,
+            checked = prefs.hideStatusBar,
+            onClick = { settings.toggleHideStatusBar() }
+        )
+    }
 }
 
 /**
  * Iconos: cómo se dibujan las apps en el dock, en Zonas y en Trazo. Va aparte de Aspecto para que
- * ninguna de las dos páginas sea un listado largo; el dock de la miniatura enseña cada cambio.
+ * ninguna de las dos páginas sea un listado largo; el dock de la miniatura enseña cada cambio. Los
+ * nombres bajo los iconos están en Dock y en Zonas, junto a lo demás de cada sitio.
  *
  * @param home dibuja los iconos de muestra en cada estilo y cambia el icono de una app.
  */
 @Composable
 internal fun IconsPage(context: SettingsContext, home: HomeViewModel) {
+    SettingsGroup(stringResource(R.string.settings_icon_style), first = true) {
+        IconStyleChoices(context, home)
+    }
+
+    SettingsGroup(stringResource(R.string.settings_icon_shape)) {
+        IconShapeChoices(context, home)
+    }
+
+    SettingsGroup(stringResource(R.string.settings_live_icons)) {
+        LiveIconChoices(context)
+    }
+
+    // Al final: un icono elegido a mano para una app concreta es lo menos habitual.
+    SettingsGroup(stringResource(R.string.settings_app_icons)) {
+        AppIconChoices(context, home)
+    }
+}
+
+/**
+ * Los nombres bajo los iconos del dock, con tres huecos reales dibujados con nombre y sin él. Con
+ * muchos huecos, cada uno es más estrecho en el Inicio y los nombres se cortan: la muestra usa ese
+ * ancho real (nunca más del que cabe en la tesela), para que el corte se vea antes de elegir.
+ */
+@Composable
+internal fun DockLabelChoices(context: SettingsContext) {
     val prefs = context.prefs
-    val settings = context.settings
-    // La primera opción de la página va sin aire encima, como la primera fila de las demás.
-    SectionLabel(stringResource(R.string.settings_icon_style), first = true)
-    IconStyleChoices(context, home)
-
-    SectionLabel(stringResource(R.string.settings_icon_shape))
-    IconShapeChoices(context, home)
-
-    SectionLabel(stringResource(R.string.settings_live_icons))
-    LiveIconChoices(context)
-
-    SectionLabel(stringResource(R.string.settings_app_icons))
-    AppIconChoices(context, home)
-
-    SectionLabel(stringResource(R.string.settings_dock_labels))
     val dockSample = remember(context.dock) { context.dock.filter { it != DockSlot.Empty }.take(LABEL_APPS) }
-    // Con muchos huecos, cada uno es más estrecho en el Inicio y los nombres se cortan: la muestra usa
-    // ese ancho real (nunca más del que cabe en la tesela), para que el corte se vea antes de elegir.
     val dockIcon = rememberDockIconSize(context.dock.size)
     val iconSize = minOf(dockIcon, LabelIconSize)
     val cellWidth = minOf(dockIcon + DOCK_ITEM_SPARE_DP.dp, LabelCellWidth)
-    LabelChoices(shown = prefs.dockLabels, onToggle = { settings.setDockLabels(!prefs.dockLabels) }) { labels ->
+    LabelChoices(shown = prefs.dockLabels, onToggle = { context.settings.setDockLabels(!prefs.dockLabels) }) { labels ->
         dockSample.forEach { slot ->
             DockIcon(
                 label = slot.name(),
@@ -177,17 +195,23 @@ internal fun IconsPage(context: SettingsContext, home: HomeViewModel) {
             ) { DockSlotIcon(slot, iconSize) }
         }
     }
+}
 
-    SectionLabel(stringResource(R.string.settings_zones_labels))
-    // En Zonas están las apps que no caben en el dock: se enseñan esas. Las de nombre más corto, para
-    // que la muestra «con nombres» se lea entera en celdas tan estrechas.
+/**
+ * Los nombres bajo los iconos de Zonas. En Zonas están las apps que no caben en el dock: se enseñan
+ * esas, las de nombre más corto, para que la muestra «con nombres» se lea entera en celdas tan
+ * estrechas.
+ */
+@Composable
+internal fun ZonesLabelChoices(context: SettingsContext) {
+    val prefs = context.prefs
     val zoneSample =
         remember(context.apps, context.dock) {
             val inDock = context.dock.dockApps().mapTo(HashSet()) { it.key }
             val outside = context.apps.filter { it.key !in inDock }.sortedBy { it.label.length }
             (outside + context.apps).distinctBy { it.key }.take(LABEL_APPS)
         }
-    LabelChoices(shown = prefs.zonesLabels, onToggle = settings::toggleZonesLabels) { labels ->
+    LabelChoices(shown = prefs.zonesLabels, onToggle = context.settings::toggleZonesLabels) { labels ->
         zoneSample.forEach { app ->
             DockIcon(
                 label = app.label,
@@ -460,28 +484,6 @@ private fun SampleIcons(style: IconStyle, shape: IconShape, sample: List<AppEntr
         icons.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(StyleIconGap)) {
                 row.forEach { AppIcon(it, StyleIconSize) }
-            }
-        }
-    }
-}
-
-/**
- * Enseñar o no el nombre bajo cada icono: dos teselas con los mismos iconos, con nombre y sin él.
- *
- * @param icons dibuja los iconos de muestra; recibe si llevan nombre.
- */
-@Composable
-private fun LabelChoices(shown: Boolean, onToggle: () -> Unit, icons: @Composable RowScope.(Boolean) -> Unit) {
-    ChoiceRow(2) { tile ->
-        listOf(true, false).forEach { labels ->
-            PreviewChoice(
-                label = stringResource(if (labels) R.string.settings_labels_on else R.string.settings_labels_off),
-                selected = shown == labels,
-                // Son dos valores de una misma opción: tocar el que no está elegido la cambia.
-                onClick = { if (shown != labels) onToggle() },
-                modifier = tile
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) { icons(labels) }
             }
         }
     }
