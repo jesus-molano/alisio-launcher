@@ -21,10 +21,12 @@ import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
+import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.components.formatShortTime
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -47,20 +49,30 @@ internal fun SceneKind.icon(): Int = when (this) {
 internal fun SceneKind?.playerFirst(): Boolean = this == SceneKind.CAR || this == SceneKind.HEADPHONES
 
 /**
- * La pieza del motivo: va en su propio renglón bajo la fecha mientras una escena manda, para que el
- * cambio del Inicio nunca llegue sin decir por qué (PLAN §3). Un toque abre [SceneSheet].
+ * El motivo de la escena que manda, como un icono arriba a la derecha del Inicio: el cambio nunca
+ * llega sin decir por qué (PLAN §3), y no gasta un renglón de la línea bajo la hora (el dueño lo
+ * pidió así). El motivo en palabras lo lee TalkBack; un toque abre [SceneSheet], que lo explica.
+ * La placa redonda detrás lo hace legible sobre cualquier fondo, como las demás placas del Inicio.
  *
- * Recordada por escena, como la pieza de música del Inicio: una pieza nueva en cada recomposición
- * impediría saltarse la hora. Por eso [onClick] se toma la primera vez y no debe cambiar.
+ * @param onClick `null` en la miniatura de los ajustes, que es un dibujo y no atiende toques.
  */
 @Composable
-internal fun scenePiece(kind: SceneKind, onClick: () -> Unit): GlancePiece {
+internal fun SceneBadge(kind: SceneKind, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
     val reason = stringResource(kind.reason())
-    val action = stringResource(R.string.scene_open_action)
-    return remember(kind, reason, action) {
-        GlancePiece(item = null, icon = kind.icon(), text = reason, spoken = reason, action = action, onClick = onClick)
-    }
+    RoundIconButton(
+        icon = kind.icon(),
+        description = reason,
+        tint = AlisioTokens.Text,
+        onClick = onClick ?: {},
+        modifier = modifier,
+        iconSize = SCENE_BADGE_ICON,
+        container = LocalHomePlate.current.fill,
+        enabled = onClick != null
+    )
 }
+
+// Más pequeño que los botones de fila: es un aviso discreto, no una acción principal del Inicio.
+private val SCENE_BADGE_ICON = 20.dp
 
 /**
  * La hoja de la escena: por qué manda y cómo salir de ella. Salir vale hasta la próxima conexión o

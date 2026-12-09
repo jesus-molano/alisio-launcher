@@ -1158,6 +1158,8 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 - **Fuera del hilo principal.** `audioKeys` ya no llama a `MusicStarter.isMusic` desde `nowComputed` (hilo principal): sale de `musicPackages()`, una sola consulta al sistema en `Dispatchers.IO` cada vez que cambian las apps. `ConnectedAudio` lleva la `address` y el coche elegido se reconoce por ella, sin cruzar nombre y hora con `BluetoothAudio.all`.
 - **Ajustes.** Con 0 huecos, Dock solo enseña «Huecos» y una nota. La nota de «Orden» nombra también «Mover» del Interior. Sinónimos nuevos: mover, reordenar (Dock), uso de hoy (Pausa), tono de la noche (Aspecto y Escenas). Se borran `settings_dock_labels` y `accessOrder`, sin uso.
 
+**El motivo de la escena es un icono** (pedido del dueño tras instalar la 0.9.0: «Headphones on» ocupaba una línea entera). `SceneBadge` (`feature/home/Scenes.kt`) reutiliza `RoundIconButton`: el vector de la escena (coche, luna o cascos) de 20 dp sobre un círculo con el relleno de la placa del Inicio, arriba a la derecha a la altura de la hora y dentro del margen que deja el índice de Trazo. TalkBack lee el motivo en palabras; un toque abre la hoja de la escena. La miniatura de los ajustes lo enseña en el mismo sitio. Bajo la hora ya no hay renglón de escena; se borra `scene_open_action`, sin uso. **Por probar en el S26:** con la hora en tamaño Grande y formato de 12 h, que el icono no pise la última cifra.
+
 ## 12. Referencias
 
 - [LauncherApps](https://developer.android.com/reference/android/content/pm/LauncherApps): quién puede leer los accesos directos de otras apps.

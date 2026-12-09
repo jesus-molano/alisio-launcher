@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -189,15 +190,17 @@ fun HomePreview(
                         .onSizeChanged { topPx = it.height }
                         .padding(horizontal = AlisioTokens.Edge)
                 ) {
-                    ClockText(
-                        text = formatClock(now, prefs.clockFormat),
-                        style = clock.copy(fontSize = clockSize, lineHeight = clockSize).onWallpaper()
-                    )
+                    // La hora y, con una escena, su icono arriba a la derecha, como en el Inicio (ClockAndDate).
+                    Box(Modifier.fillMaxWidth()) {
+                        ClockText(
+                            text = formatClock(now, prefs.clockFormat),
+                            style = clock.copy(fontSize = clockSize, lineHeight = clockSize).onWallpaper()
+                        )
+                        if (scene != null) SceneBadge(scene, onClick = null, Modifier.align(Alignment.TopEnd))
+                    }
                     // La línea bajo la hora, con muestras para lo encendido que hoy no tiene nada que
-                    // decir: se ve dónde y cómo queda cada pieza al elegirla. La escena va en su propio
-                    // renglón, como en el Inicio (ClockAndDate).
-                    val scenePieceShown = scene?.let { scenePiece(it) {} }
-                    if (prefs.glance.isNotEmpty() || scenePieceShown != null) {
+                    // decir: se ve dónde y cómo queda cada pieza al elegirla.
+                    if (prefs.glance.isNotEmpty()) {
                         val pieces =
                             glancePieces(
                                 prefs,
@@ -220,13 +223,6 @@ fun HomePreview(
                                     .heightIn(min = AlisioTokens.InfoRow)
                                     .wrapContentHeight()
                         )
-                        if (scenePieceShown != null) {
-                            GlanceLine(
-                                listOf(scenePieceShown),
-                                Modifier.padding(bottom = if (pieces.isEmpty()) 4.dp else 0.dp),
-                                interactive = false
-                            )
-                        }
                         if (pieces.isNotEmpty()) {
                             GlanceLine(
                                 pieces,

@@ -593,7 +593,8 @@ fun HomeScreen(
         ClockAndDate(
             prefs = prefs,
             glance = glanceData,
-            scene = scene?.let { scenePiece(it.kind) { sceneShown = true } },
+            scene = scene?.kind,
+            onScene = { sceneShown = true },
             music = musicGlance?.takeIf { musicPieceShown },
             notes = if (prefs.homeNotes) notes else emptyList(),
             onStrikeNote = { note ->
@@ -1268,21 +1269,21 @@ fun HomeScreen(
  * Arriba del Inicio: la hora con el formato y el tamaño elegidos, la fecha y, debajo, la línea con
  * lo que tenga algo que decir ([glancePieces]). Las tres partes abren algo al tocarlas.
  *
- * @param scene la pieza del motivo de la escena que manda ([scenePiece]), o `null`. Va en su propio
- *   renglón entre la fecha y la línea de piezas.
+ * @param scene la escena que manda, o `null`: su icono ([SceneBadge]) va arriba a la derecha y
+ *   [onScene] abre su hoja.
  */
 @Composable
 private fun ClockAndDate(
     prefs: Prefs,
     glance: GlanceData,
-    scene: GlancePiece?,
+    scene: SceneKind?,
+    onScene: () -> Unit,
     music: MusicGlance?,
     notes: List<HomeNote>,
     onStrikeNote: (HomeNote) -> Unit,
     onOpenLink: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val now = rememberNow()
     val time = formatClock(now, prefs.clockFormat)
     val date = formatHomeDate(now)
@@ -1293,7 +1294,31 @@ private fun ClockAndDate(
             .scaled(AlisioTokens.clockScale(prefs.clockSize))
             .onWallpaper()
     val pieces = glancePieces(prefs, glance, now.toInstant().toEpochMilli(), music = music)
-    Column(modifier) {
+    // El motivo de la escena va como icono arriba a la derecha, a la altura de la hora: no gasta un
+    // renglón de la línea de piezas, que tiene un máximo y dejaría fuera las últimas (la música).
+    // El icono se pinta después: encima de la columna, que ocupa todo el ancho, recibe su toque.
+    // A todo el ancho: el icono queda en el borde derecho del bloque, que ya deja libre el índice de Trazo.
+    Box(modifier.fillMaxWidth()) {
+        ClockDateColumn(prefs, clock, time, date, pieces, notes, onStrikeNote, onOpenLink, noRipple)
+        if (scene != null) SceneBadge(scene, onScene, Modifier.align(Alignment.TopEnd))
+    }
+}
+
+/** La hora, la fecha, la línea de piezas y las notas, una bajo otra ([ClockAndDate]). */
+@Composable
+private fun ClockDateColumn(
+    prefs: Prefs,
+    clock: TextStyle,
+    time: String,
+    date: String,
+    pieces: List<GlancePiece>,
+    notes: List<HomeNote>,
+    onStrikeNote: (HomeNote) -> Unit,
+    onOpenLink: (String) -> Unit,
+    noRipple: MutableInteractionSource
+) {
+    val context = LocalContext.current
+    Column {
         ClockText(
             text = time,
             style = clock,
@@ -1332,14 +1357,8 @@ private fun ClockAndDate(
             )
         }
         // Sin aire delante: su tinta cae en el filo, como la de la hora.
-        val below = scene != null || pieces.isNotEmpty()
+        val below = pieces.isNotEmpty()
         dateText(Modifier.padding(top = 4.dp, bottom = if (below) 0.dp else 8.dp, end = 12.dp))
-        // El motivo de la escena explica por qué el Inicio no está como siempre. Va en su propio
-        // renglón y no en la línea de piezas: dentro de ella gastaba sitio de su máximo de renglones y
-        // dejaba fuera las últimas piezas (la música, la alarma).
-        if (scene != null) {
-            GlanceLine(listOf(scene), Modifier.padding(bottom = if (pieces.isEmpty()) 4.dp else 0.dp))
-        }
         // Las piezas van en su renglón bajo la fecha, más pequeñas: datos de un vistazo, no una lista.
         if (pieces.isNotEmpty()) GlanceLine(pieces, Modifier.padding(bottom = 4.dp))
         // Las notas siguen a la línea, con su misma letra: son lo que el dueño se ha dejado dicho.

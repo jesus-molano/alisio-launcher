@@ -821,7 +821,6 @@
     <string name="scene_reason_car">En el coche</string>
     <string name="scene_reason_night">Noche · calma</string>
     <string name="scene_reason_headphones">Con auriculares</string>
-    <string name="scene_open_action">Ver la escena</string>
     <string name="scene_why_car">Mientras %1$s esté conectado, el dock del coche y el reproductor van primero.</string>
     <string name="scene_exit">Salir hasta la próxima vez</string>
     <string name="scene_settings">Ajustes de escenas</string>
