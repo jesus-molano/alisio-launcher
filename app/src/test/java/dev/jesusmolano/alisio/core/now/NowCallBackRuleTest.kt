@@ -86,7 +86,7 @@ class NowCallBackRuleTest {
 
     @Test
     fun `bluetooth va antes que la llamada`() {
-        val bluetooth = ConnectedAudio("Coche", now - minute)
+        val bluetooth = ConnectedAudio("Coche", now - minute, car = true)
         val suggestion =
             suggest(
                 input(

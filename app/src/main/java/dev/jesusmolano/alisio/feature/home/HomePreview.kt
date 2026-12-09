@@ -104,6 +104,10 @@ private const val SAMPLE_LIVE_MILLIS = 12 * 60_000L
  *   así el pie sigue a la vista cuando los ajustes tapan la parte de abajo. Se lee al dibujar.
  * @param scene la escena que se enseña (la tesela elegida en Ajustes → Escenas), o ninguna: su
  *   pieza del motivo, el orden del pie y, en el coche, [carDock] en lugar del dock.
+ * @param bleed lo que la miniatura sigue por debajo de su alto útil, tapado por quien la pone (la
+ *   hoja de los ajustes): solo fondo y velo, con el contenido colocado como sin él. Así, en la curva
+ *   de las esquinas de la hoja se ve la miniatura y no lo que hay detrás. [modifier] le da el alto con
+ *   este tramo incluido.
  */
 @Composable
 fun HomePreview(
@@ -119,7 +123,8 @@ fun HomePreview(
     musicLabel: String? = null,
     contentOffset: () -> Float = { 0f },
     scene: SceneKind? = null,
-    carDock: List<AppEntry> = emptyList()
+    carDock: List<AppEntry> = emptyList(),
+    bleed: Dp = 0.dp
 ) {
     val context = LocalContext.current
     val description = stringResource(R.string.settings_preview)
@@ -152,7 +157,7 @@ fun HomePreview(
     }
     Box(
         modifier
-            .wallpaperVeil(prefs.wallpaperDim.factor, rememberLightWallpaper(), overHome = true)
+            .wallpaperVeil(prefs.wallpaperDim.factor, rememberLightWallpaper(), overHome = true, bleed = bleed)
             .clearAndSetSemantics { contentDescription = description }
     ) {
         Box(
@@ -166,7 +171,7 @@ fun HomePreview(
                     clipRect(left = -size.width, right = size.width * 2) { this@drawWithContent.drawContent() }
                 }
                 .graphicsLayer { translationY = -contentOffset() }
-                .padding(top = PreviewTopGap, bottom = PreviewBottomGap)
+                .padding(top = PreviewTopGap, bottom = PreviewBottomGap + bleed)
                 .width(width)
                 .fillMaxHeight()
         ) {
@@ -189,18 +194,18 @@ fun HomePreview(
                         style = clock.copy(fontSize = clockSize, lineHeight = clockSize).onWallpaper()
                     )
                     // La línea bajo la hora, con muestras para lo encendido que hoy no tiene nada que
-                    // decir: se ve dónde y cómo queda cada pieza al elegirla. La escena va delante.
+                    // decir: se ve dónde y cómo queda cada pieza al elegirla. La escena va en su propio
+                    // renglón, como en el Inicio (ClockAndDate).
                     val scenePieceShown = scene?.let { scenePiece(it) {} }
                     if (prefs.glance.isNotEmpty() || scenePieceShown != null) {
                         val pieces =
-                            listOfNotNull(scenePieceShown) +
-                                glancePieces(
-                                    prefs,
-                                    glance,
-                                    now.toInstant().toEpochMilli(),
-                                    sample = true,
-                                    music = musicLabel?.let { MusicGlance(it) {} }
-                                )
+                            glancePieces(
+                                prefs,
+                                glance,
+                                now.toInstant().toEpochMilli(),
+                                sample = true,
+                                music = musicLabel?.let { MusicGlance(it) {} }
+                            )
                         val date = formatHomeDate(now)
                         val style = MaterialTheme.typography.bodyLarge.copy(
                             fontWeight = FontWeight.Medium
@@ -215,7 +220,20 @@ fun HomePreview(
                                     .heightIn(min = AlisioTokens.InfoRow)
                                     .wrapContentHeight()
                         )
-                        GlanceLine(pieces, Modifier.padding(bottom = 4.dp), interactive = false)
+                        if (scenePieceShown != null) {
+                            GlanceLine(
+                                listOf(scenePieceShown),
+                                Modifier.padding(bottom = if (pieces.isEmpty()) 4.dp else 0.dp),
+                                interactive = false
+                            )
+                        }
+                        if (pieces.isNotEmpty()) {
+                            GlanceLine(
+                                pieces,
+                                Modifier.padding(bottom = 4.dp),
+                                interactive = false
+                            )
+                        }
                     }
                     // Las notas, o una de muestra si aún no hay ninguna: se ve dónde salen al encenderlas.
                     if (prefs.homeNotes) {

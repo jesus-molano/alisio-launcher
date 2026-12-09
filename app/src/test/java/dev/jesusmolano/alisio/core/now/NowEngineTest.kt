@@ -16,7 +16,7 @@ class NowEngineTest {
     private val hour = 60L * 60 * 1000
 
     // El coche, conectado hace un minuto.
-    private val justConnected = ConnectedAudio("Coche", now - 60_000)
+    private val justConnected = ConnectedAudio("Coche", now - 60_000, car = true)
 
     private fun at(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
         LocalDateTime.of(year, month, day, hour, minute).toInstant(zone).toEpochMilli()
@@ -93,12 +93,12 @@ class NowEngineTest {
     fun `pasado un rato desde la conexion el dispositivo deja de sugerir y pasa la costumbre`() {
         val cases = mapOf("Coche" to mapOf("music" to 5))
         val habit = mapOf("gym" to weekdayMornings(1, 2, 5))
-        val lastMinute = ConnectedAudio("Coche", now - BLUETOOTH_SUGGEST_MILLIS + 1)
+        val lastMinute = ConnectedAudio("Coche", now - BLUETOOTH_SUGGEST_MILLIS + 1, car = true)
         assertEquals(
             "music",
             suggest(input(openings = habit, bluetooth = lastMinute, bluetoothOpenings = cases))?.appKey
         )
-        val longAgo = ConnectedAudio("Coche", now - BLUETOOTH_SUGGEST_MILLIS)
+        val longAgo = ConnectedAudio("Coche", now - BLUETOOTH_SUGGEST_MILLIS, car = true)
         assertEquals(
             NowSuggestion(NowRule.HABIT, "gym", evidence = 3),
             suggest(input(openings = habit, bluetooth = longAgo, bluetoothOpenings = cases))

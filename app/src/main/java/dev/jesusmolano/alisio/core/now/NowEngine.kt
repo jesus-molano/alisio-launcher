@@ -140,6 +140,9 @@ class NowFeedback(val dismissals: Int, val lastDismissedAt: Long)
  * @param nearby el sitio cercano que toca proponer ([nearbyKind], [nowNearby]); `null` si ninguno o
  *   con «Sitios cercanos» apagado.
  * @param calls el registro de llamadas de las últimas horas; vacío con «Devolver llamadas» apagado.
+ * @param audioKeys las apps que cuentan como de música o audio (`countsAsMusic`), al menos entre las
+ *   aprendidas con el dispositivo conectado. Con uno que no es el coche, la regla de Bluetooth solo
+ *   propone estas y la app de música por defecto ([music]).
  */
 data class NowInput(
     val now: Long,
@@ -161,7 +164,8 @@ data class NowInput(
     val here: PlaceCell? = null,
     val placedOpenings: Map<String, List<PlacedOpening>> = emptyMap(),
     val nearby: NowNearby? = null,
-    val calls: List<CallRecord> = emptyList()
+    val calls: List<CallRecord> = emptyList(),
+    val audioKeys: Set<String> = emptySet()
 ) {
     /** Abierta desde Alisio, vista por el sistema o sonando en [from] o después. */
     fun usedSince(key: String, from: Long): Boolean = openings[key].orEmpty().any { it >= from } ||
@@ -216,10 +220,20 @@ private const val MINUTES_PER_DAY = 24 * 60
  */
 const val MUSIC_RECENT_MILLIS = HOUR_MILLIS
 
-/** La primera regla que tenga algo que proponer; `null` si ninguna (el hueco se queda vacío). */
+/**
+ * La primera regla que tenga algo que proponer; `null` si ninguna (el hueco se queda vacío). Recién
+ * puestos los auriculares de la escena, «Reanudar» va antes que Bluetooth: lo que se espera es la
+ * música de siempre, no la app que más se abrió con ellos.
+ */
 fun suggest(input: NowInput): NowSuggestion? =
-    newVersion(input) ?: bluetooth(input) ?: returnCall(input) ?: place(input) ?: music(input) ?: habit(input)
-        ?: nearby(input)
+    newVersion(input) ?: headphonesMusic(input) ?: bluetooth(input) ?: returnCall(input) ?: place(input)
+        ?: music(input) ?: habit(input) ?: nearby(input)
+
+/** [music] solo en la ventana de recién conectados los auriculares de la escena Auriculares. */
+private fun headphonesMusic(input: NowInput): NowSuggestion? {
+    val since = input.music?.headphonesSince ?: return null
+    return if (input.now - since in 0 until BLUETOOTH_SUGGEST_MILLIS) music(input) else null
+}
 
 /**
  * Devolver una llamada: tras Bluetooth, que solo dura los minutos de conectar, y antes de todo lo
@@ -350,6 +364,10 @@ private fun bluetooth(input: NowInput): NowSuggestion? {
         .filter { (key, cases) ->
             cases >= BLUETOOTH_MIN_CASES &&
                 key in installed &&
+                // Con unos cascos, lo abierto al conectar puede ser casualidad (un WhatsApp que entró
+                // a la vez): solo la música o el audio tienen que ver con ellos. En el coche vale todo,
+                // también Maps.
+                (connected.car || key in input.audioKeys || key == input.music?.appKey) &&
                 // Abierta ya en esta conexión, desde Alisio o desde fuera, no hay nada que proponer.
                 !input.usedSince(key, connected.since) &&
                 // El coche suele poner la música él solo al conectar, sin abrir la app.

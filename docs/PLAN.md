@@ -1118,6 +1118,13 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 - **Límites conocidos de la barra.** Recientes salta las apps del dock guardado aunque con la escena Coche se vea el del coche: la barra no conoce la escena, y llevarla hasta `SearchViewModel` no compensa por ahora. En divisas, «1.500 euros» se lee 1,5 € (el lector de números nunca usa separador de miles, S10): coherente con el cálculo, pero aquí no se nota. Se deja así.
 - **Sin cambiar:** al apartar el reproductor sonando, si `media` deja de tapar la app antes de que `MusicStarter` apunte `playedAt`. No se ha visto; queda por mirar en el S26 si Ahora propone un momento la app que acaba de sonar.
 
+**Fallos vistos en el S26** (9 de diciembre de 2026).
+
+- **Bluetooth con cascos.** Al conectar unos Powerbeats Pro, Ahora propuso WhatsApp («Powerbeats Pro conectados»): la regla aprendía cualquier app abierta al poco de conectar. Ahora, con un dispositivo que no es el coche (ni `ConnectedAudio.car` ni el `carDevice` de la escena Coche, que `bluetoothInput` marca como coche), solo propone apps de audio: las de `NowInput.audioKeys` (`MusicStarter.isMusic`, consultado solo para las aprendidas con ese dispositivo) o la app de música por defecto. Con el coche, como antes. Con la escena Auriculares recién conectada, «Reanudar» va antes que Bluetooth (`headphonesMusic` en `suggest`). Tests en `NowBluetoothAudioTest`; los de antes marcan su «Coche» con `car = true`.
+- **Motivo de la escena.** Iba el primero en la línea de piezas y gastaba sitio de sus dos renglones (`GLANCE_MAX_LINES`): con «Auriculares» desaparecían la música, la alarma o el tiempo de pantalla. Ahora va en su propio renglón entre la fecha y la línea (`GlanceLine` de una pieza, con el mismo `InfoRow` que el resto de renglones bajo la hora), en el Inicio y en `HomePreview`.
+- **Esquinas de la hoja de ajustes.** En la curva de las esquinas del cuerpo se veía el Inicio de detrás, con otro velo que la miniatura: una franja de otro tono. La miniatura sigue ahora `SheetCorner` bajo el cuerpo (`HomePreview(bleed)`), con el contenido colocado como antes y el degradado del velo terminado en el mismo sitio (`wallpaperVeil(bleed)`). Al plegar, el borde del cuerpo sube dentro de la miniatura y la curva sigue cayendo sobre ella.
+- **Por probar en el S26:** conectar los cascos con WhatsApp aprendido (no sale); con la escena Auriculares, «Reanudar»; con el coche, Maps; con «Auriculares» la pieza de YT Music y la alarma siguen en la línea; las esquinas de la hoja sin franja, desplegada y plegada en la portada y en Aspecto.
+
 ## 12. Referencias
 
 - [LauncherApps](https://developer.android.com/reference/android/content/pm/LauncherApps): quién puede leer los accesos directos de otras apps.

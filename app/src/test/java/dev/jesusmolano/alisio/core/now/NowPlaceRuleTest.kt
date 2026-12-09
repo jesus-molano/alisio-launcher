@@ -103,7 +103,7 @@ class NowPlaceRuleTest {
 
     @Test
     fun `bluetooth va antes que el lugar`() {
-        val bluetooth = ConnectedAudio("Coche", now - 60_000)
+        val bluetooth = ConnectedAudio("Coche", now - 60_000, car = true)
         val suggestion =
             suggest(input(bluetooth = bluetooth, bluetoothOpenings = mapOf("Coche" to mapOf("car" to 4))))
         assertEquals(NowRule.BLUETOOTH, suggestion?.rule)

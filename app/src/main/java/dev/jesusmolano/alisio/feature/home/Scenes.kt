@@ -47,8 +47,8 @@ internal fun SceneKind.icon(): Int = when (this) {
 internal fun SceneKind?.playerFirst(): Boolean = this == SceneKind.CAR || this == SceneKind.HEADPHONES
 
 /**
- * La pieza del motivo: va la primera en la línea bajo la fecha mientras una escena manda, para que
- * el cambio del Inicio nunca llegue sin decir por qué (PLAN §3). Un toque abre [SceneSheet].
+ * La pieza del motivo: va en su propio renglón bajo la fecha mientras una escena manda, para que el
+ * cambio del Inicio nunca llegue sin decir por qué (PLAN §3). Un toque abre [SceneSheet].
  *
  * Recordada por escena, como la pieza de música del Inicio: una pieza nueva en cada recomposición
  * impediría saltarse la hora. Por eso [onClick] se toma la primera vez y no debe cambiar.

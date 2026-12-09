@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.core.wallpaper.VEIL_MIDDLE
 import dev.jesusmolano.alisio.core.wallpaper.previewVeilStops
 import dev.jesusmolano.alisio.core.wallpaper.veilStops
@@ -27,15 +29,20 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
  * @param lightWallpaper lo que devuelve [rememberLightWallpaper].
  * @param overHome el velo se pinta encima del Inicio real, que ya lleva el suyo (la miniatura de los
  *   ajustes): solo añade lo que falta para que el conjunto se vea como el Inicio.
+ * @param bleed lo que el velo sigue por debajo, tapado por otra cosa (la hoja de los ajustes): el
+ *   degradado acaba [bleed] antes del borde y ese tramo lleva el tono de abajo, así lo visible se ve
+ *   igual que sin él.
  */
-fun Modifier.wallpaperVeil(dim: Float, lightWallpaper: Boolean, overHome: Boolean = false): Modifier {
+fun Modifier.wallpaperVeil(dim: Float, lightWallpaper: Boolean, overHome: Boolean = false, bleed: Dp = 0.dp): Modifier {
     val stops = if (overHome) previewVeilStops(dim, lightWallpaper) else veilStops(dim, lightWallpaper)
     return drawBehind {
         drawRect(
             Brush.verticalGradient(
                 0f to AlisioTokens.Background.copy(alpha = stops.top),
                 VEIL_MIDDLE to AlisioTokens.Background.copy(alpha = stops.middle),
-                1f to AlisioTokens.Background.copy(alpha = stops.bottom)
+                1f to AlisioTokens.Background.copy(alpha = stops.bottom),
+                // Pasado endY el degradado se queda en su último color (TileMode.Clamp).
+                endY = (size.height - bleed.toPx()).coerceAtLeast(0f)
             )
         )
     }

@@ -506,15 +506,31 @@ class HomeViewModel(
     }
 
     // Agrupado aparte porque `combine` solo admite cinco flujos con tipo. Los casos de Bluetooth se
-    // cuentan aquí para dejar fuera antes lo que se haya olvidado de cada app.
+    // cuentan aquí para dejar fuera antes lo que se haya olvidado de cada app. El conectado cuenta como
+    // coche también si es el elegido en la escena Coche (`carDevice`), aunque no se anuncie como tal:
+    // con el coche la regla propone cualquier app; con otro dispositivo, solo audio.
     private val bluetoothInput =
-        combine(bluetoothAudio.connected, history.bluetoothOpenings, forgotten.marks) { connected, openings, marks ->
+        combine(
+            bluetoothAudio.connected,
+            bluetoothAudio.all,
+            settings.prefs.map { it?.carDevice }.distinctUntilChanged(),
+            history.bluetoothOpenings,
+            forgotten.marks
+        ) { connected, all, carDevice, openings, marks ->
             val kept =
                 openings.filter { opening ->
                     val since = marks[NowRule.BLUETOOTH.id to opening.key]
                     since == null || opening.at >= since
                 }
-            connected to bluetoothCases(kept)
+            // `all` lleva la dirección; el conectado se reconoce en él por su nombre y su hora.
+            val current =
+                connected?.let { audio ->
+                    val chosenCar =
+                        carDevice != null &&
+                            all.any { it.address == carDevice && it.name == audio.name && it.since == audio.since }
+                    if (chosenCar) audio.copy(car = true) else audio
+                }
+            current to bluetoothCases(kept)
         }
 
     // Lo que no es el historial ni el dock: las apps de Dev, lo olvidado, lo visto fuera de Alisio y
@@ -814,6 +830,14 @@ class HomeViewModel(
                         },
                     nearby = nearbyNow(inputs.nearby, inputs.extras.placedOpenings, nowMillis, zone),
                     calls = inputs.calls,
+                    // Solo se miran las aprendidas con el dispositivo conectado: son las únicas que la
+                    // regla de Bluetooth puede proponer, y cada consulta de `isMusic` va al sistema.
+                    audioKeys =
+                        inputs.bluetooth?.let { connected ->
+                            inputs.bluetoothOpenings[connected.name].orEmpty().keys.filterTo(HashSet()) { key ->
+                                byKey[key]?.let { music.isMusic(it.component.packageName) } == true
+                            }
+                        }.orEmpty(),
                     inUse =
                         (heard.playingApps + listOfNotNull(heard.playerApp))
                             .flatMapTo(HashSet()) { keysByPackage[it].orEmpty() },

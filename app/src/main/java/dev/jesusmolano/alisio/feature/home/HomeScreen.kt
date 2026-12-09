@@ -1130,7 +1130,8 @@ fun HomeScreen(
  * Arriba del Inicio: la hora con el formato y el tamaño elegidos, la fecha y, debajo, la línea con
  * lo que tenga algo que decir ([glancePieces]). Las tres partes abren algo al tocarlas.
  *
- * @param scene la pieza del motivo de la escena que manda ([scenePiece]), o `null`.
+ * @param scene la pieza del motivo de la escena que manda ([scenePiece]), o `null`. Va en su propio
+ *   renglón entre la fecha y la línea de piezas.
  */
 @Composable
 private fun ClockAndDate(
@@ -1153,8 +1154,7 @@ private fun ClockAndDate(
             .copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
             .scaled(AlisioTokens.clockScale(prefs.clockSize))
             .onWallpaper()
-    // El motivo de la escena va el primero: explica por qué el Inicio no está como siempre.
-    val pieces = listOfNotNull(scene) + glancePieces(prefs, glance, now.toInstant().toEpochMilli(), music = music)
+    val pieces = glancePieces(prefs, glance, now.toInstant().toEpochMilli(), music = music)
     Column(modifier) {
         ClockText(
             text = time,
@@ -1194,7 +1194,14 @@ private fun ClockAndDate(
             )
         }
         // Sin aire delante: su tinta cae en el filo, como la de la hora.
-        dateText(Modifier.padding(top = 4.dp, bottom = if (pieces.isEmpty()) 8.dp else 0.dp, end = 12.dp))
+        val below = scene != null || pieces.isNotEmpty()
+        dateText(Modifier.padding(top = 4.dp, bottom = if (below) 0.dp else 8.dp, end = 12.dp))
+        // El motivo de la escena explica por qué el Inicio no está como siempre. Va en su propio
+        // renglón y no en la línea de piezas: dentro de ella gastaba sitio de su máximo de renglones y
+        // dejaba fuera las últimas piezas (la música, la alarma).
+        if (scene != null) {
+            GlanceLine(listOf(scene), Modifier.padding(bottom = if (pieces.isEmpty()) 4.dp else 0.dp))
+        }
         // Las piezas van en su renglón bajo la fecha, más pequeñas: datos de un vistazo, no una lista.
         if (pieces.isNotEmpty()) GlanceLine(pieces, Modifier.padding(bottom = 4.dp))
         // Las notas siguen a la línea, con su misma letra: son lo que el dueño se ha dejado dicho.

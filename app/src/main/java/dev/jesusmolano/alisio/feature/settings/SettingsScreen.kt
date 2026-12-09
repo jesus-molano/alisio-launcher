@@ -295,7 +295,10 @@ fun SettingsScreen(
                 sampleApp = sampleApp,
                 notificationsGranted = access.notifications,
                 glance = glance,
-                modifier = Modifier.fillMaxWidth().height(window),
+                // Sigue bajo la hoja el radio de sus esquinas: en la curva se ve la miniatura y no el
+                // Inicio de detrás, que lleva otro velo y dejaba una franja de otro tono.
+                modifier = Modifier.fillMaxWidth().height(window + AlisioTokens.SheetCorner),
+                bleed = AlisioTokens.SheetCorner,
                 notes = notes,
                 onContentHeight = { content, bottom ->
                     measured = content

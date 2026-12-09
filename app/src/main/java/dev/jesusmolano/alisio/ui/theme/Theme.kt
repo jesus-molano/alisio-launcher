@@ -201,8 +201,11 @@ object AlisioTokens {
     val CardShape = RoundedCornerShape(22.dp)
     val RowShape = RoundedCornerShape(20.dp)
 
+    /** El radio de [SheetShape]: lo que asoma de detrás en cada esquina de arriba. */
+    val SheetCorner = 28.dp
+
     /** Esquinas superiores de una hoja y del cuerpo de los ajustes. */
-    val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val SheetShape = RoundedCornerShape(topStart = SheetCorner, topEnd = SheetCorner)
 
     // Tipografía (§2.1) que no cabe en las ranuras de Material. Las familias salen de la elección
     // de los ajustes, por eso cada estilo se lee al componer.
