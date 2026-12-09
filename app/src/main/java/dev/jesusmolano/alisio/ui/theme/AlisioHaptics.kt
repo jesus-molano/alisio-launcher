@@ -57,6 +57,14 @@ object AlisioHaptics {
         )
     }
 
+    /**
+     * Mantener sin despegar nada: el plazo de una pulsación larga que abre un menú al soltar. Es la
+     * misma vibración que da `combinedClickable` a su pulsación larga.
+     */
+    fun hold(view: View) {
+        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    }
+
     /** Un interruptor cambia: encendido y apagado suenan distinto donde el sistema lo permite. */
     fun toggle(view: View, on: Boolean) {
         val constant =

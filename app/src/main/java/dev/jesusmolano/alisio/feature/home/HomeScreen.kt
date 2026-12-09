@@ -77,6 +77,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -212,8 +213,9 @@ import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val DockIconSize = AlisioTokens.DockIconSize
 
@@ -421,7 +423,10 @@ fun HomeScreen(
 
     // Mover un hueco se guarda al soltar (o con la acción de TalkBack) y se puede deshacer. La barra
     // dice el puesto nuevo, que TalkBack lee: el foco va con el hueco y no basta con oírlo moverse.
-    fun moveSlot(from: Int, to: Int): Boolean {
+    // Con un arrastre en marcha o un soltar pendiente no se mueve nada más: dos órdenes pendientes no
+    // se componen ([DockDragState]). Solo el propio soltar ([dropped]) pasa con el suyo pendiente.
+    fun moveSlot(from: Int, to: Int, dropped: Boolean = false): Boolean {
+        if (!dropped && dockDrag.busy) return false
         val slot = dock.getOrNull(from) ?: return false
         if (to !in dock.indices || to == from) return false
         val message =
@@ -816,12 +821,16 @@ fun HomeScreen(
                 val identities = dock.map { it.identity() }
                 // El dock ya trae el orden del último soltar: desde aquí los huecos se cuentan en su sitio nuevo.
                 val settled = dockDrag.expected == identities
-                LaunchedEffect(settled) { if (settled) dockDrag.settle() }
+                val currentSettled by rememberUpdatedState(settled)
+                // Un solo efecto espera el orden nuevo con su plazo: si llega, el plazo ya no corre y no
+                // puede dejarlo todo a cero en mitad de las animaciones de asentar.
                 LaunchedEffect(dockDrag.expected) {
-                    if (dockDrag.expected != null) {
-                        delay(DOCK_SETTLE_TIMEOUT_MILLIS)
-                        dockDrag.giveUp()
-                    }
+                    if (dockDrag.expected == null) return@LaunchedEffect
+                    val arrived =
+                        withTimeoutOrNull(DOCK_SETTLE_TIMEOUT_MILLIS) {
+                            snapshotFlow { currentSettled }.first { it }
+                        }
+                    if (arrived != null) dockDrag.settle() else dockDrag.giveUp()
                 }
                 val keys = dock.compositionKeys()
                 val moveLeft = stringResource(R.string.dock_move_left)
@@ -868,17 +877,17 @@ fun HomeScreen(
                                         }
                                         val (from, to) = dockDrag.drop(identities) ?: return
                                         AlisioHaptics.done(view)
-                                        moveSlot(from, to)
+                                        moveSlot(from, to, dropped = true)
                                     }
                                 }
                             // TalkBack mueve de uno en uno, sin arrastre; en los extremos no hay acción.
                             val actions =
                                 listOfNotNull(
                                     CustomAccessibilityAction(moveLeft) {
-                                        !dockDrag.busy && moveSlot(position, position - 1)
+                                        moveSlot(position, position - 1)
                                     }.takeIf { position > 0 },
                                     CustomAccessibilityAction(moveRight) {
-                                        !dockDrag.busy && moveSlot(position, position + 1)
+                                        moveSlot(position, position + 1)
                                     }.takeIf { position < dock.lastIndex }
                                 )
                             val showLabel = prefs.dockLabels

@@ -83,10 +83,14 @@ internal interface DockDragHandler {
  * siendo del clic, y mover más de la holgura en cualquier sentido (deslizar arriba sobre el icono,
  * bajar las notificaciones) deja el gesto a quien lo quiera. Al vencer el plazo vibra y desde ahí
  * consume todo, también la subida: el árbitro del Inicio lo da por perdido (`childClaimed`) y el clic
- * no lo cuenta como toque. Soltar sin haber movido llama a [onHold] (la hoja de siempre).
+ * no lo cuenta como toque. Soltar sin haber arrastrado llama a [onHold] (la hoja de siempre), también
+ * si el hueco no se pudo despegar aunque el dedo se haya movido: entonces mantener es solo mantener.
  *
  * Va por dentro del clic y del deslizar del icono: en la pasada `Main` ve cada evento antes que
  * ellos, así que puede consumir la subida antes de que el clic la vea.
+ *
+ * [handler] se lee en cada paso y no una vez al despegar: el que da la fila lleva el dock de ahora, y
+ * si Room trae otro dock a mitad de arrastre, soltar tiene que calcular el orden esperado sobre ese.
  */
 internal fun Modifier.dockDrag(
     view: View,
@@ -104,9 +108,13 @@ internal fun Modifier.dockDrag(
                 awaitLeave(down.id, down.position, slop)
             }
         if (left != null) return@awaitEachGesture
-        AlisioHaptics.dragStart(view)
-        val active = handler()
-        val draggable = active?.lift() == true
+        val lifter = handler()
+        // Si el icono deja de dar manejador a mitad de gesto, el que despegó sigue recibiendo el final.
+        val current = { handler() ?: lifter }
+        val draggable = lifter?.lift() == true
+        // `dragStart` es «algo se despega»; si no se despega (un solo hueco, la barra abierta, un
+        // soltar pendiente), la vibración es la de mantener, como en un icono que no se mueve.
+        if (draggable) AlisioHaptics.dragStart(view) else AlisioHaptics.hold(view)
         var moved = false
         var ended = false
         try {
@@ -121,9 +129,9 @@ internal fun Modifier.dockDrag(
                     // hora del último cancelar de la actividad los distingue.
                     val cancelled = SystemCancel.at >= down.uptimeMillis
                     if (moved && !cancelled) {
-                        active?.release(dropped = true)
+                        current()?.release(dropped = true)
                     } else {
-                        active?.release(dropped = false)
+                        current()?.release(dropped = false)
                         if (!cancelled) onHold()
                     }
                     break
@@ -131,11 +139,11 @@ internal fun Modifier.dockDrag(
                 change.consume()
                 val delta = change.position - down.position
                 if (!moved && draggable && delta.getDistance() > slop) moved = true
-                if (moved) active?.drag(delta.x, (delta.y * liftRatio).coerceIn(-limit, 0f))
+                if (moved) current()?.drag(delta.x, (delta.y * liftRatio).coerceIn(-limit, 0f))
             }
         } finally {
             // También si se quita el icono a mitad de gesto: el hueco vuelve a su sitio.
-            if (!ended) active?.release(dropped = false)
+            if (!ended) current()?.release(dropped = false)
         }
     }
 }
