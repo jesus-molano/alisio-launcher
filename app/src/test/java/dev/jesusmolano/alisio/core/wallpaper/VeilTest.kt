@@ -66,6 +66,23 @@ class VeilTest {
     }
 
     @Test
+    fun `una capa sobre otra suma justo lo que falta`() {
+        val extra = veilOver(target = 0.6f, under = 0.3f)
+        assertEquals(0.6f, 1f - (1f - 0.3f) * (1f - extra), tolerance)
+    }
+
+    @Test
+    fun `sin nada debajo la capa lleva todo el objetivo`() {
+        assertEquals(0.4f, veilOver(target = 0.4f, under = 0f), tolerance)
+    }
+
+    @Test
+    fun `si lo de debajo ya oscurece de mas la capa no pone nada`() {
+        assertEquals(0f, veilOver(target = 0.2f, under = 0.5f), tolerance)
+        assertEquals(0f, veilOver(target = 0.2f, under = 1f), tolerance)
+    }
+
+    @Test
     fun `con el velo de debajo opaco la miniatura no pone nada`() {
         assertEquals(0f, previewVeilStops(dim = 4f, lightWallpaper = true).bottom, tolerance)
     }

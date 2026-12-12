@@ -183,6 +183,8 @@
     <string name="settings_home_role_on">Alisio es la app de inicio</string>
     <string name="home_role_lost">Alisio ya no es la app de inicio</string>
     <string name="home_role_back">Volver a ser el inicio</string>
+    <string name="home_role_declined">Alisio no es tu inicio</string>
+    <string name="home_role_retry">Reintentar</string>
 
     <string name="dock_unread">%1$s, notificaciones sin leer</string>
     <plurals name="dock_unread_count">
@@ -886,6 +888,11 @@
     <string name="settings_pause_stats">Uso de hoy</string>
     <string name="settings_pause_stats_off">Solo la pausa</string>
     <string name="settings_pause_stats_on">Con el uso de hoy</string>
+    <string name="settings_pause_ring">Cuenta atrás</string>
+    <string name="settings_pause_ring_off">Solo la cifra</string>
+    <string name="settings_pause_ring_on">Con anillo</string>
+    <string name="settings_scene_active">Activa ahora</string>
+    <string name="settings_scene_active_device">Activa ahora · %1$s</string>
 
     <!-- Olvidar en el sitio (docs/IDEAS.md §2.6). -->
     <string name="learned_forget">Olvidar</string>
@@ -1036,6 +1043,33 @@
     <string name="reply_suggest_paused_until">Gemini, en pausa hasta las %1$s</string>
     <string name="settings_hide_status_bar">Ocultar la barra de estado</string>
     <string name="settings_hide_status_bar_hint">Desliza desde arriba para verla un momento</string>
+    <string name="settings_motion">Movimiento</string>
+    <string name="settings_motion_hint">Toca una tesela para ver cómo entran las hojas, la barra y las páginas</string>
+    <string name="settings_motion_serene">Sereno</string>
+    <string name="settings_motion_expressive">Expresivo</string>
+    <string name="settings_clock_animate">Al cambiar el minuto</string>
+    <string name="settings_clock_animate_off">Salta</string>
+    <string name="settings_clock_animate_on">Se funde</string>
+    <string name="settings_haptics">Vibración</string>
+    <string name="settings_haptics_hint">Toca una tesela para notarla. La vibración táctil del teléfono sigue mandando.</string>
+    <string name="settings_haptics_off">Apagada</string>
+    <string name="settings_haptics_soft">Suave</string>
+    <string name="settings_haptics_normal">Normal</string>
+    <string name="settings_haptics_strong">Fuerte</string>
+    <string-array name="settings_syn_look_motion_style">
+        <item>animaciones</item>
+        <item>muelles</item>
+        <item>rebote</item>
+    </string-array>
+    <string-array name="settings_syn_home_clock_animate">
+        <item>animación de la hora</item>
+        <item>cifras que se funden</item>
+    </string-array>
+    <string-array name="settings_syn_gestures_haptics">
+        <item>háptica</item>
+        <item>respuesta táctil</item>
+        <item>vibrar</item>
+    </string-array>
 
     <!-- El Inicio respeta al sistema (docs/IDEAS.md §2.8). -->
     <string name="app_suspended">En pausa por Bienestar digital</string>
@@ -1047,6 +1081,11 @@
     <string name="backup_saved">Configuración guardada</string>
     <string name="backup_save_failed">No se ha podido guardar el archivo</string>
     <string name="backup_load_failed">Ese archivo no es una copia de Alisio</string>
+    <string name="backup_load_unreadable">No se ha podido leer ese archivo. Vuelve a intentarlo o elígelo desde otra carpeta.</string>
+    <string name="backup_load_newer">Esa copia es de un Alisio más nuevo. Actualiza Alisio para cargarla.</string>
+    <string name="backup_load_not_applied">No se ha podido cargar la copia. No ha cambiado nada.</string>
+    <string name="backup_never">Sin fecha de la última copia</string>
+    <string name="backup_last">Última copia: %1$s</string>
     <string name="backup_loaded">Configuración cargada</string>
     <plurals name="backup_missing_title">
         <item quantity="one">Falta %d app</item>
@@ -1063,6 +1102,7 @@
     <!-- Notas en el Inicio -->
     <string name="note_share_label">Nota en el Inicio</string>
     <string name="note_shared">Guardado como nota en el Inicio</string>
+    <string name="note_shared_clipped">Guardado como nota en el Inicio, pero recortado: era demasiado largo</string>
     <string name="note_shared_empty">No hay nada que guardar como nota</string>
     <string name="note_saved">Nota guardada</string>
     <string name="note_add">Guardar como nota en el Inicio</string>
@@ -1231,6 +1271,7 @@
     <string name="welcome_music_title">Tu música, siempre a mano</string>
     <string name="welcome_music_body">Cuando algo suena, el reproductor aparece abajo con su carátula. Elige tu app de música y podrás ponerla desde el Inicio sin abrirla.</string>
     <string name="welcome_music_none">No hemos encontrado ninguna app de música. Podrás elegirla más adelante en Ajustes.</string>
+    <string name="welcome_assistant_none">No hemos encontrado ningún asistente de IA conocido. Podrás elegir cualquier app más adelante en Ajustes → Búsqueda.</string>
     <string name="welcome_access_title">Tú decides qué ve Alisio</string>
     <string name="welcome_access_body">Cada fila enciende algo concreto y pide solo el permiso que necesita. Puedes hacerlo ahora o más adelante desde Ajustes. Lo que Alisio lee se queda en tu teléfono. Solo unas pocas cosas usan internet, cada una con su interruptor: el tiempo, con tu ubicación aproximada; el cambio de divisas y la búsqueda en internet de Gemini en la barra, y los sitios cercanos de Ahora.</string>
     <string name="welcome_access_notifications_why">El reproductor, lo que está en curso, las respuestas rápidas y los puntos de las apps</string>
@@ -1320,13 +1361,71 @@
         <item quantity="other">En el dock del coche caben %1$d apps</item>
     </plurals>
     <string name="settings_summary_scenes_none">Apagadas</string>
-    <string name="scene_why_night">De %1$s a %2$s: iconos en grises, acento más suave y las islas elegidas ocultas en Zonas.</string>
-    <string name="settings_scene_night_hint">Iconos en grises, acento más suave y menos islas</string>
+    <string name="scene_why_night">De %1$s a %2$s: %3$s.</string>
+    <string name="settings_scene_night_hint">De noche: %1$s</string>
+    <string name="night_effect_gray_icons">iconos en grises</string>
+    <string name="night_effect_dim_icons">iconos tenues</string>
+    <string name="night_effect_soft_accent">acento más suave</string>
+    <string name="night_effect_dim_home">Inicio atenuado</string>
+    <string name="night_effect_no_dots">sin puntos de no leído</string>
+    <string name="night_effect_hidden_islands">las islas elegidas ocultas en Zonas</string>
+    <string name="night_effects_and">" y "</string>
+    <string name="night_effects_none">el Inicio se ve como de día</string>
+    <string name="settings_night_icons">Iconos de noche</string>
+    <string name="settings_night_icons_gray">En grises</string>
+    <string name="settings_night_icons_dim">Tenues</string>
+    <string name="settings_night_icons_color">A color</string>
+    <string name="settings_night_soft_accent">Acento de noche suave</string>
+    <string name="settings_night_soft_accent_hint">El tono de la noche, apagado</string>
+    <string name="settings_night_dim">Atenuar el Inicio</string>
+    <string name="settings_night_dim_hint">Oscurece el fondo de pantalla solo de noche, bajo la hora y el dock.</string>
+    <string name="settings_night_hide_dots">Sin puntos de no leído de noche</string>
+    <string name="settings_night_hide_dots_hint">En el dock y en Zonas</string>
     <string name="settings_night_from">Desde</string>
     <string name="settings_night_until">Hasta</string>
+    <string name="settings_night_other">Otra…</string>
+    <string name="settings_night_save">Guardar</string>
     <string name="settings_night_hidden">Ocultar islas en Zonas</string>
     <string name="settings_night_hidden_hint">Siguen en la barra y en el índice de letras.</string>
     <string name="settings_night_hidden_none">No hay islas que ocultar: se pueden ocultar Dev, las pilas y tus islas.</string>
+    <string name="night_effect_night_dock">su propio dock</string>
+    <string name="night_effect_next_alarm">la próxima alarma en Ahora</string>
+    <string name="night_effect_charge">aviso para cargar</string>
+    <string name="night_effect_favorite_messages">solo mensajes de favoritas</string>
+    <string name="night_effect_dnd">No molestar encendido</string>
+    <string name="settings_night_dock">Dock de noche</string>
+    <string name="settings_night_dock_hint">Tus apps en lugar del dock de siempre</string>
+    <string name="settings_night_apps">Apps de la noche</string>
+    <plurals name="settings_night_apps_hint">
+        <item quantity="one">Hasta %1$d app. Sin elegir: el reloj, tu música y una app de linterna, si las tienes.</item>
+        <item quantity="many">Hasta %1$d apps. Sin elegir: el reloj, tu música y una app de linterna, si las tienes.</item>
+        <item quantity="other">Hasta %1$d apps. Sin elegir: el reloj, tu música y una app de linterna, si las tienes.</item>
+    </plurals>
+    <string name="settings_night_apps_remove">Quitar %1$s del dock de noche</string>
+    <plurals name="settings_night_apps_full">
+        <item quantity="one">En el dock de noche cabe %1$d app</item>
+        <item quantity="many">En el dock de noche caben %1$d apps</item>
+        <item quantity="other">En el dock de noche caben %1$d apps</item>
+    </plurals>
+    <string name="settings_night_alarm">Próxima alarma en Ahora</string>
+    <string name="settings_night_alarm_hint">La próxima alarma del reloj, si suena en 24 horas. No pide permiso</string>
+    <string name="settings_night_charge">Aviso para cargar</string>
+    <string name="settings_night_charge_hint">Por debajo del %1$d %% y sin cargar, Ahora te lo dice. Se mira al volver al Inicio</string>
+    <string name="settings_night_favorite_messages">Solo mensajes de favoritas</string>
+    <string name="settings_night_favorite_messages_hint">De noche, la placa de respuesta solo enseña a tus personas favoritas</string>
+    <string name="settings_night_dnd_settings">No molestar y modo descanso</string>
+    <string name="settings_night_dnd_settings_hint">Abre los ajustes del sistema</string>
+    <string name="settings_night_dnd">Activar No molestar de noche</string>
+    <string name="settings_night_dnd_hint">Usa el acceso a No molestar. Lo enciende al empezar la noche y lo apaga al acabar, solo si lo encendió Alisio. Se mira al volver al Inicio</string>
+    <string name="settings_night_dnd_needs">Falta el acceso a No molestar</string>
+    <string name="night_now_alarm">Alarma a las %1$s</string>
+    <string name="night_now_open_clock">Abrir el reloj</string>
+    <string name="night_now_charge">Pon a cargar</string>
+    <string name="night_now_charge_short">Pon a cargar: %1$d %%</string>
+    <string name="night_now_charge_reason">%1$d %% de batería, sin cargar</string>
+    <string name="night_now_dismiss">Ocultar esta noche</string>
+    <string name="undo_night_hidden">Oculto esta noche</string>
+    <string name="now_why_night">De noche, Ahora enseña tu próxima alarma y te avisa de cargar con poca batería.</string>
     <string name="scene_why_headphones">Mientras %1$s esté conectado, el reproductor va primero y Ahora propone reanudar tu música.</string>
     <string name="settings_scene_headphones_hint">Cualquier audio que no sea el coche: reproductor primero y Reanudar en Ahora</string>
     <!-- Ahora: «Sueles abrirla aquí» -->
@@ -1509,7 +1608,7 @@
     <string name="settings_summary_rail_never">Sin índice</string>
     <string name="settings_summary_keyboard_open">Teclado al momento</string>
     <string name="settings_summary_keyboard_tap">Teclado al tocar</string>
-    <string name="settings_summary_night_hours">Noche %1$d–%2$d</string>
+    <string name="settings_summary_night_hours">Noche %1$s–%2$s</string>
     <plurals name="settings_summary_hidden">
         <item quantity="one">%1$d oculta</item>
         <item quantity="many">%1$d ocultas</item>
@@ -1852,6 +1951,44 @@
     </string-array>
     <string-array name="settings_syn_scenes_night_on">
         <item>calma</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_icons">
+        <item>escala de grises</item>
+        <item>blanco y negro</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_soft_accent">
+        <item>acento apagado</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_dim">
+        <item>más oscuro de noche</item>
+        <item>oscurecer de noche</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_hide_dots">
+        <item>avisos de noche</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_dock">
+        <item>dock de la mesilla</item>
+        <item>apps para dormir</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_alarm">
+        <item>hora de despertar</item>
+        <item>despertador de noche</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_charge">
+        <item>batería baja de noche</item>
+        <item>cargar de noche</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_favorite_messages">
+        <item>mensajes de favoritos</item>
+        <item>solo favoritas</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_dnd_settings">
+        <item>modo descanso</item>
+        <item>modo dormir</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_dnd">
+        <item>silencio de noche</item>
+        <item>horas de silencio</item>
     </string-array>
     <string-array name="settings_syn_scenes_headphones_on">
         <item>cascos</item>

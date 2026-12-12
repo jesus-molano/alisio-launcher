@@ -15,7 +15,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.scene.ActiveScene
+import dev.jesusmolano.alisio.core.scene.NightEffect
 import dev.jesusmolano.alisio.core.scene.SceneKind
+import dev.jesusmolano.alisio.core.scene.joinAsList
+import dev.jesusmolano.alisio.core.scene.nightEffects
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
@@ -115,10 +118,42 @@ private fun sceneWhy(scene: ActiveScene, prefs: Prefs): String = when (scene.kin
         stringResource(
             R.string.scene_why_night,
             minuteText(prefs.nightFrom, prefs.clockFormat),
-            minuteText(prefs.nightUntil, prefs.clockFormat)
+            minuteText(prefs.nightUntil, prefs.clockFormat),
+            nightEffectsText(prefs)
         )
 
     SceneKind.HEADPHONES -> stringResource(R.string.scene_why_headphones, scene.device.orEmpty())
+}
+
+/**
+ * Lo que cambia la escena Noche con lo elegido en Escenas › Noche, como una enumeración en minúscula
+ * («iconos en grises y acento más suave»). La usan su hoja y el secundario de su interruptor.
+ */
+@Composable
+internal fun nightEffectsText(prefs: Prefs): String {
+    val effects =
+        nightEffects(
+            prefs.nightLook(),
+            hiddenIslands = prefs.nightHiddenZones.isNotEmpty(),
+            extras = prefs.nightExtras()
+        )
+    if (effects.isEmpty()) return stringResource(R.string.night_effects_none)
+    return joinAsList(effects.map { stringResource(it.text()) }, stringResource(R.string.night_effects_and))
+}
+
+@StringRes
+private fun NightEffect.text(): Int = when (this) {
+    NightEffect.GRAY_ICONS -> R.string.night_effect_gray_icons
+    NightEffect.DIM_ICONS -> R.string.night_effect_dim_icons
+    NightEffect.SOFT_ACCENT -> R.string.night_effect_soft_accent
+    NightEffect.DIM_HOME -> R.string.night_effect_dim_home
+    NightEffect.NO_DOTS -> R.string.night_effect_no_dots
+    NightEffect.HIDDEN_ISLANDS -> R.string.night_effect_hidden_islands
+    NightEffect.NIGHT_DOCK -> R.string.night_effect_night_dock
+    NightEffect.NEXT_ALARM -> R.string.night_effect_next_alarm
+    NightEffect.CHARGE -> R.string.night_effect_charge
+    NightEffect.FAVORITE_MESSAGES -> R.string.night_effect_favorite_messages
+    NightEffect.DO_NOT_DISTURB -> R.string.night_effect_dnd
 }
 
 /** Un minuto del día («23:00», «11:00 p. m.») con el formato de hora elegido. */

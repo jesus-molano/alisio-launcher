@@ -20,11 +20,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -33,8 +43,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.pause.pauseFractionLeft
 import dev.jesusmolano.alisio.core.pause.pauseSecondsLeft
 import dev.jesusmolano.alisio.data.pause.PendingLaunch
 import dev.jesusmolano.alisio.data.usage.AppToday
@@ -43,6 +55,7 @@ import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.components.stableSystemBars
+import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlinx.coroutines.delay
@@ -66,10 +79,42 @@ internal fun pauseTodayText(today: AppToday): String {
     }
 }
 
+// El anillo, medido con el icono: su radio deja fuera la esquina de cualquier forma de icono (la
+// diagonal de un cuadrado es 1,41 veces el lado) y su trazo va en proporción.
+private const val RING_RADIUS = 1.5f
+private const val RING_STROKE = 0.05f
+
+/** Lo que el anillo sobresale del icono por cada lado, para dejarle sitio. */
+internal fun pauseRingOutset(iconSize: Dp): Dp = iconSize * ((RING_RADIUS - 1f) / 2f + RING_STROKE / 2f)
+
+/**
+ * El anillo de la cuenta atrás alrededor de un icono, sin ocupar sitio: quien lo usa deja
+ * [pauseRingOutset] de aire. [fraction] (de 1 a 0) se lee al dibujar, así el anillo se vacía sin
+ * recomponer la pausa. Va en el acento porque el dueño lo elige (docs/DISENO.md §2.5).
+ */
+internal fun Modifier.pauseRing(fraction: () -> Float, track: Color, color: Color): Modifier = drawBehind {
+    val stroke = size.minDimension * RING_STROKE
+    val radius = size.minDimension / 2f * RING_RADIUS
+    drawCircle(track, radius, style = Stroke(stroke))
+    drawArc(
+        color = color,
+        startAngle = -90f,
+        sweepAngle = 360f * fraction(),
+        useCenter = false,
+        topLeft = center - Offset(radius, radius),
+        size = Size(radius * 2f, radius * 2f),
+        style = Stroke(stroke, cap = StrokeCap.Round)
+    )
+}
+
 /**
  * La pausa antes de abrir una app elegida en los ajustes: su icono, una cuenta atrás y dos salidas.
  * «No abrir» vale desde el principio; «Abrir igualmente» solo cuando la cuenta llega a cero, que es
- * lo que hace de la pausa una pausa. Nada se abre solo.
+ * lo que hace de la pausa una pausa. Nada se abre solo. Al llegar a cero vibra una vez.
+ *
+ * @param statsExpected si va a llegar [today]: su línea guarda el sitio desde el principio para que
+ *   el título y la cuenta no suban cuando llega el dato.
+ * @param ring si la cuenta lleva el anillo alrededor del icono (`Prefs.pauseRing`).
  */
 @Composable
 fun PauseScreen(
@@ -77,16 +122,25 @@ fun PauseScreen(
     onOpen: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
-    today: AppToday? = null
+    today: AppToday? = null,
+    statsExpected: Boolean = false,
+    ring: Boolean = false
 ) {
+    val view = LocalView.current
     var left by remember(launch) { mutableIntStateOf(launch.seconds) }
+    var elapsed by remember(launch) { mutableLongStateOf(0L) }
+    val ringNow by rememberUpdatedState(ring)
     LaunchedEffect(launch) {
         // Con el reloj y no contando esperas: una espera que se alarga no alarga la pausa.
         val start = SystemClock.elapsedRealtime()
         while (left > 0) {
-            delay(TICK_MILLIS)
-            left = pauseSecondsLeft(launch.seconds, SystemClock.elapsedRealtime() - start)
+            // Con anillo, a cada fotograma: con el tic de la cifra se vaciaría a saltos.
+            if (ringNow) withFrameMillis {} else delay(TICK_MILLIS)
+            elapsed = SystemClock.elapsedRealtime() - start
+            left = pauseSecondsLeft(launch.seconds, elapsed)
         }
+        // Se nota sin mirar que ya se puede abrir; una pausa sin espera no avisa de nada.
+        if (launch.seconds > 0) AlisioHaptics.done(view)
     }
     val counting = left > 0
     // Al acabar, el número se apaga en su sitio: quitarlo movería el título justo cuando se va a tocar.
@@ -131,7 +185,20 @@ fun PauseScreen(
         )
         Spacer(Modifier.height(16.dp))
         launch.icon?.let {
-            AppIcon(it, PauseIconSize)
+            val track = AlisioTokens.Fill
+            val accent = AlisioTokens.Accent
+            AppIcon(
+                it,
+                PauseIconSize,
+                if (ring) {
+                    // El aire del anillo va arriba y abajo; a la izquierda sobresale sobre el margen.
+                    Modifier
+                        .padding(vertical = pauseRingOutset(PauseIconSize))
+                        .pauseRing({ pauseFractionLeft(launch.seconds, elapsed) }, track, accent)
+                } else {
+                    Modifier
+                }
+            )
             Spacer(Modifier.height(24.dp))
         }
         Text(
@@ -140,13 +207,21 @@ fun PauseScreen(
             color = AlisioTokens.Text,
             modifier = Modifier.semantics { heading() }
         )
-        // Un dato de hoy que haga pensar, sin gráficos ni rachas (docs/IDEAS.md §2.4).
-        today?.let {
+        // Un dato de hoy que haga pensar, sin gráficos ni rachas (docs/IDEAS.md §2.4). Si se espera,
+        // su renglón está desde el primer fotograma y el dato entra fundiéndose: el título no se mueve.
+        if (today != null || statsExpected) {
+            val todayAlpha by animateFloatAsState(
+                targetValue = if (today != null) 1f else 0f,
+                animationSpec = AlisioMotion.fast(),
+                label = "pause-today"
+            )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = pauseTodayText(it),
+                // Un espacio mientras llega: ocupa el renglón con la misma letra.
+                text = today?.let { pauseTodayText(it) } ?: " ",
                 style = MaterialTheme.typography.bodyMedium,
-                color = AlisioTokens.TextSecondary
+                color = AlisioTokens.TextSecondary,
+                modifier = Modifier.alpha(todayAlpha)
             )
         }
         Spacer(Modifier.height(40.dp))

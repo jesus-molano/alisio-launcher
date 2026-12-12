@@ -284,6 +284,7 @@ fun SettingsScreen(
     val musicApp by home.musicApp.collectAsStateWithLifecycle()
     val notes by home.notes.collectAsStateWithLifecycle()
     val carDock by home.carDock.collectAsStateWithLifecycle()
+    val nightDock by home.nightDock.collectAsStateWithLifecycle()
     // La escena que enseña la miniatura en la página Escenas: solo la elige su tesela y no se guarda.
     var previewScene by remember { mutableStateOf<SceneKind?>(null) }
     val apps = loadedApps.orEmpty()
@@ -320,7 +321,7 @@ fun SettingsScreen(
         label = "settings-window"
     )
     val density = LocalDensity.current
-    val rise = with(density) { AlisioMotion.Rise.roundToPx() }
+    val rise = with(density) { AlisioMotion.enterRise.roundToPx() }
     // Con la línea, las notas y las caras la miniatura llega a pasar de media pantalla: al desplazar la
     // página, el cuerpo sube sobre ella como una hoja y baja al volver arriba. Así las opciones tienen
     // sitio sin quitar la vista previa. Lo que queda a la vista depende de la página (previewAnchor):
@@ -375,6 +376,7 @@ fun SettingsScreen(
                 contentOffset = { previewOffset(contentPx, contentPx - maxCollapse, anchor, collapse.floatValue) },
                 scene = previewScene.takeIf { page == SettingsDestination.SCENES },
                 carDock = carDock,
+                nightDock = nightDock,
                 focus = nowFocus
             )
         }

@@ -2,6 +2,7 @@ package dev.jesusmolano.alisio.core.now
 
 import dev.jesusmolano.alisio.core.ai.plainText
 import dev.jesusmolano.alisio.core.glance.CalendarEvent
+import dev.jesusmolano.alisio.core.scene.NightNow
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -29,6 +30,9 @@ sealed interface WhySubject {
 
     /** Un mensaje sin contestar con sus respuestas; [name] es la app por la que llegó. */
     data class Message(val name: String) : WhySubject
+
+    /** La placa de la escena Noche: la próxima alarma y la batería. */
+    data class Night(val night: NightNow) : WhySubject
 }
 
 private val FactTime: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
@@ -94,6 +98,12 @@ fun whyFacts(subject: WhySubject, now: Long, zone: ZoneId): List<String> = when 
     is WhySubject.Message -> listOf(
         "A message from \"${short(subject.name)}\" has not been answered yet.",
         "A message that can be answered goes before routes and suggestions."
+    )
+
+    is WhySubject.Night -> listOfNotNull(
+        "It is night time on the phone's home screen.",
+        subject.night.alarmAt?.let { "The next clock alarm rings at ${time(it, zone)}." },
+        subject.night.chargePercent?.let { "The battery is at $it% and it is not charging." }
     )
 }
 

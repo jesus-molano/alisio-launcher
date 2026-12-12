@@ -50,6 +50,9 @@ fun previewVeilStops(dim: Float, lightWallpaper: Boolean): VeilStops {
     )
 }
 
-/** Opacidad de una capa que, puesta sobre otra de opacidad [under], da en total [target]. */
-private fun veilOver(target: Float, under: Float): Float =
+/**
+ * Opacidad de una capa que, puesta sobre otra de opacidad [under], da en total [target]. Si [under] ya
+ * oscurece tanto o más, 0. Lo usan las paradas de [previewVeilStops] y el velo de noche de la miniatura.
+ */
+fun veilOver(target: Float, under: Float): Float =
     if (under >= 1f) 0f else ((target - under) / (1f - under)).coerceIn(0f, 1f)

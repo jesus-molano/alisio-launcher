@@ -81,11 +81,18 @@ import dev.jesusmolano.alisio.core.people.forgetChannels
 import dev.jesusmolano.alisio.core.people.openingsByPerson
 import dev.jesusmolano.alisio.core.people.orderedChannels
 import dev.jesusmolano.alisio.core.scene.ActiveScene
+import dev.jesusmolano.alisio.core.scene.NIGHT_DOCK_MAX
+import dev.jesusmolano.alisio.core.scene.NightNow
+import dev.jesusmolano.alisio.core.scene.SceneAudio
 import dev.jesusmolano.alisio.core.scene.SceneInput
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.scene.activeScene
 import dev.jesusmolano.alisio.core.scene.carDockKeys
+import dev.jesusmolano.alisio.core.scene.fromFavorite
 import dev.jesusmolano.alisio.core.scene.headphonesSince
+import dev.jesusmolano.alisio.core.scene.isFlashlightApp
+import dev.jesusmolano.alisio.core.scene.nightNow
+import dev.jesusmolano.alisio.core.scene.sceneDockKeys
 import dev.jesusmolano.alisio.core.search.Usage
 import dev.jesusmolano.alisio.core.theme.MonoTint
 import dev.jesusmolano.alisio.core.time.Clock
@@ -114,6 +121,7 @@ import dev.jesusmolano.alisio.data.db.Forgotten
 import dev.jesusmolano.alisio.data.db.HomeNote
 import dev.jesusmolano.alisio.data.glance.GlanceData
 import dev.jesusmolano.alisio.data.glance.GlanceRepository
+import dev.jesusmolano.alisio.data.glance.NextAlarm
 import dev.jesusmolano.alisio.data.history.LaunchHistory
 import dev.jesusmolano.alisio.data.home.GestureTarget
 import dev.jesusmolano.alisio.data.home.HomeConfigRepository
@@ -140,6 +148,7 @@ import dev.jesusmolano.alisio.data.now.NowFeedbackRepository
 import dev.jesusmolano.alisio.data.pause.LaunchPause
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.settings.Prefs
+import dev.jesusmolano.alisio.data.system.PhoneControls
 import dev.jesusmolano.alisio.data.usage.UsageAccess
 import dev.jesusmolano.alisio.data.zones.ZonesRepository
 import dev.jesusmolano.alisio.feature.people.WHATSAPP_FALLBACK_LABEL
@@ -178,79 +187,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Hueco del dock listo para pintar: las claves ya son apps instaladas. */
-sealed interface DockSlot {
-    data object Empty : DockSlot
-
-    class App(val app: AppEntry) : DockSlot
-
-    /**
-     * @param image la imagen elegida para la pila, ya leída; `null` si no tiene o ya no está.
-     * @param shortcuts los accesos directos fijados en ella desde otra app («Añadir a inicio»).
-     */
-    class Stack(
-        val name: String,
-        val apps: List<AppEntry>,
-        val icon: StackIcon,
-        val glyph: String,
-        val image: Bitmap? = null,
-        val shortcuts: List<ShortcutEntry> = emptyList()
-    ) : DockSlot {
-        /** Sin nada que abrir: tocarla abre su hoja de edición. */
-        val isEmpty: Boolean get() = apps.isEmpty() && shortcuts.isEmpty()
-    }
-}
-
-/**
- * En qué está «Entender con Gemini» para una nota del Inicio ([note]). La hoja de la nota lo pinta
- * mientras no se cierre.
- */
-sealed interface NoteGemini {
-    val note: HomeNote
-
-    data class Loading(override val note: HomeNote) : NoteGemini
-
-    /** Lo entendido, ya comprobado contra la nota en [now]; `null` si Gemini no ve ninguna fecha. */
-    data class Done(override val note: HomeNote, val command: AgendaCommand?, val now: ZonedDateTime) : NoteGemini
-
-    data class Failed(override val note: HomeNote, val reason: NanoFailure) : NoteGemini
-}
-
-/**
- * La placa del mensaje sin contestar (respuestas rápidas, G4j y G4k).
- *
- * @param replies las respuestas que se ofrecen: las de la app o de Android y, sin ellas, las de Gemini.
- * @param suggestion sin respuestas de la app ni de Android, en qué está la petición a Gemini; `null`
- *   si aún no se ha pedido («Sugerir respuestas») o si no hace falta.
- */
-class MessagePlate(val message: PendingMessage, val replies: List<String>, val suggestion: ReplySuggestion?) {
-    /** [replies] son las de Gemini: la placa las marca con ✦ y TalkBack lo dice. */
-    val fromGemini: Boolean get() = replies.isNotEmpty() && suggestion is ReplySuggestion.Done
-}
-
-/** La frase de Gemini en la hoja del porqué de Ahora ([HomeViewModel.explain]). */
-sealed interface WhyLine {
-    /** Pedida a Nano; aún no ha contestado. */
-    data object Asking : WhyLine
-
-    /** La frase validada (`validWhy`). */
-    data class Said(val text: String) : WhyLine
-
-    /** No ha salido nada que valga: basta el motivo de la regla. */
-    data object Unsaid : WhyLine
-}
-
 // Las frases del porqué que se recuerdan: una por placa mantenida, en memoria.
 private const val WHY_CACHE_SIZE = 8
-
-/** Las apps del dock, las de las pilas incluidas, en su orden y sin repetir paquete. */
-fun List<DockSlot>.dockApps(): List<AppEntry> = flatMap { slot ->
-    when (slot) {
-        DockSlot.Empty -> emptyList()
-        is DockSlot.App -> listOf(slot.app)
-        is DockSlot.Stack -> slot.apps
-    }
-}.distinctBy { it.component.packageName }
 
 class HomeViewModel(
     private val appsRepository: AppsRepository,
@@ -287,7 +225,8 @@ class HomeViewModel(
     private val gemini: GeminiNano,
     private val replySender: ReplySender,
     private val replySuggester: ReplySuggester,
-    private val dayBriefs: DayBriefRepository
+    private val dayBriefs: DayBriefRepository,
+    private val phoneControls: PhoneControls
 ) : ViewModel() {
     /** La app de música por defecto; la usan la pieza «Música» y la sugerencia «Reanudar». */
     val musicApp: StateFlow<AppEntry?> = music.app
@@ -847,13 +786,73 @@ class HomeViewModel(
             carDockKeys(chosen, byKey.keys, maps?.key?.toString(), musicNow?.key?.toString()).mapNotNull(byKey::get)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    // El reloj del sistema, para proponerlo en el dock de la noche. Se pregunta una vez, fuera del hilo
+    // principal, y solo con el dock de la noche encendido: apagado no hace falta saberlo.
+    private val clockPackage = MutableStateFlow<String?>(null)
+
+    init {
+        viewModelScope.launch {
+            settings.prefs.first { it?.nightDock == true }
+            clockPackage.value = withContext(Dispatchers.IO) { systemApps.clockPackage() }
+        }
+    }
+
+    /**
+     * Lo que propone el dock de la noche sin elegir nada: el reloj (el despertador), la música y una
+     * app de linterna si hay alguna instalada ([isFlashlightApp]), sin apps ocultas. Los ajustes las
+     * ponen primero al elegir.
+     */
+    val nightSuggestions: StateFlow<List<AppEntry>> =
+        combine(appsRepository.apps, musicApp, clockPackage) { apps, musicNow, clock ->
+            val visible = apps.orEmpty().filterNot { it.hidden }
+            listOfNotNull(
+                visible.firstOrNull { it.component.packageName == clock },
+                musicNow?.takeIf { music -> visible.any { it.key == music.key } },
+                visible.firstOrNull { isFlashlightApp(it.component.packageName, it.label) }
+            ).distinctBy { it.key }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /**
+     * El dock de la noche ya resuelto ([sceneDockKeys]): lo elegido o, si no queda nada instalado, lo
+     * propuesto ([nightSuggestions]). Vacío si ni eso: entonces el Inicio deja el dock de siempre. Como
+     * en el del coche, una app oculta no sale.
+     */
+    val nightDock: StateFlow<List<AppEntry>> =
+        combine(
+            appsRepository.apps,
+            settings.prefs.map { it?.nightApps.orEmpty() }.distinctUntilChanged(),
+            nightSuggestions
+        ) { apps, chosen, suggested ->
+            val byKey = apps.orEmpty().filterNot { it.hidden }.associateBy { it.key.toString() }
+            sceneDockKeys(
+                chosen,
+                byKey.keys,
+                suggested.map {
+                    it.key.toString()
+                },
+                NIGHT_DOCK_MAX
+            ).mapNotNull(byKey::get)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     // Las claves del dock que se ve: con la escena Coche, el del coche (HomeScreen lo pone en su sitio)
-    // además del guardado. Ahora no propone lo que ya está a un toque en él.
+    // además del guardado; de noche, el de la noche si está encendido. Ahora no propone lo que ya está a
+    // un toque en él.
     private val visibleDockKeys =
-        combine(homeConfig.dock, _scene, carDock) { slots, scene, car ->
+        combine(
+            homeConfig.dock,
+            _scene,
+            carDock,
+            nightDock,
+            settings.prefs.map { it?.nightDock == true }.distinctUntilChanged()
+        ) { slots, scene, car, night, nightOn ->
             slots?.let {
-                val carKeys = if (scene?.kind == SceneKind.CAR) car.map { app -> app.key.toString() } else emptyList()
-                it.dockAppKeys() + carKeys
+                val sceneKeys =
+                    when {
+                        scene?.kind == SceneKind.CAR -> car
+                        scene?.kind == SceneKind.NIGHT && nightOn -> night
+                        else -> emptyList()
+                    }.map { app -> app.key.toString() }
+                it.dockAppKeys() + sceneKeys
             }
         }
 
@@ -1118,6 +1117,9 @@ class HomeViewModel(
         // Tu día de la tarde o de la noche y la ruta con el coche: una sola lectura del calendario.
         var ahead = NowAhead(null, null)
         val aheadRead = prefs?.let { viewModelScope.launch { ahead = readAhead(it) } }
+        // La placa de la noche: la alarma y la batería, leídas ahora y no seguidas.
+        var nightRead: NightPlate? = null
+        val nightJob = prefs?.let { viewModelScope.launch { nightRead = readNight(it) } }
         // Lo copiado caduca al volver, no con el Inicio a la vista: nada se retira bajo el pulgar.
         clipCheck.value = clock.now()
         viewModelScope.launch {
@@ -1125,7 +1127,7 @@ class HomeViewModel(
             val byPackage = usageAccess.lastForeground(clock.now() - SEEN_WINDOW_MILLIS)
             // Una ubicación que tarda más sigue llegando después, con la celda de antes mientras tanto.
             withTimeoutOrNull(NOW_READS_WAIT_MILLIS) {
-                listOfNotNull(place, calls, resolving, briefRead, aheadRead).joinAll()
+                listOfNotNull(place, calls, resolving, briefRead, aheadRead, nightJob).joinAll()
             }
             val apps = appsRepository.apps.value.orEmpty()
             val at =
@@ -1145,6 +1147,7 @@ class HomeViewModel(
             val read = ahead.takeIf { aheadRead?.isCompleted == true }
             _dayLater.value = read?.later
             _route.value = read?.route
+            _night.value = nightRead.takeIf { nightJob?.isCompleted == true }
             seen.update { latestSeen(it, SeenApps(at, generation)) }
             // La frase de Gemini se pide después, sin esperarla: la placa ya está a la vista con la
             // plantilla y no cambia bajo el pulgar. La frase sale en la vuelta siguiente.
@@ -1298,6 +1301,55 @@ class HomeViewModel(
         return {
             dismissedRoutes.update { it - key }
             _route.value = shown
+        }
+    }
+
+    /**
+     * La placa de Ahora en la escena Noche (`core/scene/NightNow.kt`).
+     *
+     * @param alarm la alarma con lo que la abre en su reloj, si la placa la enseña.
+     * @param trigger la noche en la que se leyó: la X la oculta solo esa noche.
+     */
+    class NightPlate(val now: NightNow, val alarm: NextAlarm?, val trigger: String)
+
+    // Las noches cuya placa se cerró con la X, por el trigger de la escena: solo en memoria, como las
+    // demás placas, porque vale para esta noche.
+    private val dismissedNights = MutableStateFlow<Set<String>>(emptySet())
+    private val _night = MutableStateFlow<NightPlate?>(null)
+
+    /** La placa de la noche, o `null`. Como Tu día y la ruta, solo cambia al volver al Inicio o con la X. */
+    val night: StateFlow<NightPlate?> = _night.asStateFlow()
+
+    /**
+     * Lee la alarma y la batería una vez, solo en la escena Noche y con alguna de sus dos opciones: sin
+     * ellas no pregunta nada. Sin sondeo: la batería no se sigue con el Inicio a la vista.
+     */
+    private suspend fun readNight(prefs: Prefs): NightPlate? {
+        val scene = _scene.value
+        val wanted = prefs.nightAlarm || prefs.nightCharge
+        if (scene?.kind != SceneKind.NIGHT || !wanted || scene.trigger in dismissedNights.value) return null
+        val alarm = if (prefs.nightAlarm) withContext(Dispatchers.IO) { glanceSource.nextClockAlarm() } else null
+        val battery = if (prefs.nightCharge) glanceSource.batteryNow() else null
+        val read =
+            nightNow(
+                prefs.nightAlarm,
+                alarm?.at,
+                prefs.nightCharge,
+                battery?.percent,
+                battery?.charging == true,
+                clock.now()
+            ) ?: return null
+        return NightPlate(read, alarm?.takeIf { read.alarmAt != null }, scene.trigger)
+    }
+
+    /** La X de la placa de la noche: no vuelve esta noche. Devuelve cómo deshacerlo. */
+    fun dismissNight(): () -> Unit {
+        val shown = _night.value ?: return {}
+        _night.value = null
+        dismissedNights.update { it + shown.trigger }
+        return {
+            dismissedNights.update { it - shown.trigger }
+            _night.value = shown
         }
     }
 
@@ -1455,18 +1507,47 @@ class HomeViewModel(
     // hasta otra conexión u otra noche, y guardarlo en Prefs lo llevaría a la copia de la configuración.
     private val dismissedScenes = MutableStateFlow<Set<String>>(emptySet())
 
+    // Si la escena ya se ha decidido con las preferencias leídas: antes, `_scene` vale null sin querer
+    // decir «fuera de la Noche», y «No molestar» no debe apagarse por eso al arrancar de madrugada.
+    // Va antes del init que llama a refreshScene al crearse.
+    private val sceneDecided = MutableStateFlow(false)
+
     /**
      * La escena que manda en el Inicio (`core/scene`), o `null`. Solo cambia al volver al Inicio
-     * ([refreshNow], [refreshScene]), al tocar una opción de escenas o al salir de ella: nada se
+     * ([refreshNow], [refreshScene]), al tocar una opción de escenas, al salir de ella o con la página
+     * de Escenas abierta, que tapa el Inicio: nada se
      * mueve bajo el dedo si el coche conecta con el Inicio a la vista (PLAN §1).
      */
     val scene: StateFlow<ActiveScene?> = _scene
+
+    /**
+     * Los dispositivos de audio conectados ahora. La página de Escenas los sigue mientras está abierta
+     * para decidir otra vez la escena ([refreshScene]) cuando se conecta uno, sin esperar al Inicio.
+     */
+    val sceneAudio: StateFlow<List<SceneAudio>> get() = bluetoothAudio.all
 
     init {
         // Encender o apagar una escena es un toque del dueño: se aplica en el acto. Solo las opciones
         // de escenas: el resto de Prefs cambia también sin tocar nada (la última música que sonó).
         viewModelScope.launch {
             settings.prefs.map { it?.sceneOptions() }.distinctUntilChanged().collect { refreshScene() }
+        }
+        // «No molestar» de noche: solo al entrar o salir de la escena (que solo cambia al volver al
+        // Inicio o con un toque) o al tocar su interruptor; nunca en segundo plano. Quién lo encendió
+        // se guarda, porque el proceso puede morir durante la noche (PhoneControls.sceneDnd).
+        viewModelScope.launch {
+            combine(
+                sceneDecided,
+                _scene.map { it?.kind == SceneKind.NIGHT },
+                settings.prefs.map { it?.nightDnd == true }
+            ) { decided, night, on -> if (decided) night && on else null }
+                .filterNotNull()
+                .distinctUntilChanged()
+                .collect { wanted ->
+                    val ours = settings.prefs.value?.nightDndOurs == true
+                    val now = withContext(Dispatchers.IO) { phoneControls.sceneDnd(wanted, ours) }
+                    if (now != ours) settings.setNightDndOurs(now)
+                }
         }
     }
 
@@ -1487,6 +1568,7 @@ class HomeViewModel(
                 nightUntil = prefs.nightUntil
             )
         _scene.value = activeScene(input, dismissedScenes.value)
+        sceneDecided.value = true
     }
 
     /**
@@ -1502,6 +1584,9 @@ class HomeViewModel(
             refreshScene()
         }
     }
+
+    /** Abre los ajustes de «No molestar» del sistema desde Escenas › Noche. */
+    fun openDndSettings(): Boolean = phoneControls.openDndSettings()
 
     /** Los dispositivos de audio enlazados, para elegir el coche en los ajustes. */
     fun pairedAudio(): List<PairedAudio> = bluetoothAudio.paired()
@@ -1580,19 +1665,29 @@ class HomeViewModel(
      * El mensaje al que ofrecer respuesta rápida, o `null`. Se vuelve a filtrar aquí con las
      * opciones y el candado de ahora: una app recién excluida u ocultada no espera a otra lectura.
      * Sin respuestas de la app ni de Android, la placa solo sale si Gemini puede sugerirlas («Sugerir
-     * respuestas»); si no, sería una copia de la notificación.
+     * respuestas»); si no, sería una copia de la notificación. En la escena Noche, con «Solo mensajes
+     * de favoritas», solo sale el de una persona favorita ([fromFavorite], por su nombre en la agenda).
      */
     val message: StateFlow<MessagePlate?> =
         combine(
             notificationAccess.message,
-            settings.prefs,
+            combine(settings.prefs, _scene, contacts.people, ::Triple),
             appLock.state,
             gemini.status,
             replySuggester.state
-        ) { message, prefs, lock, status, _ ->
+        ) { message, (prefs, scene, people), lock, status, _ ->
+            val favoritesOnly = scene?.kind == SceneKind.NIGHT && prefs?.nightFavoriteMessages == true
             val readable =
                 message?.takeIf {
                     prefs?.quickRepliesOn() == true &&
+                        (
+                            !favoritesOnly ||
+                                fromFavorite(
+                                    it.title,
+                                    people.filter { person -> person.lookupKey in prefs.favoritePeople }
+                                        .map { person -> person.name }
+                                )
+                            ) &&
                         mayReadMessages(
                             appLock.target(it.packageName, it.user),
                             prefs.notificationAiExcluded,
@@ -1912,7 +2007,8 @@ class HomeViewModel(
                     container.gemini,
                     container.replySender,
                     container.replySuggester,
-                    container.dayBriefs
+                    container.dayBriefs,
+                    container.phoneControls
                 )
             }
         }

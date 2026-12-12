@@ -605,7 +605,7 @@ internal fun InitialChooser(
     var last by remember { mutableStateOf(choice) }
     if (choice != null) last = choice
     val density = LocalDensity.current
-    val rise = with(density) { AlisioMotion.Rise.roundToPx() }
+    val rise = with(density) { AlisioMotion.enterRise.roundToPx() }
     AnimatedVisibility(
         visible = choice != null,
         enter = fadeIn(AlisioMotion.fast()) + slideInVertically(AlisioMotion.standard()) { rise },

@@ -233,6 +233,22 @@ class GlanceRepository(
         return if (fromClock) NextAlarm(info.triggerTime, info.showIntent) else null
     }
 
+    /**
+     * La batería de ahora, del aviso que el sistema deja guardado: registrarse sin receptor lo lee una
+     * vez y no deja nada escuchando. La usa la placa de la noche al volver al Inicio.
+     */
+    fun batteryNow(): BatteryState? = try {
+        ContextCompat.registerReceiver(
+            appContext,
+            null,
+            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )?.battery()
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "No se ha podido leer la batería", e)
+        null
+    }
+
     private fun clockPackages(): Set<String> = try {
         appContext.packageManager.queryIntentActivities(Intent(AlarmClock.ACTION_SHOW_ALARMS), 0)
             .mapTo(HashSet()) { it.activityInfo.packageName }

@@ -186,6 +186,8 @@
     <string name="settings_home_role_on">Alisio is the home app</string>
     <string name="home_role_lost">Alisio is no longer the home app</string>
     <string name="home_role_back">Make it home again</string>
+    <string name="home_role_declined">Alisio isn\'t your home app</string>
+    <string name="home_role_retry">Try again</string>
 
     <string name="dock_unread">%1$s, unread notifications</string>
     <plurals name="dock_unread_count">
@@ -888,6 +890,11 @@
     <string name="settings_pause_stats">Today’s use</string>
     <string name="settings_pause_stats_off">Pause only</string>
     <string name="settings_pause_stats_on">With today’s use</string>
+    <string name="settings_pause_ring">Countdown</string>
+    <string name="settings_pause_ring_off">Number only</string>
+    <string name="settings_pause_ring_on">With a ring</string>
+    <string name="settings_scene_active">Active now</string>
+    <string name="settings_scene_active_device">Active now · %1$s</string>
 
     <!-- Olvidar en el sitio (docs/IDEAS.md §2.6). -->
     <string name="learned_forget">Forget</string>
@@ -1032,6 +1039,33 @@
     <string name="reply_suggest_paused_until">Gemini paused until %1$s</string>
     <string name="settings_hide_status_bar">Hide the status bar</string>
     <string name="settings_hide_status_bar_hint">Swipe down from the top to see it for a moment</string>
+    <string name="settings_motion">Motion</string>
+    <string name="settings_motion_hint">Tap a tile to see how sheets, the bar and pages come in</string>
+    <string name="settings_motion_serene">Serene</string>
+    <string name="settings_motion_expressive">Expressive</string>
+    <string name="settings_clock_animate">When the minute changes</string>
+    <string name="settings_clock_animate_off">Jumps</string>
+    <string name="settings_clock_animate_on">Fades</string>
+    <string name="settings_haptics">Vibration</string>
+    <string name="settings_haptics_hint">Tap a tile to feel it. The phone\'s touch vibration setting still applies.</string>
+    <string name="settings_haptics_off">Off</string>
+    <string name="settings_haptics_soft">Soft</string>
+    <string name="settings_haptics_normal">Normal</string>
+    <string name="settings_haptics_strong">Strong</string>
+    <string-array name="settings_syn_look_motion_style">
+        <item>animations</item>
+        <item>springs</item>
+        <item>bounce</item>
+    </string-array>
+    <string-array name="settings_syn_home_clock_animate">
+        <item>clock animation</item>
+        <item>digits fade</item>
+    </string-array>
+    <string-array name="settings_syn_gestures_haptics">
+        <item>haptics</item>
+        <item>haptic feedback</item>
+        <item>vibrate</item>
+    </string-array>
 
     <!-- El Inicio respeta al sistema (docs/IDEAS.md §2.8). -->
     <string name="app_suspended">Paused by Digital Wellbeing</string>
@@ -1043,6 +1077,11 @@
     <string name="backup_saved">Settings saved</string>
     <string name="backup_save_failed">Could not save the file</string>
     <string name="backup_load_failed">That file is not an Alisio backup</string>
+    <string name="backup_load_unreadable">Could not read that file. Try again or pick it from another folder.</string>
+    <string name="backup_load_newer">That backup is from a newer Alisio. Update Alisio to load it.</string>
+    <string name="backup_load_not_applied">Could not load the backup. Nothing has changed.</string>
+    <string name="backup_never">No date for the last backup</string>
+    <string name="backup_last">Last backup: %1$s</string>
     <string name="backup_loaded">Settings loaded</string>
     <plurals name="backup_missing_title">
         <item quantity="one">%d app is missing</item>
@@ -1058,6 +1097,7 @@
     <!-- Notas en el Inicio -->
     <string name="note_share_label">Note on Home</string>
     <string name="note_shared">Saved as a note on Home</string>
+    <string name="note_shared_clipped">Saved as a note on Home, but shortened: it was too long</string>
     <string name="note_shared_empty">Nothing to save as a note</string>
     <string name="note_saved">Note saved</string>
     <string name="note_add">Save as a note on Home</string>
@@ -1227,6 +1267,7 @@
     <string name="welcome_music_title">Your music, always at hand</string>
     <string name="welcome_music_body">When something plays, the player shows up at the bottom with its artwork. Pick your music app and you can start it from the home screen without opening it.</string>
     <string name="welcome_music_none">We couldn\'t find a music app. You can pick one later in Settings.</string>
+    <string name="welcome_assistant_none">We couldn\'t find a known AI assistant. You can pick any app later in Settings → Search.</string>
     <string name="welcome_access_title">You decide what Alisio sees</string>
     <string name="welcome_access_body">Each row turns on something specific and asks only for the permission it needs. You can do it now or later in Settings. What Alisio reads stays on your phone. Only a few things use the internet, each with its own switch: the weather, with your approximate location; currency exchange and Gemini\'s internet search in the bar; and nearby places in Now.</string>
     <string name="welcome_access_notifications_why">The player, what\'s ongoing, quick replies and the dots on apps</string>
@@ -1314,13 +1355,69 @@
         <item quantity="other">The car dock holds %1$d apps</item>
     </plurals>
     <string name="settings_summary_scenes_none">Off</string>
-    <string name="scene_why_night">From %1$s to %2$s: icons in grey, a softer accent and the chosen islands hidden in Zones.</string>
-    <string name="settings_scene_night_hint">Grey icons, softer accent and fewer islands</string>
+    <string name="scene_why_night">From %1$s to %2$s: %3$s.</string>
+    <string name="settings_scene_night_hint">At night: %1$s</string>
+    <string name="night_effect_gray_icons">grey icons</string>
+    <string name="night_effect_dim_icons">dimmed icons</string>
+    <string name="night_effect_soft_accent">a softer accent</string>
+    <string name="night_effect_dim_home">a dimmer Home</string>
+    <string name="night_effect_no_dots">no unread dots</string>
+    <string name="night_effect_hidden_islands">the chosen islands hidden in Zones</string>
+    <string name="night_effects_and">" and "</string>
+    <string name="night_effects_none">the Home looks as it does by day</string>
+    <string name="settings_night_icons">Night icons</string>
+    <string name="settings_night_icons_gray">Grey</string>
+    <string name="settings_night_icons_dim">Dimmed</string>
+    <string name="settings_night_icons_color">In colour</string>
+    <string name="settings_night_soft_accent">Soft night accent</string>
+    <string name="settings_night_soft_accent_hint">The night tone, muted</string>
+    <string name="settings_night_dim">Dim the Home</string>
+    <string name="settings_night_dim_hint">Darkens the wallpaper only at night, under the clock and the dock.</string>
+    <string name="settings_night_hide_dots">No unread dots at night</string>
+    <string name="settings_night_hide_dots_hint">In the dock and in Zones</string>
     <string name="settings_night_from">From</string>
     <string name="settings_night_until">Until</string>
+    <string name="settings_night_other">Other…</string>
+    <string name="settings_night_save">Save</string>
     <string name="settings_night_hidden">Hide islands in Zones</string>
     <string name="settings_night_hidden_hint">They are still in search and in the letter index.</string>
     <string name="settings_night_hidden_none">No islands to hide: Dev, stacks and your own islands can be hidden.</string>
+    <string name="night_effect_night_dock">its own dock</string>
+    <string name="night_effect_next_alarm">the next alarm in Now</string>
+    <string name="night_effect_charge">a reminder to charge</string>
+    <string name="night_effect_favorite_messages">only messages from favourites</string>
+    <string name="night_effect_dnd">Do Not Disturb on</string>
+    <string name="settings_night_dock">Night dock</string>
+    <string name="settings_night_dock_hint">Your own apps instead of the usual dock</string>
+    <string name="settings_night_apps">Night apps</string>
+    <plurals name="settings_night_apps_hint">
+        <item quantity="one">Up to %1$d app. Without a choice: the clock, your music and a flashlight app, if you have them.</item>
+        <item quantity="other">Up to %1$d apps. Without a choice: the clock, your music and a flashlight app, if you have them.</item>
+    </plurals>
+    <string name="settings_night_apps_remove">Remove %1$s from the night dock</string>
+    <plurals name="settings_night_apps_full">
+        <item quantity="one">The night dock holds %1$d app</item>
+        <item quantity="other">The night dock holds %1$d apps</item>
+    </plurals>
+    <string name="settings_night_alarm">Next alarm in Now</string>
+    <string name="settings_night_alarm_hint">The clock\'s next alarm, if it rings within 24 hours. No permission needed</string>
+    <string name="settings_night_charge">Reminder to charge</string>
+    <string name="settings_night_charge_hint">Below %1$d%% and not charging, Now tells you. Read when you return to Home</string>
+    <string name="settings_night_favorite_messages">Only messages from favourites</string>
+    <string name="settings_night_favorite_messages_hint">At night, the reply card only shows your favourite people</string>
+    <string name="settings_night_dnd_settings">Do Not Disturb and sleep mode</string>
+    <string name="settings_night_dnd_settings_hint">Opens the system settings</string>
+    <string name="settings_night_dnd">Turn on Do Not Disturb at night</string>
+    <string name="settings_night_dnd_hint">Uses Do Not Disturb access. Turns it on when the night starts and off when it ends, only if Alisio turned it on. Checked when you return to Home</string>
+    <string name="settings_night_dnd_needs">Needs Do Not Disturb access</string>
+    <string name="night_now_alarm">Alarm at %1$s</string>
+    <string name="night_now_open_clock">Open the clock</string>
+    <string name="night_now_charge">Plug it in</string>
+    <string name="night_now_charge_short">Plug it in: %1$d%%</string>
+    <string name="night_now_charge_reason">%1$d%% battery, not charging</string>
+    <string name="night_now_dismiss">Hide for tonight</string>
+    <string name="undo_night_hidden">Hidden for tonight</string>
+    <string name="now_why_night">At night, Now shows your next alarm and tells you to charge when the battery is low.</string>
     <string name="scene_why_headphones">While %1$s is connected, the player comes first and Now offers to resume your music.</string>
     <string name="settings_scene_headphones_hint">Any audio that is not the car: player first and Resume in Now</string>
     <!-- Ahora: «Sueles abrirla aquí» -->
@@ -1501,7 +1598,7 @@
     <string name="settings_summary_rail_never">No index</string>
     <string name="settings_summary_keyboard_open">Keyboard at once</string>
     <string name="settings_summary_keyboard_tap">Keyboard on tap</string>
-    <string name="settings_summary_night_hours">Night %1$d–%2$d</string>
+    <string name="settings_summary_night_hours">Night %1$s–%2$s</string>
     <plurals name="settings_summary_hidden">
         <item quantity="one">%1$d hidden</item>
         <item quantity="other">%1$d hidden</item>
@@ -1847,6 +1944,45 @@
     </string-array>
     <string-array name="settings_syn_scenes_night_on">
         <item>calm</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_icons">
+        <item>grayscale</item>
+        <item>greyscale</item>
+        <item>black and white</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_soft_accent">
+        <item>muted accent</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_dim">
+        <item>darker at night</item>
+        <item>night dimming</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_hide_dots">
+        <item>night badges</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_dock">
+        <item>bedside dock</item>
+        <item>bedtime apps</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_alarm">
+        <item>wake-up time</item>
+        <item>alarm at night</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_charge">
+        <item>low battery at night</item>
+        <item>charge at night</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_favorite_messages">
+        <item>messages from favourites</item>
+        <item>messages from favorites</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_dnd_settings">
+        <item>sleep mode</item>
+        <item>bedtime mode</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_dnd">
+        <item>silence at night</item>
+        <item>quiet hours</item>
     </string-array>
     <string-array name="settings_syn_scenes_headphones_on">
         <item>earbuds</item>

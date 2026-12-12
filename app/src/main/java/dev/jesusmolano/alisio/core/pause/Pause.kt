@@ -36,6 +36,17 @@ fun pauseSecondsLeft(totalSeconds: Int, elapsedMillis: Long): Int {
 }
 
 /**
+ * La parte de la pausa que queda, de 1 (recién abierta) a 0 (ya se puede abrir): lo que llena el
+ * anillo de la cuenta atrás. Va con los milisegundos y no con [pauseSecondsLeft] para que el anillo
+ * se vacíe seguido y no a saltos de un segundo; llega a 0 a la vez que la cifra.
+ */
+fun pauseFractionLeft(totalSeconds: Int, elapsedMillis: Long): Float {
+    val total = totalSeconds * MILLIS_PER_SECOND
+    if (total <= 0) return 0f
+    return ((total - elapsedMillis.coerceAtLeast(0)).toFloat() / total).coerceIn(0f, 1f)
+}
+
+/**
  * Las apps de la lista de pausa en los ajustes: primero las que ya tienen pausa y después el resto,
  * cada grupo en el orden en que venían. Así lo elegido queda a la vista sin buscarlo.
  */

@@ -108,6 +108,8 @@ fun Modifier.selectedTileSegment(
  *   resultado que se enseña es un fondo (el velo del fondo de pantalla).
  * @param onLongClick con valor, mantener pulsada la tesela hace algo más que elegirla (cambiar el
  *   nombre de un estilo propio); [onLongClickLabel] es lo que TalkBack ofrece como acción.
+ * @param selectFeedback si elegirla vibra con `AlisioHaptics.select`. Apagado cuando la tesela da
+ *   su propia vibración de muestra (las de Vibración), para que no suenen dos.
  * @param preview el resultado de elegir esta opción, a escala.
  */
 @Composable
@@ -121,12 +123,13 @@ fun PreviewChoice(
     backdrop: Modifier? = null,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
+    selectFeedback: Boolean = true,
     preview: @Composable BoxScope.() -> Unit
 ) {
     val shape = AlisioTokens.CardShape
     val view = LocalView.current
     val choose = {
-        if (!selected) AlisioHaptics.select(view)
+        if (!selected && selectFeedback) AlisioHaptics.select(view)
         onClick()
     }
     Column(

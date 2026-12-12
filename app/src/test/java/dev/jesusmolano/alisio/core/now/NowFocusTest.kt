@@ -35,6 +35,7 @@ class NowFocusTest {
         assertEquals(NowSlot.LIVE, focusSlot(all))
         assertEquals(NowSlot.REPLY, focusSlot(all - NowSlot.LIVE))
         assertEquals(NowSlot.ROUTE, focusSlot(setOf(NowSlot.ROUTE, NowSlot.CLIP, NowSlot.DAY, NowSlot.HABIT)))
+        assertEquals(NowSlot.NIGHT, focusSlot(setOf(NowSlot.NIGHT, NowSlot.CLIP, NowSlot.DAY, NowSlot.HABIT)))
         assertEquals(NowSlot.CLIP, focusSlot(setOf(NowSlot.CLIP, NowSlot.DAY, NowSlot.HABIT)))
         assertEquals(NowSlot.DAY, focusSlot(setOf(NowSlot.DAY, NowSlot.HABIT)))
         assertEquals(NowSlot.HABIT, focusSlot(setOf(NowSlot.HABIT)))

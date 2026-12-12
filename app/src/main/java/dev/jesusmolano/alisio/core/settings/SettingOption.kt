@@ -33,8 +33,10 @@ val INTERNAL_PREFS_KEYS: Set<String> =
     setOf(
         "welcome_done",
         "onboarding_skipped",
+        "last_backup",
         "last_music_app",
         "recent_accents",
+        "night_dnd_ours",
         "zone_name_daily",
         "zone_name_dev",
         "zone_name_system",
@@ -56,6 +58,7 @@ val SETTING_GROUPS: List<SettingGroup> =
             "look.surfaces",
             "look.plate",
             "look.font",
+            "look.motion",
             "look.screen"
         ) +
         groups(SettingsDestination.ICONS, "icons.style", "icons.shape", "icons.size", "icons.live", "icons.app") +
@@ -80,7 +83,7 @@ val SETTING_GROUPS: List<SettingGroup> =
             "search.commands",
             "search.answers"
         ) +
-        groups(SettingsDestination.GESTURES, "gestures.home", "gestures.trace") +
+        groups(SettingsDestination.GESTURES, "gestures.home", "gestures.trace", "gestures.touch") +
         groups(
             SettingsDestination.GEMINI,
             "gemini.top",
@@ -137,6 +140,7 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("plate_opacity", "plate", "plate_opacity")
             option("plate_density", "plate", "plate_density")
             option("font_family", "font", "font")
+            option("motion_style", "motion", "motion")
             option("hide_status_bar", "screen", "hide_status_bar")
         } +
         page(SettingsDestination.ICONS) {
@@ -154,6 +158,7 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("clock_size", "clock", "clock_size")
             option("clock_format", "clock", "clock_format")
             option("clock_align", "clock", "clock_align")
+            option("clock_animate", "clock", "clock_animate")
             option("clock_app", "clock", "clock_app")
             option("date_style", "date", "date_style")
             option("calendar_app", "date", "calendar_app")
@@ -231,6 +236,7 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("draw_initial", "trace", "draw_initial")
             option("trace_rail", "trace", "trace_rail")
             option("trace_hold", "trace", "trace_hold_menu")
+            option("haptics", "touch", "haptics")
         } +
         page(SettingsDestination.GEMINI) {
             option("nano", "top", "gemini_answers")
@@ -258,7 +264,19 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("car_apps", "car", "car_apps", dependsOn = "car_on")
             option("night_on", "night", "scene_night")
             option("night_hours", "night", "night_from", "night_until", dependsOn = "night_on")
+            option("night_icons", "night", "night_icons", dependsOn = "night_on")
+            option("night_soft_accent", "night", "night_soft_accent", dependsOn = "night_on")
+            option("night_dim", "night", "night_dim", dependsOn = "night_on")
+            option("night_hide_dots", "night", "night_hide_dots", dependsOn = "night_on")
             option("night_hidden", "night", "night_hidden_zones", dependsOn = "night_on")
+            // Lo útil de la noche: su dock, su placa de Ahora y «No molestar».
+            option("night_dock", "night", "night_dock", dependsOn = "night_on")
+            option("night_apps", "night", "night_apps", dependsOn = "night_dock")
+            option("night_alarm", "night", "night_alarm", dependsOn = "night_on")
+            option("night_charge", "night", "night_charge", dependsOn = "night_on")
+            option("night_favorite_messages", "night", "night_favorite_messages", dependsOn = "night_on")
+            option("night_dnd_settings", "night", dependsOn = "night_on")
+            option("night_dnd", "night", "night_dnd", dependsOn = "night_on")
             option("headphones_on", "headphones", "scene_headphones")
         } +
         page(SettingsDestination.ZONES) {
@@ -279,6 +297,7 @@ val SETTING_OPTIONS: List<SettingOption> =
             // Duración y Uso de hoy solo salen con alguna app con pausa.
             option("seconds", "duration", "pause_seconds", dependsOn = "paused_apps")
             option("preview", "duration", dependsOn = "paused_apps")
+            option("ring", "duration", "pause_ring", dependsOn = "paused_apps")
             option("today_use", "stats", "pause_stats", dependsOn = "paused_apps")
         }
 

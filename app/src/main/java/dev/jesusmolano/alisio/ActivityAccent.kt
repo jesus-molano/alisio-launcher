@@ -26,8 +26,8 @@ data class ActivityAccent(val color: Color, val instant: Boolean)
 /**
  * El acento de una actividad de Alisio, con la prioridad de [accentSource]: el Inicio y la hoja de fijar
  * accesos pintan el mismo color. El color del día cambia cada minuto ([rememberNow]) con el sol del
- * sitio del tiempo o, sin él, de la última ubicación del Inicio. [calm] es la calma de la escena Noche,
- * que solo conoce el Inicio (`HomeViewModel.scene`). El acento del fondo de pantalla cambia al cambiar
+ * sitio del tiempo o, sin él, de la última ubicación del Inicio. [calm] es la calma de la escena Noche
+ * con «Acento de noche suave» encendido, que solo conoce el Inicio (`HomeViewModel.scene`). El acento del fondo de pantalla cambia al cambiar
  * el fondo ([rememberAccentColor]); como cualquier otro cambio, `AlisioTheme` lo funde.
  */
 @Composable

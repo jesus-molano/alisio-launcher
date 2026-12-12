@@ -3,6 +3,7 @@ package dev.jesusmolano.alisio.core.backup
 import dev.jesusmolano.alisio.core.json.JsonException
 import dev.jesusmolano.alisio.core.json.parseJson
 import dev.jesusmolano.alisio.core.json.toJson
+import java.time.LocalDate
 import java.util.Base64
 import kotlin.reflect.KClass
 
@@ -113,8 +114,29 @@ data class Backup(
     }.filterTo(LinkedHashSet()) { it.isNotEmpty() }
 }
 
-/** El archivo no es una copia de Alisio, es de una versión más nueva o está dañado. */
-class BackupException(message: String) : Exception(message)
+/**
+ * Por qué no se ha cargado una copia. Cada caso tiene su propio aviso, porque se arregla distinto:
+ * elegir otro archivo, actualizar Alisio o volver a intentarlo.
+ */
+enum class BackupProblem {
+    /** No se ha podido leer el archivo: el selector ya no da acceso, falla la lectura o es enorme. */
+    UNREADABLE,
+
+    /** Se lee, pero no es una copia de Alisio (otro JSON, otro tipo de archivo o uno dañado). */
+    NOT_BACKUP,
+
+    /** Es una copia de una versión de Alisio más nueva que esta. */
+    NEWER_VERSION,
+
+    /** Es una copia válida, pero escribirla ha fallado (disco lleno); se ha dejado todo como estaba. */
+    NOT_APPLIED
+}
+
+/** El archivo no es una copia de Alisio o es de una versión más nueva; [problem] dice cuál. */
+class BackupException(val problem: BackupProblem, message: String) : Exception(message)
+
+/** El nombre que se propone al guardar la copia: con el día, para distinguir varias en la carpeta. */
+fun backupFileName(day: LocalDate): String = "alisio-$day.json"
 
 /**
  * El paquete de una clave de app (`paquete/actividad#serie`) o de acceso directo
@@ -193,10 +215,14 @@ fun decodeBackup(text: String): Backup {
         try {
             parseJson(text) as? Map<*, *>
         } catch (e: JsonException) {
-            throw BackupException("No es JSON: ${e.message}")
-        } ?: throw BackupException("No es un objeto")
-    val version = (root["alisio"] as? Double)?.toInt() ?: throw BackupException("No es una copia de Alisio")
-    if (version > BACKUP_VERSION) throw BackupException("Versión $version, más nueva que esta")
+            throw BackupException(BackupProblem.NOT_BACKUP, "No es JSON: ${e.message}")
+        } ?: throw BackupException(BackupProblem.NOT_BACKUP, "No es un objeto")
+    val version =
+        (root["alisio"] as? Double)?.toInt()
+            ?: throw BackupException(BackupProblem.NOT_BACKUP, "No es una copia de Alisio")
+    if (version > BACKUP_VERSION) {
+        throw BackupException(BackupProblem.NEWER_VERSION, "Versión $version, más nueva que esta")
+    }
     return Backup(
         version = version,
         prefs = root.objects("prefs").mapNotNull { (key, value) -> decodePref(value)?.let { key to it } }.toMap(),

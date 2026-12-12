@@ -56,9 +56,11 @@ import dev.jesusmolano.alisio.core.now.NowSlot
 import dev.jesusmolano.alisio.core.now.NowSpot
 import dev.jesusmolano.alisio.core.now.NowSuggestion
 import dev.jesusmolano.alisio.core.now.focusSlot
+import dev.jesusmolano.alisio.core.scene.NightNow
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.time.ClockAlign
 import dev.jesusmolano.alisio.core.time.ClockFormat
+import dev.jesusmolano.alisio.core.wallpaper.veilOver
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
 import dev.jesusmolano.alisio.data.contacts.Person
@@ -74,12 +76,14 @@ import dev.jesusmolano.alisio.ui.components.ClockText
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.formatShortTime
+import dev.jesusmolano.alisio.ui.components.nightDim
 import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.stableStatusBars
 import dev.jesusmolano.alisio.ui.components.wallpaperVeil
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalCalm
+import dev.jesusmolano.alisio.ui.theme.LocalHomeNightDim
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import java.time.Instant
@@ -110,6 +114,10 @@ private const val SAMPLE_DAY_EVENT_MILLIS = 2 * 60 * 60_000L
 
 // La ruta de muestra va a un evento dentro de 40 minutos; la tarde de Tu día, a uno dentro de 20.
 private const val SAMPLE_ROUTE_MILLIS = 40 * 60_000L
+
+// La placa de la noche de muestra: la alarma suena dentro de siete horas y queda poca batería.
+private const val SAMPLE_NIGHT_ALARM_MILLIS = 7 * 60 * 60_000L
+private const val SAMPLE_NIGHT_BATTERY = 23
 private const val SAMPLE_DAY_LATER_MILLIS = 20 * 60_000L
 private const val SAMPLE_ROUND_MILLIS = 60 * 60_000L
 private const val SAMPLE_ALARM_HOUR = 7
@@ -136,7 +144,8 @@ private const val SAMPLE_MIN = 8
  * @param contentOffset cuánto sube el contenido dentro de la ventana, en píxeles (`previewOffset`):
  *   así el pie sigue a la vista cuando los ajustes tapan la parte de abajo. Se lee al dibujar.
  * @param scene la escena que se enseña (la tesela elegida en Ajustes → Escenas), o ninguna: su
- *   pieza del motivo, el orden del pie y, en el coche, [carDock] en lugar del dock.
+ *   pieza del motivo, el orden del pie y, en el coche, [carDock] en lugar del dock; de noche, con
+ *   su dock encendido, [nightDock].
  * @param focus la placa de Ahora de la opción que se acaba de tocar: manda en la muestra aunque otra
  *   de más prioridad esté encendida, para que cada opción se vea al elegirla. Sin ella, [focusSlot].
  * @param bleed lo que la miniatura sigue por debajo de su alto útil, tapado por quien la pone (la
@@ -159,6 +168,7 @@ fun HomePreview(
     contentOffset: () -> Float = { 0f },
     scene: SceneKind? = null,
     carDock: List<AppEntry> = emptyList(),
+    nightDock: List<AppEntry> = emptyList(),
     bleed: Dp = 0.dp,
     focus: NowSlot? = null
 ) {
@@ -170,10 +180,13 @@ fun HomePreview(
     // El mismo ancho que la pantalla, reducido: las piezas guardan entre sí las proporciones del Inicio.
     val width = with(density) { (LocalWindowInfo.current.containerSize.width * PREVIEW_SCALE).toDp() }
     val assistant = remember(prefs.assistantPackage) { context.appLabel(prefs.assistantPackage) }
+    val nightLook = if (scene == SceneKind.NIGHT) prefs.nightLook() else null
+    val homeNightDim = LocalHomeNightDim.current
+    val dotsOn = prefs.unreadDots && nightLook?.hideDots != true
     // Un solo punto de muestra, en la primera app que lo tenga encendido: enseña cómo es, no cuántos hay.
     val dotted =
-        remember(dock, prefs.unreadDots, prefs.unreadMuted, notificationsGranted) {
-            if (!prefs.unreadDots || !notificationsGranted) {
+        remember(dock, dotsOn, prefs.unreadMuted, notificationsGranted) {
+            if (!dotsOn || !notificationsGranted) {
                 -1
             } else {
                 dock.indexOfFirst { slot -> slot.packages().any { it !in prefs.unreadMuted } }
@@ -194,6 +207,9 @@ fun HomePreview(
     Box(
         modifier
             .wallpaperVeil(prefs.wallpaperDim.factor, rememberLightWallpaper(), overHome = true, bleed = bleed)
+            // El Inicio de debajo funde su velo de noche al abrir y cerrar los ajustes (allí no hay calma):
+            // aquí va solo lo que le falte en cada fotograma, o se vería un doble velo durante el fundido.
+            .nightDim { veilOver(nightLook?.dim ?: 0f, under = homeNightDim()) }
             .clearAndSetSemantics { contentDescription = description }
     ) {
         Box(
@@ -211,11 +227,11 @@ fun HomePreview(
                 .width(width)
                 .fillMaxHeight()
         ) {
-            // De noche, la calma: los iconos en grises, como en el Inicio (los ajustes la apagan).
+            // De noche, la calma con el aspecto elegido, como en el Inicio (los ajustes la apagan).
             // Las placas con la opacidad y la densidad de estas Prefs, que pueden ser las de una tesela.
             CompositionLocalProvider(
                 LocalDensity provides miniature,
-                LocalCalm provides (scene == SceneKind.NIGHT),
+                LocalCalm provides nightLook,
                 LocalHomePlate provides AlisioTokens.homePlate(prefs.plateOpacity, prefs.plateDensity)
             ) {
                 val clock = AlisioTokens.Clock.copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
@@ -239,6 +255,7 @@ fun HomePreview(
                             text = formatClock(now, prefs.clockFormat),
                             style = clock.copy(fontSize = clockSize, lineHeight = clockSize).onWallpaper(),
                             inkToEdge = !centered,
+                            animate = prefs.clockAnimate,
                             modifier = Modifier.align(if (centered) Alignment.TopCenter else Alignment.TopStart)
                         )
                         if (scene != null) SceneBadge(scene, onClick = null, Modifier.align(Alignment.TopEnd))
@@ -332,6 +349,9 @@ fun HomePreview(
                                 if (prefs.nowEnabled && prefs.liveNow && notificationsGranted) add(NowSlot.LIVE)
                                 if (prefs.quickRepliesOn() && notificationsGranted) add(NowSlot.REPLY)
                                 if (prefs.nowEnabled && prefs.nowRoute) add(NowSlot.ROUTE)
+                                if (scene == SceneKind.NIGHT && (prefs.nightAlarm || prefs.nightCharge)) {
+                                    add(NowSlot.NIGHT)
+                                }
                                 if (prefs.nowEnabled && (prefs.nowClip || prefs.nowClipToolsOn())) add(NowSlot.CLIP)
                                 if (prefs.dayBrief) add(NowSlot.DAY)
                                 if (prefs.nowEnabled && sampleApp != null) add(NowSlot.HABIT)
@@ -409,6 +429,22 @@ fun HomePreview(
                                 modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
+                        } else if (sampleSlot == NowSlot.NIGHT) {
+                            // La placa de la noche de muestra, con las partes encendidas: la alarma de
+                            // dentro de unas horas y poca batería sin cargar.
+                            NightCard(
+                                night =
+                                    NightNow(
+                                        alarmAt = (nowMillis + SAMPLE_NIGHT_ALARM_MILLIS).takeIf { prefs.nightAlarm },
+                                        chargePercent = SAMPLE_NIGHT_BATTERY.takeIf { prefs.nightCharge }
+                                    ),
+                                clockFormat = prefs.clockFormat,
+                                onOpen = {},
+                                onDismiss = {},
+                                onExplain = {},
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                            )
+                            Spacer(Modifier.height(AlisioTokens.PlateGap))
                         } else if (sampleSlot == NowSlot.CLIP) {
                             // Sin «Lo copiado» la muestra es la frase con los chips de Nano.
                             ClipCard(
@@ -478,8 +514,14 @@ fun HomePreview(
                         }
                     }
                     if (!scene.playerFirst() && playerShown) SamplePlayer()
-                    // En el coche, su dock (de solo lectura en el Inicio) en lugar del de siempre.
-                    val sceneDock = carDock.takeIf { scene == SceneKind.CAR && it.isNotEmpty() }
+                    // En el coche, su dock (de solo lectura en el Inicio) en lugar del de siempre; de
+                    // noche, el de la noche si está encendido.
+                    val sceneDock =
+                        when {
+                            scene == SceneKind.CAR -> carDock
+                            scene == SceneKind.NIGHT && prefs.nightDock -> nightDock
+                            else -> emptyList()
+                        }.takeIf { it.isNotEmpty() }
                     val iconSize = rememberDockIconSize(sceneDock?.size ?: dock.size)
                     if (sceneDock != null) {
                         DockRow(plate = prefs.dockPlate) {

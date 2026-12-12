@@ -119,9 +119,28 @@ private const val LENS_REACH = 2.5f
 private val LensShift = 28.dp
 private val LetterBox = 24.dp
 
+/**
+ * Alto de la caja de cada letra del índice: [LetterBox] o, con la letra del sistema grande, la línea
+ * entera de [AlisioTokens.RailLetter], que va en sp; con una caja fija en dp se recortaría.
+ */
+@Composable
+private fun railLetterBox(): Dp = with(LocalDensity.current) {
+    maxOf(LetterBox, AlisioTokens.RailLetter.lineHeight.toDp())
+}
+
+/**
+ * Separación mínima entre letras escritas en reposo: [LabelMinPitch] o, si la letra del sistema es
+ * más grande, su línea, para que dos letras escritas no se pisen (las demás pasan a punto).
+ */
+@Composable
+private fun labelMinPitch(): Dp = with(LocalDensity.current) {
+    maxOf(LabelMinPitch, AlisioTokens.RailLetter.lineHeight.toDp())
+}
+
 // Entre el índice y la rejilla: justo lo que asoma la letra de la lupa fuera del índice, que sale
 // hacia las apps, y un poco de aire. Con menos, la letra en acento tocaba el anillo de la app elegida.
-private val RailGridGap = LensShift + LetterBox * (1 + LENS_SCALE) / 2 - TraceRailWidth / 2 + 4.dp
+private fun railGridGap(letterBox: Dp): Dp = LensShift + letterBox * (1 + LENS_SCALE) / 2 - TraceRailWidth / 2 + 4.dp
+
 private val DotSize = 3.dp
 
 /** Pasa dp a píxeles con [density] fuera de un ámbito que la tenga. */
@@ -202,6 +221,10 @@ fun BoxScope.Trace(
         spread.animateTo(if (tracing) 1f else 0f, if (tracing) AlisioMotion.standard() else AlisioMotion.exit())
     }
 
+    val letterBox = railLetterBox()
+    val labelPitch = labelMinPitch()
+    val gridGap = railGridGap(letterBox)
+
     BoxWithConstraints(Modifier.matchParentSize()) {
         val height = constraints.maxHeight.toFloat()
         val width = constraints.maxWidth.toFloat()
@@ -221,7 +244,7 @@ fun BoxScope.Trace(
                     minPitch = px.of(RestMinPitch)
                 )
             }
-        val labelStep = rest.labelStep(px.of(LabelMinPitch))
+        val labelStep = rest.labelStep(px.of(labelPitch))
 
         AnimatedVisibility(
             visible = tracing,
@@ -233,7 +256,7 @@ fun BoxScope.Trace(
             }
         }
 
-        RailLetters(sections, mode, rest, labelStep, lastTrace, trace?.letter, { spread.value }, railLeft)
+        RailLetters(sections, mode, rest, labelStep, lastTrace, trace?.letter, { spread.value }, railLeft, letterBox)
 
         val dead = px.of(DeadZone)
         val zoneTop = rest.top - dead
@@ -263,11 +286,11 @@ fun BoxScope.Trace(
                             )
                     }
                 }
-                .pointerInput(sections, rest, height, width, statusTop, navBottom) {
+                .pointerInput(sections, rest, height, width, statusTop, navBottom, gridGap) {
                     val bandMinTop = statusTop + BandTopGap.toPx()
                     // Nunca por encima del índice en reposo: sus últimas letras se apretarían más que en él.
                     val bandMaxBottom = max(height - navBottom - BandBottomGap.toPx(), rest.bottom)
-                    val gridRight = railLeft - RailGridGap.toPx()
+                    val gridRight = railLeft - gridGap.toPx()
                     val gridMinTop = statusTop + HeaderHeight.toPx()
                     val gridMaxBottom = height - navBottom - GridGap.toPx() * 2
                     val cellWidth = CellWidth.toPx()
@@ -483,10 +506,11 @@ private fun RailLetters(
     trace: TraceState?,
     activeLetter: Int?,
     spread: () -> Float,
-    railLeft: Float
+    railLeft: Float,
+    letterBox: Dp
 ) {
     val density = LocalDensity.current
-    val box = with(density) { LetterBox.toPx() }
+    val box = with(density) { letterBox.toPx() }
     val dot = with(density) { DotSize.toPx() }
     val shift = with(density) { LensShift.toPx() }
     val center = railLeft + with(density) { TraceRailWidth.toPx() } / 2
@@ -522,7 +546,7 @@ private fun RailLetters(
         Box(
             Modifier
                 .offset { IntOffset((railLeft + 0f).roundToInt(), (y() - box / 2).roundToInt()) }
-                .size(TraceRailWidth, LetterBox)
+                .size(TraceRailWidth, letterBox)
                 .graphicsLayer {
                     val lens = lens()
                     translationX = -shift * lens
@@ -549,15 +573,16 @@ private fun RailLetters(
 internal fun TraceRailSample(letters: List<String>, mode: TraceRail, modifier: Modifier = Modifier) {
     val style = AlisioTokens.RailLetter.onWallpaper()
     val middle = letters.size / 2
+    val letterBox = railLetterBox()
     Column(
-        modifier.size(TraceRailWidth, LetterBox * letters.size),
+        modifier.size(TraceRailWidth, letterBox * letters.size),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         letters.forEachIndexed { index, letter ->
             val lens = if (mode == TraceRail.EDGE) max(0f, 1f - abs(index - middle) / LENS_REACH) else 0f
             Box(
                 Modifier
-                    .size(TraceRailWidth, LetterBox)
+                    .size(TraceRailWidth, letterBox)
                     .graphicsLayer {
                         translationX = -LensShift.toPx() * lens
                         scaleX = 1f + LENS_SCALE * lens

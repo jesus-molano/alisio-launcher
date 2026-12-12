@@ -59,6 +59,15 @@ fun Modifier.wallpaperVeil(dim: Float, lightWallpaper: Boolean, overHome: Boolea
 }
 
 /**
+ * «Atenuar el Inicio» de la escena Noche: un velo uniforme del mismo grafito que [wallpaperVeil],
+ * encima de él y debajo del contenido. [alpha] se lee al dibujar, así su fundido no recompone.
+ */
+fun Modifier.nightDim(alpha: () -> Float): Modifier = drawBehind {
+    val a = alpha()
+    if (a > 0f) drawRect(GraphiteSurfaces.background.copy(alpha = a.coerceAtMost(1f)))
+}
+
+/**
  * Si el fondo de pantalla es claro, según el sistema (su pista de «admite texto oscuro»). Se entera
  * cuando el usuario cambia de fondo. Sin datos (fondo animado, lectura fallida) se toma por oscuro:
  * el velo se queda como lo elija el usuario.

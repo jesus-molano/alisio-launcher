@@ -46,6 +46,9 @@ class SystemApps(context: Context) {
         attempt { appContext.getSystemService(TelecomManager::class.java)?.defaultDialerPackage }
             ?: handlerOf(Intent(Intent.ACTION_DIAL))
 
+    /** La app de reloj, que propone el dock de la noche. Hace una consulta al sistema: fuera del hilo principal. */
+    fun clockPackage(): String? = handlerOf(Intent(AlarmClock.ACTION_SHOW_ALARMS))
+
     /**
      * La app que atiende [intent]. Con varias candidatas y ninguna predeterminada, el sistema
      * responde con su selector (paquete «android»): entonces vale la primera que venga con el

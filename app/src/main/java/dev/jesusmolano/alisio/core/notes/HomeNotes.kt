@@ -62,7 +62,16 @@ fun clampNote(text: String): String {
  * título en [subject] y la dirección en [text]: se guardan los dos, así la nota se lee por su título
  * y un toque abre la dirección. `null` si no llega nada que guardar.
  */
-fun sharedNote(text: String?, subject: String?): String? {
+fun sharedNote(text: String?, subject: String?): String? = readSharedNote(text, subject)?.text
+
+/**
+ * Una nota que llega de otra app: su texto ya cortado y si se ha cortado. Quien la guarda lo dice al
+ * avisar, porque la nota solo enseña su texto y el corte no se vería.
+ */
+class SharedNote(val text: String, val clipped: Boolean)
+
+/** Como [sharedNote], pero diciendo además si [clampNote] ha tenido que cortar algo. */
+fun readSharedNote(text: String?, subject: String?): SharedNote? {
     val body = tidy(text.orEmpty())
     val title = tidy(subject.orEmpty())
     val joined =
@@ -71,7 +80,9 @@ fun sharedNote(text: String?, subject: String?): String? {
             title.isEmpty() || body.contains(title, ignoreCase = true) -> body
             else -> "$title · $body"
         }
-    return joined.takeIf { it.isNotEmpty() }?.let(::clampNote)
+    if (joined.isEmpty()) return null
+    val kept = clampNote(joined)
+    return SharedNote(kept, clipped = kept != joined)
 }
 
 /** El primer enlace de la nota, listo para abrir («www.» pasa a «https://www.»); `null` si no lleva. */

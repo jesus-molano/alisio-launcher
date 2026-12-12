@@ -2,6 +2,7 @@ package dev.jesusmolano.alisio.core.backup
 
 import dev.jesusmolano.alisio.core.json.parseJson
 import dev.jesusmolano.alisio.core.json.toJson
+import java.time.LocalDate
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -56,9 +57,17 @@ class BackupTest {
 
     @Test
     fun `un archivo ajeno o de una version nueva no se carga`() {
-        assertThrows(BackupException::class.java) { decodeBackup("no es json") }
-        assertThrows(BackupException::class.java) { decodeBackup("{\"otra\": 1}") }
-        assertThrows(BackupException::class.java) { decodeBackup("{\"alisio\": ${BACKUP_VERSION + 1}}") }
+        fun problemOf(text: String) = assertThrows(BackupException::class.java) { decodeBackup(text) }.problem
+        assertEquals(BackupProblem.NOT_BACKUP, problemOf("no es json"))
+        assertEquals(BackupProblem.NOT_BACKUP, problemOf("[1, 2]"))
+        assertEquals(BackupProblem.NOT_BACKUP, problemOf("{\"otra\": 1}"))
+        assertEquals(BackupProblem.NEWER_VERSION, problemOf("{\"alisio\": ${BACKUP_VERSION + 1}}"))
+    }
+
+    @Test
+    fun `el archivo propuesto lleva el dia`() {
+        assertEquals("alisio-2026-12-12.json", backupFileName(LocalDate.of(2026, 12, 12)))
+        assertEquals("alisio-2027-01-05.json", backupFileName(LocalDate.of(2027, 1, 5)))
     }
 
     @Test

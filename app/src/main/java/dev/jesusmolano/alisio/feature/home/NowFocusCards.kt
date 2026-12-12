@@ -39,6 +39,7 @@ import dev.jesusmolano.alisio.core.now.NowSuggestion
 import dev.jesusmolano.alisio.core.now.PLACE_HABIT_DAYS
 import dev.jesusmolano.alisio.core.now.WhySubject
 import dev.jesusmolano.alisio.core.now.clipPreview
+import dev.jesusmolano.alisio.core.scene.NightNow
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.feature.search.ClipToolChip
 import dev.jesusmolano.alisio.feature.search.ImageClipTools
@@ -81,6 +82,52 @@ internal fun RouteCard(
         modifier = modifier,
         enabled = enabled
     ) { DismissButton(R.string.now_route_dismiss, onDismiss, enabled) }
+}
+
+/**
+ * La placa de la escena Noche: «Alarma a las 7:00» con «Pon a cargar: 23 %» debajo, o solo una de las
+ * dos. Tocarla abre el reloj (con alarma) o el uso de la batería; la X la oculta esta noche.
+ */
+@Composable
+internal fun NightCard(
+    night: NightNow,
+    clockFormat: ClockFormat,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+    onExplain: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val alarm = night.alarmAt
+    val charge = night.chargePercent
+    val (title, reason) =
+        when {
+            alarm != null && charge != null ->
+                stringResource(R.string.night_now_alarm, formatShortTime(alarm, clockFormat)) to
+                    stringResource(R.string.night_now_charge_short, charge)
+
+            alarm != null ->
+                stringResource(R.string.night_now_alarm, formatShortTime(alarm, clockFormat)) to
+                    stringResource(R.string.night_now_open_clock)
+
+            else ->
+                stringResource(R.string.night_now_charge) to
+                    stringResource(R.string.night_now_charge_reason, charge ?: 0)
+        }
+    NowPlate(
+        icon = {
+            VectorTileIcon(
+                if (alarm != null) R.drawable.ic_alarm else R.drawable.ic_battery_alert,
+                size = AlisioTokens.IconSlot
+            )
+        },
+        title = title,
+        reason = reason,
+        onOpen = onOpen,
+        onLongPress = onExplain,
+        modifier = modifier,
+        enabled = enabled
+    ) { DismissButton(R.string.night_now_dismiss, onDismiss, enabled) }
 }
 
 /**
@@ -425,6 +472,8 @@ private fun whyReason(subject: WhySubject, clockFormat: ClockFormat): String = w
     is WhySubject.Live -> stringResource(R.string.now_why_live, subject.name)
 
     is WhySubject.Message -> stringResource(R.string.now_why_message, subject.name)
+
+    is WhySubject.Night -> stringResource(R.string.now_why_night)
 }
 
 @Composable

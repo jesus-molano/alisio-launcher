@@ -48,6 +48,7 @@ import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.apps.IconPackInfo
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
+import dev.jesusmolano.alisio.feature.home.minuteText
 import dev.jesusmolano.alisio.feature.home.openNoteLink
 import dev.jesusmolano.alisio.feature.search.appLabel
 import dev.jesusmolano.alisio.ui.components.ItemRow
@@ -108,7 +109,7 @@ internal fun CoverPage(
                     onClick = { onNavigate(page) }
                 )
             }
-            if (section.group == CoverGroup.ALISIO) BackupRows(backup)
+            if (section.group == CoverGroup.ALISIO) BackupRows(backup, context.prefs.lastBackupAt)
         }
     }
     // Sin título, separado del grupo Alisio solo por el aire: es lo que se usa una vez, no un ajuste.
@@ -412,12 +413,25 @@ private fun summary(
         SettingsDestination.SCENES ->
             sceneNames(prefs).map { name ->
                 if (name == R.string.settings_scene_night) {
-                    // Las horas se guardan en minutos desde medianoche: el resumen dice solo la hora.
-                    stringResource(
-                        R.string.settings_summary_night_hours,
-                        prefs.nightFrom / MINUTES_PER_HOUR,
-                        prefs.nightUntil / MINUTES_PER_HOUR
-                    )
+                    // Las horas se guardan en minutos desde medianoche. En punto, el resumen dice solo la
+                    // hora («23–7»); con minutos elegidos en el reloj, las dos horas enteras.
+                    val onTheHour = prefs.nightFrom % MINUTES_PER_HOUR == 0 && prefs.nightUntil % MINUTES_PER_HOUR == 0
+                    val from =
+                        if (onTheHour) {
+                            "${prefs.nightFrom / MINUTES_PER_HOUR}"
+                        } else {
+                            minuteText(
+                                prefs.nightFrom,
+                                prefs.clockFormat
+                            )
+                        }
+                    val until =
+                        if (onTheHour) {
+                            "${prefs.nightUntil / MINUTES_PER_HOUR}"
+                        } else {
+                            minuteText(prefs.nightUntil, prefs.clockFormat)
+                        }
+                    stringResource(R.string.settings_summary_night_hours, from, until)
                 } else {
                     stringResource(name)
                 }

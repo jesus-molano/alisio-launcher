@@ -1,6 +1,8 @@
 package dev.jesusmolano.alisio.feature.settings
 
+import android.text.format.DateFormat
 import android.widget.Toast
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,16 +19,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
@@ -35,29 +48,48 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.now.NowSlot
+import dev.jesusmolano.alisio.core.scene.ActiveScene
 import dev.jesusmolano.alisio.core.scene.CAR_DOCK_MAX
+import dev.jesusmolano.alisio.core.scene.NIGHT_CHARGE_BELOW
+import dev.jesusmolano.alisio.core.scene.NIGHT_DIM_MAX
+import dev.jesusmolano.alisio.core.scene.NIGHT_DIM_STEP
+import dev.jesusmolano.alisio.core.scene.NIGHT_DOCK_MAX
+import dev.jesusmolano.alisio.core.scene.NightIcons
+import dev.jesusmolano.alisio.core.scene.NightLook
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.scene.hideableAtNight
+import dev.jesusmolano.alisio.core.theme.calmAccent
 import dev.jesusmolano.alisio.core.theme.nightAccentIndex
+import dev.jesusmolano.alisio.core.time.ClockFormat
+import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
+import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.feature.home.icon
 import dev.jesusmolano.alisio.feature.home.minuteText
+import dev.jesusmolano.alisio.feature.home.nightEffectsText
 import dev.jesusmolano.alisio.feature.zones.zoneName
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPickerSheet
 import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
+import dev.jesusmolano.alisio.ui.components.ColorSlider
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
+import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
+import dev.jesusmolano.alisio.ui.components.rememberAccentColor
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.GraphiteSurfaces
+import dev.jesusmolano.alisio.ui.theme.LocalCalm
 import dev.jesusmolano.alisio.ui.theme.nightAccentColor
+import kotlin.math.roundToInt
 
 // El dibujo de cada tesela de la vista previa: la escena se ve en la miniatura de arriba.
 private val SceneTileIcon = 40.dp
@@ -91,6 +123,13 @@ internal fun ScenesPage(
 ) {
     val prefs = context.prefs
     val settings = context.settings
+    val active by home.scene.collectAsStateWithLifecycle()
+    // La escena solo se decide al volver al Inicio o al tocar una opción de escenas: al entrar, y
+    // cada vez que se conecta o desconecta un dispositivo con la página abierta, se decide con lo
+    // conectado ahora, para que «Activa ahora» no diga lo de la última vuelta. Al salir de la
+    // página deja de seguirlos.
+    val audio by home.sceneAudio.collectAsStateWithLifecycle()
+    LaunchedEffect(audio) { home.refreshScene() }
 
     // El preámbulo, sin título: qué son las escenas y las teselas que eligen qué enseña la miniatura.
     SettingsGroup(null, first = true, id = "scenes.top") {
@@ -126,7 +165,7 @@ internal fun ScenesPage(
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_scene_car_on)),
             leadingIcon = R.drawable.ic_car,
-            subtitle = stringResource(R.string.settings_scene_car_hint),
+            subtitle = sceneHint(SceneKind.CAR, active, R.string.settings_scene_car_hint),
             subtitleLines = Int.MAX_VALUE,
             checked = prefs.sceneCar,
             onClick = {
@@ -158,7 +197,12 @@ internal fun ScenesPage(
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_scene_night_on)),
             leadingIcon = R.drawable.ic_weather_clear_night,
-            subtitle = stringResource(R.string.settings_scene_night_hint),
+            subtitle =
+                sceneHint(
+                    SceneKind.NIGHT,
+                    active,
+                    stringResource(R.string.settings_scene_night_hint, nightEffectsText(prefs))
+                ),
             subtitleLines = Int.MAX_VALUE,
             checked = prefs.sceneNight,
             onClick = {
@@ -167,12 +211,53 @@ internal fun ScenesPage(
             }
         )
         if (prefs.sceneNight || preview == SceneKind.NIGHT) {
+            // Cada opción del aspecto de noche pasa la miniatura a la Noche: el cambio se ve en ella.
+            val showNight = { onPreview(SceneKind.NIGHT) }
             SettingAnchor("scenes.night_hours") {
                 SubLabel(stringResource(R.string.settings_night_hours))
                 NightHours(context)
             }
+            SettingAnchor("scenes.night_icons") { NightIconChoices(context, showNight) }
             NightToneLink(context)
+            SettingAnchor("scenes.night_soft_accent") {
+                // Los ajustes no aplican la calma, así que la miniatura no enseña este acento: la
+                // muestra junto al interruptor es el color que tendrá Alisio en plena noche. Apagado,
+                // con «Cambiar con el sol» es el tono de noche (dayAccentColor sin luz de día da ese
+                // tono) y sin él, el acento elegido. No vale el acento de esta actividad: de día
+                // enseñaría el tono de día.
+                val night = nightAccentColor(prefs.nightAccent, prefs.customNightAccent)
+                val chosen = rememberAccentColor(prefs.accent, prefs.customAccent)
+                val shown =
+                    when {
+                        prefs.nightSoftAccent -> Color(calmAccent(night.toArgb(), AlisioTokens.OnAccent.toArgb()))
+                        prefs.dayAccent -> night
+                        else -> chosen
+                    }
+                ItemRow(
+                    title = AnnotatedString(stringResource(R.string.settings_night_soft_accent)),
+                    subtitle = stringResource(R.string.settings_night_soft_accent_hint),
+                    checked = prefs.nightSoftAccent,
+                    actions = { Box(Modifier.size(NightToneSwatch).background(shown, CircleShape)) },
+                    onClick = {
+                        showNight()
+                        settings.toggleNightSoftAccent()
+                    }
+                )
+            }
+            SettingAnchor("scenes.night_dim") { NightDimSlider(context, showNight) }
+            SettingAnchor("scenes.night_hide_dots") {
+                ItemRow(
+                    title = AnnotatedString(stringResource(R.string.settings_night_hide_dots)),
+                    subtitle = stringResource(R.string.settings_night_hide_dots_hint),
+                    checked = prefs.nightHideDots,
+                    onClick = {
+                        showNight()
+                        settings.toggleNightHideDots()
+                    }
+                )
+            }
             SettingAnchor("scenes.night_hidden") { NightIslands(context, zones) }
+            NightUseful(context, home, showNight)
         }
     }
 
@@ -180,7 +265,7 @@ internal fun ScenesPage(
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_scene_headphones_on)),
             leadingIcon = R.drawable.ic_headphones,
-            subtitle = stringResource(R.string.settings_scene_headphones_hint),
+            subtitle = sceneHint(SceneKind.HEADPHONES, active, R.string.settings_scene_headphones_hint),
             subtitleLines = Int.MAX_VALUE,
             checked = prefs.sceneHeadphones,
             onClick = {
@@ -220,11 +305,12 @@ private fun NightToneLink(context: SettingsContext) {
 // La muestra del tono de la noche junto al enlace, del tamaño de un dibujo de fila.
 private val NightToneSwatch = 24.dp
 
-// Las horas que se ofrecen: las noches de verdad empiezan y acaban por aquí. Más finas no hacen falta.
+// Las horas de un toque: las noches de verdad suelen empezar y acabar por aquí. Otra hora, con
+// minutos, se elige en el reloj de «Otra…».
 private val NightStarts = listOf(21, 22, 23, 0).map { it * 60 }
 private val NightEnds = listOf(6, 7, 8).map { it * 60 }
 
-/** Desde y hasta, con chips de horas fijas en el formato de hora elegido. */
+/** Desde y hasta, con chips de horas fijas y uno para otra hora, en el formato de hora elegido. */
 @Composable
 private fun NightHours(context: SettingsContext) {
     val prefs = context.prefs
@@ -239,6 +325,9 @@ private fun NightHours(context: SettingsContext) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NightHourRow(@StringRes label: Int, hours: List<Int>, chosen: Int, prefs: Prefs, onPick: (Int) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    // Una hora fuera de los chips (23:30) se ve como un chip más, elegido; tocarlo vuelve al reloj.
+    val custom = chosen !in hours
     FlowRow(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
         verticalArrangement = Arrangement.Center,
@@ -258,10 +347,162 @@ private fun NightHourRow(@StringRes label: Int, hours: List<Int>, chosen: Int, p
                 modifier = Modifier.padding(end = 8.dp)
             )
         }
+        Chip(
+            label =
+                if (custom) minuteText(chosen, prefs.clockFormat) else stringResource(R.string.settings_night_other),
+            selected = custom,
+            onClick = { picking = true },
+            modifier = Modifier.padding(end = 8.dp)
+        )
+    }
+    if (picking) {
+        NightTimeSheet(
+            title = stringResource(label),
+            initial = chosen,
+            format = prefs.clockFormat,
+            onPick = {
+                onPick(it)
+                picking = false
+            },
+            onDismiss = { picking = false }
+        )
+    }
+}
+
+/**
+ * El reloj de Material para elegir una hora con minutos, en una hoja: lo que no está en los chips.
+ * Sigue el formato de hora elegido (12 o 24 h) y guarda al tocar «Guardar», no al mover las agujas.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NightTimeSheet(
+    title: String,
+    initial: Int,
+    format: ClockFormat,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val is24 =
+        when (format) {
+            ClockFormat.H24 -> true
+            ClockFormat.H12 -> false
+            ClockFormat.SYSTEM -> DateFormat.is24HourFormat(context)
+        }
+    val state = rememberTimePickerState(initialHour = initial / 60, initialMinute = initial % 60, is24Hour = is24)
+    AlisioSheet(onDismiss = onDismiss) {
+        SheetTitle(title)
+        Box(Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Edge), contentAlignment = Alignment.Center) {
+            TimePicker(
+                state = state,
+                colors =
+                    TimePickerDefaults.colors(
+                        clockDialColor = AlisioTokens.Fill,
+                        clockDialSelectedContentColor = AlisioTokens.OnAccent,
+                        clockDialUnselectedContentColor = AlisioTokens.Text,
+                        selectorColor = AlisioTokens.Accent,
+                        containerColor = AlisioTokens.Surface,
+                        periodSelectorBorderColor = AlisioTokens.Fill,
+                        periodSelectorSelectedContainerColor = AlisioTokens.AccentSoft,
+                        periodSelectorUnselectedContainerColor = AlisioTokens.Surface,
+                        periodSelectorSelectedContentColor = AlisioTokens.Text,
+                        periodSelectorUnselectedContentColor = AlisioTokens.TextSecondary,
+                        timeSelectorSelectedContainerColor = AlisioTokens.AccentSoft,
+                        timeSelectorUnselectedContainerColor = AlisioTokens.Fill,
+                        timeSelectorSelectedContentColor = AlisioTokens.Text,
+                        timeSelectorUnselectedContentColor = AlisioTokens.TextSecondary
+                    )
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        PrimaryButton(
+            text = stringResource(R.string.settings_night_save),
+            onClick = { onPick(state.hour * 60 + state.minute) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Outset)
+        )
+        Spacer(Modifier.height(24.dp))
     }
 }
 
 private val NightLabelWidth = 64.dp
+
+// Los iconos de muestra de cada tesela de «Iconos de noche», en dos filas de dos.
+private const val NIGHT_SAMPLE_APPS = 4
+private val NightSampleIcon = 28.dp
+private val NightSampleGap = 6.dp
+
+/**
+ * «Iconos de noche»: una tesela por aspecto con apps reales (las del dock primero) pintadas con él,
+ * con el mismo filtro que el Inicio (`AppIcon` lee [LocalCalm]).
+ */
+@Composable
+private fun NightIconChoices(context: SettingsContext, onChosen: () -> Unit) {
+    val prefs = context.prefs
+    val sample =
+        remember(context.apps, context.dock) {
+            (context.dock.dockApps() + context.apps).distinctBy { it.key }.take(NIGHT_SAMPLE_APPS)
+        }
+    SubLabel(stringResource(R.string.settings_night_icons))
+    ChoiceRow(count = NightIcons.entries.size, shown = prefs.nightIcons.ordinal) { tile ->
+        NightIcons.entries.forEach { icons ->
+            PreviewChoice(
+                label = stringResource(icons.label()),
+                selected = prefs.nightIcons == icons,
+                onClick = {
+                    onChosen()
+                    context.settings.setNightIcons(icons)
+                },
+                modifier = tile
+            ) {
+                CompositionLocalProvider(LocalCalm provides NightLook(icons = icons)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(NightSampleGap)) {
+                        sample.chunked(2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(NightSampleGap)) {
+                                row.forEach { AppIcon(it.icon, NightSampleIcon) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@StringRes
+private fun NightIcons.label(): Int = when (this) {
+    NightIcons.GRAY -> R.string.settings_night_icons_gray
+    NightIcons.DIM -> R.string.settings_night_icons_dim
+    NightIcons.COLOR -> R.string.settings_night_icons_color
+}
+
+/**
+ * «Atenuar el Inicio», de 0 a [NIGHT_DIM_MAX] en pasos de [NIGHT_DIM_STEP]. La pista va del gris sin
+ * velo al más oscuro, y el pulgar lleva el de ahora. Se guarda al soltar (la miniatura cambia
+ * entonces): escribir en cada paso del dedo haría una escritura por fotograma.
+ */
+@Composable
+private fun NightDimSlider(context: SettingsContext, onChosen: () -> Unit) {
+    val saved = context.prefs.nightDim
+    var draft by remember(saved) { mutableFloatStateOf(saved.toFloat()) }
+    val base = AlisioTokens.TextSecondary
+    val veil = GraphiteSurfaces.background
+    val shade = { percent: Float -> veil.copy(alpha = percent / 100f).compositeOver(base) }
+    ColorSlider(
+        label = stringResource(R.string.settings_night_dim),
+        value = draft,
+        onValueChange = { draft = (it / NIGHT_DIM_STEP).roundToInt() * NIGHT_DIM_STEP.toFloat() },
+        onValueChangeFinished = {
+            onChosen()
+            context.settings.setNightDim(draft.roundToInt())
+        },
+        track = Brush.horizontalGradient(listOf(base, shade(NIGHT_DIM_MAX.toFloat()))),
+        thumb = shade(draft),
+        valueText = stringResource(R.string.accent_percent, draft.roundToInt()),
+        valueRange = 0f..NIGHT_DIM_MAX.toFloat(),
+        steps = NIGHT_DIM_MAX / NIGHT_DIM_STEP
+    )
+    Note(stringResource(R.string.settings_night_dim_hint))
+}
 
 /**
  * Las islas que se ocultan de noche: solo Dev, las pilas y las propias (`hideableAtNight`). Diario,
@@ -291,6 +532,118 @@ private fun NightIslands(context: SettingsContext, zones: ZoneSettings) {
             )
         }
     }
+}
+
+/**
+ * Lo útil de la noche, todo apagado de serie: su propio dock, la placa de Ahora con la alarma y la
+ * batería, solo mensajes de favoritas y «No molestar». Cada interruptor pasa la miniatura a la Noche
+ * ([showNight]) y, si toca a una placa de Ahora, la pone en ella (`focusNow`): así se ve lo elegido.
+ */
+@Composable
+private fun NightUseful(context: SettingsContext, home: HomeViewModel, showNight: () -> Unit) {
+    val prefs = context.prefs
+    val settings = context.settings
+    val access = context.access
+    SettingAnchor("scenes.night_dock") {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_night_dock)),
+            subtitle = stringResource(R.string.settings_night_dock_hint),
+            checked = prefs.nightDock,
+            onClick = {
+                showNight()
+                settings.toggleNightDock()
+            }
+        )
+    }
+    if (prefs.nightDock) SettingAnchor("scenes.night_apps") { NightApps(context, home, showNight) }
+    SettingAnchor("scenes.night_alarm") {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_night_alarm)),
+            subtitle = stringResource(R.string.settings_night_alarm_hint),
+            subtitleLines = Int.MAX_VALUE,
+            checked = prefs.nightAlarm,
+            onClick = {
+                showNight()
+                context.focusNow(NowSlot.NIGHT)
+                settings.toggleNightAlarm()
+            }
+        )
+    }
+    SettingAnchor("scenes.night_charge") {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_night_charge)),
+            subtitle = stringResource(R.string.settings_night_charge_hint, NIGHT_CHARGE_BELOW),
+            subtitleLines = Int.MAX_VALUE,
+            checked = prefs.nightCharge,
+            onClick = {
+                showNight()
+                context.focusNow(NowSlot.NIGHT)
+                settings.toggleNightCharge()
+            }
+        )
+    }
+    SettingAnchor("scenes.night_favorite_messages") {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_night_favorite_messages)),
+            subtitle = stringResource(R.string.settings_night_favorite_messages_hint),
+            subtitleLines = Int.MAX_VALUE,
+            checked = prefs.nightFavoriteMessages,
+            onClick = {
+                showNight()
+                context.focusNow(NowSlot.REPLY)
+                settings.toggleNightFavoriteMessages()
+            }
+        )
+        // Las favoritas se reconocen por su nombre en la agenda: sin ella no sale ningún mensaje.
+        if (prefs.nightFavoriteMessages && !access.contacts) {
+            RequirementRow(R.string.settings_needs_contacts, access.onContacts)
+        }
+    }
+    SettingAnchor("scenes.night_dnd_settings") {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_night_dnd_settings)),
+            leadingIcon = R.drawable.ic_do_not_disturb,
+            titleMark = R.drawable.ic_open_in_new,
+            subtitle = stringResource(R.string.settings_night_dnd_settings_hint),
+            onClickLabel = stringResource(R.string.settings_open),
+            onClick = { home.openDndSettings() }
+        )
+    }
+    SettingAnchor("scenes.night_dnd") {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_night_dnd)),
+            subtitle = stringResource(R.string.settings_night_dnd_hint),
+            subtitleLines = Int.MAX_VALUE,
+            checked = prefs.nightDnd,
+            onClick = {
+                // Al encenderlo sin el acceso se pide: sin él, la Noche no puede tocar «No molestar».
+                if (!prefs.nightDnd && !access.doNotDisturb) access.onDoNotDisturb()
+                settings.toggleNightDnd()
+            }
+        )
+        if (prefs.nightDnd && !access.doNotDisturb) {
+            RequirementRow(R.string.settings_night_dnd_needs, access.onDoNotDisturb)
+        }
+    }
+}
+
+/**
+ * El secundario del interruptor de una escena: si es la que manda ahora, un primer renglón lo dice
+ * con el dispositivo que la ha activado. Así se comprueba, por ejemplo, que el coche elegido se
+ * reconoce. Una escena de la que se ha salido no cuenta: `activeScene` ya la salta.
+ */
+@Composable
+private fun sceneHint(kind: SceneKind, active: ActiveScene?, @StringRes hint: Int): String =
+    sceneHint(kind, active, stringResource(hint))
+
+/** [sceneHint] con el texto ya hecho (el de la Noche cuenta lo elegido). */
+@Composable
+private fun sceneHint(kind: SceneKind, active: ActiveScene?, text: String): String {
+    if (active?.kind != kind) return text
+    val now =
+        active.device?.let { stringResource(R.string.settings_scene_active_device, it) }
+            ?: stringResource(R.string.settings_scene_active)
+    return "$now\n$text"
 }
 
 /** El nombre de cada escena: el de su tesela y el de su grupo. */
@@ -369,29 +722,93 @@ private fun CarDeviceRow(
 }
 
 /**
- * El dock del coche: las apps elegidas a la vista (tocar una la quita) y una tesela para añadir,
- * hasta [CAR_DOCK_MAX]. Sin elegir, el Inicio pone Maps y la música; la nota lo dice.
+ * El dock del coche, hasta [CAR_DOCK_MAX]. Sin elegir, el Inicio pone Maps y la música; la nota lo
+ * dice. Las de música salen primero al elegir: con Maps, son lo que más se usa al volante.
  */
 @Composable
 private fun CarApps(context: SettingsContext, home: HomeViewModel) {
-    val prefs = context.prefs
-    val settings = context.settings
+    val musicPackages = remember { home.musicPackages() }
+    SceneApps(
+        context = context,
+        texts = SceneAppsTexts(
+            R.string.settings_car_apps,
+            R.plurals.settings_car_apps_hint,
+            R.plurals.settings_car_apps_full,
+            R.string.settings_car_apps_remove
+        ),
+        chosenKeys = context.prefs.carApps,
+        max = CAR_DOCK_MAX,
+        onToggle = context.settings::toggleCarApp,
+        first = { it.component.packageName in musicPackages }
+    )
+}
+
+/**
+ * El dock de la noche, hasta [NIGHT_DOCK_MAX]. Sin elegir, el Inicio pone lo propuesto
+ * (`HomeViewModel.nightSuggestions`: el reloj, la música y una linterna), que sale primero al elegir.
+ * Cada cambio pasa la miniatura a la Noche ([onChosen]): el dock nuevo se ve en ella.
+ */
+@Composable
+private fun NightApps(context: SettingsContext, home: HomeViewModel, onChosen: () -> Unit) {
+    val suggested by home.nightSuggestions.collectAsStateWithLifecycle()
+    val suggestedKeys = suggested.mapTo(HashSet()) { it.key }
+    SceneApps(
+        context = context,
+        texts = SceneAppsTexts(
+            R.string.settings_night_apps,
+            R.plurals.settings_night_apps_hint,
+            R.plurals.settings_night_apps_full,
+            R.string.settings_night_apps_remove
+        ),
+        chosenKeys = context.prefs.nightApps,
+        max = NIGHT_DOCK_MAX,
+        onToggle = { key ->
+            onChosen()
+            context.settings.toggleNightApp(key)
+        },
+        first = { it.key in suggestedKeys }
+    )
+}
+
+/** Los textos de un dock de escena: título, nota con el máximo, aviso de lleno y quitar una app. */
+private class SceneAppsTexts(
+    @StringRes val title: Int,
+    @PluralsRes val hint: Int,
+    @PluralsRes val full: Int,
+    @StringRes val remove: Int
+)
+
+/**
+ * El dock de una escena: las apps elegidas a la vista (tocar una la quita) y una tesela para añadir,
+ * hasta [max]. La hoja de elegir pone primero las de [first]; el orden se fija al abrirla para que una
+ * fila no salte bajo el dedo al marcarla.
+ *
+ * @param onToggle pone o quita una app; `false` si ya hay [max] y se pide otra.
+ */
+@Composable
+private fun SceneApps(
+    context: SettingsContext,
+    texts: SceneAppsTexts,
+    chosenKeys: List<String>,
+    max: Int,
+    onToggle: (String) -> Boolean,
+    first: (AppEntry) -> Boolean
+) {
     val android = LocalContext.current
     val view = LocalView.current
     var picking by remember { mutableStateOf(false) }
     val byKey = remember(context.apps) { context.apps.associateBy { it.key.toString() } }
-    val chosen = prefs.carApps.mapNotNull(byKey::get)
-    val musicPackages = remember { home.musicPackages() }
-    val full = pluralStringResource(R.plurals.settings_car_apps_full, CAR_DOCK_MAX, CAR_DOCK_MAX)
+    val chosen = chosenKeys.mapNotNull(byKey::get)
+    val full = pluralStringResource(texts.full, max, max)
 
-    SubLabel(stringResource(R.string.settings_car_apps))
-    Note(pluralStringResource(R.plurals.settings_car_apps_hint, CAR_DOCK_MAX, CAR_DOCK_MAX))
+    SubLabel(stringResource(texts.title))
+    Note(pluralStringResource(texts.hint, max, max))
     AppGrid(Modifier.padding(top = 8.dp)) {
         chosen.forEach { app ->
             AppTile(
                 label = app.label,
-                description = stringResource(R.string.settings_car_apps_remove, app.label),
-                interaction = Modifier.clickable(role = Role.Button) { settings.toggleCarApp(app.key.toString()) }
+                description = stringResource(texts.remove, app.label),
+                interaction = Modifier.clickable(role = Role.Button) { onToggle(app.key.toString()) }
             ) {
                 Box(Modifier.size(AlisioTokens.DockIconSize)) {
                     AppIcon(app.icon, AlisioTokens.DockIconSize)
@@ -399,31 +816,27 @@ private fun CarApps(context: SettingsContext, home: HomeViewModel) {
                 }
             }
         }
-        if (chosen.size < CAR_DOCK_MAX) {
+        if (chosen.size < max) {
             AppTile(
                 label = stringResource(R.string.settings_car_apps_add),
-                description = stringResource(R.string.settings_car_apps),
+                description = stringResource(texts.title),
                 interaction = Modifier.clickable(role = Role.Button) { picking = true }
             ) { VectorTileIcon(R.drawable.ic_add) }
         }
     }
 
     if (picking) {
-        // Las de música primero: con Maps, son lo que más se usa al volante. El orden se fija al
-        // abrir la hoja para que una fila no salte bajo el dedo al marcarla.
         val candidates =
-            remember(context.apps) {
-                context.apps.filterNot { it.hidden }.sortedByDescending { it.component.packageName in musicPackages }
-            }
+            remember(context.apps) { context.apps.filterNot { it.hidden }.sortedByDescending(first) }
         AppPickerSheet(
-            title = stringResource(R.string.settings_car_apps),
+            title = stringResource(texts.title),
             items = candidates,
             key = { it.key.toString() },
             label = { it.label },
             icon = { it.icon },
-            chosen = { it.key.toString() in prefs.carApps },
+            chosen = { it.key.toString() in chosenKeys },
             onPick = {
-                if (!settings.toggleCarApp(it.key.toString())) {
+                if (!onToggle(it.key.toString())) {
                     AlisioHaptics.limit(view)
                     Toast.makeText(android, full, Toast.LENGTH_SHORT).show()
                 }

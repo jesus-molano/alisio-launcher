@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 
 // Archivo propio y no Prefs: la placa lleva títulos del calendario, que no deben viajar en la copia
-// de la configuración, y DEVICE_KEYS solo sabe conservar interruptores (AlisioSettings.load).
+// de la configuración ni mezclarse con ella.
 private val Context.dayBriefStore by preferencesDataStore("day_brief")
 
 private const val TAG = "DayBriefRepository"

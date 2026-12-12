@@ -50,6 +50,19 @@ class HomeNotesTest {
     }
 
     @Test
+    fun `lo compartido dice si se ha cortado`() {
+        val short = readSharedNote("https://example.org/pan", "Receta")!!
+        assertFalse(short.clipped)
+        assertEquals("Receta · https://example.org/pan", short.text)
+        val long = readSharedNote("a".repeat(400), null)!!
+        assertTrue(long.clipped)
+        assertEquals(MAX_NOTE_LENGTH, long.text.length)
+        // Justo en el límite no se corta nada.
+        assertFalse(readSharedNote("b".repeat(MAX_NOTE_LENGTH), null)!!.clipped)
+        assertNull(readSharedNote(" ", null))
+    }
+
+    @Test
     fun `un enlace que ya pasa del limite se guarda entero`() {
         val url = "https://example.org/" + "a".repeat(300)
         assertEquals(url, sharedNote(url, "Título"))

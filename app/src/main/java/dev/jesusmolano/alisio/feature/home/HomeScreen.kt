@@ -170,6 +170,7 @@ import dev.jesusmolano.alisio.core.now.NowSuggestion
 import dev.jesusmolano.alisio.core.now.WhySubject
 import dev.jesusmolano.alisio.core.now.focusSlot
 import dev.jesusmolano.alisio.core.people.Channel
+import dev.jesusmolano.alisio.core.scene.NightNow
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.search.filterByName
 import dev.jesusmolano.alisio.core.search.moved
@@ -241,6 +242,7 @@ import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.clockAutoSize
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.liveLookFor
+import dev.jesusmolano.alisio.ui.components.nightDim
 import dev.jesusmolano.alisio.ui.components.pressScale
 import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
 import dev.jesusmolano.alisio.ui.components.rememberNow
@@ -248,6 +250,8 @@ import dev.jesusmolano.alisio.ui.components.wallpaperVeil
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalCalm
+import dev.jesusmolano.alisio.ui.theme.LocalHomeNightDim
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.LocalIconScale
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
@@ -270,7 +274,6 @@ internal val DockItemWidth = DockIconSize + DOCK_ITEM_SPARE_DP.dp
 // el índice de Trazo, centrado a 24 dp del borde.
 private val RailClearance = 28.dp
 private val PillMinHeight = 56.dp
-private val StackOrderRowMinHeight = 56.dp
 private val DockHeight = 86.dp
 
 // Recorrido hacia arriba sobre un icono del dock que abre su destino secundario.
@@ -278,15 +281,9 @@ private val SwipeOpenDrag = 40.dp
 private val SwipeMaxLift = 14.dp
 private const val SWIPE_LIFT_RATIO = 0.5f
 
-private const val STACK_GLYPH_LENGTH = 2
-
 // Plazo para deshacer una respuesta rápida antes de que salga; UndoState lo alarga con TalkBack.
 private const val REPLY_UNDO_MILLIS = 4_000L
 private const val TAG = "HomeScreen"
-
-// La pila abierta: cuatro columnas de filo a filo, con sitio para el nombre bajo cada icono.
-private const val STACK_COLUMNS = 4
-private val StackCellWidth = DockIconSize + 24.dp
 
 /**
  * La app cuyo Interior se abre: [slot] es su hueco del dock, o `null` si no sale del dock (una pila,
@@ -391,13 +388,21 @@ fun HomeScreen(
     val clipOfferRead by viewModel.clipOffer.collectAsStateWithLifecycle()
     val clipShown = clipOfferRead
     val scene by viewModel.scene.collectAsStateWithLifecycle()
-    // Una sola placa en el sitio de Ahora (focusSlot): en curso > responder > ruta > lo copiado > Tu
-    // día > la sugerencia. La escena Coche deja fuera lo copiado y Tu día.
+    // La placa de la noche, solo mientras dure la Noche y con las partes que sigan encendidas: apagar
+    // una opción en los ajustes la quita sin esperar a otra vuelta.
+    val nightPlate by viewModel.night.collectAsStateWithLifecycle()
+    val nightShown =
+        nightPlate?.takeIf { scene?.kind == SceneKind.NIGHT }?.now?.let {
+            NightNow(it.alarmAt.takeIf { prefs.nightAlarm }, it.chargePercent.takeIf { prefs.nightCharge })
+        }?.takeIf { it.alarmAt != null || it.chargePercent != null }
+    // Una sola placa en el sitio de Ahora (focusSlot): en curso > responder > ruta > la noche > lo
+    // copiado > Tu día > la sugerencia. La escena Coche deja fuera lo copiado y Tu día.
     val availableSlots =
         buildSet {
             if (live != null) add(NowSlot.LIVE)
             if (message?.message != null) add(NowSlot.REPLY)
             if (route != null) add(NowSlot.ROUTE)
+            if (nightShown != null) add(NowSlot.NIGHT)
             if (clipShown != null) add(NowSlot.CLIP)
             if (briefParts != null || dayLater != null) add(NowSlot.DAY)
             if (now != null) add(NowSlot.HABIT)
@@ -426,16 +431,24 @@ fun HomeScreen(
     // La escena (leída arriba, con Ahora) solo cambia al volver al Inicio (HomeViewModel.scene); su
     // hoja dice por qué y deja salir.
     val carDock by viewModel.carDock.collectAsStateWithLifecycle()
+    val nightDock by viewModel.nightDock.collectAsStateWithLifecycle()
     var sceneShown by remember { mutableStateOf(false) }
     // El alto que guarda el sitio de Ahora bajo el reproductor (ver el pie); se suelta al salir del Inicio.
     var reservedNow by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { reservedNow = 0 }
     val unread by viewModel.unread.collectAsStateWithLifecycle()
+    // La calma de noche con su aspecto (MainActivity la fija); fuera de la escena Noche, null.
+    val nightLook = LocalCalm.current
     // Lo sin leer de cada paquete que el dock enseña, con su punto o su número (prefs.unreadStyle).
+    // De noche se quitan si así se eligió, igual que en Zonas.
+    val dotsOn = prefs.unreadDots && nightLook?.hideDots != true
     val dockUnread =
-        remember(unread, prefs.unreadDots, prefs.unreadMuted) {
-            if (prefs.unreadDots) unreadShown(unread, prefs.unreadMuted) else emptyMap()
+        remember(unread, dotsOn, prefs.unreadMuted) {
+            if (dotsOn) unreadShown(unread, prefs.unreadMuted) else emptyMap()
         }
+    // «Atenuar el Inicio», ya con su fundido: lo anima MainActivity para que la miniatura de los ajustes
+    // sepa cuánto lleva el Inicio de debajo.
+    val nightDimAlpha = LocalHomeNightDim.current
     val unreadNumber = prefs.unreadStyle == UnreadStyle.COUNT
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -782,6 +795,7 @@ fun HomeScreen(
         modifier
             .fillMaxSize()
             .wallpaperVeil(prefs.wallpaperDim.factor, lightWallpaper)
+            .nightDim(nightDimAlpha)
             .onSizeChanged { homeSize = it }
             // Buscar, notificaciones, la inicial, mantener, dos toques y pellizcar comparten el
             // centro: un solo árbitro decide por intención cuál gana (docs/PLAN.md §11, «Gestos sin
@@ -1032,6 +1046,37 @@ fun HomeScreen(
                         )
                     }
                     Spacer(Modifier.height(AlisioTokens.PlateGap))
+                } else if (slot == NowSlot.NIGHT && nightShown != null) {
+                    val shown = nightShown
+                    val alarm = nightPlate?.alarm
+                    val hideNight = {
+                        undo.show(resources.getString(R.string.undo_night_hidden), viewModel.dismissNight())
+                    }
+                    NowFade(fresh = nowFresh) { fresh ->
+                        NightCard(
+                            night = shown,
+                            clockFormat = prefs.clockFormat,
+                            enabled = fresh,
+                            // Con alarma, su reloj (como la pieza de la alarma); si no, el uso de la batería.
+                            onOpen = {
+                                if (shown.alarmAt != null) {
+                                    context.openAlarm(alarm, appOpener, prefs.clockApp)
+                                } else {
+                                    context.openBatteryUsage()
+                                }
+                            },
+                            onDismiss = hideNight,
+                            onExplain = {
+                                explain(
+                                    WhySubject.Night(shown),
+                                    resources.getString(R.string.settings_scene_night),
+                                    hideNight
+                                )
+                            },
+                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                        )
+                    }
+                    Spacer(Modifier.height(AlisioTokens.PlateGap))
                 } else if (slot == NowSlot.CLIP && clipShown != null) {
                     val offer = clipShown
                     val hideClip = {
@@ -1238,8 +1283,8 @@ fun HomeScreen(
                 }
             }
             val playerBlock: @Composable ColumnScope.() -> Unit = {
-                // DISENO §2: el reproductor entra subiendo 12 dp y sale desvaneciéndose. Mientras sale se
-                // sigue pintando el último que hubo.
+                // DISENO §2: el reproductor entra subiendo AlisioMotion.enterRise (12 dp en Sereno, 24 en
+                // Expresivo) y sale desvaneciéndose. Mientras sale se sigue pintando el último que hubo.
                 var lastPlayer by remember { mutableStateOf(player) }
                 // Apartada con el dedo, la placa ya se ha ido con él: desvanecerla la haría volver al
                 // centro (PlayerBar devuelve su desplazamiento a 0) antes de irse.
@@ -1251,7 +1296,9 @@ fun HomeScreen(
                 AnimatedVisibility(
                     visible = player != null,
                     enter = fadeIn(AlisioMotion.standard()) +
-                        slideInVertically(AlisioMotion.standard()) { with(density) { AlisioMotion.Rise.roundToPx() } },
+                        slideInVertically(AlisioMotion.standard()) {
+                            with(density) { AlisioMotion.enterRise.roundToPx() }
+                        },
                     exit = if (swipedAway) ExitTransition.None else fadeOut(AlisioMotion.exit())
                 ) {
                     val playing = lastPlayer ?: return@AnimatedVisibility
@@ -1325,12 +1372,18 @@ fun HomeScreen(
                 nowBlock()
                 playerBlock()
             }
-            // En el coche, el dock del coche sustituye al de siempre mientras dure la escena.
-            val sceneDock = carDock.takeIf { scene?.kind == SceneKind.CAR && it.isNotEmpty() }
+            // En el coche, el dock del coche sustituye al de siempre mientras dure la escena; de noche, el
+            // de la noche si está encendido.
+            val sceneDock =
+                when {
+                    scene?.kind == SceneKind.CAR -> carDock
+                    scene?.kind == SceneKind.NIGHT && prefs.nightDock -> nightDock
+                    else -> emptyList()
+                }.takeIf { it.isNotEmpty() }
             // Con más huecos los iconos encogen para caber de filo a filo; sin huecos no hay dock.
             val iconSize = rememberDockIconSize(sceneDock?.size ?: dock.size)
             if (sceneDock != null) {
-                CarDockRow(
+                SceneDockRow(
                     apps = sceneDock,
                     iconSize = iconSize,
                     showLabel = prefs.dockLabels,
@@ -1978,6 +2031,7 @@ private fun ClockDateColumn(
             style = clock,
             autoSize = clockAutoSize(clock),
             inkToEdge = !centered,
+            animate = prefs.clockAnimate,
             modifier =
                 Modifier.clickable(
                     interactionSource = noRipple,
@@ -2355,11 +2409,12 @@ private fun DockItem(
 }
 
 /**
- * El dock de la escena Coche, de solo lectura: un toque abre la app y mantener abre su Interior,
- * sin huecos vacíos, pilas, destinos al deslizar ni nada que edite el dock de siempre (`dock_slot`).
+ * El dock de la escena Coche o de la Noche, de solo lectura: un toque abre la app y mantener abre su
+ * Interior, sin huecos vacíos, pilas, destinos al deslizar ni nada que edite el dock de siempre
+ * (`dock_slot`).
  */
 @Composable
-private fun CarDockRow(
+private fun SceneDockRow(
     apps: List<AppEntry>,
     iconSize: Dp,
     showLabel: Boolean,
@@ -2474,465 +2529,6 @@ internal fun SearchPill(hint: String, onClick: () -> Unit, modifier: Modifier = 
 }
 
 /**
- * Hoja con las apps de una pila, en rejilla como el dock del que sale: un toque abre la app y
- * mantenerla abre su Interior.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun StackSheet(
-    stack: DockSlot.Stack,
-    onLaunch: (AppEntry) -> Unit,
-    onLaunchShortcut: (ShortcutEntry) -> Unit,
-    shortcutIcon: suspend (ShortcutEntry) -> Bitmap?,
-    onMenu: (AppEntry) -> Unit,
-    onEdit: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val menuLabel = stringResource(R.string.dock_app_menu)
-    // Las apps y después los accesos fijados desde otras apps, en la misma rejilla.
-    val cells: List<Any> = stack.apps + stack.shortcuts
-    AlisioSheet(onDismiss = onDismiss, expanded = false) {
-        SheetTitle(stack.name)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            cells.chunked(STACK_COLUMNS).forEach { row ->
-                // De filo a filo, como el dock: el primer icono cae bajo el título.
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = AlisioTokens.Edge - (StackCellWidth - DockIconSize) / 2),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    row.forEach { cell ->
-                        val app = cell as? AppEntry
-                        val shortcut = cell as? ShortcutEntry
-                        Column(
-                            Modifier
-                                .width(StackCellWidth)
-                                .clip(AlisioTokens.RowShape)
-                                .combinedClickable(
-                                    role = Role.Button,
-                                    onLongClickLabel = if (app != null) menuLabel else null,
-                                    onLongClick = app?.let { { onMenu(it) } },
-                                    onClick = {
-                                        if (app !=
-                                            null
-                                        ) {
-                                            onLaunch(app)
-                                        } else if (shortcut != null) {
-                                            onLaunchShortcut(shortcut)
-                                        }
-                                    }
-                                )
-                                .padding(vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            if (app != null) {
-                                AppIcon(app.icon, DockIconSize)
-                                Spacer(Modifier.height(AlisioTokens.IconLabelGap))
-                                IconLabel(app.label)
-                            } else if (shortcut != null) {
-                                // Su icono propio, si se deja leer; mientras tanto, el de su app.
-                                val icon by produceState(shortcut.app.icon, shortcut.key) {
-                                    shortcutIcon(shortcut)?.let { value = it }
-                                }
-                                AppIcon(icon, DockIconSize)
-                                Spacer(Modifier.height(AlisioTokens.IconLabelGap))
-                                IconLabel(shortcut.label)
-                            }
-                        }
-                    }
-                    // Una fila incompleta guarda los huecos: sus iconos siguen en las mismas columnas.
-                    repeat(STACK_COLUMNS - row.size) { Spacer(Modifier.width(StackCellWidth)) }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            TextAction(
-                stringResource(R.string.stack_edit),
-                onClick = onEdit,
-                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-            )
-        }
-    }
-}
-
-/**
- * Hoja para configurar un hueco del dock: elegir su app, convertirlo en pila o vaciarlo. Si ya es
- * una pila, cambia su nombre y marca qué apps contiene; en ese caso elegir una app no cierra la hoja.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SlotSheet(
-    slot: DockSlot,
-    apps: List<AppEntry>,
-    fillWith: List<AppEntry>,
-    onFill: () -> Unit,
-    onPickApp: (AppEntry) -> Unit,
-    onToggleInStack: (AppEntry) -> Unit,
-    onMakeStack: () -> Unit,
-    onRenameStack: (String) -> Unit,
-    onSetStackIcon: (StackIcon, String) -> Unit,
-    onPickStackImage: () -> Unit,
-    onReorderStack: (List<AppEntry>) -> Unit,
-    onRemoveShortcut: (ShortcutEntry) -> Unit,
-    onClear: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val stack = slot as? DockSlot.Stack
-    AlisioSheet(onDismiss = onDismiss) {
-        if (stack == null) {
-            val current = (slot as? DockSlot.App)?.app?.key
-            SheetTitle(stringResource(R.string.slot_title))
-            AppPicker(
-                items = apps,
-                key = { it.key.toString() },
-                label = { it.label },
-                icon = { it.icon },
-                chosen = { it.key == current },
-                onPick = onPickApp,
-                modifier = Modifier.weight(1f)
-            ) {
-                if (fillWith.isNotEmpty()) {
-                    ItemRow(
-                        title = AnnotatedString(stringResource(R.string.slot_fill)),
-                        // Las más usadas no salen de Gemini: la estrella queda solo para lo que hace él.
-                        leadingIcon = R.drawable.ic_apps,
-                        // Las apps que pondrá, no una explicación: se elige sabiendo el resultado.
-                        subtitle = fillWith.joinToString(stringResource(R.string.list_separator)) { it.label },
-                        onClick = onFill
-                    )
-                }
-                ItemRow(
-                    title =
-                        AnnotatedString(
-                            stringResource(if (current == null) R.string.slot_new_stack else R.string.slot_make_stack)
-                        ),
-                    leadingIcon = R.drawable.ic_stacks,
-                    subtitle = stringResource(R.string.slot_make_stack_hint),
-                    onClick = onMakeStack
-                )
-                if (current != null) {
-                    ItemRow(
-                        title = AnnotatedString(stringResource(R.string.picker_clear)),
-                        leadingIcon = R.drawable.ic_close,
-                        secondary = true,
-                        onClick = onClear
-                    )
-                }
-            }
-        } else {
-            StackEditor(
-                stack,
-                apps,
-                onToggleInStack,
-                onRenameStack,
-                onSetStackIcon,
-                onPickStackImage,
-                onReorderStack,
-                onRemoveShortcut,
-                onClear
-            )
-        }
-    }
-}
-
-/**
- * El contenido de la hoja de una pila: su nombre, cómo se dibuja su icono, sus apps en orden (cada
- * una con su botón de quitar), las que se pueden añadir y, al pie junto al teclado, el buscador de
- * esas. Añadir o quitar no cierra la hoja.
- */
-@Composable
-private fun ColumnScope.StackEditor(
-    stack: DockSlot.Stack,
-    apps: List<AppEntry>,
-    onToggleInStack: (AppEntry) -> Unit,
-    onRenameStack: (String) -> Unit,
-    onSetStackIcon: (StackIcon, String) -> Unit,
-    onPickImage: () -> Unit,
-    onReorderStack: (List<AppEntry>) -> Unit,
-    onRemoveShortcut: (ShortcutEntry) -> Unit,
-    onRemove: () -> Unit
-) {
-    var query by remember { mutableStateOf("") }
-    // El nombre se edita en local y se guarda en cada cambio: releerlo de la base movería el cursor.
-    var name by remember { mutableStateOf(stack.name) }
-    var glyph by remember { mutableStateOf(stack.glyph) }
-    val inStack = remember(stack.apps) { stack.apps.map { it.key }.toSet() }
-    // «Añadir» solo ofrece lo que falta: lo que ya está en la pila se ve y se quita arriba.
-    val addable = remember(apps, inStack, query) { apps.filter { it.key !in inStack }.filterByName(query) { it.label } }
-    val symbolFocus = remember { FocusRequester() }
-    // Elegir «Símbolo» lleva el teclado a su tesela; abrir la hoja de una pila que ya lo usa, no.
-    var focusSymbol by remember { mutableStateOf(false) }
-    LaunchedEffect(focusSymbol, stack.icon) {
-        if (focusSymbol && stack.icon == StackIcon.SYMBOL) {
-            symbolFocus.requestFocus()
-            focusSymbol = false
-        }
-    }
-    val symbolHint = stringResource(R.string.stack_symbol_hint)
-    val addLabel = stringResource(R.string.stack_add_app)
-
-    TitleTextField(
-        value = name,
-        onValueChange = {
-            name = it
-            if (it.isNotBlank()) onRenameStack(it.trim())
-        },
-        placeholder = stringResource(R.string.stack_name_hint)
-    )
-    Spacer(Modifier.height(AlisioTokens.SheetTitleGap - 8.dp))
-    // Cada opción se enseña dibujada con las apps de esta pila, no descrita con palabras.
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Outset),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        StackIcon.entries.forEach { mode ->
-            PreviewChoice(
-                label =
-                    stringResource(
-                        when (mode) {
-                            StackIcon.FOLDER -> R.string.stack_icon_folder
-                            StackIcon.FIRST_APP -> R.string.stack_icon_first
-                            StackIcon.SYMBOL -> R.string.stack_icon_symbol
-                            StackIcon.IMAGE -> R.string.icon_image
-                        }
-                    ),
-                selected = stack.icon == mode,
-                onClick = {
-                    when {
-                        // Sin imagen, o ya elegida (para cambiarla), se abre el selector de fotos; si la pila ya
-                        // tuvo una, vuelve sin pedirla otra vez.
-                        mode == StackIcon.IMAGE && (stack.image == null || stack.icon == StackIcon.IMAGE) ->
-                            onPickImage()
-
-                        else -> onSetStackIcon(mode, glyph)
-                    }
-                    if (mode == StackIcon.SYMBOL) focusSymbol = true
-                },
-                modifier = Modifier.weight(1f)
-            ) {
-                if (mode == StackIcon.SYMBOL && stack.icon == StackIcon.SYMBOL) {
-                    // El símbolo se escribe en su propia tesela: no hace falta otro campo en la hoja.
-                    SymbolTileField(
-                        value = glyph,
-                        onValueChange = {
-                            // Un símbolo o un emoji: no cabe más en el icono.
-                            glyph = it.takeGraphemes(STACK_GLYPH_LENGTH)
-                            onSetStackIcon(StackIcon.SYMBOL, glyph)
-                        },
-                        description = symbolHint,
-                        focusRequester = symbolFocus
-                    )
-                } else {
-                    StackSlotIcon(DockSlot.Stack(stack.name, stack.apps, mode, glyph, stack.image, stack.shortcuts))
-                }
-            }
-        }
-    }
-    LazyColumn(
-        Modifier.weight(1f).fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = AlisioTokens.Outset, vertical = 8.dp)
-    ) {
-        // Al buscar, la lista es solo lo que se puede añadir: lo que ya está no se mezcla con ello.
-        if (query.isBlank() && stack.apps.isNotEmpty()) {
-            item { SectionLabel(stringResource(R.string.stack_order_title)) }
-            item { StackOrder(stack.apps, onReorderStack, onRemove = onToggleInStack) }
-        }
-        // Los accesos fijados desde otras apps: se quitan de la pila, pero siguen saliendo en la barra.
-        if (query.isBlank() && stack.shortcuts.isNotEmpty()) {
-            item { SectionLabel(stringResource(R.string.stack_pinned_title)) }
-            items(stack.shortcuts, key = { it.key }) { shortcut ->
-                ItemRow(
-                    title = AnnotatedString(shortcut.label),
-                    icon = shortcut.app.icon,
-                    subtitle = shortcut.app.label,
-                    // Como en «Añadir», tocar la fila la cambia de lado: aquí, la quita.
-                    onClick = { onRemoveShortcut(shortcut) },
-                    actions = {
-                        RoundIconButton(
-                            R.drawable.ic_close,
-                            stringResource(R.string.stack_remove_app, shortcut.label),
-                            AlisioTokens.TextSecondary,
-                            onClick = { onRemoveShortcut(shortcut) }
-                        )
-                    }
-                )
-            }
-        }
-        if (addable.isNotEmpty()) item { SectionLabel(stringResource(R.string.stack_add_title)) }
-        items(addable, key = { it.key.toString() }) { app ->
-            ItemRow(
-                title = AnnotatedString(app.label),
-                icon = app.icon,
-                onClick = { onToggleInStack(app) },
-                actions = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_add),
-                        contentDescription = addLabel,
-                        tint = AlisioTokens.TextSecondary,
-                        // A la altura del asa de las filas de arriba.
-                        modifier = Modifier.padding(start = 12.dp).size(24.dp)
-                    )
-                }
-            )
-        }
-        if (query.isBlank()) {
-            // Lo que borra va lo último y se puede deshacer.
-            item {
-                Spacer(Modifier.height(AlisioTokens.GroupGap))
-                TextAction(stringResource(R.string.slot_remove_stack), onClick = onRemove, secondary = true)
-            }
-        }
-    }
-    PillTextField(
-        value = query,
-        onValueChange = { query = it },
-        placeholder = stringResource(R.string.picker_search),
-        leadingIcon = R.drawable.ic_search,
-        modifier =
-            Modifier
-                .imePadding()
-                .padding(start = AlisioTokens.Outset, end = AlisioTokens.Outset, bottom = 12.dp)
-    )
-}
-
-/**
- * Las apps de la pila en su orden, que es el de la hoja y el del icono de carpeta. Se reordenan
- * arrastrando el asa de la derecha; TalkBack ofrece «subir» y «bajar» en el asa.
- *
- * El orden se lleva en local mientras dura el arrastre y se guarda al soltar: escribir en cada
- * cruce de fila haría saltar la lista con cada respuesta de la base de datos.
- */
-@Composable
-private fun StackOrder(apps: List<AppEntry>, onReorder: (List<AppEntry>) -> Unit, onRemove: (AppEntry) -> Unit) {
-    var order by remember(apps) { mutableStateOf(apps) }
-    var dragging by remember { mutableStateOf<AppEntry?>(null) }
-    var offset by remember { mutableFloatStateOf(0f) }
-    // Alto real de una fila: con la letra del sistema grande crece, y el arrastre cuenta en filas.
-    var rowHeightPx by remember { mutableFloatStateOf(0f) }
-    val moveUp = stringResource(R.string.stack_move_up)
-    val moveDown = stringResource(R.string.stack_move_down)
-    val view = LocalView.current
-
-    fun move(app: AppEntry, by: Int): Boolean {
-        val index = order.indexOf(app)
-        val target = index + by
-        if (index < 0 || target !in order.indices) return false
-        order = order.moved(index, target)
-        return true
-    }
-
-    Column {
-        order.forEach { app ->
-            key(app.key.toString()) {
-                val isDragging = dragging === app
-                val handle = stringResource(R.string.stack_drag, app.label)
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = StackOrderRowMinHeight)
-                            .onSizeChanged { rowHeightPx = it.height.toFloat() }
-                            .zIndex(if (isDragging) 1f else 0f)
-                            .graphicsLayer { translationY = if (isDragging) offset else 0f }
-                            .background(
-                                // Opaca mientras se arrastra: pasa por encima de las otras filas.
-                                if (isDragging) {
-                                    AlisioTokens.Fill.compositeOver(
-                                        AlisioTokens.Surface
-                                    )
-                                } else {
-                                    Color.Transparent
-                                },
-                                AlisioTokens.RowShape
-                            )
-                            .padding(start = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AppIcon(app.icon, AlisioTokens.IconSlot)
-                    Spacer(Modifier.width(AlisioTokens.IconGap))
-                    Text(
-                        text = app.label,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = AlisioTokens.Text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    RoundIconButton(
-                        R.drawable.ic_close,
-                        stringResource(R.string.stack_remove_app, app.label),
-                        AlisioTokens.TextSecondary,
-                        onClick = { onRemove(app) }
-                    )
-                    // Con una sola app no hay orden que cambiar.
-                    if (order.size > 1) {
-                        Box(
-                            Modifier
-                                .size(48.dp)
-                                .semantics {
-                                    contentDescription = handle
-                                    customActions =
-                                        listOf(
-                                            CustomAccessibilityAction(moveUp) {
-                                                move(app, -1).also { if (it) onReorder(order) }
-                                            },
-                                            CustomAccessibilityAction(moveDown) {
-                                                move(app, 1).also { if (it) onReorder(order) }
-                                            }
-                                        )
-                                }
-                                .pointerInput(app.key) {
-                                    detectDragGestures(
-                                        onDragStart = {
-                                            AlisioHaptics.dragStart(view)
-                                            dragging = app
-                                            offset = 0f
-                                        },
-                                        onDrag = { change, amount ->
-                                            change.consume()
-                                            offset += amount.y
-                                            // Al pasar de media fila, la app cambia de puesto y el arrastre sigue desde ahí.
-                                            val step =
-                                                when {
-                                                    rowHeightPx <= 0f -> 0
-                                                    offset > rowHeightPx / 2 -> 1
-                                                    offset < -rowHeightPx / 2 -> -1
-                                                    else -> 0
-                                                }
-                                            if (step != 0 && move(app, step)) {
-                                                offset -= step * rowHeightPx
-                                                AlisioHaptics.step(view)
-                                            }
-                                        },
-                                        onDragEnd = {
-                                            dragging = null
-                                            offset = 0f
-                                            onReorder(order)
-                                        },
-                                        onDragCancel = {
-                                            dragging = null
-                                            offset = 0f
-                                            order = apps
-                                        }
-                                    )
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_drag_indicator),
-                                contentDescription = null,
-                                tint = AlisioTokens.TextSecondary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
  * La placa de Ahora al volver al Inicio. Mientras [fresh] es falso (la sugerencia es la de antes de
  * salir y aún no se ha mirado qué se abrió fuera), se queda en su sitio con alfa 0 y sin TalkBack,
  * para no enseñar la vieja ni mover el reproductor y el dock; [content] recibe si ya está al día para
@@ -2965,125 +2561,6 @@ private fun NowEnter(content: @Composable () -> Unit) {
 }
 
 /**
- * Placa de Ahora: una sola sugerencia con su motivo. Tocarla abre la app; el aspa la oculta seis
- * horas (la app, con cualquier regla), y al tercer descarte no vuelve a salir. No lleva la palabra
- * «Ahora» a la vista: va en lo que lee TalkBack. Con [enabled] apagado no atiende toques.
- */
-@Composable
-internal fun NowCard(
-    suggestion: NowSuggestion,
-    app: AppEntry?,
-    onOpen: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    onExplain: (() -> Unit)? = null,
-    art: Bitmap? = null,
-    enabled: Boolean = true,
-    personName: String? = null,
-    personPhoto: Bitmap? = null
-) {
-    // La hora compartida avanza cada minuto: el «hace cuánto» no se queda parado.
-    val nowMillis = rememberNow().toInstant().toEpochMilli()
-    val reason =
-        when (suggestion.rule) {
-            NowRule.NEW_VERSION -> {
-                val minutes = ((nowMillis - suggestion.since) / 60_000L).coerceAtLeast(0)
-                if (minutes < 60) {
-                    stringResource(R.string.now_reason_new_version_minutes, minutes.toInt())
-                } else {
-                    stringResource(R.string.now_reason_new_version_hours, (minutes / 60).toInt())
-                }
-            }
-
-            NowRule.BLUETOOTH -> stringResource(R.string.now_reason_bluetooth, suggestion.device.orEmpty())
-
-            // Con los auriculares recién puestos el motivo es la conexión, no la costumbre.
-            NowRule.MUSIC ->
-                suggestion.device?.let { stringResource(R.string.now_reason_bluetooth, it) }
-                    ?: stringResource(R.string.now_reason_music)
-
-            NowRule.HABIT -> stringResource(R.string.now_reason_habit)
-
-            NowRule.PLACE -> stringResource(R.string.now_reason_place)
-
-            NowRule.NEARBY -> nearbyReason(suggestion)
-
-            NowRule.CALL_BACK -> callBackReason(suggestion, nowMillis)
-        }
-    NowPlate(
-        // La carátula de lo último que sonó, como en el reproductor: se reconoce qué se va a reanudar.
-        // Una persona lleva su foto o sus iniciales; lo que no es una app, el icono de la que lo abre
-        // (el mapa) o, sin ella, un dibujo.
-        icon = {
-            val bitmap = art ?: app?.icon
-            when {
-                suggestion.rule == NowRule.CALL_BACK ->
-                    Avatar(personName.orEmpty(), AlisioTokens.IconSlot, photo = personPhoto)
-
-                bitmap != null -> AppIcon(bitmap, AlisioTokens.IconSlot)
-
-                else -> VectorTileIcon(R.drawable.ic_place, size = AlisioTokens.IconSlot)
-            }
-        },
-        title = nowTitle(suggestion, app, personName),
-        reason = reason,
-        onOpen = onOpen,
-        onLongPress = onExplain,
-        modifier = modifier,
-        enabled = enabled
-    ) {
-        RoundIconButton(
-            R.drawable.ic_close,
-            stringResource(R.string.now_dismiss),
-            LocalHomePlate.current.secondary,
-            onDismiss,
-            iconSize = AlisioTokens.PlateIconSize,
-            enabled = enabled
-        )
-    }
-}
-
-/** El título de la placa de Ahora: el nombre de la app, «Reanudar …» o lo que propone si no es una app. */
-@Composable
-private fun nowTitle(suggestion: NowSuggestion, app: AppEntry?, personName: String?): String = when (suggestion.rule) {
-    NowRule.MUSIC -> stringResource(R.string.now_music_title, app?.label.orEmpty())
-
-    NowRule.CALL_BACK -> stringResource(R.string.now_call_back_title, personName ?: suggestion.number.orEmpty())
-
-    NowRule.NEARBY ->
-        stringResource(
-            if (suggestion.appKey == NearbyKind.FUEL.id) R.string.now_nearby_fuel else R.string.now_nearby_food
-        )
-
-    else -> app?.label.orEmpty()
-}
-
-/**
- * El motivo de un sitio cercano: su nombre y a cuánto está («La Tasca, a 250 m») o, sin uno conocido,
- * que se busca en el mapa.
- */
-@Composable
-private fun nearbyReason(suggestion: NowSuggestion): String {
-    val spot = suggestion.spot ?: return stringResource(R.string.now_nearby_search)
-    return stringResource(R.string.now_nearby_spot, spot.name, spot.meters)
-}
-
-/** El motivo de devolver una llamada: cuántas perdidas y hace cuánto la última («Llamada perdida · hace 20 min»). */
-@Composable
-private fun callBackReason(suggestion: NowSuggestion, nowMillis: Long): String {
-    val count = suggestion.evidence.coerceAtLeast(1)
-    val minutes = ((nowMillis - suggestion.since) / 60_000L).coerceAtLeast(0).toInt()
-    val ago =
-        if (minutes < 60) {
-            stringResource(R.string.now_call_back_minutes, minutes)
-        } else {
-            stringResource(R.string.now_call_back_hours, minutes / 60)
-        }
-    return pluralStringResource(R.plurals.now_call_back_missed, count, count) +
-        stringResource(R.string.list_separator) + ago
-}
-
-/**
  * Abre un sitio cercano en la app de mapas: el conocido, buscado por su nombre junto a sus
  * coordenadas (así sale su ficha y no un alfiler suelto); sin él, la búsqueda [query] alrededor de
  * donde esté el teléfono, que la hace la propia app de mapas. Devuelve `false` si no hay quien la abra.
@@ -3102,325 +2579,6 @@ private fun Context.openNearby(suggestion: NowSuggestion, query: String): Boolea
     } catch (_: RuntimeException) {
         // Sin app de mapas o una que se niega (SecurityException): que no cierre Alisio, como `open` y `contact`.
         false
-    }
-}
-
-/**
- * Ahora en vivo (docs/IDEAS.md §2.7): lo que está en curso en otra app, con su título y su motivo
- * («En curso · Maps»). La cuenta atrás avanza con el minuto compartido, sin un bucle propio. Como
- * toda placa de Ahora, la X la oculta ([onDismiss]) y mantenerla abre el porqué ([onExplain]).
- */
-@Composable
-internal fun LiveCard(
-    live: LiveNow,
-    appLabel: String,
-    icon: Bitmap?,
-    onOpen: () -> Unit,
-    modifier: Modifier = Modifier,
-    onDismiss: (() -> Unit)? = null,
-    onExplain: (() -> Unit)? = null
-) {
-    val nowMillis = rememberNow().toInstant().toEpochMilli()
-    val detail =
-        live.countdownTo?.let { until ->
-            val minutes = ((until - nowMillis + 59_999L) / 60_000L).coerceAtLeast(0).toInt()
-            pluralStringResource(R.plurals.now_live_left, minutes, minutes)
-        } ?: live.text
-    val reason = listOfNotNull(stringResource(R.string.now_live_reason, appLabel), detail)
-        .joinToString(stringResource(R.string.list_separator))
-    NowPlate(
-        icon = {
-            if (icon !=
-                null
-            ) {
-                AppIcon(icon, AlisioTokens.IconSlot)
-            } else {
-                VectorTileIcon(R.drawable.ic_schedule, size = AlisioTokens.IconSlot)
-            }
-        },
-        title = live.title,
-        reason = reason,
-        onOpen = onOpen,
-        modifier = modifier,
-        onLongPress = onExplain
-    ) { onDismiss?.let { DismissButton(R.string.now_live_dismiss, it) } }
-}
-
-/**
- * Respuesta rápida en el sitio de Ahora: quién escribe, la app y el mensaje en una línea, y debajo
- * las respuestas en chips que se envían con plazo para deshacer. Los chips van en una sola fila que
- * no se desplaza ni salta de línea (DISENO §5): cada uno encoge con puntos suspensivos y TalkBack
- * lee la respuesta entera. Esa fila mide siempre 48 dp, así la placa no cambia de alto mientras dura.
- *
- * Sin [replies], la fila es la de Gemini ([SuggestChip]): «Sugerir respuestas», mientras piensa, o
- * por qué no ha dado ninguna; al llegar, sus respuestas ocupan la misma fila sin mover el pie.
- *
- * @param avatar la foto del remitente; sin ella, [appIcon] o, sin nada, sus iniciales.
- * @param suggestion con [replies] vacía, en qué está la petición a Gemini; `null` sin pedir.
- * @param onSuggest pide respuestas a Gemini (también «Reintentar»).
- * @param fromGemini [replies] las ha escrito Gemini, no la app ni Android.
- * @param onExplain mantenerla abre la hoja del porqué, como en las demás placas de Ahora.
- */
-@Composable
-internal fun MessageCard(
-    title: String,
-    appLabel: String,
-    text: String?,
-    replies: List<String>,
-    avatar: Bitmap?,
-    appIcon: Bitmap?,
-    onOpen: () -> Unit,
-    onReply: (String) -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    suggestion: ReplySuggestion? = null,
-    onSuggest: () -> Unit = {},
-    fromGemini: Boolean = false,
-    onExplain: (() -> Unit)? = null
-) {
-    val reason = listOfNotNull(appLabel, text).joinToString(stringResource(R.string.list_separator))
-    NowPlate(
-        icon = {
-            when {
-                avatar == null && appIcon != null -> AppIcon(appIcon, AlisioTokens.IconSlot)
-
-                // La foto o, sin foto ni icono de la app, las iniciales de quien escribe.
-                else -> Avatar(title, AlisioTokens.IconSlot, photo = avatar)
-            }
-        },
-        title = title,
-        reason = reason,
-        onOpen = onOpen,
-        modifier = modifier,
-        onLongPress = onExplain,
-        below = {
-            // Mínimo y no fijo: con la letra grande un chip pasa de 48 dp y no se recorta. El alto sigue
-            // estable entre estados porque todos usan el mismo Chip.
-            val chipRow =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = AlisioTokens.MinTouch)
-                    .padding(horizontal = AlisioTokens.ChipRowInset)
-            if (replies.isEmpty()) {
-                Row(chipRow, verticalAlignment = Alignment.CenterVertically) { SuggestChip(suggestion, onSuggest) }
-            } else {
-                val replyDescription =
-                    if (fromGemini) R.string.reply_chip_gemini_description else R.string.reply_chip_description
-                // Una respuesta a medias no dice qué se enviará: la que no cabe entera se queda fuera.
-                ChipLine(chipRow) {
-                    replies.forEachIndexed { index, reply ->
-                        // Las de Gemini se distinguen de las de la app: ✦ en la primera y TalkBack lo dice
-                        // en todas, porque las ha escrito una IA y conviene leerlas antes de enviarlas.
-                        Chip(
-                            label = reply,
-                            icon = R.drawable.ic_auto_awesome.takeIf { fromGemini && index == 0 },
-                            contentDescription = stringResource(replyDescription, title, reply),
-                            onClick = { onReply(reply) }
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(AlisioTokens.ChipRowInset))
-        }
-    ) {
-        RoundIconButton(
-            R.drawable.ic_close,
-            stringResource(R.string.reply_dismiss),
-            LocalHomePlate.current.secondary,
-            onDismiss,
-            iconSize = AlisioTokens.PlateIconSize
-        )
-    }
-}
-
-/**
- * La fila de Gemini en [MessageCard]: «Sugerir respuestas» sin pedir; mientras piensa, el mismo chip
- * con la rueda y sin toque; «Reintentar» tras un fallo que se arregla esperando un poco. Si Gemini no
- * ha dado nada que valga o Android lo ha parado por batería, no hay chip (repetir no serviría): un
- * renglón dice por qué, con la hora de la cuota si se sabe ([LocalNanoQuotaUntil]). Ningún estado se
- * atenúa, porque ninguno está desactivado. TalkBack lee los cambios sin mover el foco.
- */
-@Composable
-private fun RowScope.SuggestChip(suggestion: ReplySuggestion?, onSuggest: () -> Unit) {
-    val live = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-    val quotaUntil = LocalNanoQuotaUntil.current
-    val context = LocalContext.current
-    // Sin chip: el motivo en un renglón de la misma fila de 48 dp, así la placa no cambia de alto.
-    val notice =
-        when {
-            suggestion is ReplySuggestion.Done -> stringResource(R.string.reply_suggest_none)
-
-            (suggestion as? ReplySuggestion.Failed)?.reason == NanoFailure.QUOTA ->
-                if (quotaUntil > System.currentTimeMillis()) {
-                    stringResource(
-                        R.string.reply_suggest_paused_until,
-                        DateFormat.getTimeFormat(context).format(Date(quotaUntil))
-                    )
-                } else {
-                    stringResource(R.string.reply_suggest_paused)
-                }
-
-            else -> null
-        }
-    if (notice != null) {
-        Text(
-            text = notice,
-            style = MaterialTheme.typography.bodyMedium,
-            color = LocalHomePlate.current.secondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = live.weight(1f, fill = false).padding(horizontal = 8.dp)
-        )
-        return
-    }
-    val failed = stringResource(R.string.search_gemini_failed)
-    val retry = stringResource(R.string.search_gemini_retry)
-    when (suggestion) {
-        null -> Chip(
-            label = stringResource(R.string.reply_suggest),
-            icon = R.drawable.ic_auto_awesome,
-            onClick = onSuggest,
-            modifier = live.weight(1f, fill = false)
-        )
-
-        ReplySuggestion.Loading -> Chip(
-            label = stringResource(R.string.search_gemini_thinking),
-            busy = true,
-            onClick = {},
-            modifier = live.weight(1f, fill = false)
-        )
-
-        else -> Chip(
-            label = retry,
-            icon = R.drawable.ic_auto_awesome,
-            contentDescription = stringResource(R.string.two_sentences, failed, retry),
-            onClick = onSuggest,
-            modifier = live.weight(1f, fill = false)
-        )
-    }
-}
-
-/**
- * La placa de Ahora: icono, título y motivo, y al final lo que haga falta (descartar). Mantenerla
- * explica por qué sale, si se puede ([onLongPress]); para TalkBack es una acción con nombre.
- *
- * @param below una fila bajo el título, dentro de la placa y fuera de su toque (los chips de
- *   respuesta de [MessageCard]). Sin ella la placa es la de siempre.
- */
-@Composable
-internal fun NowPlate(
-    icon: @Composable () -> Unit,
-    title: String,
-    reason: String,
-    onOpen: () -> Unit,
-    modifier: Modifier = Modifier,
-    onLongPress: (() -> Unit)? = null,
-    enabled: Boolean = true,
-    below: (@Composable () -> Unit)? = null,
-    trailing: @Composable () -> Unit = {}
-) {
-    val shape = AlisioTokens.CardShape
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(LocalHomePlate.current.fill, shape)
-    ) {
-        val spoken = stringResource(R.string.now_description, title, reason)
-        NowPlateRow(icon, onOpen, onLongPress, enabled, onClickLabel = null, trailing) {
-            Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken }) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = AlisioTokens.Text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = reason,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = LocalHomePlate.current.secondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        below?.invoke()
-    }
-}
-
-/**
- * La misma placa con un solo texto de hasta [maxLines] renglones en lugar de título y motivo, como
- * Tu día, que ocupa el sitio de Ahora: comparten material, alto y espaciado con [NowPlate].
- *
- * @param spoken lo que lee TalkBack en lugar de [text].
- * @param onClickLabel lo que hace el toque, para TalkBack.
- */
-@Composable
-internal fun NowTextPlate(
-    icon: @Composable () -> Unit,
-    text: String,
-    spoken: String,
-    maxLines: Int,
-    onOpen: () -> Unit,
-    modifier: Modifier = Modifier,
-    onClickLabel: String? = null,
-    onLongPress: (() -> Unit)? = null,
-    enabled: Boolean = true,
-    trailing: @Composable () -> Unit = {}
-) {
-    val shape = AlisioTokens.CardShape
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(LocalHomePlate.current.fill, shape)
-    ) {
-        NowPlateRow(icon, onOpen, onLongPress, enabled, onClickLabel, trailing) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyLarge,
-                color = AlisioTokens.Text,
-                maxLines = maxLines,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken }
-            )
-        }
-    }
-}
-
-/** La fila tocable de [NowPlate] y [NowTextPlate]: icono, [body] y lo de detrás. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun NowPlateRow(
-    icon: @Composable () -> Unit,
-    onOpen: () -> Unit,
-    onLongPress: (() -> Unit)?,
-    enabled: Boolean,
-    onClickLabel: String?,
-    trailing: @Composable () -> Unit,
-    body: @Composable RowScope.() -> Unit
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = LocalHomePlate.current.rowMinHeight)
-                .combinedClickable(
-                    enabled = enabled,
-                    role = Role.Button,
-                    onClickLabel = onClickLabel,
-                    onLongClickLabel = stringResource(R.string.now_why),
-                    onLongClick = onLongPress,
-                    onClick = onOpen
-                )
-                .padding(LocalHomePlate.current.rowPadding),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        icon()
-        Spacer(Modifier.width(AlisioTokens.IconGap))
-        body()
-        trailing()
     }
 }
 

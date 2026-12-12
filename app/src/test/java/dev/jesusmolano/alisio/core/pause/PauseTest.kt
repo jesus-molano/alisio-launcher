@@ -43,6 +43,17 @@ class PauseTest {
     }
 
     @Test
+    fun `el anillo se vacia seguido y llega a cero con la cifra`() {
+        assertEquals(1f, pauseFractionLeft(5, 0), 0f)
+        assertEquals(0.5f, pauseFractionLeft(4, 2000), 0.0001f)
+        assertEquals(0.9998f, pauseFractionLeft(5, 1), 0.0001f)
+        assertEquals(0f, pauseFractionLeft(5, 5000), 0f)
+        assertEquals(0f, pauseFractionLeft(5, 60_000), 0f)
+        assertEquals(1f, pauseFractionLeft(5, -500), 0f)
+        assertEquals(0f, pauseFractionLeft(0, 0), 0f)
+    }
+
+    @Test
     fun `un tiempo transcurrido negativo no alarga la cuenta atras`() {
         assertEquals(3, pauseSecondsLeft(3, -500))
     }

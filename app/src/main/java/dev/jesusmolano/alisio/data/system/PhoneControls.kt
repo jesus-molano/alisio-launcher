@@ -17,6 +17,7 @@ import dev.jesusmolano.alisio.core.command.PhonePanel
 import dev.jesusmolano.alisio.core.command.Switch
 import dev.jesusmolano.alisio.core.command.brightnessLevel
 import dev.jesusmolano.alisio.core.command.resolveSwitch
+import dev.jesusmolano.alisio.core.scene.nightDndStep
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -173,6 +174,40 @@ class PhoneControls(context: Context) {
         } catch (e: SecurityException) {
             Log.w(TAG, "No se ha podido cambiar la rotación", e)
             open(Settings.ACTION_DISPLAY_SETTINGS)
+        }
+    }
+
+    /**
+     * Abre los ajustes de «No molestar» (en One UI, junto al modo descanso) o, si este sistema no los
+     * tiene a mano, los de sonido o los generales. `false` si no se ha podido abrir nada.
+     */
+    fun openDndSettings(): Boolean =
+        open(ZEN_MODE_SETTINGS, Settings.ACTION_SOUND_SETTINGS, Settings.ACTION_SETTINGS) == PhoneResult.Opened
+
+    /**
+     * «No molestar» de la escena Noche con las reglas de [nightDndStep]. Devuelve si el de ahora es de
+     * la Noche, para apuntarlo. Sin el acceso no toca nada.
+     */
+    fun sceneDnd(wanted: Boolean, ours: Boolean): Boolean {
+        if (!dndGranted()) return false
+        return try {
+            val filter = notifications.currentInterruptionFilter
+            val step =
+                nightDndStep(
+                    wanted,
+                    ours,
+                    off = filter == NotificationManager.INTERRUPTION_FILTER_ALL,
+                    asLeft = filter == NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                )
+            when (step.turnOn) {
+                true -> notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                false -> notifications.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+                null -> Unit
+            }
+            step.ours
+        } catch (e: SecurityException) {
+            Log.w(TAG, "El acceso a No molestar se ha retirado", e)
+            false
         }
     }
 

@@ -84,6 +84,7 @@ Cada página con opciones guardadas lleva en la cabecera la acción **«De serie
 | **Fondo de la barra y Ahora / Bar and Now background** | Sólido / Medio / Ligero, con la nota «Cuánto fondo dejan ver la barra, Ahora y el reproductor» / Solid / Medium / Light | `plateOpacity` | Nombre ya aprobado (PLAN §11, E5b); no vuelve a «Transparencia» |
 | | Densidad: Normal / Compacta / Density | `plateDensity` | |
 | **Letra / Font** [R, antes «Tipografía»] | Pareja / Inter / Grotesk / Del sistema, con la nota «El grosor de la hora está en Inicio › Hora» y su enlace / Font tiles | `font` | Nota y enlace nuevos |
+| **Movimiento / Motion** | Sereno / Expresivo, con la nota «Toca una tesela para ver cómo entran…»; cada tesela hace entrar una hoja de muestra / Serene / Expressive | `motion` | [N] revisión E8; en «Mis estilos» |
 | **Pantalla / Screen** | Ocultar la barra de estado / Hide the status bar | `hideStatusBar` | |
 
 ### 3.2 Iconos / Icons (miniatura abajo)
@@ -110,6 +111,7 @@ Pasa de diez grupos a cinco. La Hora es el primer grupo.
 | | Tamaño: Pequeña / Mediana / Grande / Size | `clockSize` | |
 | | Formato: Del sistema / 12 h / 24 h / Format | `clockFormat` | |
 | | Posición: Izquierda / Centro / Position | `clockAlign` | |
+| | Al cambiar el minuto: Salta / Se funde; tocar adelanta un minuto las dos teselas / When the minute changes: Jumps / Fades | `clockAnimate` | [N] revisión E8; en «Mis estilos» |
 | | La hora abre / The clock opens | `clockApp` | [R], sin la subetiqueta «Al tocar» |
 | **Fecha / Date** [N] | Fecha: Larga / Corta / Oculta / Date | `dateStyle` | [M] desde Hora |
 | | La fecha abre / The date opens | `calendarApp` | [M] [R], sin «Al tocar» |
@@ -207,6 +209,7 @@ Página nueva. Recibe los seis grupos de Ahora que estaban en Inicio. `HomeAncho
 | **Trazo / Trace** [R, antes «Índice de letras»] | Dibujar la inicial / Draw the initial | `drawInitial` | [M] desde «En el Inicio» |
 | | Índice de letras: Siempre / Al tocar / Nunca / Letter index | `traceRail` | |
 | | Quieto sobre una app al soltar: Abrir la app / Ver opciones | `traceHoldMenu` | |
+| **Vibración / Vibration** | Apagada / Suave / Normal / Fuerte, con la nota «Toca una tesela para notarla…»; cada tesela vibra con su nivel / Off / Soft / Normal / Strong | `haptics` | [N] revisión E8; viaja en la copia |
 
 ### 3.8 Gemini / Gemini (sin miniatura; secciones `GeminiSection`)
 
@@ -249,8 +252,19 @@ Se respeta la decisión de DISENO §6.9: todo lo de Gemini Nano vive aquí. Las 
 | | Dock del coche / Car dock | `carApps` | |
 | **Noche / Night** | Activar de noche / Turn on at night | `sceneNight` | [R], antes «Noche» |
 | | Horas: Desde / Hasta / Hours | `nightFrom`, `nightUntil` | |
+| | Iconos de noche / Night icons: En grises / Tenues / A color (teselas con apps reales) | `nightIcons` | Nueva (E8b); de serie, En grises |
 | | Tono de la noche: fila de enlace con la muestra actual; abre Aspecto › Acento de noche y resalta la fila | — | Ya no es opción aquí |
+| | Acento de noche suave / Soft night accent (interruptor con la muestra del acento de noche) | `nightSoftAccent` | Nueva (E8b); encendido de serie |
+| | Atenuar el Inicio / Dim the Home (deslizador 0–60 %) | `nightDim` | Nueva (E8b); 0 de serie |
+| | Sin puntos de no leído de noche / No unread dots at night (dock y Zonas) | `nightHideDots` | Nueva (E8b); apagado de serie |
 | | Ocultar islas en Zonas / Hide islands in Zones | `nightHiddenZones` | |
+| | Dock de noche / Night dock (interruptor) | `nightDock` | Nueva (E8b); apagado de serie |
+| | Apps de la noche / Night apps (solo con el dock de noche; como el dock del coche) | `nightApps` | Nueva (E8b); sin elegir, reloj, música y una linterna instalada; personal para «De serie» |
+| | Próxima alarma en Ahora / Next alarm in Now | `nightAlarm` | Nueva (E8b); apagado de serie |
+| | Aviso para cargar / Reminder to charge (bajo el 40 % y sin cargar) | `nightCharge` | Nueva (E8b); apagado de serie |
+| | Solo mensajes de favoritas / Only messages from favourites (requisito de la agenda si falta) | `nightFavoriteMessages` | Nueva (E8b); apagado de serie |
+| | No molestar y modo descanso / Do Not Disturb and sleep mode (enlace a los ajustes del sistema) | — | Nueva (E8b) |
+| | Activar No molestar de noche / Turn on Do Not Disturb at night (requisito del acceso si falta) | `nightDnd` | Nueva (E8b); apagado de serie; del teléfono, no viaja en la copia |
 | **Auriculares / Headphones** | Activar con auriculares / Turn on with headphones | `sceneHeadphones` | [R], antes «Auriculares» |
 | | Requisito de Bluetooth (solo si falta) | — | Fórmula nueva |
 
@@ -280,6 +294,7 @@ Se respeta la decisión de DISENO §6.9: todo lo de Gemini Nano vive aquí. Las 
 |---|---|---|---|
 | **Apps con pausa / Apps with a pause** | Rejilla con quitar y «Añadir» | `pausedApps` | |
 | **Duración / Duration** (solo con apps) | 3 s / 5 s / 10 s: teselas que dibujan el anillo de la cuenta atrás | `pauseSeconds` | Teselas en vez de chips |
+| | Cuenta atrás / Countdown: Solo la cifra / Con anillo (Number only / With a ring) | `pauseRing` | Nueva (revisión E8) |
 | | Ver la pausa / See the pause | — | |
 | **Uso de hoy / Today's use** (solo con apps) | Requisito de acceso a uso | — | Fórmula nueva |
 | | Solo la pausa / Con el uso de hoy | `pauseStats` | |
@@ -306,7 +321,7 @@ Subtítulos a corregir: `settings_calendar_hint` nombra también Tu día y la ru
 
 **Mis estilos / My styles** (Aspecto, primer grupo):
 
-- Un estilo es una instantánea con nombre de estas claves: Aspecto (`accent`, `customAccent`, `dayAccent`, `nightAccent`, `customNightAccent`, `wallpaperDim`, `surfaceTone`, `surfaceTint`, `plateOpacity`, `plateDensity`, `font`, `hideStatusBar`), Iconos (`iconStyle`, `monoTint`, `packFallback`, `iconShape`, `iconScale`, `liveIcons`), Hora y Fecha (`clockWeight`, `clockSize`, `clockFormat`, `clockAlign`, `dateStyle`), aspecto del Dock (`dockPlate`, `dockLabelsChoice`, `unreadStyle`) y aspecto de Zonas (`zonesLabels`, `zonesPlate`, `zonesIconScale`).
+- Un estilo es una instantánea con nombre de estas claves: Aspecto (`accent`, `customAccent`, `dayAccent`, `nightAccent`, `customNightAccent`, `wallpaperDim`, `surfaceTone`, `surfaceTint`, `plateOpacity`, `plateDensity`, `font`, `motion`, `hideStatusBar`), Iconos (`iconStyle`, `monoTint`, `packFallback`, `iconShape`, `iconScale`, `liveIcons`), Hora y Fecha (`clockWeight`, `clockSize`, `clockFormat`, `clockAlign`, `clockAnimate`, `dateStyle`), aspecto del Dock (`dockPlate`, `dockLabelsChoice`, `unreadStyle`) y aspecto de Zonas (`zonesLabels`, `zonesPlate`, `zonesIconScale`).
 - No guarda funciones, permisos, listas, el fondo de pantalla ni la carpeta de fondos.
 - Se guarda como lista JSON en un solo campo de texto, `Prefs.savedStyles` (clave `saved_styles`, `PrefValue.Text`). La copia lo recoge sin cambiar su formato.
 - Tres estilos de serie que no se borran: **De serie**, **Negro puro** (Negro, Monocromo, Fondo de la barra Ligero) y **Grande** (hora Grande, iconos Grandes).
@@ -455,6 +470,7 @@ Cada fila del inventario tiene un único destino. Las filas de requisito, estado
 | Aspecto › Fondos que rotan › Carpeta (`wallpaperFolder`) | Aspecto › Fondos que rotan |
 | Aspecto › Fondos que rotan › Cambiar cada día (`wallpaperRotation`) | Aspecto › Fondos que rotan |
 | Aspecto › Fondos que rotan › Hoy/Mañana/Después | Aspecto › Fondos que rotan |
+| Aspecto › Movimiento (`motion`) [N] | Aspecto › Movimiento |
 | Aspecto › Pantalla › Ocultar la barra de estado (`hideStatusBar`) | Aspecto › Pantalla |
 | Iconos › Estilo › estilo (`iconStyle`) | Iconos › Estilo |
 | Iconos › Estilo › Color del monocromo (`monoTint`) | Iconos › Estilo |
@@ -485,6 +501,7 @@ Cada fila del inventario tiene un único destino. Las filas de requisito, estado
 | Inicio › Hora › Tamaño (`clockSize`) | Inicio › Hora |
 | Inicio › Hora › Formato (`clockFormat`) | Inicio › Hora |
 | Inicio › Hora › Posición (`clockAlign`) | Inicio › Hora |
+| Inicio › Hora › Al cambiar el minuto (`clockAnimate`) [N] | Inicio › Hora |
 | Inicio › Hora › Fecha (`dateStyle`) | Inicio › Fecha |
 | Inicio › Hora › La hora abre (`clockApp`) | Inicio › Hora |
 | Inicio › Hora › La fecha abre (`calendarApp`) | Inicio › Fecha |
@@ -517,6 +534,7 @@ Cada fila del inventario tiene un único destino. Las filas de requisito, estado
 | Gestos › En el Inicio › cuatro gestos (`gestureActions`) | Gestos › En una zona vacía del Inicio |
 | Gestos › Índice de letras › Siempre/Al tocar/Nunca (`traceRail`) | Gestos › Trazo |
 | Gestos › Índice de letras › Quieto sobre una app (`traceHoldMenu`) | Gestos › Trazo |
+| Gestos › Vibración (`haptics`) [N] | Gestos › Vibración |
 | Gemini › arriba › Gemini Nano (`geminiAnswers`) | Gemini › sin título |
 | Gemini › arriba › En este teléfono (estado) | Gemini › sin título |
 | Gemini › En la barra › Responder aquí (ejemplo) | Gemini › En la barra de búsqueda |
@@ -581,6 +599,7 @@ Cada fila del inventario tiene un único destino. Las filas de requisito, estado
 | Pausa › Apps con pausa (`pausedApps`) | Pausa › Apps con pausa |
 | Pausa › Duración › Segundos (`pauseSeconds`) | Pausa › Duración |
 | Pausa › Duración › Ver la pausa | Pausa › Duración |
+| Pausa › Duración › Cuenta atrás (`pauseRing`) | Pausa › Duración |
 | Pausa › Uso de hoy › requisito | Pausa › Uso de hoy |
 | Pausa › Uso de hoy › Solo la pausa / Con el uso de hoy (`pauseStats`) | Pausa › Uso de hoy |
 | Permisos › diez filas de acceso | Permisos (+ Ubicación precisa y Registro de llamadas [N]) |
@@ -627,7 +646,7 @@ Cuatro partes en orden. Cada parte deja la app compilando y con `./gradlew spotl
 
 **Hecho en la parte 1, con lo que el código obligó a cambiar:**
 
-- **Pausa › Duración.** La pausa real no dibuja un anillo de cuenta atrás: enseña la cifra de los segundos. Las teselas dibujan esa cifra con la letra de la hora y el icono del reloj de arena, no un anillo.
+- **Pausa › Duración.** La pausa real no dibuja un anillo de cuenta atrás: enseña la cifra de los segundos. Las teselas dibujan esa cifra con la letra de la hora y el icono del reloj de arena, no un anillo. Desde la revisión E8 el anillo es una opción («Cuenta atrás», `pauseRing`, apagada de serie) y las teselas lo dibujan cuando está elegido.
 - **Aspecto en inglés.** La página sigue como "Appearance" (`settings_appearance`): la fila de §2 no lleva [R] para su nombre, y "Look" solo aparece en esta tabla.
 - **Resumen de Permisos.** «Falta N: <acceso> para <función>» necesita saber qué función pide cada acceso: queda para la parte 2, con el registro de requisitos (hecho en la parte 2).
 - **Escenas › Tono de la noche.** Es una fila de enlace con el círculo y el nombre del tono, que abre Aspecto; el selector solo vive en Acento de noche.

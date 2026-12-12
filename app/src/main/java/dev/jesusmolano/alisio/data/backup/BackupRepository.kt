@@ -8,6 +8,7 @@ import dev.jesusmolano.alisio.core.backup.BackupCustom
 import dev.jesusmolano.alisio.core.backup.BackupException
 import dev.jesusmolano.alisio.core.backup.BackupGesture
 import dev.jesusmolano.alisio.core.backup.BackupPin
+import dev.jesusmolano.alisio.core.backup.BackupProblem
 import dev.jesusmolano.alisio.core.backup.BackupSlot
 import dev.jesusmolano.alisio.core.backup.BackupStackItem
 import dev.jesusmolano.alisio.core.backup.BackupZone
@@ -31,8 +32,14 @@ import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Lo que ha pasado al cargar una copia: las apps que faltan (paquete y nombre) y cómo deshacerlo. */
-class BackupLoaded(val missing: List<Pair<String, String>>, val undo: suspend () -> Unit)
+/** Lo que ha pasado al intentar cargar una copia. */
+sealed interface BackupImport
+
+/** Se ha cargado: las apps que faltan (paquete y nombre) y cómo deshacerlo. */
+class BackupLoaded(val missing: List<Pair<String, String>>, val undo: suspend () -> Unit) : BackupImport
+
+/** No se ha cargado nada, por [problem]. */
+class BackupFailed(val problem: BackupProblem) : BackupImport
 
 /**
  * La configuración de Alisio en un archivo elegido con el selector de documentos del sistema
@@ -48,11 +55,15 @@ class BackupRepository(
 ) {
     private val resolver = context.applicationContext.contentResolver
 
-    /** Escribe la copia en [uri]. Devuelve `false` si no se ha podido. */
+    /**
+     * Escribe la copia en [uri] y apunta cuándo (`Prefs.lastBackupAt`). Devuelve `false` si no se
+     * ha podido.
+     */
     suspend fun export(uri: Uri): Boolean = withContext(Dispatchers.IO) {
         try {
             val text = encodeBackup(current())
             resolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } ?: return@withContext false
+            settings.markBackupSaved(System.currentTimeMillis())
             true
         } catch (e: IOException) {
             Log.w(TAG, "No se ha podido escribir la copia", e)
@@ -65,34 +76,35 @@ class BackupRepository(
     }
 
     /**
-     * Carga la copia de [uri] y sustituye la configuración entera. Devuelve `null` si el archivo no
-     * se puede leer o no es una copia de Alisio; entonces no se ha cambiado nada.
+     * Carga la copia de [uri] y sustituye la configuración entera. Si el archivo no se puede leer,
+     * no es una copia de Alisio o no se puede escribir, devuelve [BackupFailed] con el motivo y no se
+     * ha cambiado nada.
      */
-    suspend fun import(uri: Uri): BackupLoaded? = withContext(Dispatchers.IO) {
+    suspend fun import(uri: Uri): BackupImport = withContext(Dispatchers.IO) {
         val backup =
             try {
                 val bytes = resolver.openInputStream(uri)?.use { it.readAtMost(MAX_BACKUP_BYTES) }
                 if (bytes == null) {
                     Log.w(TAG, "La copia no se puede abrir o es demasiado grande")
-                    return@withContext null
+                    return@withContext BackupFailed(BackupProblem.UNREADABLE)
                 }
                 decodeBackup(bytes.decodeToString())
             } catch (e: IOException) {
                 Log.w(TAG, "No se ha podido leer la copia", e)
-                return@withContext null
+                return@withContext BackupFailed(BackupProblem.UNREADABLE)
             } catch (e: BackupException) {
                 Log.w(TAG, "El archivo no es una copia válida: ${e.message}")
-                return@withContext null
+                return@withContext BackupFailed(e.problem)
             } catch (e: RuntimeException) {
                 Log.w(TAG, "No se ha podido abrir el archivo de la copia", e)
-                return@withContext null
+                return@withContext BackupFailed(BackupProblem.UNREADABLE)
             }
         // Lo de ahora, en memoria: «Deshacer» lo vuelve a poner tal cual, también los accesos fijados.
         val before = current()
         if (!applySafely(backup, exactPins = false)) {
             // A medias (disco lleno a mitad de camino) la configuración no sería ni una ni otra.
             applySafely(before, exactPins = true)
-            return@withContext null
+            return@withContext BackupFailed(BackupProblem.NOT_APPLIED)
         }
         val installed = apps.apps.value.orEmpty().mapTo(HashSet()) { it.component.packageName }
         BackupLoaded(missingApps(backup, installed)) {

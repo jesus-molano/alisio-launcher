@@ -95,7 +95,9 @@ class PinShortcutActivity : ComponentActivity() {
                 iconShape = loaded.iconShape,
                 iconScale = loaded.iconScale,
                 surfaceTone = loaded.surfaceTone,
-                surfaceTint = loaded.surfaceTint
+                surfaceTint = loaded.surfaceTint,
+                motion = loaded.motion,
+                haptics = loaded.haptics
             ) {
                 PinSheet(
                     label = (shortcut.shortLabel ?: shortcut.longLabel)?.toString().orEmpty(),
@@ -161,8 +163,9 @@ private fun PinSheet(
                 icon = icon,
                 leadingIcon = if (icon == null) R.drawable.ic_push_pin else null,
                 subtitle = appLabel,
-                // Es la muestra de la barra: tocarla elige la barra.
-                onClick = { destination = TO_SEARCH }
+                // Solo una muestra: los destinos, debajo, son lo único que se elige.
+                onClick = {},
+                readOnly = true
             )
             SectionLabel(stringResource(R.string.pin_where))
             ItemRow(

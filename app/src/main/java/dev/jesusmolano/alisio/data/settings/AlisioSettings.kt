@@ -45,7 +45,12 @@ import dev.jesusmolano.alisio.core.people.formatFavorites
 import dev.jesusmolano.alisio.core.people.parseFavorites
 import dev.jesusmolano.alisio.core.people.toggleFavorite as toggledFavorites
 import dev.jesusmolano.alisio.core.scene.MINUTES_PER_DAY
+import dev.jesusmolano.alisio.core.scene.NIGHT_DOCK_MAX
+import dev.jesusmolano.alisio.core.scene.NightExtras
+import dev.jesusmolano.alisio.core.scene.NightIcons
+import dev.jesusmolano.alisio.core.scene.NightLook
 import dev.jesusmolano.alisio.core.scene.formatCarApps
+import dev.jesusmolano.alisio.core.scene.normalizeNightDim
 import dev.jesusmolano.alisio.core.scene.parseCarApps
 import dev.jesusmolano.alisio.core.scene.toggleCarApp as toggledCarApps
 import dev.jesusmolano.alisio.core.search.SearchOutputs
@@ -68,7 +73,9 @@ import dev.jesusmolano.alisio.core.settings.withoutKeys
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.DEFAULT_NIGHT_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
+import dev.jesusmolano.alisio.core.theme.HapticLevel
 import dev.jesusmolano.alisio.core.theme.MonoTint
+import dev.jesusmolano.alisio.core.theme.MotionStyle
 import dev.jesusmolano.alisio.core.theme.PlateDensity
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
 import dev.jesusmolano.alisio.core.theme.RECENT_ACCENTS_LIMIT
@@ -167,6 +174,8 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param weatherApp app que abre tocar el tiempo; `null` lo busca en la web.
  * @param onboardingSkipped la bienvenida se descartó con «Ahora no»: Alisio se usa sin ser la app de inicio.
  * @param welcomeDone el recorrido de bienvenida ya se vio (o se saltó); se repite desde los ajustes.
+ * @param lastBackupAt cuándo se guardó la última copia en un archivo (milisegundos); `null`, nunca.
+ *   Es de este teléfono: ni viaja en la copia ni la copia lo pisa.
  * @param liveNow si Ahora enseña lo que está en curso (un viaje, un temporizador) antes que su
  *   sugerencia (docs/IDEAS.md §2.7). Apagado de serie: no se ha probado en el S26.
  * @param liveMuted paquetes cuyo «En curso» no sale nunca en Ahora («No enseñar lo que está en curso
@@ -186,6 +195,8 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   que venga con Gemini). Va por paquete: la copia de una app en el perfil de trabajo cuenta igual.
  * @param pauseStats si la pausa dice cuántas veces se ha abierto la app hoy y cuánto tiempo
  *   (docs/IDEAS.md §2.4). Necesita el acceso a uso.
+ * @param pauseRing si la cuenta atrás de la pausa lleva, alrededor del icono, un anillo en el acento
+ *   que se vacía con ella. Apagado de serie: la pausa de siempre solo enseña la cifra.
  * @param homeNotes si las notas («+ texto» en la barra o compartidas desde otra app) salen bajo la hora.
  * @param noteActions si una nota que lleva fecha («dentista viernes 10») ofrece crear su evento o
  *   poner su alarma con un icono detrás. Solo usa el lector local de la agenda, sin permisos.
@@ -248,6 +259,11 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param drawInitial si dibujar una letra en una zona vacía del Inicio abre la app o la persona más
  *   usada con esa inicial.
  * @param hideStatusBar si Alisio oculta la barra de estado; se ve un momento al deslizar desde arriba.
+ * @param motion cómo se mueve Alisio: Sereno (el de siempre) o Expresivo, con muelles.
+ * @param clockAnimate si las cifras de la hora que cambian se funden al pasar el minuto; apagado, la
+ *   hora salta como siempre.
+ * @param haptics cuánto vibra Alisio; se aplica además del ajuste de vibración táctil del sistema,
+ *   que manda siempre.
  * @param liveIcons si el calendario, el reloj y la app que suena enseñan en el dock su dato vivo.
  *   Apagado de serie: cambia el icono de marca solo en el dock, y la app debe reconocerse igual en
  *   Zonas, Trazo y la barra; se enciende viéndolo en su tesela.
@@ -268,9 +284,23 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   cambia si se renombra. [carDeviceName] es solo para enseñarlo, también si ya no está enlazado.
  * @param carApps las apps del dock del coche (claves de app, hasta cuatro); vacío es Maps y la música.
  * @param sceneNight si de [nightFrom] a [nightUntil] (minutos del día; el rango puede cruzar la
- *   medianoche) el Inicio entra en calma: iconos en grises, acento apagado y [nightHiddenZones] ocultas.
+ *   medianoche) el Inicio entra en calma, con el aspecto de [nightLook] y [nightHiddenZones] ocultas.
  * @param nightHiddenZones las islas que no se ven en Zonas de noche (`ZoneId.encode()`). Solo cuentan
  *   Dev, las pilas y las propias (`hideableAtNight`).
+ * @param nightIcons cómo van los iconos de app de noche; de serie, en grises.
+ * @param nightSoftAccent si de noche el acento pasa al tono de la noche apagado; de serie, sí.
+ * @param nightDim cuánto oscurece la Noche el fondo de pantalla del Inicio, en % (0…`NIGHT_DIM_MAX`).
+ * @param nightHideDots si de noche el dock y Zonas no enseñan los puntos de no leído.
+ * @param nightDock si de noche el dock de siempre deja sitio al de la noche ([nightApps]).
+ * @param nightApps las apps del dock de la noche (claves de app, hasta cuatro); vacío es el reloj, la
+ *   música y una linterna instalada, si las hay.
+ * @param nightAlarm si de noche la placa de Ahora enseña la próxima alarma del reloj (sin permiso).
+ * @param nightCharge si de noche la placa de Ahora propone «Pon a cargar» con poca batería.
+ * @param nightFavoriteMessages si de noche la placa de respuesta solo enseña mensajes de favoritas.
+ * @param nightDnd si la Noche enciende «No molestar» al entrar y lo apaga al salir. Usa el acceso a
+ *   la política de notificaciones de este teléfono: no viaja en la copia.
+ * @param nightDndOurs si el «No molestar» encendido ahora lo encendió la Noche: solo entonces lo apaga
+ *   al salir, para no quitar uno que el dueño puso a mano. Estado del teléfono, no una opción.
  * @param sceneHeadphones si, con cualquier audio conectado que no es el coche, el reproductor va
  *   primero y Ahora propone «Reanudar» al poco de conectarlo, sin costumbre previa.
  * @param nowPlace «Sueles abrirla aquí»: cada apertura guarda la celda aproximada (~300 m) donde se
@@ -344,6 +374,7 @@ data class Prefs(
     val weatherApp: String? = null,
     val onboardingSkipped: Boolean = false,
     val welcomeDone: Boolean = false,
+    val lastBackupAt: Long? = null,
     val liveNow: Boolean = false,
     val liveMuted: Set<String> = emptySet(),
     val quickReplies: Boolean = false,
@@ -352,6 +383,7 @@ data class Prefs(
     val quickRepliesGeminiAuto: Boolean = false,
     val notificationAiExcluded: Set<String> = emptySet(),
     val pauseStats: Boolean = true,
+    val pauseRing: Boolean = false,
     val homeNotes: Boolean = true,
     val noteActions: Boolean = true,
     val noteActionsGemini: Boolean = false,
@@ -384,6 +416,9 @@ data class Prefs(
     val drawInitial: Boolean = false,
     val liveIcons: Boolean = false,
     val hideStatusBar: Boolean = false,
+    val motion: MotionStyle = MotionStyle.SERENE,
+    val clockAnimate: Boolean = false,
+    val haptics: HapticLevel = HapticLevel.NORMAL,
     val dayAccent: Boolean = false,
     val nightAccent: Int = DEFAULT_NIGHT_ACCENT,
     val customNightAccent: Int? = null,
@@ -408,6 +443,17 @@ data class Prefs(
     val nightFrom: Int = DEFAULT_NIGHT_FROM,
     val nightUntil: Int = DEFAULT_NIGHT_UNTIL,
     val nightHiddenZones: Set<String> = emptySet(),
+    val nightIcons: NightIcons = NightIcons.GRAY,
+    val nightSoftAccent: Boolean = true,
+    val nightDim: Int = 0,
+    val nightHideDots: Boolean = false,
+    val nightDock: Boolean = false,
+    val nightApps: List<String> = emptyList(),
+    val nightAlarm: Boolean = false,
+    val nightCharge: Boolean = false,
+    val nightFavoriteMessages: Boolean = false,
+    val nightDnd: Boolean = false,
+    val nightDndOurs: Boolean = false,
     val sceneHeadphones: Boolean = false,
     // Reglas de Ahora que usan el sitio o las llamadas. Apagadas de serie: cada una pide su permiso
     // al encenderse y explica qué usa (docs/PLAN.md §7).
@@ -459,6 +505,12 @@ data class Prefs(
 
     /** Si Tu día cambia con la franja del día: cuelga de Tu día, que sale aunque Ahora esté apagado. */
     fun dayPhasesOn(): Boolean = dayBrief && nowDayPhases
+
+    /** El aspecto elegido para la escena Noche (Escenas › Noche), junto. */
+    fun nightLook(): NightLook = NightLook(nightIcons, nightSoftAccent, nightDim, nightHideDots)
+
+    /** Lo que la Noche hace además del aspecto, para contarlo junto a él (`nightEffects`). */
+    fun nightExtras(): NightExtras = NightExtras(nightDock, nightAlarm, nightCharge, nightFavoriteMessages, nightDnd)
 
     /**
      * Si una nota que el lector no entiende ofrece «Entender con Gemini»: cuelga de las notas, de su
@@ -646,6 +698,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         weatherApp = stored[WEATHER_APP],
         onboardingSkipped = stored[ONBOARDING_SKIPPED] ?: false,
         welcomeDone = stored[WELCOME_DONE] ?: false,
+        lastBackupAt = stored[LAST_BACKUP],
         liveNow = stored[LIVE_NOW] ?: false,
         liveMuted = stored[LIVE_MUTED] ?: emptySet(),
         quickReplies = stored[QUICK_REPLIES] ?: false,
@@ -654,6 +707,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         quickRepliesGeminiAuto = stored[QUICK_REPLIES_GEMINI_AUTO] ?: false,
         notificationAiExcluded = stored[NOTIFICATION_AI_EXCLUDED] ?: emptySet(),
         pauseStats = stored[PAUSE_STATS] ?: true,
+        pauseRing = stored[PAUSE_RING] ?: false,
         homeNotes = stored[HOME_NOTES] ?: true,
         noteActions = stored[NOTE_ACTIONS] ?: true,
         noteActionsGemini = stored[NOTE_ACTIONS_GEMINI] ?: false,
@@ -684,6 +738,9 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         drawInitial = stored[DRAW_INITIAL] ?: false,
         liveIcons = stored[LIVE_ICONS] ?: false,
         hideStatusBar = stored[HIDE_STATUS_BAR] ?: false,
+        motion = MotionStyle.parse(stored[MOTION]),
+        clockAnimate = stored[CLOCK_ANIMATE] ?: false,
+        haptics = HapticLevel.parse(stored[HAPTICS]),
         dayAccent = stored[DAY_ACCENT] ?: false,
         nightAccent = stored[NIGHT_ACCENT] ?: DEFAULT_NIGHT_ACCENT,
         customNightAccent = stored[CUSTOM_NIGHT_ACCENT],
@@ -706,6 +763,17 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         nightFrom = stored[NIGHT_FROM]?.takeIf { it in 0 until MINUTES_PER_DAY } ?: DEFAULT_NIGHT_FROM,
         nightUntil = stored[NIGHT_UNTIL]?.takeIf { it in 0 until MINUTES_PER_DAY } ?: DEFAULT_NIGHT_UNTIL,
         nightHiddenZones = stored[NIGHT_HIDDEN_ZONES].orEmpty(),
+        nightIcons = NightIcons.parse(stored[NIGHT_ICONS]),
+        nightSoftAccent = stored[NIGHT_SOFT_ACCENT] ?: true,
+        nightDim = normalizeNightDim(stored[NIGHT_DIM]),
+        nightHideDots = stored[NIGHT_HIDE_DOTS] ?: false,
+        nightDock = stored[NIGHT_DOCK] ?: false,
+        nightApps = parseCarApps(stored[NIGHT_APPS]),
+        nightAlarm = stored[NIGHT_ALARM] ?: false,
+        nightCharge = stored[NIGHT_CHARGE] ?: false,
+        nightFavoriteMessages = stored[NIGHT_FAVORITE_MESSAGES] ?: false,
+        nightDnd = stored[NIGHT_DND] ?: false,
+        nightDndOurs = stored[NIGHT_DND_OURS] ?: false,
         sceneHeadphones = stored[SCENE_HEADPHONES] ?: false,
         nowPlace = stored[NOW_PLACE] ?: false,
         nowNearby = stored[NOW_NEARBY] ?: false,
@@ -1016,7 +1084,15 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun toggleHideStatusBar() = write { it[HIDE_STATUS_BAR] = !(it[HIDE_STATUS_BAR] ?: false) }
 
+    fun setMotion(style: MotionStyle) = write { it[MOTION] = style.id }
+
+    fun setClockAnimate(animate: Boolean) = write { it[CLOCK_ANIMATE] = animate }
+
+    fun setHaptics(level: HapticLevel) = write { it[HAPTICS] = level.id }
+
     fun setPauseStats(shown: Boolean) = write { it[PAUSE_STATS] = shown }
+
+    fun setPauseRing(shown: Boolean) = write { it[PAUSE_RING] = shown }
 
     fun toggleHomeNotes() = write { it[HOME_NOTES] = !(it[HOME_NOTES] ?: true) }
 
@@ -1168,10 +1244,12 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         store.edit { prefs ->
             // Haber visto la bienvenida es de este teléfono: una copia (sobre todo una anterior a la
             // bienvenida) no debe volver a enseñarla ni ocultar el Inicio tras cargarse.
+            // Con su tipo, sea cual sea: también la hora de la última copia, que no es un interruptor.
             val device =
-                DEVICE_KEYS.mapNotNull { name ->
-                    prefs[booleanPreferencesKey(name)]?.let { name to PrefValue.Bool(it) }
-                }.toMap()
+                prefs.asMap()
+                    .filterKeys { it.name in DEVICE_KEYS }
+                    .mapNotNull { (key, value) -> value.toPrefValue()?.let { key.name to it } }
+                    .toMap()
             val merged = mergeRestored(device, accepted, DEVICE_KEYS)
             prefs.clear()
             merged.forEach { (name, value) -> prefs.put(name, value) }
@@ -1218,6 +1296,9 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     /** Vuelve a enseñar el recorrido de bienvenida (Ajustes → «Ver la bienvenida»). */
     fun replayWelcome() = write { it[WELCOME_DONE] = false }
+
+    /** Apunta que la copia se acaba de guardar en un archivo, a la hora [at] en milisegundos. */
+    fun markBackupSaved(at: Long) = write { it[LAST_BACKUP] = at }
 
     /** Enciende o apaga «Sueles abrirla aquí». Al apagarla, `AppContainer` borra las celdas guardadas. */
     fun setNowPlace(on: Boolean) = write { it[NOW_PLACE] = on }
@@ -1277,6 +1358,37 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val hidden = it[NIGHT_HIDDEN_ZONES].orEmpty()
         it[NIGHT_HIDDEN_ZONES] = if (zone in hidden) hidden - zone else hidden + zone
     }
+
+    fun setNightIcons(icons: NightIcons) = write { it[NIGHT_ICONS] = icons.id }
+
+    fun toggleNightSoftAccent() = write { it[NIGHT_SOFT_ACCENT] = !(it[NIGHT_SOFT_ACCENT] ?: true) }
+
+    fun setNightDim(percent: Int) = write { it[NIGHT_DIM] = normalizeNightDim(percent) }
+
+    fun toggleNightHideDots() = write { it[NIGHT_HIDE_DOTS] = !(it[NIGHT_HIDE_DOTS] ?: false) }
+
+    fun toggleNightDock() = write { it[NIGHT_DOCK] = !(it[NIGHT_DOCK] ?: false) }
+
+    /** Pone o quita una app del dock de la noche; `false` si ya está lleno, como [toggleCarApp]. */
+    fun toggleNightApp(key: String): Boolean {
+        if (toggledCarApps(prefs.value?.nightApps.orEmpty(), key, NIGHT_DOCK_MAX) == null) return false
+        write { stored ->
+            toggledCarApps(parseCarApps(stored[NIGHT_APPS]), key, NIGHT_DOCK_MAX)
+                ?.let { stored[NIGHT_APPS] = formatCarApps(it) }
+        }
+        return true
+    }
+
+    fun toggleNightAlarm() = write { it[NIGHT_ALARM] = !(it[NIGHT_ALARM] ?: false) }
+
+    fun toggleNightCharge() = write { it[NIGHT_CHARGE] = !(it[NIGHT_CHARGE] ?: false) }
+
+    fun toggleNightFavoriteMessages() = write { it[NIGHT_FAVORITE_MESSAGES] = !(it[NIGHT_FAVORITE_MESSAGES] ?: false) }
+
+    fun toggleNightDnd() = write { it[NIGHT_DND] = !(it[NIGHT_DND] ?: false) }
+
+    /** Apunta si el «No molestar» de ahora lo encendió la Noche (`Prefs.nightDndOurs`). */
+    fun setNightDndOurs(ours: Boolean) = write { if (ours) it[NIGHT_DND_OURS] = true else it.remove(NIGHT_DND_OURS) }
 
     fun toggleSceneHeadphones() = write { it[SCENE_HEADPHONES] = !(it[SCENE_HEADPHONES] ?: false) }
 
@@ -1451,6 +1563,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
         private fun texts(name: String) = stringSetPreferencesKey(name).also { expected[name] = PrefValue.Texts::class }
 
+        private fun big(name: String) = longPreferencesKey(name).also { expected[name] = PrefValue.Big::class }
+
         val ICON_STYLE = text("icon_style")
         val ACCENT = whole("accent")
         val CUSTOM_ACCENT_COLOR = whole("custom_accent")
@@ -1500,6 +1614,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val TRACE_HOLD_MENU = bool("trace_hold_menu")
         val ONBOARDING_SKIPPED = bool("onboarding_skipped")
         val WELCOME_DONE = bool("welcome_done")
+        val LAST_BACKUP = big("last_backup")
 
         // Opciones quitadas: lo guardado en el teléfono se queda sin leer, pero no sale en la copia.
         val RETIRED_KEYS =
@@ -1513,6 +1628,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val QUICK_REPLIES_GEMINI_AUTO = bool("quick_replies_gemini_auto")
         val NOTIFICATION_AI_EXCLUDED = texts("notification_ai_excluded")
         val PAUSE_STATS = bool("pause_stats")
+        val PAUSE_RING = bool("pause_ring")
         val DOCK_SLOTS = whole("dock_slots")
         val CLOCK_FORMAT = text("clock_format")
         val CLOCK_SIZE = text("clock_size")
@@ -1571,6 +1687,9 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val DRAW_INITIAL = bool("draw_initial")
         val LIVE_ICONS = bool("live_icons")
         val HIDE_STATUS_BAR = bool("hide_status_bar")
+        val MOTION = text("motion")
+        val CLOCK_ANIMATE = bool("clock_animate")
+        val HAPTICS = text("haptics")
         val DAY_ACCENT = bool("day_accent")
         val NIGHT_ACCENT = whole("night_accent")
         val CUSTOM_NIGHT_ACCENT = whole("custom_night_accent")
@@ -1601,6 +1720,17 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val NIGHT_FROM = whole("night_from")
         val NIGHT_UNTIL = whole("night_until")
         val NIGHT_HIDDEN_ZONES = texts("night_hidden_zones")
+        val NIGHT_ICONS = text("night_icons")
+        val NIGHT_SOFT_ACCENT = bool("night_soft_accent")
+        val NIGHT_DIM = whole("night_dim")
+        val NIGHT_HIDE_DOTS = bool("night_hide_dots")
+        val NIGHT_DOCK = bool("night_dock")
+        val NIGHT_APPS = text("night_apps")
+        val NIGHT_ALARM = bool("night_alarm")
+        val NIGHT_CHARGE = bool("night_charge")
+        val NIGHT_FAVORITE_MESSAGES = bool("night_favorite_messages")
+        val NIGHT_DND = bool("night_dnd")
+        val NIGHT_DND_OURS = bool("night_dnd_ours")
         val SCENE_HEADPHONES = bool("scene_headphones")
 
         // Reglas de Ahora con el sitio y las llamadas.
@@ -1633,6 +1763,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
                 DAY_BRIEF_GEMINI.name,
                 WELCOME_DONE.name,
                 ONBOARDING_SKIPPED.name,
+                // Cuándo se guardó la última copia: lo de otro teléfono no dice nada de este.
+                LAST_BACKUP.name,
                 HIDDEN_LOCK_KEY,
                 NOW_PLACE.name,
                 NOW_NEARBY.name,
@@ -1646,7 +1778,11 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
                 QUICK_REPLIES.name,
                 QUICK_REPLIES_GROUPS.name,
                 QUICK_REPLIES_GEMINI.name,
-                QUICK_REPLIES_GEMINI_AUTO.name
+                QUICK_REPLIES_GEMINI_AUTO.name,
+                // «No molestar» de noche usa el acceso a su política de este teléfono, y quién lo
+                // encendió solo vale aquí: una copia no los enciende ni los pisa.
+                NIGHT_DND.name,
+                NIGHT_DND_OURS.name
             )
     }
 }

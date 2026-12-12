@@ -22,6 +22,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,6 +55,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.jesusmolano.alisio.core.ai.GeminiTask
+import dev.jesusmolano.alisio.core.backup.BackupProblem
+import dev.jesusmolano.alisio.core.backup.backupFileName
 import dev.jesusmolano.alisio.core.icons.CustomIcon
 import dev.jesusmolano.alisio.core.lock.LockAction
 import dev.jesusmolano.alisio.core.notify.unreadShown
@@ -60,7 +64,10 @@ import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.settings.GeminiSection
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.settings.settingDestination
+import dev.jesusmolano.alisio.core.theme.MotionStyle
 import dev.jesusmolano.alisio.core.zones.ZoneId
+import dev.jesusmolano.alisio.data.backup.BackupFailed
+import dev.jesusmolano.alisio.data.backup.BackupLoaded
 import dev.jesusmolano.alisio.data.lock.AppLock
 import dev.jesusmolano.alisio.data.lock.UnlockRequest
 import dev.jesusmolano.alisio.data.pause.PendingLaunch
@@ -99,15 +106,17 @@ import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTheme
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 import dev.jesusmolano.alisio.ui.theme.LocalCalm
+import dev.jesusmolano.alisio.ui.theme.LocalHomeNightDim
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 // Menos que lo que tarda nadie en responder a un diálogo de permisos.
 private const val NO_DIALOG_MILLIS = 350L
 
 private const val BACKUP_MIME = "application/json"
-private const val BACKUP_FILE_NAME = "alisio.json"
 private const val STATE_SETTINGS_OPEN = "settings_open"
 private const val STATE_SETTINGS_PAGE = "settings_page"
 private const val STATE_IMAGE_TARGET = "image_target"
@@ -166,8 +175,15 @@ class MainActivity : ComponentActivity() {
     // desde el Interior de una app) deben seguir abiertos para ver el resultado donde se tocó.
     private var leavingForSystemSettings = false
 
-    // El resultado no importa: onResume vuelve a comprobar el rol.
-    private val requestHomeRole = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+    // Se pidió ser el inicio y el diálogo del sistema se cerró sin darlo: se avisa con «Reintentar».
+    private var homeRoleDeclined by mutableStateOf(false)
+
+    // Concedido, onResume lo recoge (onHomeRoleGranted). Rechazado, onResume no avisa, porque solo
+    // avisa cuando antes se era el inicio: el aviso sale de aquí.
+    private val requestHomeRole =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            if (!holdsHomeRole()) homeRoleDeclined = true
+        }
 
     private val requestContacts =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -329,7 +345,7 @@ class MainActivity : ComponentActivity() {
         BackupActions(
             save = {
                 (application as AlisioApp).container.appLock.guard(LockAction.SEE_HIDDEN_LIST, null, null) {
-                    pickBackupFile { createBackupFile.launch(BACKUP_FILE_NAME) }
+                    pickBackupFile { createBackupFile.launch(backupFileName(LocalDate.now())) }
                     true
                 }
             },
@@ -368,11 +384,22 @@ class MainActivity : ComponentActivity() {
     private fun loadBackup(uri: Uri) {
         val container = (application as AlisioApp).container
         container.launchDetached {
-            val loaded = container.backup.import(uri)
-            if (loaded == null) {
-                Toast.makeText(applicationContext, R.string.backup_load_failed, Toast.LENGTH_SHORT).show()
-                return@launchDetached
-            }
+            val loaded =
+                when (val outcome = container.backup.import(uri)) {
+                    is BackupLoaded -> outcome
+
+                    is BackupFailed -> {
+                        val message =
+                            when (outcome.problem) {
+                                BackupProblem.UNREADABLE -> R.string.backup_load_unreadable
+                                BackupProblem.NOT_BACKUP -> R.string.backup_load_failed
+                                BackupProblem.NEWER_VERSION -> R.string.backup_load_newer
+                                BackupProblem.NOT_APPLIED -> R.string.backup_load_not_applied
+                            }
+                        Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
+                        return@launchDetached
+                    }
+                }
             val result = BackupResult(loaded.missing) { container.launchDetached { loaded.undo() } }
             if (result.missing.isEmpty()) {
                 pendingUndo = getString(R.string.backup_loaded) to result.undo
@@ -448,11 +475,13 @@ class MainActivity : ComponentActivity() {
                 StartupTrace.mark("primer fotograma")
                 reportFullyDrawn()
             }
-            // La calma de la escena Noche (iconos en grises y acento apagado) vale fuera de los ajustes:
+            // La calma de la escena Noche (el aspecto de Escenas › Noche) vale fuera de los ajustes:
             // allí los colores se eligen mirándolos, y lo de debajo ya está oculto.
             val scene by homeViewModel.scene.collectAsStateWithLifecycle()
             val calm = scene?.kind == SceneKind.NIGHT && !settingsOpen
-            val accent = rememberActivityAccent((application as AlisioApp).container, prefs, calm)
+            val nightLook = if (calm) prefs.nightLook() else null
+            val accent =
+                rememberActivityAccent((application as AlisioApp).container, prefs, nightLook?.softAccent == true)
             // En todo Alisio, no solo en el Inicio: si volviera al abrir la barra, Zonas o los ajustes,
             // aparecería y se iría arriba en cada apertura. Las pantallas miden su margen con
             // *IgnoringVisibility, así que oculta no suben hasta la cámara. Sale un momento al
@@ -466,18 +495,32 @@ class MainActivity : ComponentActivity() {
                 iconShape = prefs.iconShape,
                 iconScale = prefs.iconScale,
                 surfaceTone = prefs.surfaceTone,
-                surfaceTint = prefs.surfaceTint
+                surfaceTint = prefs.surfaceTint,
+                motion = prefs.motion,
+                haptics = prefs.haptics
             ) {
                 // Una sola barra de deshacer para toda la actividad: la usan el Inicio, Zonas y los ajustes.
                 val undo = rememberUndoState()
                 val nanoQuotaUntil by (application as AlisioApp).container.gemini.quotaUntil
                     .collectAsStateWithLifecycle()
+                // «Atenuar el Inicio» entra y sale con el fundido del acento (Screen Sereno, DISENO §2.7: un
+                // muelle pasaría un instante de largo); sin animaciones del sistema, de golpe. Aquí y no en
+                // el Inicio: la miniatura de los ajustes, encima del Inicio, completa lo que este lleve.
+                val homeNightDim =
+                    animateFloatAsState(
+                        targetValue = nightLook?.dim ?: 0f,
+                        animationSpec =
+                            if (LocalAnimationsOn.current) AlisioMotion.screen(MotionStyle.SERENE) else snap(),
+                        label = "nightDim"
+                    )
+                val readHomeNightDim = remember(homeNightDim) { { homeNightDim.value } }
                 // Las placas del Inicio y de su miniatura en los ajustes, con la opacidad y la densidad elegidas.
                 CompositionLocalProvider(
                     LocalUndo provides undo,
                     LocalPickImage provides ::pickImage,
                     LocalHomePlate provides AlisioTokens.homePlate(prefs.plateOpacity, prefs.plateDensity),
-                    LocalCalm provides calm,
+                    LocalCalm provides nightLook,
+                    LocalHomeNightDim provides readHomeNightDim,
                     LocalNanoQuotaUntil provides nanoQuotaUntil,
                     LocalOpenGeminiSettings provides openGeminiSettings
                 ) {
@@ -589,11 +632,13 @@ class MainActivity : ComponentActivity() {
                                 exit = AlisioMotion.screenExit()
                             ) {
                                 BackFollowLayer(back, Layer.ZONES) {
-                                    // Los mismos avisos que el dock (HomeScreen): Zonas marca las mismas apps.
+                                    // Los mismos avisos que el dock (HomeScreen): Zonas marca las mismas apps,
+                                    // y de noche los quita igual si así se eligió.
                                     val unread by homeViewModel.unread.collectAsStateWithLifecycle()
+                                    val dotsOn = prefs.unreadDots && nightLook?.hideDots != true
                                     val zonesUnread =
-                                        remember(unread, prefs.unreadDots, prefs.unreadMuted) {
-                                            if (prefs.unreadDots) unreadShown(unread, prefs.unreadMuted) else emptyMap()
+                                        remember(unread, dotsOn, prefs.unreadMuted) {
+                                            if (dotsOn) unreadShown(unread, prefs.unreadMuted) else emptyMap()
                                         }
                                     ZonesScreen(
                                         viewModel = zonesViewModel,
@@ -703,7 +748,8 @@ class MainActivity : ComponentActivity() {
                             LaunchedEffect(pendingPause) { pendingPause?.let { shownPause = it } }
                             AnimatedVisibility(
                                 visible = pendingPause != null,
-                                // Entra como las demás pantallas que tapan el Inicio: subiendo 12 dp.
+                                // Entra como las demás pantallas que tapan el Inicio: subiendo
+                                // AlisioMotion.enterRise (12 dp en Sereno, 24 en Expresivo).
                                 enter = AlisioMotion.screenEnter(),
                                 exit = AlisioMotion.screenExit()
                             ) {
@@ -719,10 +765,14 @@ class MainActivity : ComponentActivity() {
                                                 null
                                             }
                                     }
+                                    // Sin acceso a uso no llega nada: guardarle el sitio dejaría un hueco fijo.
+                                    val usageGranted by homeViewModel.usageGranted.collectAsStateWithLifecycle()
                                     BackFollowLayer(back, Layer.PAUSE) {
                                         PauseScreen(
                                             launch = pause,
                                             today = today,
+                                            statsExpected = prefs.pauseStats && usageGranted,
+                                            ring = prefs.pauseRing,
                                             onOpen = {
                                                 if (!container.launchPause.confirm()) {
                                                     undo.inform(getString(R.string.app_launch_failed, pause.label))
@@ -739,6 +789,14 @@ class MainActivity : ComponentActivity() {
                                 if (homeRoleLost) {
                                     homeRoleLost = false
                                     undo.show(roleLostMessage, roleBack) { requestHomeRole() }
+                                }
+                            }
+                            val roleDeclinedMessage = stringResource(R.string.home_role_declined)
+                            val roleRetry = stringResource(R.string.home_role_retry)
+                            LaunchedEffect(homeRoleDeclined) {
+                                if (homeRoleDeclined) {
+                                    homeRoleDeclined = false
+                                    undo.show(roleDeclinedMessage, roleRetry) { requestHomeRole() }
                                 }
                             }
                             LaunchedEffect(pendingUndo) {

@@ -44,6 +44,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.scene.NightIcons
+import dev.jesusmolano.alisio.core.scene.nightIconMatrix
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalCalm
@@ -56,20 +58,23 @@ private val TitleMarkSize = 16.dp
 
 /**
  * Icono de app ya renderizado. Decorativo: quien lo usa pone el nombre al lado o debajo. Con
- * [LocalCalm] (la escena Noche) sale en grises.
+ * [LocalCalm] (la escena Noche) sale como se eligió: en grises, tenue o a color.
  */
 @Composable
 fun AppIcon(icon: Bitmap, size: Dp, modifier: Modifier = Modifier) {
     Image(
         bitmap = remember(icon) { icon.asImageBitmap() },
         contentDescription = null,
-        colorFilter = if (LocalCalm.current) CalmFilter else null,
+        colorFilter = LocalCalm.current?.let { CalmFilters[it.icons] },
         modifier = modifier.size(size)
     )
 }
 
-// Saturación 0: el mismo filtro para todos los iconos, creado una vez.
-private val CalmFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+// Un filtro por aspecto, creado una vez y compartido por todos los iconos (nightIconMatrix).
+private val CalmFilters: Map<NightIcons, ColorFilter> =
+    NightIcons.entries.mapNotNull { look ->
+        nightIconMatrix(look)?.let { look to ColorFilter.colorMatrix(ColorMatrix(it)) }
+    }.toMap()
 
 /**
  * Etiqueta de un grupo de filas (docs/DISENO.md §4.2). Lleva su aire: quien la usa no añade
@@ -205,11 +210,18 @@ fun ItemRow(
                     onClick()
                 }
 
+            // Marcar varias es un interruptor por fila; elegir una, como una tesela: solo si cambia.
             selected != null && multiple ->
-                Modifier.toggleable(value = selected, enabled = enabled, role = Role.Checkbox) { onClick() }
+                Modifier.toggleable(value = selected, enabled = enabled, role = Role.Checkbox) { on ->
+                    AlisioHaptics.toggle(view, on)
+                    onClick()
+                }
 
             selected != null ->
-                Modifier.selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+                Modifier.selectable(selected = selected, enabled = enabled, role = Role.RadioButton) {
+                    if (!selected) AlisioHaptics.select(view)
+                    onClick()
+                }
 
             else ->
                 Modifier.combinedClickable(

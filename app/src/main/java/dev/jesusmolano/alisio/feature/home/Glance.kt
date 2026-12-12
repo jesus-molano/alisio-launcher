@@ -455,7 +455,7 @@ internal fun WeatherKind.icon(day: Boolean): Int = when (this) {
  * tiene que ceder su permiso de abrir actividades: Alisio está a la vista y lo cede. Si el reloj no
  * lo acepta, se abre la app de reloj sin más: la elegida en los ajustes ([clockApp]) o la del sistema.
  */
-private fun Context.openAlarm(alarm: NextAlarm?, opener: HomeAppOpener, clockApp: String?) {
+internal fun Context.openAlarm(alarm: NextAlarm?, opener: HomeAppOpener, clockApp: String?) {
     val show = alarm?.show
     if (show != null) {
         try {
@@ -502,7 +502,7 @@ private fun Context.openWeather(prefs: Prefs, opener: HomeAppOpener, query: Stri
     searchWeb(prefs.webSearchPackage, query)
 }
 
-private fun Context.openBatteryUsage() {
+internal fun Context.openBatteryUsage() {
     open(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
 }
 

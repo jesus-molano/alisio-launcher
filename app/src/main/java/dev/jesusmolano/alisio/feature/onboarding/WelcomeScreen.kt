@@ -124,7 +124,13 @@ fun WelcomeScreen(
                     modifier = Modifier.weight(1f)
                 )
                 if (step != WelcomeStep.HOME) {
-                    TextAction(stringResource(R.string.welcome_skip), onClick = { onFinish(false) }, plain = true)
+                    // Saltar quita el recorrido, no la decisión de ser el inicio: lleva al último paso,
+                    // que la ofrece con su repaso y su «Ahora no».
+                    TextAction(
+                        stringResource(R.string.welcome_skip),
+                        onClick = { scope.launch { pager.animateScrollToPage(WelcomeStep.HOME.ordinal) } },
+                        plain = true
+                    )
                 }
             }
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
@@ -242,6 +248,14 @@ private fun StepPage(
 
             WelcomeStep.SEARCH -> {
                 val assistants = apps.filter { it.component.packageName in KNOWN_ASSISTANTS }.take(MAX_CHOICES)
+                // Sin ninguno conocido el paso no se queda vacío: en Ajustes se puede elegir cualquier app.
+                if (assistants.isEmpty()) {
+                    Text(
+                        stringResource(R.string.welcome_assistant_none),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AlisioTokens.TextSecondary
+                    )
+                }
                 assistants.forEach { app ->
                     ItemRow(
                         title = AnnotatedString(app.label),

@@ -205,6 +205,11 @@ internal fun LookPage(
         )
     }
 
+    // Toda la app: hojas, barra, Zonas, ajustes y el pulsado de los iconos.
+    SettingsGroup(stringResource(R.string.settings_motion), id = "look.motion") {
+        SettingAnchor("look.motion_style") { MotionChoices(prefs.motion, settings::setMotion) }
+    }
+
     SettingsGroup(stringResource(R.string.settings_section_display), id = "look.screen") {
         // Se ve el efecto al momento en la propia página: la barra de arriba se va o vuelve.
         ItemRow(

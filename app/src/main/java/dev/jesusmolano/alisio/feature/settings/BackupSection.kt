@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio.feature.settings
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -39,12 +40,28 @@ class BackupActions(val save: () -> Unit, val load: () -> Unit)
 /**
  * Guardar y cargar la copia, en el grupo Alisio de la portada: no es de ninguna sección. Sin etiqueta
  * propia: la pone el grupo. Cargar sustituye toda la configuración.
+ *
+ * @param lastBackupAt cuándo se guardó la última copia en este teléfono (`Prefs.lastBackupAt`): se
+ *   dice en días («hace 3 días»), para saber de un vistazo si hay una reciente.
  */
 @Composable
-internal fun BackupRows(actions: BackupActions) {
+internal fun BackupRows(actions: BackupActions, lastBackupAt: Long?) {
     ItemRow(
         title = AnnotatedString(stringResource(R.string.backup_save)),
         leadingIcon = R.drawable.ic_download,
+        subtitle =
+            if (lastBackupAt == null) {
+                // No dice «ninguna copia»: las guardadas con una versión que no apuntaba la fecha no la tienen.
+                stringResource(R.string.backup_never)
+            } else {
+                val ago =
+                    DateUtils.getRelativeTimeSpanString(
+                        lastBackupAt,
+                        System.currentTimeMillis(),
+                        DateUtils.DAY_IN_MILLIS
+                    ).toString()
+                stringResource(R.string.backup_last, ago)
+            },
         onClick = actions.save,
         modifier = Modifier.settingAnchor("cover.backup_save")
     )

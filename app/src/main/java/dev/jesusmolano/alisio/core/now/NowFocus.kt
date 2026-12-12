@@ -18,10 +18,11 @@ import java.time.ZonedDateTime
 
 /**
  * Lo que puede ocupar el sitio de Ahora, de mayor a menor prioridad (docs/PLAN.md §8, N17): lo que
- * está en curso, un mensaje que contestar, la ruta al evento con el coche, lo copiado, Tu día y la
- * costumbre ([suggest]). Solo se ve una placa a la vez: el Inicio no se llena de tarjetas.
+ * está en curso, un mensaje que contestar, la ruta al evento con el coche, la placa de la noche (la
+ * alarma y la batería, solo en la escena Noche), lo copiado, Tu día y la costumbre ([suggest]). Solo
+ * se ve una placa a la vez: el Inicio no se llena de tarjetas.
  */
-enum class NowSlot { LIVE, REPLY, ROUTE, CLIP, DAY, HABIT }
+enum class NowSlot { LIVE, REPLY, ROUTE, NIGHT, CLIP, DAY, HABIT }
 
 /**
  * La placa que manda entre las que tienen algo que enseñar ([available]). En el coche no salen lo

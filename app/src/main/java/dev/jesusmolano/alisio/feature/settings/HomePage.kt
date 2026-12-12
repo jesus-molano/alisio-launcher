@@ -154,6 +154,10 @@ internal fun GesturesPage(context: SettingsContext) {
         }
         SettingAnchor("gestures.trace_hold") { TraceHoldChoices(context) }
     }
+
+    SettingsGroup(stringResource(R.string.settings_haptics), id = "gestures.touch") {
+        SettingAnchor("gestures.haptics") { HapticChoices(prefs.haptics, context.settings::setHaptics) }
+    }
 }
 
 /**

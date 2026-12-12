@@ -10,6 +10,12 @@ const val MINUTES_PER_DAY = 24 * 60
 /** Cuántas apps caben, como mucho, en el dock del coche. */
 const val CAR_DOCK_MAX = 4
 
+/**
+ * Cuántas apps caben en el dock de la noche: las mismas que en el del coche, porque se guardan igual
+ * (`parseCarApps`).
+ */
+const val NIGHT_DOCK_MAX = CAR_DOCK_MAX
+
 /** Las escenas. Solo manda una a la vez, con la prioridad de [activeScene]. */
 enum class SceneKind { CAR, NIGHT, HEADPHONES }
 
@@ -132,9 +138,16 @@ fun carDockKeys(
     mapsKey: String?,
     musicKey: String?,
     max: Int = CAR_DOCK_MAX
-): List<String> {
+): List<String> = sceneDockKeys(chosen, installed, listOf(mapsKey, musicKey), max)
+
+/**
+ * El dock de una escena, como mucho [max] apps: lo elegido manda, en su orden, sin repetidas y sin lo
+ * que ya no está instalado; si no queda nada, las de [fallback] que estén instaladas. Lo comparten el
+ * dock del coche ([carDockKeys]) y el de la noche, que solo cambian lo que proponen sin elegir.
+ */
+fun sceneDockKeys(chosen: List<String>, installed: Set<String>, fallback: List<String?>, max: Int): List<String> {
     fun usable(keys: List<String?>) = keys.filterNotNull().filter { it in installed }.distinct().take(max)
-    return usable(chosen).ifEmpty { usable(listOf(mapsKey, musicKey)) }
+    return usable(chosen).ifEmpty { usable(fallback) }
 }
 
 /**

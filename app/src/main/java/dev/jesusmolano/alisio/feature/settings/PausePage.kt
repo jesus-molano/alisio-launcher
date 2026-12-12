@@ -34,6 +34,8 @@ import dev.jesusmolano.alisio.core.pause.PAUSE_SECONDS
 import dev.jesusmolano.alisio.core.pause.pausedFirst
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.usage.AppToday
+import dev.jesusmolano.alisio.feature.pause.pauseRing
+import dev.jesusmolano.alisio.feature.pause.pauseRingOutset
 import dev.jesusmolano.alisio.feature.pause.pauseTodayText
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPickerSheet
@@ -44,6 +46,7 @@ import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
+import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
@@ -90,7 +93,7 @@ internal fun PausePage(context: SettingsContext, onPreviewPause: (AppEntry) -> U
     if (paused.isNotEmpty()) {
         SettingsGroup(stringResource(R.string.settings_pause_duration), id = "pause.duration") {
             // Cada tesela dibuja el arranque de la cuenta atrás como sale en la pausa: la cifra con la
-            // letra de la hora (PauseScreen) sobre la app. La pausa real no tiene anillo.
+            // letra de la hora (PauseScreen) sobre la app, y el anillo lleno si está elegido.
             val sample = paused.first()
             ChoiceRow(count = PAUSE_SECONDS.size) { tile ->
                 PAUSE_SECONDS.forEach { seconds ->
@@ -99,7 +102,27 @@ internal fun PausePage(context: SettingsContext, onPreviewPause: (AppEntry) -> U
                         selected = prefs.pauseSeconds == seconds,
                         onClick = { settings.setPauseSeconds(seconds) },
                         modifier = tile
-                    ) { CountSample(seconds, sample) }
+                    ) { CountSample(seconds, sample, ring = prefs.pauseRing, fraction = 1f) }
+                }
+            }
+            // Solo la cifra o con el anillo que se vacía con ella: la muestra lo enseña a medias.
+            SettingAnchor("pause.ring") {
+                Column {
+                    SubLabel(stringResource(R.string.settings_pause_ring))
+                    ChoiceRow(count = 2) { tile ->
+                        listOf(false, true).forEach { ring ->
+                            PreviewChoice(
+                                label = stringResource(
+                                    if (ring) R.string.settings_pause_ring_on else R.string.settings_pause_ring_off
+                                ),
+                                selected = prefs.pauseRing == ring,
+                                onClick = { settings.setPauseRing(ring) },
+                                modifier = tile
+                            ) {
+                                CountSample(prefs.pauseSeconds, sample, ring = ring, fraction = RING_SAMPLE_FRACTION)
+                            }
+                        }
+                    }
                 }
             }
             // Con la duración elegida encima: se toca y se ve lo que durará.
@@ -205,9 +228,12 @@ private fun BoxScope.PauseSample(label: String, stats: Boolean) {
     }
 }
 
-/** El principio de la cuenta atrás en pequeño: la cifra de segundos y, debajo, el icono de la app. */
+/**
+ * La cuenta atrás en pequeño: la cifra de segundos y, debajo, el icono de la app; con [ring], el
+ * anillo de la pausa (`pauseRing`) lleno hasta [fraction].
+ */
 @Composable
-private fun BoxScope.CountSample(seconds: Int, app: AppEntry) {
+private fun BoxScope.CountSample(seconds: Int, app: AppEntry, ring: Boolean, fraction: Float) {
     Column(Modifier.align(Alignment.CenterStart)) {
         Text(
             text = seconds.toString(),
@@ -218,11 +244,27 @@ private fun BoxScope.CountSample(seconds: Int, app: AppEntry) {
             color = AlisioTokens.Text,
             maxLines = 1
         )
-        AppIcon(app.icon, CountSampleIcon)
+        val track = AlisioTokens.Fill
+        val accent = AlisioTokens.Accent
+        AppIcon(
+            app.icon,
+            CountSampleIcon,
+            if (ring) {
+                // Como en la pausa: el anillo sobresale del icono y se le deja su aire alrededor.
+                Modifier
+                    .padding(pauseRingOutset(CountSampleIcon))
+                    .pauseRing({ fraction }, track, accent)
+            } else {
+                Modifier
+            }
+        )
     }
 }
 
 private val CountSampleIcon = 24.dp
+
+// La muestra del anillo, a medio vaciar: lleno del todo no se distinguiría de un simple aro.
+private const val RING_SAMPLE_FRACTION = 0.65f
 
 // «3.ª vez hoy · 38 min»: el ejemplo de docs/IDEAS.md §2.4.
 private const val SAMPLE_ENTRIES = 2

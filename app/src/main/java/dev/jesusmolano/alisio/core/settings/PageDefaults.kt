@@ -4,8 +4,8 @@ import dev.jesusmolano.alisio.core.backup.PrefValue
 
 /**
  * Las claves que «De serie» nunca toca aunque sean de una opción de la página (docs/AJUSTES.md
- * §3.13): las listas que el dueño ha ido llenando (apps con pausa, personas favoritas, el dock del
- * coche, las silenciadas, las apps sin punto o fuera de Gemini, las islas ocultas de noche), lo que
+ * §3.13): las listas que el dueño ha ido llenando (apps con pausa, personas favoritas, los docks del
+ * coche y de la noche, las silenciadas, las apps sin punto o fuera de Gemini, las islas ocultas de noche), lo que
  * eligió del teléfono (el coche, la carpeta de fondos) y sus estilos guardados. El candado de las
  * ocultas tampoco: apagarlo de paso dejaría ver las ocultas sin la huella.
  */
@@ -14,6 +14,7 @@ val PERSONAL_PREFS_KEYS: Set<String> =
         "paused_apps",
         "favorite_people",
         "car_apps",
+        "night_apps",
         "car_device",
         "car_device_name",
         "unread_muted",

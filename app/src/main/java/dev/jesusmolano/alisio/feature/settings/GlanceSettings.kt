@@ -59,6 +59,7 @@ import dev.jesusmolano.alisio.feature.home.scaled
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppPickerSheet
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
+import dev.jesusmolano.alisio.ui.components.ClockText
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PillTextField
@@ -110,6 +111,7 @@ internal fun ClockChoices(context: SettingsContext) {
     SettingAnchor("home.clock_size") { ClockSizeChoices(context, now, clock) }
     SettingAnchor("home.clock_format") { ClockFormatChoices(context, clock) }
     SettingAnchor("home.clock_align") { ClockAlignChoices(context, now) }
+    SettingAnchor("home.clock_animate") { ClockAnimateChoices(context, now, clock) }
     SettingAnchor("home.clock_app") {
         ChosenAppRow(
             context = context,
@@ -144,6 +146,41 @@ private fun ClockWeightChoices(context: SettingsContext, now: ZonedDateTime, clo
                     color = AlisioTokens.Text,
                     maxLines = 1,
                     autoSize = clockAutoSize(style),
+                    modifier = Modifier.align(Alignment.CenterStart)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Cómo cambia la hora al pasar el minuto: salta o se funde. Tocar cualquiera de las dos teselas
+ * adelanta un minuto la hora de ambas, así que se ven las dos maneras a la vez y una sola vez, sin
+ * bucle. Con las animaciones del sistema quitadas las dos saltan, como en el Inicio.
+ */
+@Composable
+private fun ClockAnimateChoices(context: SettingsContext, now: ZonedDateTime, clock: TextStyle) {
+    val prefs = context.prefs
+    var sample by remember(now) { mutableStateOf(now) }
+    SubLabel(stringResource(R.string.settings_clock_animate))
+    ChoiceRow(2) { tile ->
+        listOf(false, true).forEach { on ->
+            PreviewChoice(
+                label =
+                    stringResource(if (on) R.string.settings_clock_animate_on else R.string.settings_clock_animate_off),
+                selected = prefs.clockAnimate == on,
+                onClick = {
+                    sample = sample.plusMinutes(1)
+                    context.settings.setClockAnimate(on)
+                },
+                modifier = tile
+            ) {
+                val style = clock.scaled(SIZE_TILE_RATIO)
+                ClockText(
+                    text = formatClock(sample, prefs.clockFormat),
+                    style = style.copy(color = AlisioTokens.Text),
+                    autoSize = clockAutoSize(style),
+                    animate = on,
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
             }

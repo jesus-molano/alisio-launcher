@@ -75,6 +75,9 @@ private const val FULL_TURN = 360f
 
 // El deslizador de tono vibra cada 30°: los doce tonos del círculo cromático.
 private const val HUE_TICKS = 12
+
+// Saturación y brillo vibran cada 10 %.
+private const val PERCENT_TICKS = 10
 private const val PERCENT = 100
 
 // Cifras de un código «#RRGGBB» sin la almohadilla.
@@ -325,7 +328,8 @@ internal fun CustomAccentEditor(
         onValueChangeFinished = commit,
         track = gradient(hsv.copy(saturation = 0f), hsv.copy(saturation = 1f)),
         thumb = Color(argb),
-        valueText = stringResource(R.string.accent_percent, (hsv.saturation * PERCENT).roundToInt())
+        valueText = stringResource(R.string.accent_percent, (hsv.saturation * PERCENT).roundToInt()),
+        steps = PERCENT_TICKS
     )
     ColorSlider(
         label = stringResource(R.string.accent_brightness),
@@ -334,7 +338,8 @@ internal fun CustomAccentEditor(
         onValueChangeFinished = commit,
         track = gradient(hsv.copy(value = 0f), hsv.copy(value = 1f)),
         thumb = Color(argb),
-        valueText = stringResource(R.string.accent_percent, (hsv.value * PERCENT).roundToInt())
+        valueText = stringResource(R.string.accent_percent, (hsv.value * PERCENT).roundToInt()),
+        steps = PERCENT_TICKS
     )
     // Aviso suave, debajo de los deslizadores para que aparecer no los mueva bajo el dedo. No impide
     // usar el color: dice qué pasa y ofrece el arreglo en un toque. La acción no va en el acento,

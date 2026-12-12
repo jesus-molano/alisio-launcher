@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,9 +36,12 @@ import androidx.compose.ui.unit.sp
 import dev.jesusmolano.alisio.core.icons.APP_ICON_DP
 import dev.jesusmolano.alisio.core.icons.IconScale
 import dev.jesusmolano.alisio.core.icons.IconShape
+import dev.jesusmolano.alisio.core.scene.NightLook
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.GRAPHITE_BACKGROUND
+import dev.jesusmolano.alisio.core.theme.HapticLevel
+import dev.jesusmolano.alisio.core.theme.MotionStyle
 import dev.jesusmolano.alisio.core.theme.PlateDensity
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
 import dev.jesusmolano.alisio.core.theme.SEARCH_VEIL_ALPHA
@@ -116,11 +120,20 @@ data class HomePlate(
 )
 
 /**
- * La calma de la escena Noche (`core/scene`): los iconos de app se pintan sin color (`AppIcon`).
- * `MainActivity` la fija para toda la actividad; los ajustes la vuelven a apagar, porque allí los
- * colores se eligen mirándolos. Es un filtro al pintar: no toca el estilo ni la caché de iconos.
+ * La calma de la escena Noche (`core/scene`), con el aspecto elegido; `null` fuera de ella. Los iconos
+ * de app se pintan con su filtro (`AppIcon`), el Inicio oscurece el fondo y quita los puntos según
+ * [NightLook]. `MainActivity` la fija para toda la actividad; los ajustes la vuelven a apagar, porque
+ * allí los colores se eligen mirándolos. El de los iconos es un filtro al pintar: no toca el estilo ni
+ * la caché de iconos, así que esta no necesita distinguir el aspecto de noche en su clave.
  */
-val LocalCalm = staticCompositionLocalOf { false }
+val LocalCalm = staticCompositionLocalOf<NightLook?> { null }
+
+/**
+ * La opacidad del velo de noche del Inicio en este fotograma, con su fundido. `MainActivity` la anima
+ * una vez para toda la actividad: el Inicio la pinta y la miniatura de los ajustes, que va encima del
+ * Inicio real, solo añade lo que falta (`veilOver`). Se lee al dibujar, así el fundido no recompone.
+ */
+val LocalHomeNightDim = staticCompositionLocalOf<() -> Float> { { 0f } }
 
 /**
  * El acento de cada actividad ([AlisioTheme]). Uno por composición, no un estado global: cada
@@ -222,9 +235,6 @@ object AlisioTokens {
 
     /** Contenido de una opción a la que le falta un requisito y de un destino de arrastre imposible. */
     const val DISABLED_ALPHA = 0.38f
-
-    /** Escala de un icono de app pulsado sobre el fondo (`Modifier.pressScale`): responde sin caja alrededor. */
-    const val PRESSED_SCALE = 0.94f
 
     /** Acentos; el primero es el de por defecto. */
     val Accents = listOf(Color(0xFF6FD6C6), Color(0xFF8FB4FF), Color(0xFFF2B872), Color(0xFFC9A7FF))
@@ -628,6 +638,8 @@ fun dayAccentColor(day: Color, night: Color, now: ZonedDateTime, latitude: Doubl
  * @param iconScale tamaño de los iconos de app en el dock, Zonas y Trazo ([LocalIconScale]).
  * @param surfaceTone tono de fondo, hojas y placas ([LocalSurfaces]).
  * @param surfaceTint si esas superficies llevan un poco de [accent].
+ * @param motion el estilo de movimiento; se escribe en [AlisioMotion.style], que leen todas las piezas.
+ * @param haptics el nivel de vibración; se escribe en [AlisioHaptics.level].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -639,15 +651,23 @@ fun AlisioTheme(
     iconScale: IconScale = IconScale.NORMAL,
     surfaceTone: SurfaceTone = SurfaceTone.GRAPHITE,
     surfaceTint: Boolean = false,
+    motion: MotionStyle = MotionStyle.SERENE,
+    haptics: HapticLevel = HapticLevel.NORMAL,
     content: @Composable () -> Unit
 ) {
+    // Tras componer y no durante: escribir un estado que esta misma composición lee la repetiría.
+    SideEffect {
+        AlisioMotion.style = motion
+        AlisioHaptics.level = haptics
+    }
     // Con el acento de destino, no con el fundido: teñir en cada fotograma del fundido recompondría
     // todo lo que pinta una superficie. El tinte es tan leve que el salto no se nota.
     val tintAccent = accent.takeIf { surfaceTint }
     val surfaces = remember(surfaceTone, tintAccent) { AlisioSurfaces.of(surfaceTone, tintAccent) }
     val shown by animateColorAsState(
         targetValue = accent,
-        animationSpec = if (instantAccent) snap() else AlisioMotion.screen(),
+        // Siempre la curva Serena: un muelle que rebasa el destino pasaría un instante por otro color.
+        animationSpec = if (instantAccent) snap() else AlisioMotion.screen(MotionStyle.SERENE),
         label = "accent"
     )
     val fonts = remember(font) { fontsFor(font) }

@@ -34,7 +34,8 @@ private val ThumbSize = 28.dp
 private val ThumbInset = 4.dp
 
 /**
- * Un deslizador de una cualidad del color (tono, saturación o brillo). La pista es el propio color
+ * Un deslizador de una cualidad del color (tono, saturación o brillo, o lo oscuro del velo de noche
+ * en «Atenuar el Inicio»). La pista es el propio color
  * en todo su recorrido: se ve qué hay a cada lado antes de mover el dedo. Es el único sitio de la app
  * con degradado, porque aquí el degradado es lo que se elige, no un adorno (docs/DISENO.md §5).
  *
