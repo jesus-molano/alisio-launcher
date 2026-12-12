@@ -16,10 +16,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.os.UserManager
+import android.provider.Settings
 import android.util.Log
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
 import dev.jesusmolano.alisio.StartupTrace
+import dev.jesusmolano.alisio.core.apps.hasPlayListing
+import dev.jesusmolano.alisio.core.apps.playStoreLink
 import dev.jesusmolano.alisio.core.apps.removalFor
 import dev.jesusmolano.alisio.core.icons.CustomIcon
 import dev.jesusmolano.alisio.core.icons.IconShape
@@ -55,6 +58,15 @@ class ShortcutEntry(
     val info: ShortcutInfo,
     val isConversation: Boolean
 )
+
+/**
+ * Los accesos directos propios de [app]: mismo paquete y mismo perfil, cada clave una vez (el índice
+ * puede traer un acceso fijado y el mismo dinámico). Sin orden ni límite: los pone quien los enseña.
+ */
+fun List<ShortcutEntry>.ownedBy(app: AppEntry): List<ShortcutEntry> = filter {
+    it.app.component.packageName == app.component.packageName &&
+        it.app.key.userSerial == app.key.userSerial
+}.distinctBy { it.key }
 
 /** Clave de un acceso directo en el índice, en el historial y en el destino secundario de un icono. */
 fun shortcutKey(packageName: String, id: String, userSerial: Long): String = "shortcut:$packageName/$id#$userSerial"
@@ -353,6 +365,57 @@ class AppsRepository(
         } catch (e: RuntimeException) {
             Log.w(TAG, "No se han podido cambiar los accesos fijados de $packageName", e)
         }
+    }
+
+    /**
+     * Si la app se instaló desde Play Store (`hasPlayListing`). Se lee del perfil de Alisio: una app
+     * que solo está en otro perfil da `false`.
+     */
+    suspend fun installedFromPlay(app: AppEntry): Boolean = withContext(Dispatchers.IO) {
+        try {
+            hasPlayListing(
+                appContext.packageManager.getInstallSourceInfo(app.component.packageName).installingPackageName
+            )
+        } catch (e: PackageManager.NameNotFoundException) {
+            false
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "No se ha podido leer el instalador de ${app.key}", e)
+            false
+        }
+    }
+
+    /** Si [app] es del perfil en el que corre Alisio: los ajustes del sistema solo se abren para ese perfil. */
+    fun ownProfile(app: AppEntry): Boolean = app.user == android.os.Process.myUserHandle()
+
+    /** Abre los ajustes de notificaciones de la app en el sistema. Devuelve `false` si no se ha podido. */
+    fun openNotificationSettings(app: AppEntry): Boolean = try {
+        val intent =
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, app.component.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        appContext.startActivity(intent)
+        true
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "No se han podido abrir las notificaciones de ${app.key}", e)
+        false
+    }
+
+    /**
+     * Comparte el enlace de Play de la app con el selector del sistema. Devuelve `false` si no se ha podido.
+     *
+     * @param title el título del selector («Compartir WhatsApp»).
+     */
+    fun shareStoreLink(app: AppEntry, title: String): Boolean = try {
+        val send =
+            Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, app.label)
+                .putExtra(Intent.EXTRA_TEXT, playStoreLink(app.component.packageName))
+        appContext.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "No se ha podido compartir ${app.key}", e)
+        false
     }
 
     /** Abre la ficha de la app en los ajustes del sistema. Devuelve `false` si no se ha podido. */

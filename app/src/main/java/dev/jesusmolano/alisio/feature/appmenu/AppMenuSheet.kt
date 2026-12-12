@@ -49,6 +49,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
@@ -65,9 +66,11 @@ import dev.jesusmolano.alisio.core.usage.usageDuration
 import dev.jesusmolano.alisio.core.zones.ZoneId
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
+import dev.jesusmolano.alisio.data.apps.ownedBy
 import dev.jesusmolano.alisio.data.home.SwipeTarget
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
+import dev.jesusmolano.alisio.ui.components.IconLabel
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.PillTextField
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
@@ -83,6 +86,9 @@ import dev.jesusmolano.alisio.ui.theme.LocalIconShape
 private const val MENU_SHORTCUTS = 6
 private const val PICKER_SHORTCUTS = 8
 private val HeaderIconSize = 56.dp
+
+// Ancho de cada acción rápida: cabe «Desinstalar» bajo el botón sin cortarse.
+private val QuickActionWidth = 80.dp
 
 // El icono de un hueco (44 dp) va centrado en su toque de 48 dp, y es el icono el que cae en el filo.
 private val SlotRowInset = 12.dp - (AlisioTokens.MinTouch - AlisioTokens.IconSlot) / 2
@@ -121,6 +127,24 @@ class DockPlacement(
     val onPlace: (Int) -> Unit
 )
 
+/**
+ * Lo que se hace con la app fuera de Alisio (ficha, Play Store, compartir, notificaciones) y su
+ * pausa antes de abrir. Quien abre la hoja cierra antes de salir a otra pantalla.
+ *
+ * @param fromPlay si se instaló desde Play Store: solo entonces hay ficha de Play que ver o compartir.
+ * @param onNotifications `null` si la app es de otro perfil, cuyos ajustes no se pueden abrir desde aquí.
+ * @param paused si la app lleva la pausa antes de abrir (va por paquete).
+ */
+class AppActions(
+    val fromPlay: suspend () -> Boolean,
+    val onAppInfo: () -> Unit,
+    val onPlayStore: () -> Unit,
+    val onShare: () -> Unit,
+    val onNotifications: (() -> Unit)?,
+    val paused: Boolean,
+    val onTogglePause: () -> Unit
+)
+
 /** Una isla de Zonas con el nombre que se enseña. */
 class ZoneChoice(val id: ZoneId, val name: String)
 
@@ -133,9 +157,11 @@ class ZoneMove(val current: ZoneId, val choices: List<ZoneChoice>, val onMove: (
 
 /**
  * Interior de app (§5.6, §6, DISENO §6.5): la hoja que sale al mantener pulsada una app del dock, de
- * una pila, de Zonas o de la barra. Enseña su uso de hoy y abre sus accesos directos; según de dónde
- * salga, ofrece su hueco del dock (gesto, mover, cambiar, pila) o los huecos donde ponerla; después
- * personaliza icono, nombre e isla, y al final, aparte, lo que la quita: ocultar, vaciar, desinstalar.
+ * una pila, de Zonas o de la barra. Enseña su uso de hoy y, bajo la cabecera, las acciones rápidas
+ * (ficha, Play Store, ocultar, desinstalar); abre sus accesos directos; según de dónde salga, ofrece
+ * su hueco del dock (gesto, mover, cambiar, pila) o los huecos donde ponerla; después personaliza
+ * icono, nombre e isla, comparte y lleva a sus notificaciones, y al final, aparte, lo que la quita o
+ * la frena: ocultar, pausa, vaciar, desinstalar.
  *
  * @param shortcuts todos los accesos directos conocidos: los de [app] se listan, y cualquiera puede
  *   elegirse como destino.
@@ -151,6 +177,7 @@ class ZoneMove(val current: ZoneId, val choices: List<ZoneChoice>, val onMove: (
  * @param look cambia el icono y el nombre de la app (cada uno, un paso de la hoja) y la oculta.
  * @param onUnpin quita un acceso fijado a Alisio; `null` si desde aquí no se ofrece.
  * @param onUninstall pide al sistema desinstalar la app; `null` si no se puede (del sistema u otro perfil).
+ * @param startAtZone la hoja se abre ya en el paso de elegir isla; atrás lleva a lo principal.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -170,12 +197,13 @@ fun AppMenuSheet(
     onOpenShortcut: (ShortcutEntry) -> Unit,
     onUnpin: ((ShortcutEntry) -> Unit)?,
     onSetTarget: (SwipeTarget?) -> Unit,
-    onAppInfo: () -> Unit,
+    actions: AppActions,
     onUninstall: (() -> Unit)?,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    startAtZone: Boolean = false
 ) {
     // El segundo paso que ocupa la hoja, si hay alguno: nunca una hoja sobre otra.
-    var step by remember { mutableStateOf(MenuStep.MAIN) }
+    var step by remember { mutableStateOf(if (startAtZone) MenuStep.ZONE else MenuStep.MAIN) }
     val own = rememberOwnShortcuts(shortcuts, app)
     val icons = rememberShortcutIcons(own, shortcutIcon)
     val back = { step = MenuStep.MAIN }
@@ -211,9 +239,11 @@ fun AppMenuSheet(
             MenuStep.ZONE -> {
                 val zone = zones
                 if (zone != null) {
+                    // Abierta directamente en este paso (la acción «Mover a otra isla» de TalkBack en
+                    // Zonas), elegir isla acaba lo pedido y cierra la hoja.
                     ZoneStep(zone, onPick = {
                         if (it != zone.current) zone.onMove(it)
-                        back()
+                        if (startAtZone) onDismiss() else back()
                     }, onBack = back)
                 } else {
                     LaunchedEffect(Unit) { back() }
@@ -221,8 +251,8 @@ fun AppMenuSheet(
             }
 
             MenuStep.MAIN -> MainStep(
-                app, usage, onAppInfo, onGrantHomeRole, own, icons, onOpenShortcut, onUnpin, gesturesEnabled, target,
-                zones, dock, slot, look, onUninstall, onStep = { step = it }
+                app, usage, actions, onGrantHomeRole, own, icons, onOpenShortcut, onUnpin, gesturesEnabled, target,
+                zones, dock, slot, look, onUninstall, onDismiss, onStep = { step = it }
             )
         }
     }
@@ -232,14 +262,15 @@ fun AppMenuSheet(
 private enum class MenuStep { MAIN, TARGET, ICON, NAME, MOVE, ZONE }
 
 /**
- * Lo principal del Interior, con tres etiquetas como mucho: cabecera; «Accesos directos»; «En el
- * dock» o «Poner en el dock»; «Personalizar»; y, sin etiqueta, la zona de quitar y Desinstalar.
+ * Lo principal del Interior, con tres etiquetas como mucho: cabecera y acciones rápidas; «Accesos
+ * directos»; «En el dock» o «Poner en el dock»; «Personalizar»; y, sin etiqueta, compartir y
+ * notificaciones, la zona de quitar y Desinstalar.
  */
 @Composable
 private fun MainStep(
     app: AppEntry,
     usage: AppUsage,
-    onAppInfo: () -> Unit,
+    actions: AppActions,
     onGrantHomeRole: (() -> Unit)?,
     own: List<ShortcutEntry>,
     icons: Map<String, Bitmap>,
@@ -252,15 +283,30 @@ private fun MainStep(
     slot: SlotActions?,
     look: AppLook,
     onUninstall: (() -> Unit)?,
+    onDismiss: () -> Unit,
     onStep: (MenuStep) -> Unit
 ) {
+    // Mientras se lee el instalador no se ofrece Play: mejor que aparezca tarde que ofrecer una ficha vacía.
+    val fromPlay by produceState(false, app.key) { value = actions.fromPlay() }
     Column(
         Modifier
             .verticalScroll(rememberScrollState())
             .padding(horizontal = AlisioTokens.Outset)
             .padding(bottom = 16.dp)
     ) {
-        Header(app, usage, onAppInfo)
+        Header(app, usage)
+        QuickActions(
+            app = app,
+            fromPlay = fromPlay,
+            actions = actions,
+            // La hoja se cierra al ocultar: abierta taparía la barra de deshacer.
+            onHide = {
+                look.onHide(app, true)
+                onDismiss()
+            },
+            // Solo la desinstalación entera: la de actualizaciones necesita su título largo, en el pie.
+            onUninstall = onUninstall.takeIf { app.removal == Removal.UNINSTALL }
+        )
         if (onGrantHomeRole != null) {
             SectionLabel(stringResource(R.string.appmenu_shortcuts))
             // El secundario dice por qué se pide: sin el rol, el sistema no da accesos directos.
@@ -324,9 +370,36 @@ private fun MainStep(
             zone = zones,
             onZone = { onStep(MenuStep.ZONE) }
         )
-        // La zona de quitar, sin etiqueta y aparte: ocultar y vaciar el hueco se pueden deshacer.
+        // Lo que sale al sistema o a otra app, sin etiqueta: no cambia nada en Alisio.
+        if (fromPlay || actions.onNotifications != null) {
+            Spacer(Modifier.height(AlisioTokens.GroupGap))
+            if (fromPlay) {
+                ItemRow(
+                    title = AnnotatedString(stringResource(R.string.appmenu_share)),
+                    leadingIcon = R.drawable.ic_share,
+                    subtitle = stringResource(R.string.appmenu_share_hint),
+                    onClick = actions.onShare
+                )
+            }
+            actions.onNotifications?.let { onNotifications ->
+                ItemRow(
+                    title = AnnotatedString(stringResource(R.string.appmenu_notifications)),
+                    leadingIcon = R.drawable.ic_notifications,
+                    subtitle = stringResource(R.string.appmenu_notifications_hint),
+                    onClick = onNotifications
+                )
+            }
+        }
+        // La zona de quitar, sin etiqueta y aparte: ocultar, la pausa y vaciar el hueco se pueden deshacer.
         Spacer(Modifier.height(AlisioTokens.GroupGap))
         HideRow(app, onHide = { look.onHide(app, it) })
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.appmenu_pause)),
+            leadingIcon = R.drawable.ic_hourglass,
+            subtitle = stringResource(R.string.appmenu_pause_hint),
+            checked = actions.paused,
+            onClick = actions.onTogglePause
+        )
         if (slot != null) {
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.picker_clear)),
@@ -396,11 +469,7 @@ fun SwipeTargetSheet(
 private fun rememberOwnShortcuts(shortcuts: List<ShortcutEntry>, app: AppEntry): List<ShortcutEntry> =
     remember(shortcuts, app) {
         shortcuts
-            .filter {
-                it.app.component.packageName == app.component.packageName &&
-                    it.app.key.userSerial == app.key.userSerial
-            }
-            .distinctBy { it.key }
+            .ownedBy(app)
             .sortedBy { it.isConversation }
             .take(MENU_SHORTCUTS)
     }
@@ -417,9 +486,9 @@ private fun rememberShortcutIcons(
     return icons
 }
 
-/** Icono, nombre y uso de hoy; al final, la ficha de la app en el sistema. */
+/** Icono, nombre y uso de hoy. */
 @Composable
-private fun Header(app: AppEntry, usage: AppUsage, onAppInfo: () -> Unit) {
+private fun Header(app: AppEntry, usage: AppUsage) {
     val today by produceState<Long?>(null, app.key, usage.granted) {
         value = if (usage.granted) usage.today() else null
     }
@@ -470,12 +539,61 @@ private fun Header(app: AppEntry, usage: AppUsage, onAppInfo: () -> Unit) {
                 )
             }
         }
-        RoundIconButton(
+    }
+}
+
+/**
+ * Las acciones rápidas bajo la cabecera, para no tener que desplazarse: ficha, Play Store (solo si
+ * se instaló desde allí), ocultar (si no lo está ya) y desinstalar (si se puede).
+ */
+@Composable
+private fun QuickActions(
+    app: AppEntry,
+    fromPlay: Boolean,
+    actions: AppActions,
+    onHide: () -> Unit,
+    onUninstall: (() -> Unit)?
+) {
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        QuickAction(
             R.drawable.ic_info,
+            stringResource(R.string.appmenu_quick_info),
             stringResource(R.string.appmenu_app_info),
-            AlisioTokens.TextSecondary,
-            onAppInfo
+            actions.onAppInfo
         )
+        if (fromPlay) {
+            QuickAction(
+                R.drawable.ic_open_in_new,
+                stringResource(R.string.appmenu_play_store),
+                stringResource(R.string.appmenu_play_store_description, app.label),
+                actions.onPlayStore
+            )
+        }
+        if (!app.hidden) {
+            QuickAction(
+                R.drawable.ic_visibility_off,
+                stringResource(R.string.appmenu_quick_hide),
+                stringResource(R.string.hide_title),
+                onHide
+            )
+        }
+        if (onUninstall != null) {
+            QuickAction(
+                R.drawable.ic_delete,
+                stringResource(R.string.appmenu_uninstall),
+                stringResource(R.string.appmenu_uninstall),
+                onUninstall
+            )
+        }
+    }
+}
+
+/** Un botón redondo con su nombre debajo; TalkBack lee solo el botón, con [description]. */
+@Composable
+private fun QuickAction(@DrawableRes icon: Int, label: String, description: String, onClick: () -> Unit) {
+    Column(Modifier.width(QuickActionWidth), horizontalAlignment = Alignment.CenterHorizontally) {
+        RoundIconButton(icon, description, AlisioTokens.Text, onClick, container = AlisioTokens.Fill)
+        IconLabel(label, Modifier.clearAndSetSemantics {}, color = AlisioTokens.TextSecondary)
     }
 }
 

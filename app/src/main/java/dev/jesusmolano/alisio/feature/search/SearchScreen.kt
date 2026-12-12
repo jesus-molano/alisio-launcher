@@ -105,6 +105,7 @@ import dev.jesusmolano.alisio.core.ai.cleanTranscript
 import dev.jesusmolano.alisio.core.ai.looksLikeCommand
 import dev.jesusmolano.alisio.core.ai.offersGemini
 import dev.jesusmolano.alisio.core.ai.translateTarget
+import dev.jesusmolano.alisio.core.apps.Removal
 import dev.jesusmolano.alisio.core.calc.Calculation
 import dev.jesusmolano.alisio.core.clip.Carrier
 import dev.jesusmolano.alisio.core.clip.ClipContent
@@ -116,15 +117,19 @@ import dev.jesusmolano.alisio.core.extras.ClockCommand
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.initials
 import dev.jesusmolano.alisio.core.people.personKey
+import dev.jesusmolano.alisio.core.search.AppVerb
 import dev.jesusmolano.alisio.core.search.FallbackTarget
 import dev.jesusmolano.alisio.core.search.SearchRecents
 import dev.jesusmolano.alisio.core.search.highlightRuns
+import dev.jesusmolano.alisio.core.search.namesApp
 import dev.jesusmolano.alisio.core.search.offersFindApps
 import dev.jesusmolano.alisio.core.search.visibleOutputs
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.data.ai.GeminiReply
 import dev.jesusmolano.alisio.data.ai.GeminiRequest
 import dev.jesusmolano.alisio.data.apps.AppEntry
+import dev.jesusmolano.alisio.data.apps.ShortcutEntry
+import dev.jesusmolano.alisio.data.apps.ownedBy
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
 import dev.jesusmolano.alisio.data.contacts.Person
 import dev.jesusmolano.alisio.data.settings.Prefs
@@ -163,6 +168,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 private val CloseDrag = 64.dp
 
 private const val ROW_CHANNELS = 3
+
+// Los accesos propios que caben bajo la mejor app sin apartar la fila de Enter de la barra.
+private const val BEST_APP_SHORTCUTS = 3
 
 // Lo que tarda en empezar a salir el teclado cuando la petición ha llegado (docs/IDEAS.md §3.1).
 private const val IME_RETRY_MILLIS = 150L
@@ -285,6 +293,7 @@ fun SearchScreen(
             prefs.inlineAnswers,
             prefs.currencyRates,
             prefs.musicSearch,
+            prefs.searchAppOptions,
             numberLocale
         ) {
             QuickOptions(
@@ -294,6 +303,7 @@ fun SearchScreen(
                 answers = prefs.inlineAnswers,
                 currency = prefs.currencyRates,
                 musicSearch = prefs.musicSearch,
+                appActions = prefs.searchAppOptions,
                 numberLocale = numberLocale
             )
         }
@@ -337,6 +347,16 @@ fun SearchScreen(
         val messaging = channelsOf(person).filter { it == Channel.SMS || it == Channel.WHATSAPP_CHAT }
         return asked?.takeIf { it in messaging } ?: messaging.firstOrNull()
     }
+
+    // Los accesos del índice, para sacar los propios de la mejor app con [ownedBy], como el Interior. Una
+    // app oculta solo es la mejor con su nombre entero, así que sus accesos no la delatan. Sin
+    // conversaciones, que en la barra van con las personas.
+    val indexShortcuts =
+        remember(source) {
+            source.index
+                .mapNotNull { (it.payload as? Target.Shortcut)?.shortcut }
+                .filterNot { it.isConversation }
+        }
 
     // Apagadas en los ajustes, nadie pide fotos y todos los avatares son iniciales.
     val photos = viewModel.photos.takeIf { prefs.contactPhotos }
@@ -653,6 +673,24 @@ fun SearchScreen(
 
             is Quick.MusicSearch -> playMusicSearch(quick)
 
+            // La barra se cierra al pedirlo, como desde el Interior: si se cancela el diálogo del
+            // sistema, se vuelve al Inicio.
+            is Quick.AppAction ->
+                when (quick.verb) {
+                    AppVerb.UNINSTALL ->
+                        if (viewModel.uninstall(quick.app)) {
+                            onClose()
+                        } else {
+                            Toast.makeText(
+                                context,
+                                resources.getString(R.string.appmenu_uninstall_failed, quick.app.label),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+
+                    AppVerb.INFO -> finish(viewModel.openAppInfo(quick.app), quick.app.label)
+                }
+
             is Quick.Note -> {
                 viewModel.addNote(quick.text)
                 // La nota se ve al cerrarse la barra, bajo la hora: el aviso solo confirma que se guardó.
@@ -937,7 +975,14 @@ fun SearchScreen(
                                 }
                             }
                     }
-                    recents(state, prefs.searchRecents, photos, onOpen = ::open, onAppMenu = onAppMenu) { person ->
+                    recents(
+                        state,
+                        prefs.searchRecents,
+                        photos,
+                        onOpen = ::open,
+                        onAppMenu = onAppMenu,
+                        appOptions = prefs.searchAppOptions
+                    ) { person ->
                         PersonActions(person, ::channelsOf, whatsappIcon, ::contact)
                     }
                     if (!contactsGranted) {
@@ -1015,7 +1060,10 @@ fun SearchScreen(
                                 )
                             } else {
                                 null
-                            }
+                            },
+                        appOptions = prefs.searchAppOptions,
+                        appShortcuts = prefs.searchAppShortcuts,
+                        shortcutsOf = { app -> indexShortcuts.ownedBy(app) }
                     ) { person -> PersonActions(person, ::channelsOf, whatsappIcon, ::contact) }
                 }
             }
@@ -1201,6 +1249,7 @@ private fun LazyListScope.recents(
     photos: ContactPhotos?,
     onOpen: (Target) -> Unit,
     onAppMenu: (AppEntry) -> Unit,
+    appOptions: Boolean,
     personActions: @Composable RowScope.(Person) -> Unit
 ) {
     val apps = if (mode.showsApps) state.recents else emptyList()
@@ -1212,6 +1261,7 @@ private fun LazyListScope.recents(
             icon = app.icon,
             onLongClick = { onAppMenu(app) },
             onLongClickLabel = stringResource(R.string.dock_app_menu),
+            actions = if (appOptions) ({ AppOptionsButton(app.label) { onAppMenu(app) } }) else null,
             onClick = { onOpen(Target.App(app)) }
         )
     }
@@ -1242,9 +1292,27 @@ private fun LazyListScope.results(
     onFallback: (String) -> Unit,
     hiddenLock: Boolean,
     gemini: GeminiSlot?,
+    appOptions: Boolean,
+    appShortcuts: Boolean,
+    shortcutsOf: (AppEntry) -> List<ShortcutEntry>,
     personActions: @Composable RowScope.(Person) -> Unit
 ) {
     val quick = state.quick
+    // Los accesos propios bajo la mejor app solo si lo escrito la nombra ([namesApp]) y sin repetir
+    // los que ya salen en su sección.
+    val bestApp = (state.best?.target as? Target.App)?.app
+    val namesBest = bestApp != null && namesApp(state.query, listOf(bestApp.label, bestApp.originalLabel))
+    val bestShortcuts =
+        if (appShortcuts && bestApp != null && namesBest) {
+            val shown =
+                state.sections
+                    .flatMap { (_, results) -> results.map { it.target } }
+                    .mapNotNull { (it as? Target.Shortcut)?.shortcut?.key }
+                    .toSet()
+            shortcutsOf(bestApp).filterNot { it.key in shown }.take(BEST_APP_SHORTCUTS)
+        } else {
+            emptyList()
+        }
     if (quick != null && state.quickFirst) quickRow(quick, onQuick, onMusicIn)
     state.calculation?.let { result ->
         item(key = "calc") {
@@ -1340,67 +1408,86 @@ private fun LazyListScope.results(
             val result = results[index]
             val best = result === state.best
             val target = result.target
-            ItemRow(
-                title = highlight(target.title, result.positions),
-                icon = if (target is Target.Contact) rememberContactPhoto(target.person, photos) else target.icon,
-                avatarName = (target as? Target.Contact)?.person?.name,
-                leadingIcon =
-                    when (target) {
-                        is Target.Zones -> R.drawable.ic_zones
+            val shortcuts = if (best) bestShortcuts else emptyList()
+            // La app de la fila, también la dueña de un acceso directo: mantenerlo pulsado lleva a su
+            // Interior, donde se puede quitar de fijados.
+            val ownerApp =
+                when (target) {
+                    is Target.App -> target.app
+                    is Target.Shortcut -> target.shortcut.app
+                    else -> null
+                }
+            val rowActions: (@Composable RowScope.() -> Unit)? =
+                when {
+                    target is Target.Contact -> ({ personActions(target.person) })
 
-                        is Target.Setting -> R.drawable.ic_settings
+                    target is Target.App && appOptions -> {
+                        val app = target.app
+                        ({ AppOptionsButton(app.label) { onAppMenu(app) } })
+                    }
 
-                        // Cada sección con su dibujo, para no confundirla con un ajuste del sistema.
-                        is Target.AlisioSettings -> target.page.icon()
+                    else -> null
+                }
+            Column {
+                ItemRow(
+                    title = highlight(target.title, result.positions),
+                    icon = if (target is Target.Contact) rememberContactPhoto(target.person, photos) else target.icon,
+                    avatarName = (target as? Target.Contact)?.person?.name,
+                    leadingIcon =
+                        when (target) {
+                            is Target.Zones -> R.drawable.ic_zones
 
-                        else -> null
-                    },
-                // Con el candado, lo de una app oculta lleva el candado: abrirlo pedirá la huella.
-                titleMark =
-                    R.drawable.ic_lock.takeIf {
-                        hiddenLock &&
-                            when (target) {
-                                is Target.App -> target.app.hidden
-                                is Target.Shortcut -> target.shortcut.app.hidden
-                                else -> false
-                            }
-                    },
-                subtitle =
-                    when (target) {
-                        // Oculta: se dice, porque no sale en ningún otro sitio. Renombrada y encontrada por su
-                        // nombre de siempre: se dice ese nombre, que es lo que se ha escrito.
-                        is Target.App ->
-                            when {
-                                target.app.hidden && hiddenLock -> stringResource(R.string.search_app_locked)
+                            is Target.Setting -> R.drawable.ic_settings
 
-                                target.app.hidden -> stringResource(R.string.search_app_hidden)
+                            // Cada sección con su dibujo, para no confundirla con un ajuste del sistema.
+                            is Target.AlisioSettings -> target.page.icon()
 
-                                target.app.renamed && result.positions.isEmpty() ->
-                                    stringResource(R.string.name_original, target.app.originalLabel)
+                            else -> null
+                        },
+                    // Con el candado, lo de una app oculta lleva el candado: abrirlo pedirá la huella.
+                    titleMark = R.drawable.ic_lock.takeIf { hiddenLock && ownerApp?.hidden == true },
+                    subtitle =
+                        when (target) {
+                            // Oculta: se dice, porque no sale en ningún otro sitio. Renombrada y encontrada
+                            // por su nombre de siempre: se dice ese nombre, que es lo que se ha escrito.
+                            is Target.App ->
+                                when {
+                                    target.app.hidden && hiddenLock -> stringResource(R.string.search_app_locked)
 
-                                else -> null
-                            }
+                                    target.app.hidden -> stringResource(R.string.search_app_hidden)
 
-                        is Target.Shortcut -> target.shortcut.app.label
+                                    target.app.renamed && result.positions.isEmpty() ->
+                                        stringResource(R.string.name_original, target.app.originalLabel)
 
-                        // Su grupo ya se llama «Ajustes».
-                        is Target.Setting -> null
+                                    else -> null
+                                }
 
-                        // Una sección dice de qué ajustes es; la portada ya lo lleva en el nombre.
-                        is Target.AlisioSettings -> target.section
+                            is Target.Shortcut -> target.shortcut.app.label
 
-                        is Target.Zones -> null
+                            // Su grupo ya se llama «Ajustes».
+                            is Target.Setting -> null
 
-                        is Target.Contact -> null
-                    },
-                enterTarget = best,
-                stateDescription = enterState(best),
-                onClickLabel = stringResource(R.string.search_do_open),
-                onLongClick = (target as? Target.App)?.let { { onAppMenu(it.app) } },
-                onLongClickLabel = stringResource(R.string.dock_app_menu).takeIf { target is Target.App },
-                actions = (target as? Target.Contact)?.let { contact -> { personActions(contact.person) } },
-                onClick = { onOpen(target) }
-            )
+                            // Una sección dice de qué ajustes es; la portada ya lo lleva en el nombre.
+                            is Target.AlisioSettings -> target.section
+
+                            is Target.Zones -> null
+
+                            is Target.Contact -> null
+                        },
+                    enterTarget = best,
+                    stateDescription = enterState(best),
+                    onClickLabel = stringResource(R.string.search_do_open),
+                    onLongClick = ownerApp?.let { app -> { onAppMenu(app) } },
+                    onLongClickLabel = stringResource(R.string.dock_app_menu).takeIf { ownerApp != null },
+                    actions = rowActions,
+                    onClick = { onOpen(target) }
+                )
+                AppShortcutChips(
+                    labels = shortcuts.map { it.label },
+                    onOpen = { onOpen(Target.Shortcut(shortcuts[it])) },
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
+                )
+            }
         }
         item {
             SectionLabel(
@@ -1506,6 +1593,35 @@ private fun LazyListScope.quickRow(
 
             is Quick.MusicSearch ->
                 MusicSearchRow(quick, enter = enter, onPlay = { onQuick(quick) }, onSearchIn = { onMusicIn(quick, it) })
+
+            is Quick.AppAction -> {
+                val app = quick.app
+                val uninstall = quick.verb == AppVerb.UNINSTALL
+                ItemRow(
+                    title =
+                        AnnotatedString(
+                            stringResource(
+                                when {
+                                    !uninstall -> R.string.search_app_info
+
+                                    // De una app del sistema solo se quitan las actualizaciones, como en el Interior.
+                                    app.removal == Removal.UPDATES -> R.string.search_app_uninstall_updates
+
+                                    else -> R.string.search_app_uninstall
+                                },
+                                app.label
+                            )
+                        ),
+                    icon = app.icon,
+                    subtitle =
+                        stringResource(
+                            if (uninstall) R.string.appmenu_uninstall_hint else R.string.search_app_info_hint
+                        ),
+                    enterTarget = true,
+                    stateDescription = enterState(),
+                    onClick = { onQuick(quick) }
+                )
+            }
         }
     }
 }
@@ -1817,6 +1933,32 @@ internal fun searchHint(assistant: String?): String = if (assistant != null) {
     stringResource(R.string.search_hint, assistant)
 } else {
     stringResource(R.string.search_hint_plain)
+}
+
+/**
+ * El botón ⋮ de una fila de app: abre su Interior, lo mismo que mantenerla pulsada, pero a la vista.
+ * Sin él, desinstalar o ver la ficha desde la barra dependía de conocer el gesto.
+ */
+@Composable
+internal fun AppOptionsButton(label: String, onClick: () -> Unit) {
+    RoundIconButton(
+        icon = R.drawable.ic_more_vert,
+        description = stringResource(R.string.search_app_options, label),
+        tint = AlisioTokens.TextSecondary,
+        onClick = onClick
+    )
+}
+
+/**
+ * Los accesos propios de la mejor app, en chips bajo su fila y dentro de la misma pieza, como las
+ * herramientas de lo copiado ([ClipToolRow]). Solo texto: el icono de la app ya va en la fila.
+ */
+@Composable
+internal fun AppShortcutChips(labels: List<String>, onOpen: (Int) -> Unit, modifier: Modifier = Modifier) {
+    if (labels.isEmpty()) return
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed { index, label -> Chip(label = label, onClick = { onOpen(index) }) }
+    }
 }
 
 /**

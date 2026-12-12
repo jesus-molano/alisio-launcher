@@ -22,6 +22,7 @@ import dev.jesusmolano.alisio.core.ai.intentPrompt
 import dev.jesusmolano.alisio.core.ai.parseNanoIntent
 import dev.jesusmolano.alisio.core.ai.resolveName
 import dev.jesusmolano.alisio.core.ai.specOf
+import dev.jesusmolano.alisio.core.apps.Removal
 import dev.jesusmolano.alisio.core.calc.Calculation
 import dev.jesusmolano.alisio.core.calc.CurrencyQuery
 import dev.jesusmolano.alisio.core.calc.DatedRates
@@ -54,6 +55,7 @@ import dev.jesusmolano.alisio.core.people.parseChannelPrefix
 import dev.jesusmolano.alisio.core.people.personKey
 import dev.jesusmolano.alisio.core.people.withoutContacts
 import dev.jesusmolano.alisio.core.search.AppFacts
+import dev.jesusmolano.alisio.core.search.AppVerb
 import dev.jesusmolano.alisio.core.search.IndexItem
 import dev.jesusmolano.alisio.core.search.Usage
 import dev.jesusmolano.alisio.core.search.appCandidates
@@ -62,6 +64,8 @@ import dev.jesusmolano.alisio.core.search.fewerCandidates
 import dev.jesusmolano.alisio.core.search.findAppsPrompt
 import dev.jesusmolano.alisio.core.search.findAppsQueryKey
 import dev.jesusmolano.alisio.core.search.mostRecentKeys
+import dev.jesusmolano.alisio.core.search.namesApp
+import dev.jesusmolano.alisio.core.search.parseAppCommand
 import dev.jesusmolano.alisio.core.search.parseAppIds
 import dev.jesusmolano.alisio.core.search.recentApps
 import dev.jesusmolano.alisio.core.search.search
@@ -182,6 +186,9 @@ sealed interface Quick {
      * @param wins si se queda Enter ([musicSearchWins]): «play store» deja Enter a la app Play Store.
      */
     class MusicSearch(val query: String, val destinations: List<MusicDestination>, val wins: Boolean) : Quick
+
+    /** Desinstalar una app o abrir su ficha del sistema («desinstalar spotify», «info spotify»). */
+    class AppAction(val verb: AppVerb, val app: AppEntry) : Quick
 }
 
 /**
@@ -289,8 +296,9 @@ class SearchState(
 ) {
     /**
      * Si [quick] es lo que abre Enter: la alarma y el temporizador empiezan por su palabra, la nota
-     * por «+» y las órdenes del teléfono y las respuestas al momento son la frase entera; todas son
-     * inequívocas. La agenda decide con [agendaTakesEnter] y la búsqueda de música con su `wins`.
+     * por «+», las órdenes sobre una app por su verbo y las del teléfono y las respuestas al momento
+     * son la frase entera; todas son inequívocas. La agenda decide con [agendaTakesEnter] y la
+     * búsqueda de música con su `wins`.
      */
     val quickFirst: Boolean
         get() =
@@ -321,6 +329,8 @@ class QuickOptions(
     val answers: Boolean,
     val currency: Boolean,
     val musicSearch: Boolean,
+    // Las órdenes sobre una app («desinstalar X», «info X»), con «Acciones de app en la barra».
+    val appActions: Boolean = false,
     // El idioma de las cifras del cálculo: el de la configuración, el mismo que usan las respuestas
     // (`answerText`). Con la app y el sistema en idiomas distintos, `Locale.getDefault()` podría no serlo.
     val numberLocale: Locale = Locale.getDefault()
@@ -754,6 +764,7 @@ class SearchViewModel(
             if (calculation == null) {
                 parseClockCommand(query)?.let(Quick::Clock)
                     ?: parsePhoneCommand(query)?.takeIf { options.phone }?.let(Quick::Phone)
+                    ?: appAction(query, options, source)
                     ?: music.app.value?.takeIf { isMusicCommand(query) }?.let(Quick::Music)
                     ?: answer(query, options, currency, rates)?.let { Quick.Answer(it, query) }
                     ?: if (options.agenda) agenda(query) else null
@@ -799,6 +810,23 @@ class SearchViewModel(
             needsRates = currency != null,
             musicOffer = offer
         )
+    }
+
+    /**
+     * Lee «desinstalar spotify» o «info spotify» si la opción está encendida. Solo con una app que lo
+     * escrito nombre entera o por su principio ([namesApp]): la fila se queda Enter, y unas letras
+     * sueltas podrían señalar otra. Sin nada que quitar ([Removal.NONE]) no hay fila de desinstalar.
+     */
+    private fun appAction(query: String, options: QuickOptions, source: SearchSource): Quick.AppAction? {
+        if (!options.appActions) return null
+        val command = parseAppCommand(query) ?: return null
+        val app =
+            search(source.index, command.name, source.usage)
+                .firstNotNullOfOrNull { (it.item.payload as? Target.App)?.app }
+                ?.takeIf { namesApp(command.name, listOf(it.label, it.originalLabel)) }
+                ?: return null
+        if (command.verb == AppVerb.UNINSTALL && app.removal == Removal.NONE) return null
+        return Quick.AppAction(command.verb, app)
     }
 
     /** Lee «pon godsmack» si la opción está encendida y hay dónde ponerlo. */
@@ -895,6 +923,12 @@ class SearchViewModel(
 
     /** Da una orden al teléfono y dice cómo ha ido. */
     suspend fun runPhone(command: PhoneCommand): PhoneResult = phone.run(command)
+
+    /** Pide al sistema desinstalar [app]; lo confirma su diálogo. `false` si no se ha podido pedir. */
+    fun uninstall(app: AppEntry): Boolean = appsRepository.uninstall(app)
+
+    /** Abre la ficha de [app] en los ajustes del sistema. */
+    fun openAppInfo(app: AppEntry): Boolean = appsRepository.openDetails(app)
 
     /**
      * Al abrir la barra: la frecencia se calcula para este momento. Cada persona lleva además la

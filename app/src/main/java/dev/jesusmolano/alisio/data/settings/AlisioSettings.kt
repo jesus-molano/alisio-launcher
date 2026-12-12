@@ -100,6 +100,8 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param contactPhotos si el avatar de una persona es su foto de la agenda; apagado, o si no tiene
  *   foto, son sus iniciales.
  * @param traceRail cuándo se ve el índice de Trazo; con [TraceRail.NEVER] no hay índice.
+ * @param traceHoldMenu si en Trazo quedarse quieto sobre una app y soltar abre su Interior; apagado,
+ *   soltar siempre abre la app.
  * @param dockSlots cuántos huecos enseña el dock (0 a 8). Los que quedan fuera no se borran.
  * @param dockLabelsChoice lo elegido para los nombres del dock; `null` si nunca se eligió, y
  *   entonces [dockLabels] depende del número de huecos.
@@ -179,6 +181,10 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param searchRecents qué recientes enseña la barra con el campo vacío.
  * @param recentsSkipDock si las apps del dock no salen en esos recientes: ya están a un toque.
  * @param searchKeyboardOnOpen si la barra pide el teclado al abrirse; apagado, lo saca tocar el campo.
+ * @param searchAppOptions si la barra hace más que abrir una app: el botón ⋮ de cada fila de app, que
+ *   abre su Interior, y las órdenes «desinstalar X» e «info X».
+ * @param searchAppShortcuts si bajo la mejor app salen sus accesos propios en chips; aparte del botón
+ *   ⋮ para poder quitar uno y dejar el otro.
  * @param drawInitial si dibujar una letra en una zona vacía del Inicio abre la app o la persona más
  *   usada con esa inicial.
  * @param hideStatusBar si Alisio oculta la barra de estado; se ve un momento al deslizar desde arriba.
@@ -251,6 +257,7 @@ data class Prefs(
     val pauseSeconds: Int = DEFAULT_PAUSE_SECONDS,
     val contactPhotos: Boolean = true,
     val traceRail: TraceRail = TraceRail.ALWAYS,
+    val traceHoldMenu: Boolean = true,
     val dockSlots: Int = DEFAULT_DOCK_SLOTS,
     val dockLabelsChoice: Boolean? = null,
     val clockFormat: ClockFormat = ClockFormat.SYSTEM,
@@ -292,6 +299,8 @@ data class Prefs(
     val searchRecents: SearchRecents = SearchRecents.APPS_AND_PEOPLE,
     val recentsSkipDock: Boolean = false,
     val searchKeyboardOnOpen: Boolean = true,
+    val searchAppOptions: Boolean = true,
+    val searchAppShortcuts: Boolean = true,
     // Apagado de serie: reconocer una letra abre una app al momento, y un arco o un deslizar curvo
     // podría tomarse por letra (IDEAS §0, que no se abra nada sin querer).
     val drawInitial: Boolean = false,
@@ -501,6 +510,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         pauseSeconds = normalizePauseSeconds(stored[PAUSE_SECONDS_KEY]),
         contactPhotos = stored[CONTACT_PHOTOS] ?: true,
         traceRail = TraceRail.parse(stored[TRACE_RAIL]),
+        traceHoldMenu = stored[TRACE_HOLD_MENU] ?: true,
         dockSlots = normalizeDockSlots(stored[DOCK_SLOTS]),
         clockFormat = ClockFormat.parse(stored[CLOCK_FORMAT]),
         clockSize = ClockSize.parse(stored[CLOCK_SIZE]),
@@ -541,6 +551,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         searchRecents = SearchRecents.parse(stored[SEARCH_RECENTS]),
         recentsSkipDock = stored[RECENTS_SKIP_DOCK] ?: false,
         searchKeyboardOnOpen = stored[SEARCH_KEYBOARD_ON_OPEN] ?: true,
+        searchAppOptions = stored[SEARCH_APP_OPTIONS] ?: true,
+        searchAppShortcuts = stored[SEARCH_APP_SHORTCUTS] ?: true,
         drawInitial = stored[DRAW_INITIAL] ?: false,
         liveIcons = stored[LIVE_ICONS] ?: false,
         hideStatusBar = stored[HIDE_STATUS_BAR] ?: false,
@@ -664,6 +676,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     fun setFont(font: FontChoice) = write { it[FONT] = font.id }
 
     fun setTraceRail(rail: TraceRail) = write { it[TRACE_RAIL] = rail.id }
+
+    fun setTraceHoldMenu(on: Boolean) = write { it[TRACE_HOLD_MENU] = on }
 
     /** Vuelve a poner la pausa a una app, al deshacer haberla quitado. */
     fun addPauseFor(packageName: String) = write {
@@ -853,6 +867,10 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     fun toggleRecentsSkipDock() = write { it[RECENTS_SKIP_DOCK] = !(it[RECENTS_SKIP_DOCK] ?: false) }
 
     fun toggleSearchKeyboardOnOpen() = write { it[SEARCH_KEYBOARD_ON_OPEN] = !(it[SEARCH_KEYBOARD_ON_OPEN] ?: true) }
+
+    fun toggleSearchAppOptions() = write { it[SEARCH_APP_OPTIONS] = !(it[SEARCH_APP_OPTIONS] ?: true) }
+
+    fun toggleSearchAppShortcuts() = write { it[SEARCH_APP_SHORTCUTS] = !(it[SEARCH_APP_SHORTCUTS] ?: true) }
 
     // Sin guardar vale apagado, como al leerlo: con «?: true» el primer toque no la encendía.
     fun toggleDrawInitial() = write { it[DRAW_INITIAL] = !(it[DRAW_INITIAL] ?: false) }
@@ -1108,6 +1126,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val PAUSE_SECONDS_KEY = whole("pause_seconds")
         val CONTACT_PHOTOS = bool("contact_photos")
         val TRACE_RAIL = text("trace_rail")
+        val TRACE_HOLD_MENU = bool("trace_hold_menu")
         val ONBOARDING_SKIPPED = bool("onboarding_skipped")
         val WELCOME_DONE = bool("welcome_done")
 
@@ -1156,6 +1175,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val SEARCH_RECENTS = text("search_recents")
         val RECENTS_SKIP_DOCK = bool("recents_skip_dock")
         val SEARCH_KEYBOARD_ON_OPEN = bool("search_keyboard_on_open")
+        val SEARCH_APP_OPTIONS = bool("search_app_options")
+        val SEARCH_APP_SHORTCUTS = bool("search_app_shortcuts")
         val DRAW_INITIAL = bool("draw_initial")
         val LIVE_ICONS = bool("live_icons")
         val HIDE_STATUS_BAR = bool("hide_status_bar")

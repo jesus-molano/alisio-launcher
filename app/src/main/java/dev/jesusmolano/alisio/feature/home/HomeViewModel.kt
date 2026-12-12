@@ -1682,6 +1682,23 @@ class HomeViewModel(
 
     fun uninstall(app: AppEntry): Boolean = appsRepository.uninstall(app)
 
+    suspend fun installedFromPlay(app: AppEntry): Boolean = appsRepository.installedFromPlay(app)
+
+    fun ownProfile(app: AppEntry): Boolean = appsRepository.ownProfile(app)
+
+    fun openNotificationSettings(app: AppEntry): Boolean = appsRepository.openNotificationSettings(app)
+
+    fun shareStoreLink(app: AppEntry, title: String): Boolean = appsRepository.shareStoreLink(app, title)
+
+    /**
+     * Pone o quita la pausa antes de abrir de la app, que va por paquete. Devuelve cómo deshacerlo.
+     */
+    fun togglePause(app: AppEntry): () -> Unit {
+        val packageName = app.component.packageName
+        settings.togglePauseFor(packageName)
+        return { settings.togglePauseFor(packageName) }
+    }
+
     /**
      * Quita un acceso fijado a Alisio. Devuelve cómo deshacerlo: volver a fijarlo, que el sistema
      * solo admite mientras la app lo siga publicando.

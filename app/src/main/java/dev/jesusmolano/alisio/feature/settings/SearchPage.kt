@@ -39,6 +39,8 @@ import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
+import dev.jesusmolano.alisio.feature.search.AppOptionsButton
+import dev.jesusmolano.alisio.feature.search.AppShortcutChips
 import dev.jesusmolano.alisio.feature.search.appLabel
 import dev.jesusmolano.alisio.feature.search.webSearchApps
 import dev.jesusmolano.alisio.ui.components.AppPickerSheet
@@ -193,6 +195,7 @@ internal fun SearchPage(
     }
 
     SettingsGroup(stringResource(R.string.settings_section_commands)) {
+        AppOptionsOption(context)
         PhoneCommandsOption(context)
         AgendaOption(context)
         MusicSearchOption(context)
@@ -519,6 +522,66 @@ private fun ContactPhotoChoices(photos: Boolean, enabled: Boolean, contacts: Con
         ) { Avatar(name, PhotoPreviewSize) }
     }
 }
+
+/**
+ * Acciones de app en la barra: el botón ⋮ con las órdenes sobre una app, y aparte los accesos propios
+ * bajo la mejor app. El ejemplo es la mejor app tal como sale con lo elegido. Usa una app de verdad
+ * (Chrome si está, si no la primera) para enseñar su icono; sin ninguna no hay fila que enseñar.
+ */
+@Composable
+private fun AppOptionsOption(context: SettingsContext) {
+    val prefs = context.prefs
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_search_app_options)),
+        leadingIcon = R.drawable.ic_more_vert,
+        subtitle = stringResource(R.string.settings_search_app_options_hint),
+        subtitleLines = Int.MAX_VALUE,
+        checked = prefs.searchAppOptions,
+        onClick = { context.settings.toggleSearchAppOptions() }
+    )
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_search_app_shortcuts)),
+        leadingIcon = R.drawable.ic_open_in_new,
+        subtitle = stringResource(R.string.settings_search_app_shortcuts_hint),
+        subtitleLines = Int.MAX_VALUE,
+        checked = prefs.searchAppShortcuts,
+        onClick = { context.settings.toggleSearchAppShortcuts() }
+    )
+    val sample =
+        remember(context.apps) {
+            context.apps.firstOrNull { it.component.packageName == SAMPLE_PACKAGE } ?: context.apps.firstOrNull()
+        }
+    if (sample != null) {
+        // Los chips de ejemplo son accesos de Chrome: bajo otra app enseñarían algo que nunca sale.
+        val chips = prefs.searchAppShortcuts && sample.component.packageName == SAMPLE_PACKAGE
+        SettingsExample(description = stringResource(R.string.settings_search_app_options_preview)) {
+            Column {
+                ItemRow(
+                    title = AnnotatedString(sample.label),
+                    icon = sample.icon,
+                    enterTarget = true,
+                    actions =
+                        if (prefs.searchAppOptions) ({ AppOptionsButton(sample.label) {} }) else null,
+                    onClick = {}
+                )
+                if (chips) {
+                    AppShortcutChips(
+                        labels =
+                            listOf(
+                                stringResource(R.string.settings_search_app_options_sample_tab),
+                                stringResource(R.string.settings_search_app_options_sample_incognito)
+                            ),
+                        onOpen = {},
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+// La app del ejemplo de las acciones de app: sus accesos son los que enseñan los chips.
+private const val SAMPLE_PACKAGE = "com.android.chrome"
 
 /**
  * El ejemplo de lo que la barra ofrece al copiar algo: tres filas tal como salen en ella (un enlace,

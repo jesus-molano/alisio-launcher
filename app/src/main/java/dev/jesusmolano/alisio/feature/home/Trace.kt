@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -126,14 +127,19 @@ private class PxOf(private val density: Density) {
     fun of(dp: Dp): Float = with(density) { dp.toPx() }
 }
 
-/** Un trazo en curso: la franja abierta, la letra, el dedo, su rejilla y la app bajo el dedo. */
+/**
+ * Un trazo en curso: la franja abierta, la letra, el dedo, su rejilla y la app bajo el dedo.
+ * [held]: el dedo se ha quedado quieto sobre esa app el tiempo de una pulsación larga; al soltar se
+ * abre su Interior en vez de la app.
+ */
 private data class TraceState(
     val band: TraceBand,
     val letter: Int,
     val fingerY: Float,
     val grid: TraceGrid,
     val locked: Boolean,
-    val selected: Int?
+    val selected: Int?,
+    val held: Boolean = false
 )
 
 /**
@@ -141,7 +147,9 @@ private data class TraceState(
  * apps y soltar encima de una la abre, todo en un gesto. Al tocar, las letras se abren desde el
  * dedo y ocupan toda la altura libre (el Inicio se oculta), así que hasta las del extremo quedan
  * separadas y cerca. Soltar sobre el índice, sobre un hueco o lejos de la rejilla cancela; volver
- * al borde suelta la app elegida y deja elegir otra letra.
+ * al borde suelta la app elegida y deja elegir otra letra. Quedarse quieto sobre una app lo que dura
+ * una pulsación larga la marca (vibra) y, al soltar, abre su Interior con [onMenu] en vez de la app.
+ * Moverse más que el umbral de toque dentro de la celda vuelve a empezar esa espera.
  *
  * Ocupa todo el [BoxScope] para poder tapar lo que hay debajo mientras dura el trazo.
  *
@@ -149,6 +157,7 @@ private data class TraceState(
  * @param railTop dónde puede empezar el índice en reposo, medido desde arriba.
  * @param railBottom dónde acaba el índice en reposo, medido desde abajo (el pie del Inicio).
  * @param railTopLimit hasta dónde puede subir si sus letras no caben entre [railTop] y el pie.
+ * @param onMenu abre el Interior de una app; `null` si desde aquí solo se abren.
  * @param onOpenZones en el Inicio, el camino de TalkBack a todas las apps; `null` dentro de Zonas.
  * @param pressedFingers cuántos dedos hay en toda la pantalla de quien lo contiene; Trazo solo ve los
  *   que caen sobre él, y un segundo dedo fuera del índice es un pellizco, no un trazo.
@@ -165,6 +174,7 @@ fun BoxScope.Trace(
     railBottom: Dp,
     onLaunch: (AppEntry) -> Unit,
     railTopLimit: Dp = railTop,
+    onMenu: ((AppEntry) -> Unit)? = null,
     onOpenZones: (() -> Unit)? = null,
     pressedFingers: () -> Int = { 0 },
     onTracing: (Boolean) -> Unit = {},
@@ -176,6 +186,7 @@ fun BoxScope.Trace(
     // Como el Inicio (HomeScreen): el índice no se mueve cuando la barra de estado se oculta o vuelve.
     val insets = WindowInsets.systemBarsIgnoringVisibility
     val launch by rememberUpdatedState(onLaunch)
+    val menu by rememberUpdatedState(onMenu)
     // Si la lista de apps cambia a mitad de un trazo, el trazo se descarta: sus índices ya no valen.
     var trace by remember(sections) { mutableStateOf<TraceState?>(null) }
     // El último trazo sigue pintado mientras se desvanece, aunque ya haya acabado.
@@ -300,7 +311,17 @@ fun BoxScope.Trace(
 
                         var current = TraceState(band, anchor, startY, gridFor(anchor), locked = false, selected = null)
                         var selectedAt = 0L
+                        // Desde cuándo y desde dónde está quieto el dedo sobre la app elegida. La
+                        // pulsación larga mide esto y no la entrada en la celda: quien se mueve dentro
+                        // de ella mientras duda no está «manteniendo» y soltar debe abrir la app.
+                        var holdAt = 0L
+                        var holdFrom = Offset.Zero
+                        // Hora del último evento: con el dedo quieto no llegan más y la espera de la
+                        // pulsación larga se mide desde aquí.
+                        var lastAt = down.uptimeMillis
+                        val holdMillis = viewConfiguration.longPressTimeoutMillis
                         var open = false
+                        var released = false
                         publish(current)
                         // La primera vibración llega cuando el dedo se mueve o cambia de letra, no al
                         // apoyarlo: un toque suelto en el borde no ha decidido aún nada.
@@ -313,13 +334,31 @@ fun BoxScope.Trace(
                         var fled = false
                         try {
                             while (true) {
-                                val event = awaitPointerEvent()
+                                // Con una app elegida y sin marcar, se espera al siguiente evento solo
+                                // hasta cumplir la pulsación larga: el dedo quieto no manda ninguno.
+                                val waitHold =
+                                    menu != null && current.locked && current.selected != null && !current.held
+                                val event =
+                                    if (waitHold) {
+                                        val left = (holdAt + holdMillis - lastAt).coerceAtLeast(0L)
+                                        withTimeoutOrNull(left) { awaitPointerEvent() }
+                                    } else {
+                                        awaitPointerEvent()
+                                    }
+                                if (event == null) {
+                                    AlisioHaptics.hold(view)
+                                    current = current.copy(held = true)
+                                    publish(current)
+                                    continue
+                                }
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                lastAt = change.uptimeMillis
                                 // Un segundo dedo (pellizco), aunque caiga fuera del índice, o alguien
                                 // que se queda el gesto: el trazo se cancela sin abrir nada.
                                 val fingers = maxOf(event.changes.count { it.pressed }, pressedFingers())
                                 if (fingers > 1 || change.isConsumed) break
                                 if (!change.pressed) {
+                                    released = true
                                     open = current.locked && current.selected != null &&
                                         change.uptimeMillis - selectedAt >= ARM_MILLIS
                                     break
@@ -348,7 +387,8 @@ fun BoxScope.Trace(
                                                 fingerY = y,
                                                 grid = if (letter != current.letter) gridFor(letter) else current.grid,
                                                 locked = false,
-                                                selected = null
+                                                selected = null,
+                                                held = false
                                             )
                                         }
 
@@ -360,9 +400,25 @@ fun BoxScope.Trace(
                                             val selected = current.grid.indexAt(x, y, current.selected)
                                             if (selected != current.selected) {
                                                 selectedAt = change.uptimeMillis
+                                                holdAt = change.uptimeMillis
+                                                holdFrom = change.position
                                                 if (selected != null && felt) AlisioHaptics.step(view)
+                                            } else if (
+                                                !current.held && (change.position - holdFrom).getDistance() > slop
+                                            ) {
+                                                // Se ha movido dentro de la misma celda: la espera vuelve a
+                                                // empezar desde aquí. Ya marcada, moverse no la desmarca.
+                                                holdAt = change.uptimeMillis
+                                                holdFrom = change.position
                                             }
-                                            current.copy(fingerY = y, locked = true, selected = selected)
+                                            // Pasar a otra app quita la marca: la pulsación larga
+                                            // vuelve a contar desde cero sobre la nueva.
+                                            current.copy(
+                                                fingerY = y,
+                                                locked = true,
+                                                selected = selected,
+                                                held = current.held && selected == current.selected
+                                            )
                                         }
                                     }
                                 // Lo horizontal solo cuenta pasado el plazo de isEdgeFling: un «atrás»
@@ -392,10 +448,18 @@ fun BoxScope.Trace(
                             } while (event.changes.any { it.pressed })
                             return@awaitEachGesture
                         }
-                        val selected = current.selected
-                        if (open && selected != null) {
-                            AlisioHaptics.done(view)
-                            sections.getOrNull(current.letter)?.items?.getOrNull(selected)?.let(launch)
+                        val app = current.selected?.let { sections.getOrNull(current.letter)?.items?.getOrNull(it) }
+                        val openMenu = menu
+                        when {
+                            app == null -> Unit
+
+                            // La vibración de la marca ya avisó: la hoja sale sin otra.
+                            released && current.held && openMenu != null -> openMenu(app)
+
+                            open -> {
+                                AlisioHaptics.done(view)
+                                launch(app)
+                            }
                         }
                     }
                 }
@@ -537,14 +601,22 @@ private fun TraceOverlay(trace: TraceState, section: AppSection<AppEntry>, railL
         ) {
             Text(text = section.letter, style = AlisioTokens.Numeral, color = AlisioTokens.Accent)
             // Solo la pista mientras no hay app elegida: su nombre ya va bajo su icono, marcado. El
-            // renglón sigue ocupando su sitio para que la letra no baje al elegir.
+            // renglón sigue ocupando su sitio para que la letra no baje al elegir. Con la app marcada
+            // por la pulsación larga vuelve a salir: soltar ya no la abre, y eso hay que decirlo.
             Text(
-                text = stringResource(if (trace.locked) R.string.trace_hint_cancel else R.string.trace_hint_slide),
+                text =
+                    stringResource(
+                        when {
+                            trace.held -> R.string.trace_hint_options
+                            trace.locked -> R.string.trace_hint_cancel
+                            else -> R.string.trace_hint_slide
+                        }
+                    ),
                 style = MaterialTheme.typography.titleMedium,
                 color = AlisioTokens.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.alpha(if (selectedApp != null) 0f else 1f)
+                modifier = Modifier.alpha(if (selectedApp != null && !trace.held) 0f else 1f)
             )
         }
         // Cada letra trae su rejilla nueva, que entra subiendo un poco; la de antes desaparece sin más.

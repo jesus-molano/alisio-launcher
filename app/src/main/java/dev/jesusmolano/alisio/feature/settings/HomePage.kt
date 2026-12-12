@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +25,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
@@ -46,6 +50,7 @@ import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
+import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
@@ -289,6 +294,49 @@ internal fun GesturesPage(context: SettingsContext) {
 
     SettingsGroup(stringResource(R.string.settings_trace)) {
         TraceChoices(context)
+        TraceHoldChoices(context)
+    }
+}
+
+/**
+ * Qué hace Trazo al quedarse quieto sobre una app y soltar: dos teselas con una app real; la de
+ * opciones lleva la pista que sale en el trazo, la otra solo la app, que es lo que se abre.
+ */
+@Composable
+private fun TraceHoldChoices(context: SettingsContext) {
+    val sample = remember(context.apps) { context.apps.firstOrNull { !it.hidden } }
+    SubLabel(stringResource(R.string.settings_trace_hold))
+    ChoiceRow(2) { tile ->
+        listOf(true, false).forEach { menu ->
+            PreviewChoice(
+                label =
+                    stringResource(
+                        if (menu) R.string.settings_trace_hold_menu else R.string.settings_trace_hold_open
+                    ),
+                selected = context.prefs.traceHoldMenu == menu,
+                onClick = { context.settings.setTraceHoldMenu(menu) },
+                modifier = tile,
+                backdrop = Modifier.exampleHomeBackdrop(context.prefs.wallpaperDim)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(TraceSampleGap)
+                ) {
+                    sample?.let { AppIcon(it.icon, TraceSampleIcon) }
+                    if (menu) {
+                        Text(
+                            text = stringResource(R.string.trace_hint_options),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AlisioTokens.TextSecondary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

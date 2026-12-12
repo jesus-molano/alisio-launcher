@@ -68,6 +68,7 @@ import dev.jesusmolano.alisio.data.lock.UnlockRequest
 import dev.jesusmolano.alisio.data.pause.PendingLaunch
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.data.usage.AppToday
+import dev.jesusmolano.alisio.feature.home.AppMenuRequest
 import dev.jesusmolano.alisio.feature.home.HomeScreen
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.SystemCancel
@@ -555,7 +556,7 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                     // App cuyo Interior piden la barra o Zonas; lo abre el Inicio, que es quien tiene esa hoja.
-                    var menuRequest by remember { mutableStateOf<String?>(null) }
+                    var menuRequest by remember { mutableStateOf<AppMenuRequest?>(null) }
                     // La bienvenida sale una vez, también a quien ya tenía Alisio de inicio, y vuelve desde
                     // los ajustes. Acabarla cuenta como el «Ahora no» de antes.
                     if (prefs.welcomeDone) {
@@ -615,7 +616,8 @@ class MainActivity : ComponentActivity() {
                                         onClose = { zonesOpen = false },
                                         // Zonas sigue debajo: atrás desde los ajustes vuelve a ella.
                                         onOpenSettings = { openSettings() },
-                                        onAppMenu = { menuRequest = it.key.toString() },
+                                        onAppMenu = { menuRequest = AppMenuRequest(it.key.toString()) },
+                                        onMoveApp = { menuRequest = AppMenuRequest(it.key.toString(), toZone = true) },
                                         hiddenIslands = if (calm) nightHidden(prefs) else emptySet()
                                     )
                                 }
@@ -632,7 +634,7 @@ class MainActivity : ComponentActivity() {
                                             viewModel = searchViewModel,
                                             onAskContacts = ::askContacts,
                                             onClose = { searchOpen = false },
-                                            onAppMenu = { menuRequest = it.key.toString() },
+                                            onAppMenu = { menuRequest = AppMenuRequest(it.key.toString()) },
                                             prefs = prefs,
                                             fromClip = searchFromClip,
                                             clipTask = searchClipTask,

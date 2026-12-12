@@ -179,6 +179,7 @@ import dev.jesusmolano.alisio.data.home.SwipeTarget
 import dev.jesusmolano.alisio.data.media.LiveNow
 import dev.jesusmolano.alisio.data.media.PendingMessage
 import dev.jesusmolano.alisio.data.settings.Prefs
+import dev.jesusmolano.alisio.feature.appmenu.AppActions
 import dev.jesusmolano.alisio.feature.appmenu.AppMenuSheet
 import dev.jesusmolano.alisio.feature.appmenu.AppUsage
 import dev.jesusmolano.alisio.feature.appmenu.DockPlacement
@@ -194,6 +195,7 @@ import dev.jesusmolano.alisio.feature.search.clipboardTextKey
 import dev.jesusmolano.alisio.feature.search.insertEvent
 import dev.jesusmolano.alisio.feature.search.openCalendar
 import dev.jesusmolano.alisio.feature.search.openClip
+import dev.jesusmolano.alisio.feature.search.openPlayStoreApp
 import dev.jesusmolano.alisio.feature.search.openRoute
 import dev.jesusmolano.alisio.feature.search.searchHint
 import dev.jesusmolano.alisio.feature.search.setAlarm
@@ -274,8 +276,18 @@ private const val TAG = "HomeScreen"
 private const val STACK_COLUMNS = 4
 private val StackCellWidth = DockIconSize + 24.dp
 
-/** La app cuyo Interior se abre: [slot] es su hueco del dock, o `null` si es una app de una pila. */
-private class MenuTarget(val key: String, val slot: Int?)
+/**
+ * La app cuyo Interior se abre: [slot] es su hueco del dock, o `null` si no sale del dock (una pila,
+ * Trazo, Zonas o la barra). Con [startAtZone], la hoja empieza en el paso de elegir isla.
+ */
+private class MenuTarget(val key: String, val slot: Int?, val startAtZone: Boolean = false)
+
+/**
+ * Interior de app que pide otra pantalla (la barra o Zonas) y abre el Inicio, que tiene la hoja.
+ *
+ * @param toZone empieza en el paso de elegir isla, para la acción «Mover a otra isla» de Zonas.
+ */
+data class AppMenuRequest(val key: String, val toZone: Boolean = false)
 
 /**
  * Inicio de §6: reloj y fecha arriba; abajo, el dock y la píldora de la barra. Cada hueco del dock
@@ -290,8 +302,8 @@ private class MenuTarget(val key: String, val slot: Int?)
  * @param onShowNotifications baja las notificaciones; `null` en los mismos casos.
  * @param zones de dónde sale en qué isla está cada app, para «Mover a otra isla» del Interior de app.
  * @param homePresses sube cada vez que se pulsa «inicio» estando ya en Alisio; cierra las hojas abiertas.
- * @param menuRequest clave de una app cuyo Interior pide abrir otra pantalla (la barra o Zonas, al
- *   mantener una app); [onMenuRequestTaken] avisa de que ya se ha atendido.
+ * @param menuRequest app cuyo Interior pide abrir otra pantalla (la barra o Zonas, al mantener una
+ *   app); [onMenuRequestTaken] avisa de que ya se ha atendido.
  * @param searchOpen con la barra encima, Trazo se retira: su índice seguiría recibiendo toques y
  *   quitándole al sistema el gesto atrás del borde derecho.
  * @param onOpenSceneSettings abre los ajustes de Alisio en Escenas, desde la hoja de una escena.
@@ -312,7 +324,7 @@ fun HomeScreen(
     onLockScreen: (() -> Unit)?,
     onShowNotifications: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    menuRequest: String? = null,
+    menuRequest: AppMenuRequest? = null,
     onMenuRequestTaken: () -> Unit = {},
     onOpenSceneSettings: () -> Unit = {},
     onOpenClip: (GeminiTask?) -> Unit = { onOpenSearch() }
@@ -501,7 +513,7 @@ fun HomeScreen(
     // datos y sus acciones, como el de una app de una pila.
     LaunchedEffect(menuRequest) {
         if (menuRequest != null) {
-            appMenu = MenuTarget(menuRequest, slot = null)
+            appMenu = MenuTarget(menuRequest.key, slot = null, startAtZone = menuRequest.toZone)
             onMenuRequestTaken()
         }
     }
@@ -1390,6 +1402,13 @@ fun HomeScreen(
                     // El índice en reposo acaba donde empieza el pie; durante el trazo baja sobre él.
                     railBottom = footerHeight + AlisioTokens.PlateGap,
                     onLaunch = ::launch,
+                    // Sin la opción, Trazo no marca la app al quedarse quieto: soltar siempre la abre.
+                    onMenu =
+                        if (prefs.traceHoldMenu) {
+                            { app: AppEntry -> appMenu = MenuTarget(app.key.toString(), slot = null) }
+                        } else {
+                            null
+                        },
                     onOpenZones = onOpenZones,
                     pressedFingers = { fingers.pressed },
                     onTracing = {
@@ -1640,10 +1659,43 @@ fun HomeScreen(
                     undo.show(resources.getString(R.string.undo_unpinned, shortcut.label), restore)
                 },
                 onSetTarget = { viewModel.setSwipeTarget(app, it) },
-                onAppInfo = {
-                    appMenu = null
-                    viewModel.openAppInfo(app)
-                },
+                actions =
+                    AppActions(
+                        fromPlay = { viewModel.installedFromPlay(app) },
+                        onAppInfo = {
+                            appMenu = null
+                            viewModel.openAppInfo(app)
+                        },
+                        onPlayStore = {
+                            appMenu = null
+                            context.openPlayStoreApp(app.component.packageName)
+                        },
+                        onShare = {
+                            appMenu = null
+                            viewModel.shareStoreLink(app, resources.getString(R.string.appmenu_share_title, app.label))
+                        },
+                        onNotifications =
+                            if (viewModel.ownProfile(app)) {
+                                {
+                                    appMenu = null
+                                    viewModel.openNotificationSettings(app)
+                                }
+                            } else {
+                                null
+                            },
+                        paused = app.component.packageName in prefs.pausedApps,
+                        // Quitarla avisa con deshacer, como en Ajustes → Pausa; ponerla se ve en el interruptor.
+                        onTogglePause = {
+                            val wasPaused = app.component.packageName in prefs.pausedApps
+                            val restore = viewModel.togglePause(app)
+                            if (wasPaused) {
+                                undo.show(
+                                    resources.getString(R.string.undo_pause_removed, app.label),
+                                    restore
+                                )
+                            }
+                        }
+                    ),
                 // La hoja se cierra al pedirlo: si se cancela el diálogo, se vuelve al Inicio.
                 onUninstall =
                     if (app.removal != Removal.NONE) {
@@ -1660,7 +1712,8 @@ fun HomeScreen(
                     } else {
                         null
                     },
-                onDismiss = { appMenu = null }
+                onDismiss = { appMenu = null },
+                startAtZone = menu.startAtZone
             )
         }
     }

@@ -7,6 +7,7 @@
     <string name="trace_open_zones">Open Zones</string>
     <string name="trace_hint_slide">Release on an app</string>
     <string name="trace_hint_cancel">Release to cancel</string>
+    <string name="trace_hint_options">Release for options</string>
     <string name="settings_trace">Letter index</string>
     <string name="settings_trace_always">Always</string>
     <string name="settings_trace_edge">On touch</string>
@@ -79,6 +80,32 @@
     <string name="appmenu_uninstall_updates">Uninstall updates</string>
     <string name="appmenu_uninstall_hint">Your phone will ask you to confirm</string>
     <string name="appmenu_uninstall_failed">Couldn\'t uninstall %1$s</string>
+    <string name="appmenu_quick_info">Info</string>
+    <string name="appmenu_quick_hide">Hide</string>
+    <string name="appmenu_play_store">Play Store</string>
+    <string name="appmenu_play_store_description">View %1$s in Play Store</string>
+    <string name="appmenu_share">Share</string>
+    <string name="appmenu_share_hint">Its Play Store link</string>
+    <string name="appmenu_share_title">Share %1$s</string>
+    <string name="appmenu_notifications">Notifications</string>
+    <string name="appmenu_notifications_hint">In your phone settings</string>
+    <string name="appmenu_pause">Pause before opening</string>
+    <string name="appmenu_pause_hint">Only when opened from Alisio</string>
+    <string name="search_app_options">Options for %1$s</string>
+    <string name="search_app_uninstall">Uninstall %1$s</string>
+    <string name="search_app_uninstall_updates">Uninstall %1$s updates</string>
+    <string name="search_app_info">%1$s app info</string>
+    <string name="search_app_info_hint">Opens in your phone\'s settings</string>
+    <string name="settings_search_app_options">App actions in the bar</string>
+    <string name="settings_search_app_options_hint">Each app gets a ⋮ button with its options, and you can type “uninstall Spotify” or “info Spotify”</string>
+    <string name="settings_trace_hold">Holding still on an app, then lifting</string>
+    <string name="settings_trace_hold_menu">Show options</string>
+    <string name="settings_trace_hold_open">Open the app</string>
+    <string name="settings_search_app_shortcuts">Shortcuts of the best match</string>
+    <string name="settings_search_app_shortcuts_hint">When you type the name of an app, up to three of its shortcuts show below it</string>
+    <string name="settings_search_app_options_preview">An app in the bar as it shows with these options</string>
+    <string name="settings_search_app_options_sample_tab">New tab</string>
+    <string name="settings_search_app_options_sample_incognito">New Incognito tab</string>
     <string name="appmenu_in_dock">In the dock</string>
     <string name="appmenu_home_role_hint">To see its shortcuts</string>
     <string name="appmenu_dock_move">Move</string>
@@ -436,7 +463,7 @@
     <string name="setting_about">About phone</string>
 
     <string name="zones_title">Zones</string>
-    <string name="zones_hint">Hold an app to move it</string>
+    <string name="zones_hint">Hold an app to move it or see its options</string>
     <string name="zone_daily">Daily</string>
     <string name="zone_dev" translatable="false">Dev</string>
     <string name="zone_system">System</string>

@@ -194,6 +194,8 @@ private class Geometry {
  * @param onClose vuelve al Inicio; atrás e «inicio» los atiende quien muestra la pantalla.
  * @param onAppMenu abre el Interior de una app. La hoja la pinta el Inicio, que tiene sus datos y
  *   el dock donde ponerla.
+ * @param onMoveApp abre ese Interior ya en el paso de elegir isla: es el camino de TalkBack, que no
+ *   puede arrastrar.
  * @param hiddenIslands las islas que la escena Noche oculta. Ocultar no es bloquear: sus apps siguen
  *   en la barra y en Trazo, y Diario, Sistema y Resto nunca se ocultan (`hideableAtNight`).
  */
@@ -205,6 +207,7 @@ fun ZonesScreen(
     onClose: () -> Unit,
     onOpenSettings: () -> Unit,
     onAppMenu: (AppEntry) -> Unit,
+    onMoveApp: (AppEntry) -> Unit,
     modifier: Modifier = Modifier,
     hiddenIslands: Set<ZoneId> = emptySet()
 ) {
@@ -404,6 +407,7 @@ fun ZonesScreen(
                             geometry = geometry,
                             onLaunch = ::launch,
                             onMenu = onAppMenu,
+                            onMove = onMoveApp,
                             onEdit = { id, name -> editing = ZoneEdit.Existing(id, name) },
                             modifier = Modifier.weight(span.toFloat()).fillMaxHeight()
                         )
@@ -440,7 +444,8 @@ fun ZonesScreen(
                                 drag = dragging,
                                 geometry = geometry,
                                 onLaunch = ::launch,
-                                onMenu = onAppMenu
+                                onMenu = onAppMenu,
+                                onMove = onMoveApp
                             )
                         }
                     }
@@ -480,6 +485,7 @@ fun ZonesScreen(
                 railBottom = railBottom,
                 railTopLimit = railTop,
                 onLaunch = ::launch,
+                onMenu = onAppMenu.takeIf { prefs.traceHoldMenu },
                 onTracing = { tracing = it }
             )
         } else if (dragging != null) {
@@ -592,6 +598,7 @@ private fun Island(
     geometry: Geometry,
     onLaunch: (AppEntry) -> Unit,
     onMenu: (AppEntry) -> Unit,
+    onMove: (AppEntry) -> Unit,
     onEdit: (Long, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -625,7 +632,7 @@ private fun Island(
             EmptyIsland()
         } else {
             zone.apps.chunked(span).forEach { rowApps ->
-                CellRow { Cells(rowApps, span, zone.id, showLabels, drag, geometry, onLaunch, onMenu) }
+                CellRow { Cells(rowApps, span, zone.id, showLabels, drag, geometry, onLaunch, onMenu, onMove) }
             }
         }
     }
@@ -729,7 +736,8 @@ private fun RowScope.Cells(
     drag: DragState?,
     geometry: Geometry,
     onLaunch: (AppEntry) -> Unit,
-    onMenu: (AppEntry) -> Unit
+    onMenu: (AppEntry) -> Unit,
+    onMove: (AppEntry) -> Unit
 ) {
     apps.forEach { app ->
         AppCell(
@@ -740,6 +748,7 @@ private fun RowScope.Cells(
             geometry = geometry,
             onClick = { onLaunch(app) },
             onMenu = { onMenu(app) },
+            onMove = { onMove(app) },
             modifier = Modifier.width(CellWidth)
         )
     }
@@ -748,7 +757,8 @@ private fun RowScope.Cells(
 
 /**
  * Una app de una isla. El toque la abre; cogerla lo detecta la pantalla, que sabe dónde está cada
- * icono por [geometry]. Con TalkBack no hay arrastre: la acción «Mover a otra isla» abre su Interior.
+ * icono por [geometry]. Con TalkBack no hay arrastre ni pulsación larga: la acción «Mover a otra isla»
+ * abre su Interior en el paso de elegir isla ([onMove]) y «Opciones de X», el Interior entero ([onMenu]).
  */
 @Composable
 private fun AppCell(
@@ -759,6 +769,7 @@ private fun AppCell(
     geometry: Geometry,
     onClick: () -> Unit,
     onMenu: () -> Unit,
+    onMove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val key = app.key.toString()
@@ -767,6 +778,7 @@ private fun AppCell(
     // borra su sitio quien sigue siendo su dueño.
     DisposableEffect(key) { onDispose { if (geometry.cells[key]?.owner === owner) geometry.cells.remove(key) } }
     val moveLabel = stringResource(R.string.appmenu_move)
+    val optionsLabel = stringResource(R.string.search_app_options, app.label)
     Column(
         modifier =
             modifier
@@ -787,6 +799,10 @@ private fun AppCell(
                     customActions =
                         listOf(
                             CustomAccessibilityAction(moveLabel) {
+                                onMove()
+                                true
+                            },
+                            CustomAccessibilityAction(optionsLabel) {
                                 onMenu()
                                 true
                             }
