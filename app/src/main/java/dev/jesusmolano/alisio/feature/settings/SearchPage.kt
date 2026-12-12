@@ -71,8 +71,9 @@ internal val KNOWN_ASSISTANTS =
     )
 
 /**
- * Búsqueda: qué enseña la barra al abrirla, a quién pregunta y con qué busca en la web, qué mira del
- * portapapeles, cómo enseña a las personas y qué órdenes y respuestas entiende.
+ * Búsqueda: qué enseña la barra al abrirla y cómo va el teclado, a quién pregunta y con qué busca en
+ * la web, cómo enseña a las personas, qué hace con las apps, qué órdenes entiende y qué responde,
+ * también con lo copiado (docs/AJUSTES.md §3.6).
  *
  * @param contacts la agenda: de ella sale la foto real de la tesela «Foto».
  * @param home las personas de la agenda y sus fotos, para las caras de la barra.
@@ -99,22 +100,19 @@ internal fun SearchPage(
     val assistantName = remember(prefs.assistantPackage) { android.appLabel(prefs.assistantPackage) }
 
     // Lo que se ve al abrir la barra, que es lo que se usa a diario, va primero.
-    SettingsGroup(stringResource(R.string.settings_section_on_open), first = true) {
-        SubLabel(stringResource(R.string.settings_search_keyboard), first = true)
-        KeyboardChoices(prefs.searchKeyboardOnOpen) { show ->
-            if (show != prefs.searchKeyboardOnOpen) settings.toggleSearchKeyboardOnOpen()
+    SettingsGroup(stringResource(R.string.settings_section_bar), first = true, id = "search.bar") {
+        SettingAnchor("search.veil") {
+            SubLabel(stringResource(R.string.settings_search_backdrop), first = true)
+            BackdropChoices(prefs.searchVeil) { veil ->
+                if (veil != prefs.searchVeil) settings.toggleSearchVeil()
+            }
         }
-        SubLabel(stringResource(R.string.settings_search_keyboard_scroll))
-        ScrollKeyboardChoices(prefs.searchHideKeyboardOnScroll) { hide ->
-            if (hide != prefs.searchHideKeyboardOnScroll) settings.toggleSearchHideKeyboardOnScroll()
+        SettingAnchor("search.recents") {
+            SubLabel(stringResource(R.string.settings_search_recents))
+            RecentsChoices(prefs.searchRecents, settings::setSearchRecents)
         }
-        SubLabel(stringResource(R.string.settings_search_backdrop))
-        BackdropChoices(prefs.searchVeil) { veil ->
-            if (veil != prefs.searchVeil) settings.toggleSearchVeil()
-        }
-        SubLabel(stringResource(R.string.settings_search_recents))
-        RecentsChoices(prefs.searchRecents, settings::setSearchRecents)
         ItemRow(
+            modifier = Modifier.settingAnchor("search.recents_skip_dock"),
             title = AnnotatedString(stringResource(R.string.settings_recents_skip_dock)),
             leadingIcon = R.drawable.ic_home,
             subtitle = stringResource(R.string.settings_recents_skip_dock_hint),
@@ -126,9 +124,25 @@ internal fun SearchPage(
         )
     }
 
+    SettingsGroup(stringResource(R.string.settings_section_keyboard), id = "search.keyboard") {
+        SettingAnchor("search.keyboard_open") {
+            SubLabel(stringResource(R.string.settings_search_keyboard), first = true)
+            KeyboardChoices(prefs.searchKeyboardOnOpen) { show ->
+                if (show != prefs.searchKeyboardOnOpen) settings.toggleSearchKeyboardOnOpen()
+            }
+        }
+        SettingAnchor("search.keyboard_scroll") {
+            SubLabel(stringResource(R.string.settings_search_keyboard_scroll))
+            ScrollKeyboardChoices(prefs.searchHideKeyboardOnScroll) { hide ->
+                if (hide != prefs.searchHideKeyboardOnScroll) settings.toggleSearchHideKeyboardOnScroll()
+            }
+        }
+    }
+
     // A dónde sale la barra cuando lo escrito no es de Alisio.
-    SettingsGroup(stringResource(R.string.settings_section_search_out)) {
+    SettingsGroup(stringResource(R.string.settings_section_search_out), id = "search.out") {
         ItemRow(
+            modifier = Modifier.settingAnchor("search.assistant"),
             title = AnnotatedString(stringResource(R.string.settings_assistant)),
             icon = iconByPackage[prefs.assistantPackage],
             leadingIcon = R.drawable.ic_help,
@@ -138,6 +152,7 @@ internal fun SearchPage(
             onClick = { picking = SearchChoice.ASSISTANT }
         )
         ItemRow(
+            modifier = Modifier.settingAnchor("search.web"),
             title = AnnotatedString(stringResource(R.string.settings_web_search)),
             icon = prefs.webSearchPackage?.let(iconByPackage::get),
             leadingIcon = R.drawable.ic_search,
@@ -147,19 +162,52 @@ internal fun SearchPage(
             trailing = stringResource(R.string.settings_change),
             onClick = { picking = SearchChoice.WEB_SEARCH }
         )
-        Note(
-            if (assistantName != null) {
-                stringResource(R.string.settings_search_outputs, assistantName)
-            } else {
-                stringResource(R.string.settings_search_outputs_no_assistant)
-            }
-        )
-        OutputsChoices(prefs.searchOutputs, settings::setSearchOutputs)
+        SettingAnchor("search.outputs") {
+            SubLabel(stringResource(R.string.settings_search_outputs_label))
+            Note(
+                if (assistantName != null) {
+                    stringResource(R.string.settings_search_outputs, assistantName)
+                } else {
+                    stringResource(R.string.settings_search_outputs_no_assistant)
+                }
+            )
+            OutputsChoices(prefs.searchOutputs, settings::setSearchOutputs)
+        }
     }
 
-    // Una sola función (el interruptor y su muestra): sin etiqueta (docs/DISENO.md §4.2).
-    SettingsGroup(null) {
+    SettingsGroup(stringResource(R.string.settings_section_people), id = "search.people") {
+        // Va primero porque las dos opciones de debajo dependen de ella.
+        if (!access.contacts) RequirementRow(R.string.settings_needs_contacts, access.onContacts)
+        SettingAnchor("search.contact_photos") {
+            SubLabel(stringResource(R.string.settings_contact_photos), first = access.contacts)
+            ContactPhotoChoices(
+                photos = prefs.contactPhotos,
+                enabled = access.contacts,
+                contacts = contacts,
+                onToggle = { settings.toggleContactPhotos() }
+            )
+        }
+        SettingAnchor("search.favorites") {
+            SubLabel(stringResource(R.string.settings_favorites))
+            FavoritesOptions(context, home)
+        }
+    }
+
+    SettingsGroup(stringResource(R.string.settings_group_apps), id = "search.apps") {
+        AppOptionsOption(context)
+    }
+
+    SettingsGroup(stringResource(R.string.settings_section_commands), id = "search.commands") {
+        SettingAnchor("search.dial") { DialOption(context) }
+        SettingAnchor("search.phone_commands") { PhoneCommandsOption(context) }
+        SettingAnchor("search.natural_agenda") { AgendaOption(context) }
+        SettingAnchor("search.music") { MusicSearchOption(context) }
+    }
+
+    SettingsGroup(stringResource(R.string.settings_section_answers), id = "search.answers") {
+        SettingAnchor("search.inline_answers") { InlineAnswersOption(context) }
         ItemRow(
+            modifier = Modifier.settingAnchor("search.clipboard"),
             title = AnnotatedString(stringResource(R.string.settings_clipboard)),
             leadingIcon = R.drawable.ic_paste,
             subtitle = stringResource(R.string.settings_clipboard_hint),
@@ -170,52 +218,17 @@ internal fun SearchPage(
         ClipboardPreview()
         // Encendido, el aviso del sistema, que es por lo que se apagaría; el secundario sigue diciendo para qué es.
         if (prefs.clipboardActions) Note(stringResource(R.string.settings_clipboard_on))
-        GeminiLink(
-            R.string.settings_gemini_link_clip,
-            GeminiSection.CLIP,
-            listOf(GeminiFeature.CLIP_TOOLS, GeminiFeature.CLIP_IMAGES, GeminiFeature.NOW_CLIP_TOOLS),
-            prefs,
-            gemini,
-            onOpenGemini
-        )
-    }
-
-    SettingsGroup(stringResource(R.string.settings_section_people)) {
-        // Va primero porque las dos opciones de debajo dependen de ella.
-        if (!access.contacts) {
-            ItemRow(
-                title = AnnotatedString(stringResource(R.string.settings_contacts)),
-                leadingIcon = R.drawable.ic_contacts,
-                subtitle = stringResource(R.string.people_allow_hint),
-                subtitleLines = Int.MAX_VALUE,
-                trailing = stringResource(R.string.settings_allow),
-                onClick = access.onContacts
-            )
-        }
-        ContactPhotoChoices(
-            photos = prefs.contactPhotos,
-            enabled = access.contacts,
-            contacts = contacts,
-            onToggle = { settings.toggleContactPhotos() }
-        )
-        SubLabel(stringResource(R.string.settings_favorites))
-        FavoritesOptions(context, home)
-    }
-
-    SettingsGroup(stringResource(R.string.settings_section_commands)) {
-        AppOptionsOption(context)
-        DialOption(context)
-        PhoneCommandsOption(context)
-        AgendaOption(context)
-        MusicSearchOption(context)
-    }
-
-    SettingsGroup(stringResource(R.string.settings_section_answers)) {
-        InlineAnswersOption(context)
+        // Un solo enlace para todo lo de Gemini en la barra: lo copiado y las respuestas van al mismo panel.
         GeminiLink(
             R.string.settings_gemini_link_bar,
             GeminiSection.BAR,
-            listOf(GeminiFeature.WEB, GeminiFeature.COMMANDS, GeminiFeature.FIND_APPS),
+            listOf(
+                GeminiFeature.WEB,
+                GeminiFeature.COMMANDS,
+                GeminiFeature.FIND_APPS,
+                GeminiFeature.CLIP_TOOLS,
+                GeminiFeature.CLIP_IMAGES
+            ),
             prefs,
             gemini,
             onOpenGemini

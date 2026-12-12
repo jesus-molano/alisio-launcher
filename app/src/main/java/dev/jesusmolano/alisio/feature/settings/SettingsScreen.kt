@@ -1,6 +1,7 @@
 package dev.jesusmolano.alisio.feature.settings
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -24,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
@@ -32,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +57,6 @@ import dev.jesusmolano.alisio.core.now.NowSlot
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.settings.Access
 import dev.jesusmolano.alisio.core.settings.GeminiSection
-import dev.jesusmolano.alisio.core.settings.HomeAnchor
 import dev.jesusmolano.alisio.core.settings.PreviewAnchor
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.settings.previewOffset
@@ -172,7 +174,10 @@ class SettingsAccess(
     val onPlaceLocation: (onGranted: () -> Unit) -> Unit = {},
     // Igual para «Devolver llamadas» con el registro de llamadas.
     val callLog: Boolean = false,
-    val onCallLog: (onGranted: () -> Unit) -> Unit = {}
+    val onCallLog: (onGranted: () -> Unit) -> Unit = {},
+    // La ficha de Alisio en el sistema, donde se retiran la ubicación precisa y el registro de
+    // llamadas: sus `on…` de arriba solo piden el permiso.
+    val onAppDetails: () -> Unit = {}
 ) {
     val granted: Set<Access> =
         buildSet {
@@ -180,6 +185,8 @@ class SettingsAccess(
             if (contacts) add(Access.CONTACTS)
             if (calendar) add(Access.CALENDAR)
             if (location) add(Access.LOCATION)
+            if (preciseLocation) add(Access.PRECISE_LOCATION)
+            if (callLog) add(Access.CALL_LOG)
             if (bluetooth) add(Access.BLUETOOTH)
             if (notifications) add(Access.NOTIFICATIONS)
             if (usage) add(Access.USAGE)
@@ -213,9 +220,11 @@ internal class SettingsContext(
  * @param onNavigate abre otra página, de la portada o de un requisito.
  * @param onOpenGemini abre el panel de Gemini en una sección desde un enlace de otra página: quien
  *   llama recuerda esa página en [trail], para que volver lleve a ella y no a la portada.
- * @param onOpenRequirement abre la página de un requisito del panel de Gemini, que entra en [trail].
+ * @param onOpenFocus abre la página de una opción o de un grupo del registro desde un enlace, que
+ *   entra en [trail], con [focus] puesto en él.
  * @param onBack el botón de volver de una subpágina: a la última página de [trail] o a la portada.
- * @param geminiSection la sección del panel de Gemini que se deja arriba al abrirlo.
+ * @param focus la opción o el grupo del registro (`core/settings/SettingOption.kt`) que [page] lleva
+ *   a la vista y resalta al entrar: un resultado de la barra, una sección de Gemini o un requisito.
  * @param trail el camino de vuelta: sus páginas conservan su desplazamiento.
  * @param returning si [page] se alcanzó volviendo: entonces sigue donde se dejó.
  * @param onClose cierra los ajustes: es el botón de volver de la portada.
@@ -234,7 +243,7 @@ fun SettingsScreen(
     back: BackFollow,
     onNavigate: (SettingsDestination) -> Unit,
     onOpenGemini: (GeminiSection) -> Unit,
-    onOpenRequirement: (SettingsDestination) -> Unit,
+    onOpenFocus: (String) -> Unit,
     onBack: () -> Unit,
     onClose: () -> Unit,
     home: HomeViewModel,
@@ -249,7 +258,7 @@ fun SettingsScreen(
     backup: BackupActions,
     wallpaper: WallpaperActions,
     modifier: Modifier = Modifier,
-    geminiSection: GeminiSection? = null,
+    focus: String? = null,
     trail: List<SettingsDestination> = emptyList(),
     returning: Boolean = false
 ) {
@@ -264,11 +273,7 @@ fun SettingsScreen(
         gemini.refresh()
         onPauseOrDispose {}
     }
-    // El grupo de Inicio que abre una fila «Necesita…» del panel de Gemini. Vale solo para esa entrada:
-    // al cambiar a otra página se olvida, y al volver a Inicio no salta otra vez.
-    var homeAnchor by remember { mutableStateOf<HomeAnchor?>(null) }
     remember(page) {
-        if (page != SettingsDestination.HOME) homeAnchor = null
         if (!returning) scrolls.remove(page)
         scrolls.keys.retainAll((trail + SettingsDestination.COVER + page).toSet())
     }
@@ -328,7 +333,17 @@ fun SettingsScreen(
         with(density) { (window - statusBar - foldedVisible).coerceAtLeast(0.dp).toPx() }
     val collapse = remember { mutableFloatStateOf(0f) }
     val limit by rememberUpdatedState(maxCollapse)
-    LaunchedEffect(page) { collapse.floatValue = 0f }
+    // Al llegar a una opción de una página con miniatura, la hoja se pliega a la vez que la página
+    // la busca: queda sitio para la fila y la miniatura sigue enseñando lo que cambia.
+    val folding = focus != null && page.hasPreview && !returning
+    LaunchedEffect(page) {
+        collapse.floatValue = 0f
+        if (folding) {
+            // Tras el primer fotograma, cuando la miniatura ya ha dado su alto.
+            withFrameNanos {}
+            animate(0f, limit, animationSpec = AlisioMotion.standard()) { value, _ -> collapse.floatValue = value }
+        }
+    }
     val bodyScroll = remember { SheetCollapse(collapse) { limit } }
     val shown = with(density) { collapse.floatValue.coerceAtMost(maxCollapse).toDp() }
 
@@ -383,58 +398,60 @@ fun SettingsScreen(
             ) { shown ->
                 // Atrás desde una subpágina la baja con el dedo y deja quieta la miniatura de arriba.
                 BackFollowLayer(back, shown) {
-                    Column(Modifier.fillMaxSize()) {
-                        val cover = shown == SettingsDestination.COVER
-                        // Una página que vuelve con su desplazamiento no salta otra vez a su sección.
-                        val restored = remember(shown) { scrolls.containsKey(shown) }
-                        val scroll = remember(shown) { scrolls.getOrPut(shown) { ScrollState(0) } }
-                        Header(
-                            title = stringResource(shown.title()),
-                            backLabel = stringResource(if (cover) R.string.settings_close else R.string.appmenu_back),
-                            onBack = { if (cover) onClose() else onBack() }
-                        )
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .verticalScroll(scroll)
-                                .padding(horizontal = AlisioTokens.Outset)
-                                .padding(bottom = PageBottom)
-                        ) {
-                            when (shown) {
-                                SettingsDestination.COVER -> CoverPage(context, zones, backup, gemini, home, onNavigate)
+                    // Una página que vuelve con su desplazamiento no salta otra vez a su opción.
+                    val restored = remember(shown) { scrolls.containsKey(shown) }
+                    // La llegada es de esta entrada a la página: la que sale conserva la suya.
+                    val anchors = remember(shown) { SettingAnchors(focus.takeUnless { restored || shown != page }) }
+                    SettingAnchorScope(anchors, onOpenFocus) {
+                        Column(Modifier.fillMaxSize()) {
+                            val cover = shown == SettingsDestination.COVER
+                            val scroll = remember(shown) { scrolls.getOrPut(shown) { ScrollState(0) } }
+                            Header(
+                                title = stringResource(shown.title()),
+                                backLabel =
+                                    stringResource(if (cover) R.string.settings_close else R.string.appmenu_back),
+                                onBack = { if (cover) onClose() else onBack() },
+                                actions = { DefaultsAction(shown, settings) }
+                            )
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .verticalScroll(scroll)
+                                    .padding(horizontal = AlisioTokens.Outset)
+                                    .padding(bottom = PageBottom)
+                            ) {
+                                when (shown) {
+                                    SettingsDestination.COVER ->
+                                        CoverPage(context, zones, backup, gemini, home, onNavigate)
 
-                                SettingsDestination.LOOK -> LookPage(context, home, onWallpaper, wallpaper)
+                                    SettingsDestination.LOOK -> LookPage(context, home, onWallpaper, wallpaper)
 
-                                SettingsDestination.ICONS -> IconsPage(context, home)
+                                    SettingsDestination.ICONS -> IconsPage(context, home)
 
-                                SettingsDestination.HOME ->
-                                    HomePage(context, home, gemini, onOpenGemini, homeAnchor.takeUnless { restored })
+                                    SettingsDestination.HOME -> HomePage(context, home, gemini, onOpenGemini)
 
-                                SettingsDestination.DOCK -> DockPage(context, home)
+                                    SettingsDestination.NOW -> NowPage(context, home, gemini, onOpenGemini)
 
-                                SettingsDestination.GESTURES -> GesturesPage(context)
+                                    SettingsDestination.DOCK -> DockPage(context, home)
 
-                                SettingsDestination.GEMINI -> GeminiPage(
-                                    context,
-                                    gemini,
-                                    geminiSection.takeUnless { restored },
-                                    onOpenRequirement,
-                                    onOpenHome = { anchor ->
-                                        homeAnchor = anchor
-                                        onOpenRequirement(SettingsDestination.HOME)
-                                    }
-                                )
+                                    SettingsDestination.GESTURES -> GesturesPage(context)
 
-                                SettingsDestination.SEARCH -> SearchPage(context, contacts, home, gemini, onOpenGemini)
+                                    SettingsDestination.GEMINI -> GeminiPage(context, gemini)
 
-                                SettingsDestination.ZONES -> ZonesPage(context, zones, home, gemini, onOpenGemini)
+                                    SettingsDestination.SEARCH ->
+                                        SearchPage(context, contacts, home, gemini, onOpenGemini)
 
-                                SettingsDestination.PAUSE -> PausePage(context, onPreviewPause)
+                                    SettingsDestination.ZONES -> ZonesPage(context, zones, home, gemini, onOpenGemini)
 
-                                SettingsDestination.PERMISSIONS -> PermissionsPage(context)
+                                    SettingsDestination.PAUSE -> PausePage(context, onPreviewPause)
 
-                                SettingsDestination.SCENES ->
-                                    ScenesPage(context, home, zones, previewScene) { previewScene = it }
+                                    SettingsDestination.PERMISSIONS -> PermissionsPage(context)
+
+                                    SettingsDestination.SCENES ->
+                                        ScenesPage(context, home, zones, previewScene) {
+                                            previewScene = it
+                                        }
+                                }
                             }
                         }
                     }
@@ -450,6 +467,7 @@ internal fun SettingsDestination.title(): Int = when (this) {
     SettingsDestination.LOOK -> R.string.settings_appearance
     SettingsDestination.ICONS -> R.string.settings_icons
     SettingsDestination.HOME -> R.string.settings_home
+    SettingsDestination.NOW -> R.string.settings_now
     SettingsDestination.DOCK -> R.string.settings_dock
     SettingsDestination.GESTURES -> R.string.settings_gestures
     SettingsDestination.GEMINI -> R.string.settings_gemini_page
@@ -460,9 +478,12 @@ internal fun SettingsDestination.title(): Int = when (this) {
     SettingsDestination.SCENES -> R.string.settings_scenes
 }
 
-/** Cabecera fija de una página: volver y su título, que no se van al desplazar. */
+/**
+ * Cabecera fija de una página: volver, su título y, al final, sus acciones ([actions], «De serie»),
+ * que no se van al desplazar.
+ */
 @Composable
-private fun Header(title: String, backLabel: String, onBack: () -> Unit) {
+private fun Header(title: String, backLabel: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
     val style = MaterialTheme.typography.headlineLarge
     Row(
         Modifier.fillMaxWidth().padding(start = HeaderStart, end = AlisioTokens.Edge, top = 12.dp, bottom = 12.dp),
@@ -481,7 +502,8 @@ private fun Header(title: String, backLabel: String, onBack: () -> Unit) {
                     maxFontSize = style.fontSize,
                     stepSize = style.fontSize * TITLE_STEP_SCALE
                 ),
-            modifier = Modifier.semantics { heading() }
+            modifier = Modifier.weight(1f).semantics { heading() }
         )
+        actions()
     }
 }

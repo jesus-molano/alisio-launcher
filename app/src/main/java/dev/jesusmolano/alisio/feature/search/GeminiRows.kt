@@ -185,7 +185,10 @@ internal fun GeminiAnswerCard(
                 if (reply.answer.sources.isNotEmpty()) {
                     Spacer(Modifier.size(AlisioTokens.TightGap))
                     Text(
-                        stringResource(R.string.search_gemini_sources, reply.answer.sources.joinToString(" · ")),
+                        stringResource(
+                            R.string.search_gemini_sources,
+                            reply.answer.sources.joinToString(stringResource(R.string.list_separator))
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = AlisioTokens.TextSecondary,
                         maxLines = 2,

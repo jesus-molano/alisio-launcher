@@ -192,7 +192,8 @@ private const val IME_WAIT_MILLIS = 2_000L
  * Enter abre ese resultado; si no hay ninguno, pregunta a Claude (o busca en la web si no está).
  *
  * @param onClose se llama tras abrir algo; quien la muestra decide cómo cerrarla.
- * @param onOpenSettings abre los ajustes de Alisio, que también salen como resultado.
+ * @param onOpenSettings abre los ajustes de Alisio, que también salen como resultado, en una página y,
+ *   si el resultado es una opción o un grupo, con él a la vista y resaltado.
  * @param onAskContacts pide los permisos de contactos y de llamada.
  * @param onOpenZones abre Zonas, que sale como resultado y, con el campo vacío, como botón.
  * @param onAppMenu abre el Interior de una app, al mantenerla pulsada.
@@ -206,7 +207,7 @@ private const val IME_WAIT_MILLIS = 2_000L
 fun SearchScreen(
     viewModel: SearchViewModel,
     onClose: () -> Unit,
-    onOpenSettings: (SettingsDestination) -> Unit,
+    onOpenSettings: (page: SettingsDestination, focus: String?) -> Unit,
     onOpenZones: () -> Unit,
     onAppMenu: (AppEntry) -> Unit,
     onAskContacts: () -> Unit,
@@ -515,7 +516,7 @@ fun SearchScreen(
 
         is Target.AlisioSettings -> {
             viewModel.record(target)
-            onOpenSettings(target.page)
+            onOpenSettings(target.page, target.focus)
         }
 
         is Target.Zones -> {
@@ -1296,7 +1297,7 @@ fun SearchScreen(
                     R.drawable.ic_settings,
                     stringResource(R.string.settings_title),
                     AlisioTokens.TextSecondary,
-                    onClick = { onOpenSettings(SettingsDestination.COVER) }
+                    onClick = { onOpenSettings(SettingsDestination.COVER, null) }
                 )
             }
         )
@@ -1615,8 +1616,15 @@ private fun LazyListScope.results(
                             // Su grupo ya se llama «Ajustes».
                             is Target.Setting -> null
 
-                            // Una sección dice de qué ajustes es; la portada ya lo lleva en el nombre.
-                            is Target.AlisioSettings -> target.section
+                            // Una sección dice de qué ajustes es y una opción, su página y su grupo; la
+                            // portada ya lo lleva en el nombre. Si lo que coincidió fue otra palabra, se
+                            // dice, porque el título puede no parecerse a lo escrito («velo»).
+                            is Target.AlisioSettings ->
+                                target.section?.let { section ->
+                                    result.matched?.let {
+                                        stringResource(R.string.settings_search_path_term, section, it)
+                                    } ?: section
+                                }
 
                             is Target.Zones -> null
 

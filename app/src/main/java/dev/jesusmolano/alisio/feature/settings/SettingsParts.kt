@@ -70,14 +70,29 @@ private val AppGridInset = AlisioTokens.Edge - AlisioTokens.Outset - (AppTileWid
  * va arriba. Sin título solo deja el aire: un grupo de una sola fila no lleva etiqueta.
  *
  * @param first el primero de la página, pegado a la cabecera.
+ * @param id su id en el registro (`core/settings/SettingOption.kt`): el buscador y los enlaces pueden
+ *   llevar a él, y es el sitio de reserva cuando la fila buscada no sale.
  */
 @Composable
-internal fun SettingsGroup(title: String?, first: Boolean = false, content: @Composable () -> Unit) {
+internal fun SettingsGroup(
+    title: String?,
+    first: Boolean = false,
+    id: String? = null,
+    content: @Composable () -> Unit
+) {
     when {
         title != null -> SectionLabel(title, first = first, gap = AlisioTokens.SettingsGroupGap)
         !first -> Spacer(Modifier.height(AlisioTokens.SettingsGroupGap))
     }
-    content()
+    if (id == null) {
+        content()
+    } else {
+        // La etiqueta queda fuera del sitio de llegada: el resalte cubre solo las filas.
+        SettingAnchor(id) {
+            SettingDependencyNote(id)
+            content()
+        }
+    }
 }
 
 /**
@@ -96,10 +111,12 @@ internal fun DependentSwitch(
     met: Boolean,
     onToggle: () -> Unit,
     subtitle: String? = null,
-    subtitleLines: Int = Int.MAX_VALUE
+    subtitleLines: Int = Int.MAX_VALUE,
+    modifier: Modifier = Modifier
 ) {
     ItemRow(
         title = AnnotatedString(stringResource(title)),
+        modifier = modifier,
         leadingIcon = icon,
         subtitle = subtitle,
         // Un título largo («Con Gemini cuando no se entiende») cortado ya no dice qué cambia.

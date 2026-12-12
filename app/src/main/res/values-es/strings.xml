@@ -7,7 +7,7 @@
     <string name="trace_hint_slide">Suelta sobre una app</string>
     <string name="trace_hint_cancel">Suelta para cancelar</string>
     <string name="trace_hint_options">Suelta para ver opciones</string>
-    <string name="settings_trace">Índice de letras</string>
+    <string name="settings_trace">Trazo</string>
     <string name="settings_trace_always">Siempre</string>
     <string name="settings_trace_edge">Al tocar</string>
     <string name="settings_trace_never">Nunca</string>
@@ -122,7 +122,7 @@
     <string name="settings_swipe_targets_empty">Pon apps sueltas en el dock para darles un destino</string>
     <string name="settings_swipe_target">Destino al deslizar sobre %1$s: %2$s</string>
     <string name="settings_swipe_target_none">Destino al deslizar sobre %1$s: sin destino</string>
-    <string name="settings_usage">Acceso a uso</string>
+    <string name="settings_usage">Acceso a datos de uso</string>
     <string name="settings_usage_hint">Hace falta para ver cuánto has usado hoy cada app</string>
     <string name="settings_usage_on">Mantén una app del dock para ver su uso de hoy</string>
 
@@ -149,10 +149,33 @@
     <string name="now_reason_habit">Sueles abrirla a esta hora</string>
     <string name="now_dismiss">Descartar esta sugerencia</string>
     <string name="settings_now">Ahora</string>
-    <string name="settings_bluetooth">Audio Bluetooth</string>
-    <string name="settings_bluetooth_hint">Sugiere lo que abres con el coche o los cascos</string>
+    <string name="settings_bluetooth">Dispositivos cercanos</string>
+    <string name="settings_bluetooth_audio">Audio Bluetooth</string>
+    <string name="settings_bluetooth_hint">Sugiere lo que abres con el coche o los auriculares</string>
+    <string name="settings_bluetooth_access_hint">Para saber qué coche o auriculares hay conectados: escenas Coche y Auriculares, Ruta en el coche y las sugerencias de Ahora</string>
+    <string name="settings_precise_location">Ubicación precisa</string>
+    <string name="settings_precise_location_hint">Para los nombres y la distancia de Sitios cercanos. El tiempo nunca la usa</string>
+    <string name="settings_precise_location_on">Sitios cercanos dice el nombre y la distancia</string>
+    <string name="settings_call_log">Registros de llamadas</string>
+    <string name="settings_call_log_hint">Para Devolver llamadas en Ahora</string>
+    <string name="settings_call_log_on">Ahora propone devolver una llamada perdida</string>
+    <string name="settings_access_used_by">Lo usa: %1$s</string>
+    <string name="access_reason_weather">Tiempo y sol sin ciudad fijada</string>
+    <!-- El nombre de cada acceso dentro de una frase, como en «Falta 1: calendario para Tu día». -->
+    <string name="access_short_home_role">app de inicio</string>
+    <string name="access_short_contacts">contactos</string>
+    <string name="access_short_calendar">calendario</string>
+    <string name="access_short_location">ubicación aproximada</string>
+    <string name="access_short_precise_location">ubicación precisa</string>
+    <string name="access_short_call_log">registros de llamadas</string>
+    <string name="access_short_bluetooth">dispositivos cercanos</string>
+    <string name="access_short_notifications">notificaciones</string>
+    <string name="access_short_usage">datos de uso</string>
+    <string name="access_short_accessibility">accesibilidad</string>
+    <string name="access_short_write_settings">ajustes del sistema</string>
+    <string name="access_short_dnd">No molestar</string>
     <string name="settings_bluetooth_none">Ningún dispositivo de audio conectado ahora</string>
-    <string name="settings_bluetooth_on">La sugerencia sabe qué cascos o qué coche hay conectado</string>
+    <string name="settings_bluetooth_on">La sugerencia sabe qué auriculares o qué coche hay conectado</string>
     <string name="settings_now_silenced">Silenciadas: toca una para que vuelva a sugerirse</string>
     <string name="settings_now_restore">Volver a sugerir %1$s</string>
     <string name="settings_home_role">Aplicación de inicio</string>
@@ -169,7 +192,7 @@
     </plurals>
     <string name="settings_unread_style_dot">Punto</string>
     <string name="settings_unread_style_count">Número</string>
-    <string name="settings_dock_plate">Fondo</string>
+    <string name="settings_dock_plate">Fondo del dock</string>
     <string name="settings_dock_plate_off">Sin placa</string>
     <string name="settings_dock_plate_on">Con placa</string>
     <string name="player_open">Abrir %1$s</string>
@@ -180,7 +203,7 @@
     <string name="settings_notification_access">Acceso a notificaciones</string>
     <string name="settings_notification_access_hint">Hace falta para el reproductor, los puntos de no leído, «En curso» y «Respuestas rápidas»</string>
     <string name="settings_notification_access_on">Los puntos solo cuentan avisos. «En curso» y «Respuestas rápidas» leen su título y texto si los enciendes, solo en memoria; nada sale del teléfono</string>
-    <string name="settings_needs_notifications">Faltan las notificaciones</string>
+    <string name="settings_needs_notifications">Falta el acceso a notificaciones</string>
     <string name="settings_player">Reproductor</string>
     <string name="settings_unread">Puntos de no leído</string>
     <string name="settings_unread_apps">Toca una app para encender o apagar su punto</string>
@@ -195,8 +218,10 @@
     <string name="settings_preview_live_title">Temporizador</string>
     <string name="settings_preview_live_app">Reloj</string>
     <string name="settings_home">Inicio</string>
+    <!-- Une las piezas de una lista en una línea (resúmenes, apps). Traducible: otro idioma puede usar otro signo. -->
+    <string name="list_separator">" · "</string>
     <string name="settings_permissions">Permisos</string>
-    <string name="settings_granted">Concedido</string>
+    <string name="settings_granted">Permitido</string>
     <string name="settings_summary_no_dock">Sin dock</string>
     <plurals name="settings_summary_dock">
         <item quantity="one">%1$d hueco</item>
@@ -226,9 +251,15 @@
     </plurals>
     <string name="settings_summary_all_granted">Todo permitido</string>
     <plurals name="settings_summary_missing">
-        <item quantity="one">Falta %1$d</item>
-        <item quantity="many">Faltan %1$d</item>
-        <item quantity="other">Faltan %1$d</item>
+        <item quantity="one">Falta %1$d: %2$s</item>
+        <item quantity="many">Faltan %1$d: %2$s</item>
+        <item quantity="other">Faltan %1$d: %2$s</item>
+    </plurals>
+    <!-- El primer acceso que falta y la primera opción encendida que lo pide. -->
+    <plurals name="settings_summary_missing_for">
+        <item quantity="one">Falta %1$d: %2$s para %3$s</item>
+        <item quantity="many">Faltan %1$d: %2$s para %3$s</item>
+        <item quantity="other">Faltan %1$d: %2$s para %3$s</item>
     </plurals>
     <string name="settings_appearance">Aspecto</string>
     <string name="settings_wallpaper">Fondo de pantalla</string>
@@ -252,7 +283,7 @@
     <string name="settings_plate_medium">Medio</string>
     <string name="settings_plate_low">Ligero</string>
     <string name="settings_plates_summary">Fondo de la barra: %1$s</string>
-    <string name="settings_font">Tipografía</string>
+    <string name="settings_font">Letra</string>
     <string name="font_pair">Original</string>
     <string name="font_system">Sistema</string>
     <string name="settings_labels_on">Con nombres</string>
@@ -264,32 +295,26 @@
     <string name="settings_web_search_system">Que elija el sistema</string>
     <string name="settings_change">Cambiar</string>
     <string name="settings_section_people">Personas</string>
-    <string name="settings_section_wallpaper">Fondo</string>
+    <string name="settings_section_wallpaper">Fondo de pantalla</string>
     <string name="settings_section_display">Pantalla</string>
-    <string name="settings_group_home_screen">Pantalla de inicio</string>
-    <string name="settings_group_features">Funciones</string>
     <string name="settings_group_apps">Apps</string>
-    <string name="settings_section_now">Ahora</string>
     <string name="settings_section_now_inputs">Qué tiene en cuenta</string>
     <string name="settings_section_silenced">Sugerencias silenciadas</string>
-    <string name="settings_section_on_home">En el Inicio</string>
-    <string name="settings_section_on_open">Al abrir</string>
+    <string name="settings_section_on_home">En una zona vacía del Inicio</string>
     <string name="settings_section_search_out">Buscar fuera</string>
-    <string name="settings_section_answers">Respuestas</string>
-    <string name="settings_section_lock">Candado</string>
+    <string name="settings_section_answers">Respuestas y lo copiado</string>
     <string name="settings_access_needed">Hace falta</string>
-    <string name="settings_access_missing">Sin conceder</string>
-    <string name="settings_access_granted">Concedidos</string>
+    <string name="settings_access_missing">Sin permitir</string>
+    <string name="settings_access_granted">Permitidos</string>
     <string name="settings_dock_group_slots">Huecos</string>
-    <string name="settings_dock_group_order">Orden</string>
     <string name="settings_dock_group_names">Nombres</string>
     <string name="settings_dock_group_swipe">Deslizar hacia arriba</string>
     <string name="settings_summary_dots">Puntos</string>
     <string name="settings_summary_swipe">Deslizar</string>
     <plurals name="settings_summary_glance">
-        <item quantity="one">%1$d pieza</item>
-        <item quantity="many">%1$d piezas</item>
-        <item quantity="other">%1$d piezas</item>
+        <item quantity="one">%1$d bajo la hora</item>
+        <item quantity="many">%1$d bajo la hora</item>
+        <item quantity="other">%1$d bajo la hora</item>
     </plurals>
     <string name="settings_night_hours">Horas</string>
     <string name="settings_plate_opacity_hint">Cuánto fondo dejan ver la barra, Ahora y el reproductor.</string>
@@ -313,7 +338,7 @@
     <string name="settings_gemini_link_single_on">Encendida</string>
     <string name="settings_gemini_link_single_off">Apagada</string>
     <string name="settings_gemini_link_open">Abrir ajustes de Gemini</string>
-    <string name="settings_gemini_short_download">Falta bajarlo</string>
+    <string name="settings_gemini_short_download">Falta descargarlo</string>
     <string name="settings_gemini_short_unavailable">No está disponible</string>
     <string name="settings_gemini_page">Gemini</string>
     <string name="settings_gemini_summary_off">Apagado</string>
@@ -330,17 +355,16 @@
     <string name="settings_gemini_section_zones">Zonas</string>
     <string name="settings_gemini_section_privacy">Privacidad</string>
     <string name="settings_gemini_answer_here">Responder aquí</string>
-    <string name="settings_gemini_answer_here_note">Toca «Responder aquí con Gemini» bajo lo que escribes</string>
-    <string name="settings_gemini_needs_clipboard">Necesita «Portapapeles», en Búsqueda</string>
-    <string name="settings_gemini_needs_now">Necesita «Ahora», en Inicio</string>
-    <string name="settings_gemini_needs_day_brief">Necesita «Tu día», en Inicio</string>
-    <string name="settings_gemini_needs_quick_replies">Necesita «Respuestas rápidas», en Inicio</string>
-    <string name="settings_gemini_needs_note_actions">Necesita «Evento o alarma desde una nota», en Inicio</string>
+    <string name="settings_gemini_answer_here_note">Se enciende con Gemini Nano. Toca «Responder aquí con Gemini» bajo lo que escribes</string>
+    <string name="settings_gemini_needs_clipboard">Necesita «Lo copiado en la barra» (Búsqueda)</string>
+    <string name="settings_gemini_needs_now">Necesita «Ahora» (Ahora)</string>
+    <string name="settings_gemini_needs_day_brief">Necesita «Tu día» (Ahora)</string>
+    <string name="settings_gemini_needs_quick_replies">Necesita «Respuestas rápidas» (Ahora)</string>
+    <string name="settings_gemini_needs_note_actions">Necesita «Evento o alarma desde una nota» (Inicio)</string>
     <string name="settings_zones_gemini_note">Se usa con el botón ✦ de Zonas.</string>
     <string name="settings_gemini_why_sample_title">Música</string>
     <string name="settings_gemini_why_sample_reason">Sueles abrirla ahora</string>
     <string name="settings_gemini_why_sample">La abres casi todas las mañanas de diario, sobre esta hora</string>
-    <string name="settings_gemini_link_clip">Gemini con lo copiado</string>
     <string name="settings_gemini_link_bar">Gemini en la barra</string>
     <string name="settings_gemini_link_messages">Gemini en los mensajes</string>
     <string name="settings_gemini_link_now">Gemini en Ahora</string>
@@ -351,7 +375,7 @@
     <string name="settings_gemini_web_note">Solo sale lo escrito, y solo en las preguntas. Es lo único de Gemini que usa la red.</string>
     <string name="settings_gemini_find_apps_note">Solo ve tus apps visibles.</string>
     <string name="settings_gemini_clip_images_note">No se guarda.</string>
-    <string name="settings_now_clip_tools">Lo copiado en el Inicio</string>
+    <string name="settings_now_clip_tools">Acciones con lo copiado en Ahora</string>
     <string name="settings_now_clip_tools_hint">Ofrece estas acciones en Ahora al copiar</string>
     <plurals name="settings_now_clip_tools_note">
         <item quantity="one">Se lee solo al volver al Inicio, nunca códigos ni contraseñas. Se va al cabo de %1$d minuto.</item>
@@ -417,13 +441,13 @@
     <string name="recents_none">Nada</string>
     <string name="settings_recents_skip_dock">Sin las apps del dock</string>
     <string name="settings_recents_skip_dock_hint">Ya están a un toque en el Inicio, así que su sitio lo ocupan las siguientes</string>
-    <string name="settings_search_keyboard">Teclado al abrir</string>
+    <string name="settings_search_keyboard">Al abrir</string>
     <string name="search_keyboard_open">Al momento</string>
     <string name="search_keyboard_tap">Al tocar el campo</string>
-    <string name="settings_search_keyboard_scroll">Teclado al desplazar</string>
+    <string name="settings_search_keyboard_scroll">Al desplazar</string>
     <string name="search_keyboard_scroll_stay">Se queda</string>
     <string name="search_keyboard_scroll_hide">Se esconde</string>
-    <string name="settings_search_backdrop">Fondo de la barra</string>
+    <string name="settings_search_backdrop">Detrás de la barra</string>
     <string name="search_backdrop_opaque">Opaco</string>
     <string name="search_backdrop_veil">Velo</string>
     <string name="search_section_recents">Recientes</string>
@@ -457,7 +481,7 @@
         <item quantity="many">%1$d palabras, solo se envía si tocas</item>
         <item quantity="other">%1$d palabras, solo se envía si tocas</item>
     </plurals>
-    <string name="settings_clipboard">Portapapeles</string>
+    <string name="settings_clipboard">Lo copiado en la barra</string>
     <string name="settings_clipboard_hint">Ofrece qué hacer con lo que has copiado</string>
     <string name="settings_clipboard_preview_label">Lo que ofrece al copiar</string>
     <string name="settings_clipboard_on">Android te avisa cada vez que Alisio lo lee</string>
@@ -507,9 +531,9 @@
     <string name="zone_name_default">Usar el nombre de serie, %1$s</string>
     <string name="zones_drop_dock">Al dock se pone desde las opciones de la app</string>
     <string name="zones_drop_dock_action">Opciones</string>
-    <string name="settings_zones_plate">Islas</string>
+    <string name="settings_zones_plate">Fondo de las islas</string>
     <string name="settings_zones_plate_home">Como el Inicio</string>
-    <string name="settings_zones_icon_size">Tamaño de los iconos en Zonas</string>
+    <string name="settings_zones_icon_size">Tamaño de los iconos</string>
     <string name="settings_zones_icon_size_same">Como en Iconos</string>
     <string name="settings_zones_order">Orden en cada isla</string>
     <string name="zones_order_usage">Por uso</string>
@@ -527,12 +551,13 @@
     <string name="appmenu_move">Mover a otra isla</string>
     <string name="settings_zones">Zonas</string>
     <string name="settings_zones_open">Ver Zonas</string>
-    <string name="settings_zones_labels">Nombres en Zonas</string>
+    <string name="settings_zones_labels">Nombres</string>
     <string name="settings_islands">Islas propias</string>
     <string name="settings_island_edit">Editar la isla</string>
 
     <string name="zones_gemini_sort">Ordenar con Gemini</string>
-    <string name="zones_gemini_sort_off">Enciéndelo en Gemini en Zonas, aquí debajo</string>
+    <string name="settings_zones_sort_now">Ordenar ahora</string>
+    <string name="settings_zones_needs_gemini_sort">Necesita «Gemini ordena Zonas» (Gemini)</string>
     <string name="zones_gemini_sort_hint">Propone una isla para cada app. No cambia nada hasta que lo apliques</string>
     <string name="zones_gemini_progress">Mirando para qué sirve cada app… %1$d de %2$d</string>
     <string name="zones_gemini_progress_check">Revisando cada isla… %1$d de %2$d</string>
@@ -600,7 +625,7 @@
     <string name="settings_zones_gemini_new">Islas nuevas</string>
     <string name="settings_zones_gemini_new_off">Solo mover</string>
     <string name="settings_zones_gemini_new_on">También crear</string>
-    <string name="settings_zones_gemini">Ordenar con Gemini</string>
+    <string name="settings_zones_gemini">Gemini ordena Zonas</string>
     <string name="settings_zones_gemini_hint">Propone dónde va cada app; tú decides</string>
     <string name="settings_zones_gemini_scope">Qué apps ordena</string>
     <string name="settings_zones_gemini_scope_rest">Solo lo de Resto</string>
@@ -637,7 +662,7 @@
     <string name="accessibility_notice_continue">Abrir los ajustes de accesibilidad</string>
     <string name="accessibility_notice_dismiss">Ahora no</string>
     <string name="settings_gestures">Gestos</string>
-    <string name="settings_needs_accessibility">Falta la accesibilidad</string>
+    <string name="settings_needs_accessibility">Falta el acceso a accesibilidad</string>
     <string name="settings_accessibility">Servicio de accesibilidad</string>
     <string name="settings_accessibility_hint">Hace falta para bloquear la pantalla y bajar las notificaciones</string>
     <string name="settings_accessibility_on">Solo bloquea y baja las notificaciones; nunca lee la pantalla</string>
@@ -645,7 +670,6 @@
     <string name="settings_gesture_swipe_down">Deslizar hacia abajo</string>
     <string name="settings_gesture_long_press">Mantener pulsado</string>
     <string name="settings_gesture_pinch">Pellizcar</string>
-    <string name="settings_gesture_where">En una zona vacía del Inicio</string>
     <string name="settings_gesture_action_none">Nada</string>
     <string name="settings_gesture_action_lock">Bloquear la pantalla</string>
     <string name="settings_gesture_action_notifications">Bajar las notificaciones</string>
@@ -737,7 +761,6 @@
     <string name="settings_date_long">Larga</string>
     <string name="settings_date_short">Corta</string>
     <string name="settings_date_hidden">Oculta</string>
-    <string name="settings_clock_apps">Al tocar</string>
     <string name="settings_clock_app">La hora abre</string>
     <string name="settings_calendar_app">La fecha abre</string>
     <string name="settings_app_system">La del sistema</string>
@@ -746,7 +769,7 @@
     <string name="settings_plate_density">Densidad</string>
     <string name="settings_plate_density_normal">Normal</string>
     <string name="settings_plate_density_compact">Compacta</string>
-    <string name="settings_glance">Junto a la hora</string>
+    <string name="settings_glance">Bajo la hora</string>
     <string name="settings_glance_alarm">Próxima alarma</string>
     <string name="settings_glance_event">Próximo evento</string>
     <string name="settings_glance_weather">Tiempo</string>
@@ -759,15 +782,15 @@
     <string name="settings_glance_waiting">Aún no hay nada que enseñar</string>
     <string name="settings_glance_weather_hint">Usa internet y solo envía el sitio aproximado</string>
     <string name="settings_glance_battery_hidden">%1$s ahora · sale cuando importa</string>
-    <string name="settings_needs_calendar">Falta el permiso del calendario</string>
-    <string name="settings_needs_location">Falta la ubicación aproximada</string>
-    <string name="settings_needs_usage">Falta el acceso a uso</string>
+    <string name="settings_needs_calendar">Falta el acceso al calendario</string>
+    <string name="settings_needs_location">Falta el acceso a la ubicación aproximada</string>
+    <string name="settings_needs_usage">Falta el acceso a datos de uso</string>
     <string name="settings_battery_always">Siempre</string>
     <string name="settings_battery_low">Bajo %1$d %%</string>
     <string name="settings_battery_charging">Cargando</string>
     <string name="settings_weather_place">Lugar</string>
     <string name="settings_weather_location">Ubicación aproximada</string>
-    <string name="settings_weather_open">Al tocar</string>
+    <string name="settings_weather_open">App del tiempo</string>
     <string name="settings_weather_web">Buscar en la web</string>
     <string name="settings_weather_place_title">Lugar del tiempo</string>
     <string name="settings_weather_search">Busca una ciudad</string>
@@ -784,8 +807,8 @@
     <string name="settings_dock_move_note">Para cambiar el orden, mantén un icono del dock y arrástralo, o mantenlo y elige Mover.</string>
     <string name="settings_dock_off_note">Sin dock, el resto de sus opciones sale al elegir al menos un hueco.</string>
     <string name="settings_calendar">Calendario</string>
-    <string name="settings_calendar_hint">Para ver tu próximo evento junto a la hora</string>
-    <string name="settings_calendar_on">Tu próximo evento sale junto a la hora</string>
+    <string name="settings_calendar_hint">Para el próximo evento bajo la hora, Tu día y Ruta en el coche</string>
+    <string name="settings_calendar_on">Tu próximo evento sale bajo la hora</string>
     <string name="settings_location">Ubicación aproximada</string>
     <string name="settings_location_hint">Para el tiempo, el sol y el color del día sin una ciudad fijada, y para «Apps de cada sitio». El tiempo nunca usa la precisa</string>
     <string name="settings_location_on">El tiempo y el sol siguen dónde estás, a 1 km más o menos</string>
@@ -910,7 +933,7 @@
     <string name="now_why_hide">Ocultarla por ahora</string>
     <string name="now_why_hide_hint">Lo mismo que su ✕: vuelve la próxima vez que toque.</string>
     <string name="now_why_silence">No volver a sugerirla</string>
-    <string name="now_why_silence_hint">Se puede devolver en Ajustes → Inicio.</string>
+    <string name="now_why_silence_hint">Se puede devolver en Ajustes → Ahora.</string>
     <string name="now_route_title">%1$s a las %2$s</string>
     <string name="now_route_reason">Abrir ruta · %1$s</string>
     <string name="now_route_dismiss">Ocultar la ruta</string>
@@ -1103,10 +1126,10 @@
     <string name="settings_inline_answers_hint">Unidades, porcentajes, fechas y la hora en otras ciudades</string>
     <string name="settings_inline_answers_sample">10 km en millas</string>
     <string name="settings_currency_rates">Cambio de divisas</string>
-    <string name="settings_currency_rates_hint">Pide a frankfurter.dev los tipos del BCE, como mucho una vez al día. No envía lo que escribes. Sin red, usa los últimos con su fecha.</string>
+    <string name="settings_currency_rates_hint">Convierte con los tipos de cambio oficiales del día</string>
     <string name="settings_music_search">Música desde la barra</string>
     <string name="settings_music_search_hint">Pone lo que pides en tu app de música</string>
-    <string name="settings_write_settings">Cambiar ajustes del sistema</string>
+    <string name="settings_write_settings">Modificar ajustes del sistema</string>
     <string name="settings_write_settings_hint">Para «brillo 40» y «rotación» en la barra</string>
     <string name="settings_write_settings_on">La barra cambia el brillo y el giro</string>
     <string name="settings_dnd_access">No molestar</string>
@@ -1153,7 +1176,7 @@
     <string name="picker_search_people">Buscar personas</string>
     <string name="settings_section_notes">Notas</string>
     <string name="settings_day_brief">Tu día</string>
-    <string name="settings_day_brief_hint">La primera vez que vuelves al Inicio desde las 6:00, una placa con los eventos de hoy, el tiempo y tu alarma, hasta mediodía. Lee el calendario solo en el teléfono</string>
+    <string name="settings_day_brief_hint">Por la mañana, una placa con tus eventos, el tiempo y la alarma</string>
     <string name="settings_preview_day_brief_event">Dentista</string>
     <string name="settings_preview_route_place">Calle Mayor 12</string>
     <string name="settings_preview_clip_address">Gran Vía 28, Madrid</string>
@@ -1210,18 +1233,11 @@
     <string name="welcome_music_none">No hemos encontrado ninguna app de música. Podrás elegirla más adelante en Ajustes.</string>
     <string name="welcome_access_title">Tú decides qué ve Alisio</string>
     <string name="welcome_access_body">Cada fila enciende algo concreto y pide solo el permiso que necesita. Puedes hacerlo ahora o más adelante desde Ajustes. Lo que Alisio lee se queda en tu teléfono. Solo unas pocas cosas usan internet, cada una con su interruptor: el tiempo, con tu ubicación aproximada; el cambio de divisas y la búsqueda en internet de Gemini en la barra, y los sitios cercanos de Ahora.</string>
-    <string name="welcome_access_notifications">Notificaciones</string>
     <string name="welcome_access_notifications_why">El reproductor, lo que está en curso, las respuestas rápidas y los puntos de las apps</string>
-    <string name="welcome_access_contacts">Contactos</string>
     <string name="welcome_access_contacts_why">Tus personas en la barra y al dibujar su inicial</string>
-    <string name="welcome_access_calendar">Calendario</string>
     <string name="welcome_access_calendar_why">Tu próximo evento, bajo la hora</string>
-    <string name="welcome_access_location">Ubicación aproximada</string>
     <string name="welcome_access_location_why">El tiempo y la puesta de sol</string>
-    <string name="welcome_access_usage">Uso de apps</string>
     <string name="welcome_access_usage_why">Tu tiempo de pantalla y el uso de hoy en la pausa</string>
-    <string name="welcome_allow">Permitir</string>
-    <string name="welcome_granted">Hecho</string>
     <string name="welcome_home_big">Ya casi está.</string>
     <string name="welcome_home_title">Que Alisio sea tu inicio</string>
     <string name="welcome_home_body">Así se abrirá cada vez que vuelvas a inicio. Si algún día quieres volver al de antes, puedes hacerlo desde los ajustes del teléfono. Debajo tienes lo que has elegido: toca una línea para cambiarla.</string>
@@ -1286,9 +1302,8 @@
     <string name="settings_car_device">Bluetooth del coche</string>
     <string name="settings_car_device_none">Elige un dispositivo</string>
     <string name="settings_car_device_missing">%1$s · no enlazado</string>
-    <string name="settings_car_device_permission">Permite los dispositivos cercanos para elegir el coche</string>
     <string name="settings_car_device_needed">No se activará hasta elegir el coche</string>
-    <string name="settings_car_device_needed_permission">No se activará hasta elegir el coche. Permite los dispositivos cercanos para elegirlo</string>
+    <string name="settings_car_device_needed_permission">No se activará hasta elegir el coche. Falta el acceso a dispositivos cercanos</string>
     <string name="settings_scene_car_incomplete">Coche (falta elegirlo)</string>
     <string name="settings_car_devices_empty">Ningún dispositivo de audio enlazado</string>
     <string name="settings_car_apps">Dock del coche</string>
@@ -1307,7 +1322,6 @@
     <string name="settings_summary_scenes_none">Apagadas</string>
     <string name="scene_why_night">De %1$s a %2$s: iconos en grises, acento más suave y las islas elegidas ocultas en Zonas.</string>
     <string name="settings_scene_night_hint">Iconos en grises, acento más suave y menos islas</string>
-    <string name="settings_scene_night_tone">Tono de la noche: la escena lo suaviza. Es el mismo que el de Acento de noche.</string>
     <string name="settings_night_from">Desde</string>
     <string name="settings_night_until">Hasta</string>
     <string name="settings_night_hidden">Ocultar islas en Zonas</string>
@@ -1315,13 +1329,12 @@
     <string name="settings_night_hidden_none">No hay islas que ocultar: se pueden ocultar Dev, las pilas y tus islas.</string>
     <string name="scene_why_headphones">Mientras %1$s esté conectado, el reproductor va primero y Ahora propone reanudar tu música.</string>
     <string name="settings_scene_headphones_hint">Cualquier audio que no sea el coche: reproductor primero y Reanudar en Ahora</string>
-    <string name="settings_headphones_permission">Permite los dispositivos cercanos para saber cuándo se conectan</string>
     <!-- Ahora: «Sueles abrirla aquí» -->
     <string name="now_reason_place">Sueles abrirla aquí</string>
     <string name="now_why_place">La abres por aquí %1$d de los últimos %2$d días.</string>
     <string name="settings_now_place">Apps de cada sitio</string>
     <string name="settings_now_place_hint">Usa la ubicación al abrir Alisio y guarda solo una zona de %1$d m con cada app que abres. Nunca sale del teléfono.</string>
-    <string name="settings_now_place_permission">Necesita la ubicación. Mejor la precisa; solo se guarda la zona.</string>
+    <string name="settings_now_place_permission">Falta el acceso a la ubicación</string>
     <!-- Ahora: sitios cercanos -->
     <string name="now_nearby_food">Comer cerca</string>
     <string name="now_nearby_fuel">Gasolinera cerca</string>
@@ -1330,7 +1343,7 @@
     <string name="now_nearby_search_food">restaurantes</string>
     <string name="now_nearby_search_fuel">gasolineras</string>
     <string name="settings_now_nearby">Sitios cercanos</string>
-    <string name="settings_now_nearby_hint">A la hora de comer o cenar, fuera de casa, propone dónde comer; con el coche conectado, una gasolinera. Para dar el nombre envía a OpenStreetMap el centro de una zona de 300 m y el tipo de sitio, como mucho cada 30 min.</string>
+    <string name="settings_now_nearby_hint">Fuera de casa, dónde comer o, con el coche, una gasolinera</string>
     <string name="settings_now_nearby_imprecise">Sin la ubicación precisa no hay nombres: abre la búsqueda del mapa.</string>
     <!-- Ahora: devolver llamadas -->
     <string name="now_call_back_title">Devolver la llamada a %1$s</string>
@@ -1347,18 +1360,17 @@
         <item quantity="many">Lee el registro de llamadas al abrir Alisio y propone llamar a un contacto que te ha llamado sin respuesta en las últimas %1$d horas. Nunca sale del teléfono.</item>
         <item quantity="other">Lee el registro de llamadas al abrir Alisio y propone llamar a un contacto que te ha llamado sin respuesta en las últimas %1$d horas. Nunca sale del teléfono.</item>
     </plurals>
-    <string name="settings_section_now_more">Más en Ahora</string>
+    <string name="settings_section_now_more">Qué más enseña</string>
     <string name="settings_now_day_phases">Tu día a lo largo del día</string>
-    <string name="settings_now_day_phases_hint">Pasada la mañana, Tu día enseña lo que queda hoy («Gimnasio a las 19:00 · En 20 min») y, desde las 20:00, lo de mañana («Mañana, alarma a las 7:20»). Lee el calendario al volver al Inicio</string>
+    <string name="settings_now_day_phases_hint">Por la tarde, lo que queda hoy; desde las 20:00, lo de mañana</string>
     <string name="settings_now_route">Ruta en el coche</string>
-    <string name="settings_now_route_hint">Con el coche conectado y un evento con lugar en las próximas 3 horas, Ahora ofrece abrir la ruta. Solo al tocar. Lee el lugar del evento en el teléfono</string>
+    <string name="settings_now_route_hint">Con el coche, la ruta al próximo evento con lugar (3 horas)</string>
     <string name="settings_now_route_no_car">Elige antes el coche en Ajustes → Escenas</string>
-    <string name="settings_now_route_permission">Falta el permiso del calendario: toca para darlo</string>
-    <string name="settings_now_clip">Lo copiado</string>
+    <string name="settings_now_clip">Lo copiado en Ahora</string>
     <string name="settings_now_clip_hint">Una dirección o una fecha copiadas salen en Ahora como «Ir a…» o «Crear evento», sin abrir la barra. Android avisa una vez por copia de que Alisio ha leído el portapapeles; no se guarda nada</string>
     <string name="settings_now_why_gemini">Por qué, con Gemini</string>
     <string name="settings_now_why_gemini_hint">Mantén una placa de Ahora y te dice por qué sale</string>
-    <string name="settings_now_call_back_permission">Necesita el acceso al registro de llamadas.</string>
+    <string name="settings_now_call_back_permission">Falta el acceso a registros de llamadas</string>
     <string name="settings_preview_caller">Laura</string>
 
     <!-- Gemini Nano en la barra (fase 7, G1–G2). -->
@@ -1432,9 +1444,9 @@
     <string name="settings_gemini_status">En este teléfono</string>
     <string name="settings_gemini_unknown">Mirando…</string>
     <string name="settings_gemini_available">Listo</string>
-    <string name="settings_gemini_downloadable">Falta bajar el modelo. Lo baja Android, una vez para todas las apps.</string>
-    <string name="settings_gemini_downloading">Bajando el modelo…</string>
-    <string name="settings_gemini_downloading_progress">Bajando el modelo… %1$d%%</string>
+    <string name="settings_gemini_downloadable">Falta descargar el modelo. Lo descarga Android, una vez para todas las apps.</string>
+    <string name="settings_gemini_downloading">Descargando el modelo…</string>
+    <string name="settings_gemini_downloading_progress">Descargando el modelo… %1$d%%</string>
     <string name="settings_gemini_unavailable">Android dice que ahora no está, sin decir por qué. Si AICore se acaba de actualizar, puede que aún se esté preparando: vuelve en un rato.</string>
     <string name="settings_gemini_reason_no_aicore">Falta AICore o está desactivado. Actualízalo desde Google Play y vuelve.</string>
     <string name="settings_gemini_reason_update">Hay que actualizar AICore o Android para usar Gemini Nano.</string>
@@ -1447,7 +1459,7 @@
     <string name="settings_gemini_code">(código de ML Kit %1$d)</string>
     <string name="settings_gemini_download_failed">La última descarga no ha terminado: %1$s</string>
     <string name="settings_gemini_quota_until">Listo, pero Android lo ha parado para Alisio hasta las %1$s para cuidar la batería.</string>
-    <string name="settings_gemini_download">Bajar</string>
+    <string name="settings_gemini_download">Descargar</string>
     <string name="settings_gemini_web">Buscar antes en internet</string>
     <string name="settings_gemini_web_hint">Mira Google Noticias y Wikipedia antes de responder</string>
     <string name="settings_gemini_preview_question">cuánto mide la torre eiffel</string>
@@ -1480,4 +1492,430 @@
     <string name="settings_gemini_clip_images_hint">Describe una imagen copiada y saca su texto</string>
     <string name="settings_gemini_clip_images_preview">Un recibo del Café Sol: 23,40 € pagados con tarjeta el 12 de mayo.</string>
     <string name="settings_gemini_clip_images_preview_phone">600 123 456</string>
+
+    <!-- Ajustes: estructura por grupos (docs/AJUSTES.md) -->
+    <string name="settings_group_what_you_see">Lo que ves</string>
+    <string name="settings_group_what_it_does">Lo que hace</string>
+    <string name="settings_summary_off">Apagado</string>
+    <string name="settings_summary_on">Encendido</string>
+    <string name="settings_summary_black_tinted">Negro teñido</string>
+    <string name="settings_summary_numbers">Números</string>
+    <plurals name="settings_summary_gestures">
+        <item quantity="one">%1$d gesto</item>
+        <item quantity="many">%1$d gestos</item>
+        <item quantity="other">%1$d gestos</item>
+    </plurals>
+    <string name="settings_summary_rail_edge">Índice al tocar</string>
+    <string name="settings_summary_rail_never">Sin índice</string>
+    <string name="settings_summary_keyboard_open">Teclado al momento</string>
+    <string name="settings_summary_keyboard_tap">Teclado al tocar</string>
+    <string name="settings_summary_night_hours">Noche %1$d–%2$d</string>
+    <plurals name="settings_summary_hidden">
+        <item quantity="one">%1$d oculta</item>
+        <item quantity="many">%1$d ocultas</item>
+        <item quantity="other">%1$d ocultas</item>
+    </plurals>
+    <plurals name="settings_summary_hidden_locked">
+        <item quantity="one">%1$d oculta con huella</item>
+        <item quantity="many">%1$d ocultas con huella</item>
+        <item quantity="other">%1$d ocultas con huella</item>
+    </plurals>
+    <string name="settings_summary_pause_stats">con uso de hoy</string>
+    <string name="settings_example_message">%1$s: %2$s · %3$s</string>
+    <string name="two_sentences">%1$s. %2$s</string>
+    <string name="search_answer_amount">%1$s %2$s</string>
+    <string name="settings_now_nearby_note">Para dar el nombre envía a OpenStreetMap el centro de una zona de 300 m y el tipo de sitio, como mucho cada 30 min.</string>
+    <string name="settings_day_brief_note">Lee el calendario solo en el teléfono, hasta mediodía.</string>
+    <string name="settings_now_route_note">Solo al tocar. Lee el lugar del evento en el teléfono.</string>
+    <string name="settings_currency_rates_note">Pide a frankfurter.dev los tipos del BCE, como mucho una vez al día. No envía lo que escribes. Sin red, usa los últimos con su fecha.</string>
+    <string name="settings_gesture_dock_link">Deslizar hacia arriba sobre el dock</string>
+    <string name="settings_trace_rail">Índice de letras</string>
+    <string name="settings_font_weight_link">Grosor de la hora</string>
+    <string name="settings_font_weight_link_hint">En Inicio › Hora</string>
+    <string name="settings_night_tone_note">Lo usan Cambiar con el sol y la escena Noche.</string>
+    <string name="settings_night_tone_link">%1$s · Se elige en Aspecto</string>
+    <string name="settings_dock_group_dots">Puntos</string>
+    <string name="settings_section_bar">Barra</string>
+    <string name="settings_section_keyboard">Teclado</string>
+    <string name="settings_search_outputs_label">Cuándo salen</string>
+    <string name="settings_contact_photos">Fotos de contacto</string>
+    <string name="settings_needs_contacts">Falta el acceso a contactos</string>
+    <string name="settings_needs_bluetooth">Falta el acceso a dispositivos cercanos</string>
+    <string name="settings_scene_car_on">Activar con el coche</string>
+    <string name="settings_scene_night_on">Activar de noche</string>
+    <string name="settings_scene_headphones_on">Activar con auriculares</string>
+    <string name="settings_zones_group_look">Cómo se ven</string>
+    <string name="settings_zones_group_order">Orden</string>
+
+    <!-- Registro de opciones: títulos que faltaban, la ruta del resultado y la nota de llegada. -->
+    <string name="settings_unread_style_title">Punto o número</string>
+    <string name="settings_unread_muted_title">Apps del dock con su punto</string>
+    <string name="settings_swipe_targets_title">Destino de cada app</string>
+    <string name="settings_search_path">%1$s › %2$s</string>
+    <string name="settings_search_path_term">%1$s · %2$s</string>
+    <string name="settings_focus_depends">«%1$s» sale con «%2$s»</string>
+
+    <!-- Otras palabras para encontrar cada página y cada opción desde la barra. Los títulos ya se
+         encuentran en los dos idiomas: aquí solo va lo que no sale en ellos. -->
+    <string-array name="settings_syn_page_cover">
+        <item>ajustes de Alisio</item>
+        <item>configuración</item>
+        <item>launcher</item>
+        <item>preferencias</item>
+        <item>copia</item>
+        <item>exportar</item>
+        <item>importar</item>
+        <item>bienvenida</item>
+    </string-array>
+    <string-array name="settings_syn_page_look">
+        <item>apariencia</item>
+        <item>tema</item>
+    </string-array>
+    <string-array name="settings_syn_page_home">
+        <item>pantalla de inicio</item>
+    </string-array>
+    <string-array name="settings_syn_page_search">
+        <item>barra</item>
+    </string-array>
+    <string-array name="settings_syn_page_gemini">
+        <item>IA</item>
+        <item>inteligencia artificial</item>
+        <item>nano</item>
+        <item>asistente en el teléfono</item>
+    </string-array>
+    <string-array name="settings_syn_page_zones">
+        <item>ajustes de Zonas</item>
+    </string-array>
+    <string-array name="settings_syn_page_pause">
+        <item>esperar</item>
+        <item>retraso</item>
+    </string-array>
+    <string-array name="settings_syn_page_permissions">
+        <item>accesos</item>
+        <item>app de inicio</item>
+        <item>aplicación de inicio</item>
+        <item>contactos</item>
+        <item>calendario</item>
+        <item>ubicación</item>
+        <item>ubicación aproximada</item>
+        <item>ubicación precisa</item>
+        <item>notificaciones</item>
+        <item>acceso a notificaciones</item>
+        <item>acceso a datos de uso</item>
+        <item>accesibilidad</item>
+        <item>modificar ajustes del sistema</item>
+        <item>registros de llamadas</item>
+        <item>dispositivos cercanos</item>
+        <item>bluetooth</item>
+        <item>no molestar</item>
+    </string-array>
+    <string-array name="settings_syn_page_scenes">
+        <item>conducir</item>
+        <item>modo coche</item>
+        <item>modo noche</item>
+    </string-array>
+    <string-array name="settings_syn_look_accent_color">
+        <item>color</item>
+        <item>paleta</item>
+        <item>turquesa</item>
+        <item>azul</item>
+        <item>ámbar</item>
+        <item>lila</item>
+    </string-array>
+    <string-array name="settings_syn_look_custom_accent">
+        <item>hex</item>
+        <item>color propio</item>
+        <item>código de color</item>
+    </string-array>
+    <string-array name="settings_syn_look_wallpaper_dim">
+        <item>oscurecer</item>
+        <item>atenuar</item>
+    </string-array>
+    <string-array name="settings_syn_look_surface_tone">
+        <item>grafito</item>
+        <item>negro</item>
+        <item>AMOLED</item>
+        <item>oscuro</item>
+    </string-array>
+    <string-array name="settings_syn_look_plate_opacity">
+        <item>opacidad</item>
+        <item>transparencia</item>
+        <item>translúcido</item>
+        <item>fondo de la barra</item>
+    </string-array>
+    <string-array name="settings_syn_look_plate_density">
+        <item>compacta</item>
+    </string-array>
+    <string-array name="settings_syn_look_font_family">
+        <item>tipografía</item>
+        <item>fuente</item>
+    </string-array>
+    <string-array name="settings_syn_icons_icon_style">
+        <item>monocromo</item>
+        <item>paquete de iconos</item>
+        <item>iconos a color</item>
+    </string-array>
+    <string-array name="settings_syn_icons_icon_shape">
+        <item>forma de los iconos</item>
+        <item>redondeada</item>
+        <item>suave</item>
+        <item>círculo</item>
+        <item>cuadrada</item>
+        <item>gota</item>
+        <item>galleta</item>
+    </string-array>
+    <string-array name="settings_syn_icons_icon_size">
+        <item>tamaño de los iconos</item>
+        <item>iconos grandes</item>
+    </string-array>
+    <string-array name="settings_syn_icons_app_icon">
+        <item>icono propio</item>
+        <item>cambiar icono</item>
+    </string-array>
+    <string-array name="settings_syn_home_clock_weight">
+        <item>grosor de la hora</item>
+        <item>hora fina</item>
+        <item>hora gruesa</item>
+    </string-array>
+    <string-array name="settings_syn_home_clock_size">
+        <item>tamaño de la hora</item>
+        <item>hora grande</item>
+    </string-array>
+    <string-array name="settings_syn_home_clock_format">
+        <item>formato de la hora</item>
+        <item>12 h</item>
+        <item>24 h</item>
+    </string-array>
+    <string-array name="settings_syn_home_clock_align">
+        <item>posición de la hora</item>
+        <item>hora centrada</item>
+    </string-array>
+    <string-array name="settings_syn_home_glance_items">
+        <item>junto a la hora</item>
+        <item>alarma</item>
+        <item>próximo evento</item>
+        <item>tiempo</item>
+        <item>batería</item>
+        <item>salida del sol</item>
+        <item>puesta del sol</item>
+        <item>uso del teléfono</item>
+    </string-array>
+    <string-array name="settings_syn_home_weather_place">
+        <item>ciudad</item>
+    </string-array>
+    <string-array name="settings_syn_dock_slot_count">
+        <item>huecos del dock</item>
+        <item>sin dock</item>
+        <item>mover</item>
+        <item>reordenar</item>
+    </string-array>
+    <string-array name="settings_syn_dock_label_choice">
+        <item>nombres en el dock</item>
+        <item>etiquetas del dock</item>
+    </string-array>
+    <string-array name="settings_syn_dock_unread_dots">
+        <item>no leído</item>
+        <item>marcador</item>
+    </string-array>
+    <string-array name="settings_syn_dock_unread_style">
+        <item>número de no leídos</item>
+    </string-array>
+    <string-array name="settings_syn_dock_swipe_targets">
+        <item>destino al deslizar</item>
+    </string-array>
+    <string-array name="settings_syn_now_enabled">
+        <item>sugerencia</item>
+        <item>sugerencias</item>
+    </string-array>
+    <string-array name="settings_syn_now_live">
+        <item>temporizador</item>
+        <item>llamada en curso</item>
+    </string-array>
+    <string-array name="settings_syn_now_your_day">
+        <item>resumen del día</item>
+    </string-array>
+    <string-array name="settings_syn_now_quick_replies">
+        <item>responder</item>
+        <item>mensajes</item>
+    </string-array>
+    <string-array name="settings_syn_now_call_back">
+        <item>llamadas perdidas</item>
+    </string-array>
+    <string-array name="settings_syn_search_veil">
+        <item>velo</item>
+        <item>fondo de la búsqueda</item>
+    </string-array>
+    <string-array name="settings_syn_search_recents">
+        <item>recientes</item>
+        <item>apps recientes</item>
+        <item>barra vacía</item>
+    </string-array>
+    <string-array name="settings_syn_search_keyboard_open">
+        <item>teclado</item>
+        <item>teclado al abrir</item>
+    </string-array>
+    <string-array name="settings_syn_search_keyboard_scroll">
+        <item>esconder el teclado</item>
+    </string-array>
+    <string-array name="settings_syn_search_web">
+        <item>buscador</item>
+    </string-array>
+    <string-array name="settings_syn_search_outputs">
+        <item>Play Store</item>
+    </string-array>
+    <string-array name="settings_syn_search_contact_photos">
+        <item>iniciales</item>
+        <item>avatar</item>
+    </string-array>
+    <string-array name="settings_syn_search_favorites">
+        <item>favoritos</item>
+    </string-array>
+    <string-array name="settings_syn_search_app_shortcuts">
+        <item>accesos directos</item>
+        <item>atajos</item>
+    </string-array>
+    <string-array name="settings_syn_search_dial">
+        <item>marcar</item>
+    </string-array>
+    <string-array name="settings_syn_search_phone_commands">
+        <item>órdenes</item>
+        <item>linterna</item>
+        <item>brillo</item>
+    </string-array>
+    <string-array name="settings_syn_search_natural_agenda">
+        <item>crear evento</item>
+        <item>recordatorio</item>
+        <item>lenguaje natural</item>
+        <item>alarma con nombre</item>
+    </string-array>
+    <string-array name="settings_syn_search_music">
+        <item>poner música</item>
+        <item>buscar música</item>
+    </string-array>
+    <string-array name="settings_syn_search_inline_answers">
+        <item>cálculos</item>
+        <item>conversiones</item>
+        <item>unidades</item>
+        <item>calculadora</item>
+    </string-array>
+    <string-array name="settings_syn_search_currency">
+        <item>divisas</item>
+        <item>cambio de moneda</item>
+    </string-array>
+    <string-array name="settings_syn_search_clipboard">
+        <item>portapapeles</item>
+    </string-array>
+    <string-array name="settings_syn_gestures_double_tap">
+        <item>bloquear</item>
+        <item>apagar la pantalla</item>
+    </string-array>
+    <string-array name="settings_syn_gestures_swipe_down">
+        <item>bajar las notificaciones</item>
+    </string-array>
+    <string-array name="settings_syn_gestures_long_press">
+        <item>pulsación larga</item>
+    </string-array>
+    <string-array name="settings_syn_gestures_trace_rail">
+        <item>abecedario</item>
+    </string-array>
+    <string-array name="settings_syn_gestures_trace_hold">
+        <item>quieto sobre una app</item>
+    </string-array>
+    <string-array name="settings_syn_gemini_nano">
+        <item>descargar el modelo</item>
+    </string-array>
+    <string-array name="settings_syn_gemini_web">
+        <item>responder aquí</item>
+    </string-array>
+    <string-array name="settings_syn_gemini_commands">
+        <item>entender con Gemini</item>
+    </string-array>
+    <string-array name="settings_syn_gemini_clip_tools">
+        <item>corregir</item>
+        <item>traducir</item>
+        <item>reescribir</item>
+        <item>resumir</item>
+    </string-array>
+    <string-array name="settings_syn_gemini_clip_images">
+        <item>describir imagen</item>
+        <item>sacar el texto</item>
+    </string-array>
+    <string-array name="settings_syn_gemini_day_brief">
+        <item>frase de Gemini</item>
+        <item>resumir con Gemini</item>
+    </string-array>
+    <string-array name="settings_syn_gemini_zones_sort">
+        <item>ordenar con Gemini</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_car_on">
+        <item>coche</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_night_on">
+        <item>calma</item>
+    </string-array>
+    <string-array name="settings_syn_scenes_headphones_on">
+        <item>cascos</item>
+    </string-array>
+    <string-array name="settings_syn_zones_new_island">
+        <item>crear isla</item>
+    </string-array>
+    <string-array name="settings_syn_zones_sort_now">
+        <item>ordenar Zonas</item>
+        <item>ordenar apps</item>
+    </string-array>
+    <string-array name="settings_syn_zones_hide_apps">
+        <item>esconder apps</item>
+    </string-array>
+    <string-array name="settings_syn_zones_hidden_lock">
+        <item>huella</item>
+        <item>candado</item>
+    </string-array>
+    <string-array name="settings_syn_zones_empty_dev">
+        <item>isla Dev</item>
+    </string-array>
+    <string-array name="settings_syn_zones_island_order">
+        <item>orden alfabético</item>
+        <item>por uso</item>
+    </string-array>
+    <string-array name="settings_syn_pause_seconds">
+        <item>segundos</item>
+    </string-array>
+    <string-array name="settings_syn_look_my_styles">
+        <item>preset</item>
+        <item>presets</item>
+        <item>aspecto guardado</item>
+    </string-array>
+
+    <!-- «De serie» de cada página y Mis estilos (docs/AJUSTES.md §3.13) -->
+    <plurals name="settings_defaults_description">
+        <item quantity="one">Volver a lo de serie: %d cambio</item>
+        <item quantity="other">Volver a lo de serie: %d cambios</item>
+    </plurals>
+    <string name="settings_defaults_none">De serie: no hay nada que cambiar</string>
+    <string name="settings_defaults_title">¿Volver a lo de serie?</string>
+    <string name="settings_defaults_note">Solo esta página: vuelve de serie lo que sale abajo. Tus listas, las apps del dock y las islas no cambian</string>
+    <plurals name="settings_defaults_changes">
+        <item quantity="one">Cambia %d cosa</item>
+        <item quantity="other">Cambian %d cosas</item>
+    </plurals>
+    <string name="settings_defaults_before">Antes</string>
+    <string name="settings_defaults_after">De serie</string>
+    <string name="settings_defaults_confirm">Volver a lo de serie</string>
+    <string name="undo_defaults">%1$s, de serie</string>
+    <string name="settings_my_styles">Mis estilos</string>
+    <string name="settings_save_style">Guardar este aspecto</string>
+    <string name="settings_save_style_hint">Acento, superficies, letra, iconos, hora, dock y aspecto de Zonas</string>
+    <string name="style_defaults">De serie</string>
+    <string name="style_pure_black">Negro puro</string>
+    <string name="style_large">Grande</string>
+    <string name="settings_style_new_name">Mi estilo %1$d</string>
+    <string name="settings_style_name_hint">Nombre del estilo</string>
+    <string name="settings_style_save">Guardar</string>
+    <string name="settings_style_delete">Borrar el estilo</string>
+    <string name="settings_style_edit">Cambiar el nombre o borrar</string>
+    <string name="settings_style_saved">%1$s, guardado</string>
+    <string name="undo_style_applied">Estilo: %1$s</string>
+    <string name="undo_style_deleted">%1$s, borrado</string>
+    <string name="settings_style_line">Estilo: %1$s</string>
+    <string name="settings_style_custom">Estilo propio</string>
 </resources>

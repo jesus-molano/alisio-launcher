@@ -102,7 +102,55 @@ class SettingsDestinationTest {
     }
 
     @Test
-    fun `solo la portada, Aspecto, Iconos, Inicio, Dock y Escenas llevan la vista previa`() {
+    fun `la ubicación precisa y el registro de llamadas nunca bloquean`() {
+        val granted = Access.entries.toSet() - Access.PRECISE_LOCATION - Access.CALL_LOG
+        val everythingOn =
+            AccessUse(
+                player = true,
+                unreadDots = true,
+                lockGesture = true,
+                notificationsGesture = true,
+                contactPhotos = true,
+                nextEvent = true,
+                deviceLocation = true,
+                screenTime = true,
+                favoritePeople = true,
+                bluetoothScene = true,
+                dayBrief = true,
+                nowRoute = true
+            )
+        assertEquals(emptyMap<Access, List<AccessReason>>(), accessNeeds(granted, everythingOn))
+    }
+
+    @Test
+    fun `cada acceso que falta dice qué opciones encendidas lo piden, en su orden`() {
+        val use = nothingOn.copy(player = true, unreadDots = true, dayBrief = true, nowRoute = true)
+        assertEquals(
+            mapOf(
+                Access.HOME_ROLE to emptyList(),
+                Access.CALENDAR to listOf(AccessReason.DAY_BRIEF, AccessReason.NOW_ROUTE),
+                Access.BLUETOOTH to listOf(AccessReason.NOW_ROUTE),
+                Access.NOTIFICATIONS to listOf(AccessReason.PLAYER, AccessReason.UNREAD_DOTS)
+            ),
+            accessNeeds(emptySet(), use)
+        )
+        // El orden de las claves es el de las filas de Permisos.
+        assertEquals(
+            listOf(Access.HOME_ROLE, Access.CALENDAR, Access.BLUETOOTH, Access.NOTIFICATIONS),
+            accessNeeds(emptySet(), use).keys.toList()
+        )
+    }
+
+    @Test
+    fun `los dos gestos cuentan como un solo motivo`() {
+        assertEquals(
+            mapOf(Access.ACCESSIBILITY to listOf(AccessReason.HOME_GESTURES)),
+            accessNeeds(setOf(Access.HOME_ROLE), nothingOn.copy(lockGesture = true, notificationsGesture = true))
+        )
+    }
+
+    @Test
+    fun `solo la portada, Aspecto, Iconos, Inicio, Dock, Ahora y Escenas llevan la vista previa`() {
         assertEquals(
             setOf(
                 SettingsDestination.COVER,
@@ -110,6 +158,7 @@ class SettingsDestinationTest {
                 SettingsDestination.ICONS,
                 SettingsDestination.HOME,
                 SettingsDestination.DOCK,
+                SettingsDestination.NOW,
                 SettingsDestination.SCENES
             ),
             SettingsDestination.entries.filter { it.hasPreview }.toSet()
@@ -129,7 +178,7 @@ class SettingsDestinationTest {
             assertEquals(SettingsDestination.entries - SettingsDestination.COVER, pages.sortedBy { it.ordinal })
         }
         assertEquals(
-            listOf(CoverGroup.HOME_SCREEN, CoverGroup.FEATURES, CoverGroup.APPS, CoverGroup.ALISIO),
+            listOf(CoverGroup.WHAT_YOU_SEE, CoverGroup.WHAT_IT_DOES, CoverGroup.APPS, CoverGroup.ALISIO),
             coverSections(blocked = false).map { it.group }
         )
     }
@@ -176,19 +225,46 @@ class SettingsDestinationTest {
     }
 
     @Test
+    fun `Ahora tiene su página con miniatura anclada arriba y sus ids de siempre no cambian`() {
+        assertEquals(SettingsDestination.NOW, SettingsDestination.entries.single { it.id == "now" })
+        assertEquals(PreviewAnchor.TOP, SettingsDestination.NOW.previewAnchor)
+        // Las claves de historial y los atajos guardan el id: ninguno puede cambiar ni desaparecer.
+        assertEquals(
+            listOf(
+                "cover", "look", "icons", "home", "dock", "gestures", "gemini", "search", "zones", "pause",
+                "permissions", "scenes", "now"
+            ),
+            SettingsDestination.entries.map { it.id }
+        )
+    }
+
+    @Test
+    fun `Mensajes y Tu día llevan a Ahora y Notas a Inicio`() {
+        assertEquals(SettingsDestination.NOW, settingDestination("now.messages"))
+        assertEquals(SettingsDestination.NOW, settingDestination("now.day_brief"))
+        assertEquals(SettingsDestination.HOME, settingDestination("home.notes"))
+    }
+
+    @Test
+    fun `cada sección del panel de Gemini es un grupo de Gemini`() {
+        GeminiSection.entries.forEach { assertEquals(SettingsDestination.GEMINI, settingGroup(it.group)?.destination) }
+    }
+
+    @Test
     fun `cada página conserva un id distinto`() {
         val ids = SettingsDestination.entries.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
     }
 
     @Test
-    fun `Gemini es la primera fila de Funciones y no lleva miniatura`() {
-        val features = coverSections(blocked = false).single { it.group == CoverGroup.FEATURES }.pages
+    fun `Lo que hace empieza por Ahora, y Gemini no lleva miniatura`() {
+        val features = coverSections(blocked = false).single { it.group == CoverGroup.WHAT_IT_DOES }.pages
         assertEquals(
             listOf(
-                SettingsDestination.GEMINI,
+                SettingsDestination.NOW,
                 SettingsDestination.SEARCH,
                 SettingsDestination.GESTURES,
+                SettingsDestination.GEMINI,
                 SettingsDestination.SCENES
             ),
             features

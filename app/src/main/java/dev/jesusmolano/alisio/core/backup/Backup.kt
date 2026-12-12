@@ -172,7 +172,8 @@ fun encodeBackup(backup: Backup): String = toJson(
     )
 )
 
-private fun PrefValue.encode(): Map<String, Any?> = when (this) {
+// Interno: los estilos guardados (`core/settings/SavedStyles.kt`) escriben sus valores igual.
+internal fun PrefValue.encode(): Map<String, Any?> = when (this) {
     is PrefValue.Bool -> mapOf("type" to "boolean", "value" to value)
     is PrefValue.Whole -> mapOf("type" to "int", "value" to value)
     is PrefValue.Big -> mapOf("type" to "long", "value" to value.toString())
@@ -262,7 +263,7 @@ fun decodeBackup(text: String): Backup {
     )
 }
 
-private fun decodePref(value: Any?): PrefValue? {
+internal fun decodePref(value: Any?): PrefValue? {
     val entry = value as? Map<*, *> ?: return null
     val raw = entry["value"]
     return when (entry["type"]) {

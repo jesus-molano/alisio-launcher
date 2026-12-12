@@ -7,24 +7,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -36,8 +29,6 @@ import dev.jesusmolano.alisio.core.now.CLIP_OFFER_MILLIS
 import dev.jesusmolano.alisio.core.pause.pausedFirst
 import dev.jesusmolano.alisio.core.search.AppCategory
 import dev.jesusmolano.alisio.core.settings.GeminiSection
-import dev.jesusmolano.alisio.core.settings.HomeAnchor
-import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.zones.ZoneId
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.apps.AppEntry
@@ -67,56 +58,36 @@ import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlin.time.Duration.Companion.milliseconds
 
-// Un rectángulo más alto que cualquier pantalla: al pedir que se vea, la página deja arriba el
-// principio de la sección en vez de desplazarse lo justo para que asome su final.
-private const val SECTION_REVEAL_HEIGHT = 100_000f
-
 /**
  * El panel de Gemini Nano (docs/PLAN.md §8): todo lo que usa Gemini, en secciones según la parte de
  * Alisio con la que tiene relación (la barra, lo copiado, Ahora y Tu día, los mensajes, las notas,
  * Zonas y la privacidad). Arriba, el interruptor general y el estado del modelo con «Bajar». Cada
  * función es un bloque: su interruptor con una frase de para qué, su ejemplo siempre a la vista y,
  * si hace falta, una nota con lo que no cabe en la frase. Lo que falta en otra página (Ahora, Tu
- * día…) lo dice una fila «Necesita…» que abre esa página.
- *
- * @param section la sección que se deja arriba al entrar por un enlace; `null` o [GeminiSection.TOP]
- *   empieza arriba del todo.
- * @param onNavigate abre otra página de los ajustes (la de un requisito).
- * @param onOpenHome abre Inicio con el grupo del requisito a la vista; `null`, arriba (Ahora).
+ * día…) lo dice una fila «Necesita…» que abre esa página con la opción resaltada. Los enlaces de
+ * las otras páginas llegan a su sección por el id de grupo de [GeminiSection].
  */
 @Composable
-internal fun GeminiPage(
-    context: SettingsContext,
-    gemini: GeminiNano,
-    section: GeminiSection?,
-    onNavigate: (SettingsDestination) -> Unit,
-    onOpenHome: (HomeAnchor?) -> Unit
-) {
+internal fun GeminiPage(context: SettingsContext, gemini: GeminiNano) {
+    val openFocus = LocalOpenSettingFocus.current
     val prefs = context.prefs
     val settings = context.settings
-    val requesters = remember { GeminiSection.entries.associateWith { BringIntoViewRequester() } }
-    // Una sola vez al entrar: después manda el dedo.
-    LaunchedEffect(Unit) {
-        val target = section?.takeIf { it != GeminiSection.TOP } ?: return@LaunchedEffect
-        // Tras el primer fotograma, cuando la página ya está medida.
-        withFrameNanos {}
-        requesters.getValue(target).bringIntoView(Rect(Offset.Zero, Size(1f, SECTION_REVEAL_HEIGHT)))
-    }
 
-    GeminiGroup(GeminiSection.TOP, null, requesters, first = true) {
+    GeminiGroup(GeminiSection.TOP, null, first = true) {
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_gemini)),
             leadingIcon = R.drawable.ic_auto_awesome,
             subtitle = stringResource(R.string.settings_gemini_hint),
             subtitleLines = Int.MAX_VALUE,
             checked = prefs.geminiAnswers,
-            onClick = { settings.toggleGeminiAnswers() }
+            onClick = { settings.toggleGeminiAnswers() },
+            modifier = Modifier.settingAnchor("gemini.nano")
         )
-        GeminiModelRow(gemini)
+        SettingAnchor("gemini.model") { GeminiModelRow(gemini) }
         Note(stringResource(R.string.settings_gemini_note))
     }
 
-    GeminiGroup(GeminiSection.BAR, R.string.settings_gemini_section_bar, requesters) {
+    GeminiGroup(GeminiSection.BAR, R.string.settings_gemini_section_bar) {
         // Responder aquí no tiene interruptor propio: es el general, justo encima.
         SubLabel(stringResource(R.string.settings_gemini_answer_here), first = true)
         Note(stringResource(R.string.settings_gemini_answer_here_note))
@@ -128,7 +99,8 @@ internal fun GeminiPage(
             on = prefs.geminiWeb,
             met = prefs.geminiAnswers,
             onToggle = { settings.toggleGeminiWeb() },
-            subtitle = stringResource(R.string.settings_gemini_web_hint)
+            subtitle = stringResource(R.string.settings_gemini_web_hint),
+            modifier = Modifier.settingAnchor("gemini.web")
         )
         GeminiPreview(web = true)
         // Es el aviso de privacidad de lo único que usa la red.
@@ -140,7 +112,8 @@ internal fun GeminiPage(
             on = prefs.geminiCommands,
             met = prefs.geminiAnswers,
             onToggle = { settings.toggleGeminiCommands() },
-            subtitle = stringResource(R.string.settings_gemini_commands_hint)
+            subtitle = stringResource(R.string.settings_gemini_commands_hint),
+            modifier = Modifier.settingAnchor("gemini.commands")
         )
         GeminiCommandsPreview()
         BlockGap()
@@ -150,29 +123,33 @@ internal fun GeminiPage(
             on = prefs.geminiFindApps,
             met = prefs.geminiAnswers,
             onToggle = { settings.toggleGeminiFindApps() },
-            subtitle = stringResource(R.string.settings_gemini_find_apps_hint)
+            subtitle = stringResource(R.string.settings_gemini_find_apps_hint),
+            modifier = Modifier.settingAnchor("gemini.find_apps")
         )
         FindAppsPreview(context.apps)
         Note(stringResource(R.string.settings_gemini_find_apps_note))
     }
 
-    GeminiGroup(GeminiSection.CLIP, R.string.settings_gemini_section_clip, requesters) {
+    GeminiGroup(GeminiSection.CLIP, R.string.settings_gemini_section_clip) {
         DependentSwitch(
             title = R.string.settings_gemini_clip_tools,
             icon = R.drawable.ic_text_fields,
             on = prefs.geminiClipTools,
             met = prefs.geminiAnswers,
             onToggle = { settings.toggleGeminiClipTools() },
-            subtitle = stringResource(R.string.settings_gemini_clip_tools_hint)
+            subtitle = stringResource(R.string.settings_gemini_clip_tools_hint),
+            modifier = Modifier.settingAnchor("gemini.clip_tools")
         )
         ClipToolsPreview()
-        TranslateToChoice(prefs.geminiTranslateTo) { settings.setGeminiTranslateTo(it) }
+        SettingAnchor("gemini.translate_to") {
+            TranslateToChoice(prefs.geminiTranslateTo) { settings.setGeminiTranslateTo(it) }
+        }
         BlockGap()
         // Lee imágenes del dueño: además del general, pide que la barra mire el portapapeles.
         if (!prefs.clipboardActions) {
             RequirementRow(
                 R.string.settings_gemini_needs_clipboard,
-                { onNavigate(SettingsDestination.SEARCH) },
+                { openFocus("search.clipboard") },
                 action = R.string.settings_open
             )
         }
@@ -182,16 +159,17 @@ internal fun GeminiPage(
             on = prefs.geminiClipImages,
             met = prefs.geminiAnswers && prefs.clipboardActions,
             onToggle = { settings.toggleGeminiClipImages() },
-            subtitle = stringResource(R.string.settings_gemini_clip_images_hint)
+            subtitle = stringResource(R.string.settings_gemini_clip_images_hint),
+            modifier = Modifier.settingAnchor("gemini.clip_images")
         )
         ClipImagesPreview()
         Note(stringResource(R.string.settings_gemini_clip_images_note))
         BlockGap()
-        // Ofrece en Ahora las mismas acciones: cuelga de ellas (encima) y de Ahora, en Inicio.
+        // Ofrece en Ahora las mismas acciones: cuelga de ellas (encima) y de Ahora, en su página.
         if (!prefs.nowEnabled) {
             RequirementRow(
                 R.string.settings_gemini_needs_now,
-                { onOpenHome(null) },
+                { openFocus("now.enabled") },
                 action = R.string.settings_open
             )
         }
@@ -201,7 +179,8 @@ internal fun GeminiPage(
             on = prefs.nowClipTools,
             met = prefs.nowEnabled && prefs.clipTools(),
             onToggle = { settings.toggleNowClipTools() },
-            subtitle = stringResource(R.string.settings_now_clip_tools_hint)
+            subtitle = stringResource(R.string.settings_now_clip_tools_hint),
+            modifier = Modifier.settingAnchor("gemini.now_clip_tools")
         )
         ClipHomeExample(context)
         val clipMinutes = CLIP_OFFER_MILLIS.milliseconds.inWholeMinutes.toInt()
@@ -210,19 +189,19 @@ internal fun GeminiPage(
         if (!prefs.clipImages()) Note(stringResource(R.string.settings_now_clip_tools_text_only))
     }
 
-    GeminiGroup(GeminiSection.NOW, R.string.settings_gemini_section_now, requesters) {
-        NowGeminiBlocks(context, onOpenHome)
+    GeminiGroup(GeminiSection.NOW, R.string.settings_gemini_section_now) {
+        NowGeminiBlocks(context, openFocus)
     }
 
-    GeminiGroup(GeminiSection.MESSAGES, R.string.settings_gemini_section_messages, requesters) {
-        MessagesGeminiBlocks(context, onOpenHome)
+    GeminiGroup(GeminiSection.MESSAGES, R.string.settings_gemini_section_messages) {
+        MessagesGeminiBlocks(context, openFocus)
     }
 
-    GeminiGroup(GeminiSection.NOTES, R.string.settings_gemini_section_notes, requesters) {
+    GeminiGroup(GeminiSection.NOTES, R.string.settings_gemini_section_notes) {
         if (!(prefs.homeNotes && prefs.noteActions)) {
             RequirementRow(
                 R.string.settings_gemini_needs_note_actions,
-                { onOpenHome(HomeAnchor.NOTES) },
+                { openFocus("home.note_actions") },
                 action = R.string.settings_open
             )
         }
@@ -232,75 +211,85 @@ internal fun GeminiPage(
             on = prefs.noteActionsGemini,
             met = prefs.homeNotes && prefs.noteActions && prefs.geminiAnswers,
             onToggle = { settings.toggleNoteActionsGemini() },
-            subtitle = stringResource(R.string.settings_note_actions_gemini_hint)
+            subtitle = stringResource(R.string.settings_note_actions_gemini_hint),
+            modifier = Modifier.settingAnchor("gemini.note_actions")
         )
         NoteGeminiExample(context)
     }
 
-    GeminiGroup(GeminiSection.ZONES, R.string.settings_gemini_section_zones, requesters) {
+    GeminiGroup(GeminiSection.ZONES, R.string.settings_gemini_section_zones) {
         DependentSwitch(
             title = R.string.settings_zones_gemini,
             icon = R.drawable.ic_zones,
             on = prefs.zonesGemini,
             met = prefs.geminiAnswers,
             onToggle = { settings.toggleZonesGemini() },
-            subtitle = stringResource(R.string.settings_zones_gemini_hint)
+            subtitle = stringResource(R.string.settings_zones_gemini_hint),
+            modifier = Modifier.settingAnchor("gemini.zones_sort")
         )
         ZonesSortPreview(context.apps, prefs.zoneNames[ZoneId.Rest])
-        SubLabel(stringResource(R.string.settings_zones_gemini_scope))
-        ChoiceRow(2) { tile ->
-            PreviewChoice(
-                stringResource(R.string.settings_zones_gemini_scope_rest),
-                !prefs.zonesGeminiManual,
-                { settings.setZonesGeminiManual(false) },
-                tile
-            ) { ScopeSample(manual = false) }
-            PreviewChoice(
-                stringResource(R.string.settings_zones_gemini_scope_manual),
-                prefs.zonesGeminiManual,
-                { settings.setZonesGeminiManual(true) },
-                tile
-            ) { ScopeSample(manual = true) }
-        }
-        SubLabel(stringResource(R.string.settings_zones_gemini_new))
-        ChoiceRow(2) { tile ->
-            PreviewChoice(
-                stringResource(R.string.settings_zones_gemini_new_off),
-                !prefs.zonesGeminiNew,
-                { settings.setZonesGeminiNew(false) },
-                tile
-            ) { NewIslandsSample(create = false) }
-            PreviewChoice(
-                stringResource(R.string.settings_zones_gemini_new_on),
-                prefs.zonesGeminiNew,
-                { settings.setZonesGeminiNew(true) },
-                tile
-            ) { NewIslandsSample(create = true) }
-        }
+        SettingAnchor("gemini.zones_manual") { ZonesScopeChoices(context) }
+        SettingAnchor("gemini.zones_new") { ZonesNewChoices(context) }
         // Ordenar y deshacer siguen en Zonas, donde se ve el resultado: aquí solo se elige cómo.
         Note(stringResource(R.string.settings_zones_gemini_note))
     }
 
-    GeminiGroup(GeminiSection.PRIVACY, R.string.settings_gemini_section_privacy, requesters) {
-        ExcludedApps(context)
+    GeminiGroup(GeminiSection.PRIVACY, R.string.settings_gemini_section_privacy) {
+        SettingAnchor("gemini.ai_excluded") { ExcludedApps(context) }
+    }
+}
+
+/** Qué apps ordena Gemini en Zonas: solo las de Resto o también las colocadas a mano. */
+@Composable
+private fun ZonesScopeChoices(context: SettingsContext) {
+    val prefs = context.prefs
+    val settings = context.settings
+    SubLabel(stringResource(R.string.settings_zones_gemini_scope))
+    ChoiceRow(2) { tile ->
+        PreviewChoice(
+            stringResource(R.string.settings_zones_gemini_scope_rest),
+            !prefs.zonesGeminiManual,
+            { settings.setZonesGeminiManual(false) },
+            tile
+        ) { ScopeSample(manual = false) }
+        PreviewChoice(
+            stringResource(R.string.settings_zones_gemini_scope_manual),
+            prefs.zonesGeminiManual,
+            { settings.setZonesGeminiManual(true) },
+            tile
+        ) { ScopeSample(manual = true) }
+    }
+}
+
+/** Si Gemini solo mueve apps entre islas o también crea islas nuevas. */
+@Composable
+private fun ZonesNewChoices(context: SettingsContext) {
+    val prefs = context.prefs
+    val settings = context.settings
+    SubLabel(stringResource(R.string.settings_zones_gemini_new))
+    ChoiceRow(2) { tile ->
+        PreviewChoice(
+            stringResource(R.string.settings_zones_gemini_new_off),
+            !prefs.zonesGeminiNew,
+            { settings.setZonesGeminiNew(false) },
+            tile
+        ) { NewIslandsSample(create = false) }
+        PreviewChoice(
+            stringResource(R.string.settings_zones_gemini_new_on),
+            prefs.zonesGeminiNew,
+            { settings.setZonesGeminiNew(true) },
+            tile
+        ) { NewIslandsSample(create = true) }
     }
 }
 
 /**
- * Una sección del panel: su cabecera con el aire de los ajustes y lo que lleva, con un
- * [BringIntoViewRequester] para que un enlace la deje arriba.
+ * Una sección del panel: su cabecera con el aire de los ajustes y lo que lleva. Su id de grupo
+ * ([GeminiSection.group]) es a donde llevan los enlaces «Gemini en…» de las otras páginas.
  */
 @Composable
-private fun GeminiGroup(
-    section: GeminiSection,
-    title: Int?,
-    requesters: Map<GeminiSection, BringIntoViewRequester>,
-    first: Boolean = false,
-    content: @Composable () -> Unit
-) {
-    Column(Modifier.bringIntoViewRequester(requesters.getValue(section))) {
-        SettingsGroup(title?.let { stringResource(it) }, first = first, content = content)
-    }
+private fun GeminiGroup(section: GeminiSection, title: Int?, first: Boolean = false, content: @Composable () -> Unit) {
+    SettingsGroup(title?.let { stringResource(it) }, first = first, id = section.group, content = content)
 }
 
 /** El aire entre dos funciones de una misma sección: ningún bloque toca al siguiente. */
@@ -310,30 +299,28 @@ private fun BlockGap() {
 }
 
 /**
- * Ahora y Tu día con Gemini: el porqué al mantener una placa y Tu día en una frase. Cada una cuelga de su opción del Inicio; sin ella, la fila «Necesita…» abre Inicio.
+ * Ahora y Tu día con Gemini: el porqué al mantener una placa y Tu día en una frase. Cada una cuelga
+ * de su opción de la página Ahora; sin Tu día, la fila «Necesita…» abre esa página. «Necesita Ahora»
+ * no se repite aquí: ya sale en la sección de lo copiado, que va antes (cada requisito, una vez).
  */
 @Composable
-private fun NowGeminiBlocks(context: SettingsContext, onOpenHome: (HomeAnchor?) -> Unit) {
+private fun NowGeminiBlocks(context: SettingsContext, openFocus: (String) -> Unit) {
     val prefs = context.prefs
     val settings = context.settings
-    if (!prefs.nowEnabled) {
-        RequirementRow(R.string.settings_gemini_needs_now, { onOpenHome(null) }, R.string.settings_open)
-    }
     DependentSwitch(
         title = R.string.settings_now_why_gemini,
         icon = R.drawable.ic_help,
         on = prefs.nowWhyGemini,
         met = prefs.nowEnabled && prefs.geminiAnswers,
         onToggle = { settings.toggleNowWhyGemini() },
-        subtitle = stringResource(R.string.settings_now_why_gemini_hint)
+        subtitle = stringResource(R.string.settings_now_why_gemini_hint),
+        modifier = Modifier.settingAnchor("gemini.now_why")
     )
     NowWhyExample(context)
     Note(stringResource(R.string.settings_now_why_gemini_note))
     BlockGap()
     if (!prefs.dayBrief) {
-        RequirementRow(R.string.settings_gemini_needs_day_brief, {
-            onOpenHome(HomeAnchor.DAY_BRIEF)
-        }, R.string.settings_open)
+        RequirementRow(R.string.settings_gemini_needs_day_brief, { openFocus("now.your_day") }, R.string.settings_open)
     }
     DependentSwitch(
         title = R.string.settings_day_brief_gemini,
@@ -341,7 +328,8 @@ private fun NowGeminiBlocks(context: SettingsContext, onOpenHome: (HomeAnchor?) 
         on = prefs.dayBriefGemini,
         met = prefs.dayBrief && prefs.geminiAnswers,
         onToggle = { settings.toggleDayBriefGemini() },
-        subtitle = stringResource(R.string.settings_day_brief_gemini_hint)
+        subtitle = stringResource(R.string.settings_day_brief_gemini_hint),
+        modifier = Modifier.settingAnchor("gemini.day_brief")
     )
     DayBriefExample(context)
     Note(stringResource(R.string.settings_day_brief_gemini_note))
@@ -349,10 +337,10 @@ private fun NowGeminiBlocks(context: SettingsContext, onOpenHome: (HomeAnchor?) 
 
 /**
  * Las respuestas de Gemini en la placa del mensaje: a un toque y, además, al volver al Inicio.
- * Cuelgan de las respuestas rápidas (Inicio → Mensajes).
+ * Cuelgan de las respuestas rápidas (Ahora → Mensajes).
  */
 @Composable
-private fun MessagesGeminiBlocks(context: SettingsContext, onOpenHome: (HomeAnchor?) -> Unit) {
+private fun MessagesGeminiBlocks(context: SettingsContext, openFocus: (String) -> Unit) {
     val prefs = context.prefs
     val settings = context.settings
     val access = context.access
@@ -362,7 +350,7 @@ private fun MessagesGeminiBlocks(context: SettingsContext, onOpenHome: (HomeAnch
 
         !prefs.quickRepliesOn() -> RequirementRow(
             R.string.settings_gemini_needs_quick_replies,
-            { onOpenHome(HomeAnchor.MESSAGES) },
+            { openFocus("now.quick_replies") },
             R.string.settings_open
         )
     }
@@ -372,7 +360,8 @@ private fun MessagesGeminiBlocks(context: SettingsContext, onOpenHome: (HomeAnch
         on = prefs.quickRepliesGemini,
         met = met && prefs.geminiAnswers,
         onToggle = { settings.toggleQuickRepliesGemini() },
-        subtitle = stringResource(R.string.settings_quick_replies_gemini_hint)
+        subtitle = stringResource(R.string.settings_quick_replies_gemini_hint),
+        modifier = Modifier.settingAnchor("gemini.quick_replies")
     )
     MessageExample(context, auto = false)
     Note(stringResource(R.string.settings_quick_replies_gemini_note))
@@ -383,7 +372,8 @@ private fun MessagesGeminiBlocks(context: SettingsContext, onOpenHome: (HomeAnch
         on = prefs.quickRepliesGeminiAuto,
         met = met && prefs.quickRepliesNano(),
         onToggle = { settings.toggleQuickRepliesGeminiAuto() },
-        subtitle = stringResource(R.string.settings_quick_replies_gemini_auto_hint)
+        subtitle = stringResource(R.string.settings_quick_replies_gemini_auto_hint),
+        modifier = Modifier.settingAnchor("gemini.quick_replies_auto")
     )
     MessageExample(context, auto = true)
     Note(stringResource(R.string.settings_quick_replies_gemini_auto_note))
@@ -407,12 +397,15 @@ private fun MessageExample(context: SettingsContext, auto: Boolean) {
             stringResource(R.string.settings_preview_reply_2),
             stringResource(R.string.settings_preview_reply_3)
         )
-    val description =
+    val after =
         if (auto) {
-            "$sender: $text · ${replies.joinToString(stringResource(R.string.list_separator))}"
+            replies.joinToString(
+                stringResource(R.string.list_separator)
+            )
         } else {
-            "$sender: $text · ${stringResource(R.string.reply_suggest)}"
+            stringResource(R.string.reply_suggest)
         }
+    val description = stringResource(R.string.settings_example_message, sender, text, after)
     SettingsExample(description, backdrop = ExampleBackdrop.HOME, dim = context.prefs.wallpaperDim) {
         val card: @Composable (List<String>) -> Unit = { shown ->
             MessageCard(
@@ -578,8 +571,11 @@ private fun ZonesSortPreview(apps: List<AppEntry>, restName: String?) {
     val moved = picked.moved
     val movedLabel = moved?.label ?: "Revolut"
     val description =
-        pluralStringResource(R.plurals.zones_gemini_island_description, group.size, travel, group.size) +
-            ". " + stringResource(R.string.zones_gemini_move, movedLabel, money)
+        stringResource(
+            R.string.two_sentences,
+            pluralStringResource(R.plurals.zones_gemini_island_description, group.size, travel, group.size),
+            stringResource(R.string.zones_gemini_move, movedLabel, money)
+        )
     SettingsExample(description) {
         NewIslandCard(
             name = travel,

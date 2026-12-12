@@ -30,6 +30,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,8 +47,10 @@ import dev.jesusmolano.alisio.core.time.ClockSize
 import dev.jesusmolano.alisio.core.time.ClockWeight
 import dev.jesusmolano.alisio.core.time.DateStyle
 import dev.jesusmolano.alisio.data.apps.AppEntry
+import dev.jesusmolano.alisio.data.glance.GlanceData
 import dev.jesusmolano.alisio.feature.home.DockSlot
 import dev.jesusmolano.alisio.feature.home.DockSlotIcon
+import dev.jesusmolano.alisio.feature.home.GlancePiece
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.MusicGlance
 import dev.jesusmolano.alisio.feature.home.formatHomeDate
@@ -93,8 +96,8 @@ private val GlanceOrder = GlanceItem.entries
 
 /**
  * La hora del Inicio: su grosor, su tamaño y su formato, cada uno con tres teselas que la dibujan así;
- * después, su posición, cómo va la fecha y qué apps abren las dos. Todas las teselas llevan el grosor
- * elegido. La miniatura de arriba la enseña en su sitio.
+ * después, su posición y qué app abre. Todas las teselas llevan el grosor elegido. La miniatura de
+ * arriba la enseña en su sitio. La fecha va aparte ([DateChoices]).
  */
 @Composable
 internal fun ClockChoices(context: SettingsContext) {
@@ -102,6 +105,27 @@ internal fun ClockChoices(context: SettingsContext) {
     val now = rememberNow()
     val clock = AlisioTokens.Clock.copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
     // Cada tesela de grosor dibuja la hora de ahora en ese peso, al tamaño mayor: así se nota la diferencia.
+    // Aspecto › Letra lleva aquí.
+    SettingAnchor("home.clock_weight") { ClockWeightChoices(context, now, clock) }
+    SettingAnchor("home.clock_size") { ClockSizeChoices(context, now, clock) }
+    SettingAnchor("home.clock_format") { ClockFormatChoices(context, clock) }
+    SettingAnchor("home.clock_align") { ClockAlignChoices(context, now) }
+    SettingAnchor("home.clock_app") {
+        ChosenAppRow(
+            context = context,
+            title = stringResource(R.string.settings_clock_app),
+            chosenPackage = prefs.clockApp,
+            fallbackIcon = R.drawable.ic_alarm,
+            fallbackLabel = stringResource(R.string.settings_app_system),
+            pickerTitle = stringResource(R.string.settings_clock_app_title),
+            onSet = context.settings::setClockApp
+        )
+    }
+}
+
+@Composable
+private fun ClockWeightChoices(context: SettingsContext, now: ZonedDateTime, clock: TextStyle) {
+    val prefs = context.prefs
     SubLabel(stringResource(R.string.settings_clock_weight), first = true)
     ChoiceRow(ClockWeight.entries.size) { tile ->
         ClockWeight.entries.forEach { weight ->
@@ -125,6 +149,11 @@ internal fun ClockChoices(context: SettingsContext) {
             }
         }
     }
+}
+
+@Composable
+private fun ClockSizeChoices(context: SettingsContext, now: ZonedDateTime, clock: TextStyle) {
+    val prefs = context.prefs
     SubLabel(stringResource(R.string.settings_clock_size))
     ChoiceRow(ClockSize.entries.size) { tile ->
         ClockSize.entries.forEach { size ->
@@ -144,6 +173,11 @@ internal fun ClockChoices(context: SettingsContext) {
             }
         }
     }
+}
+
+@Composable
+private fun ClockFormatChoices(context: SettingsContext, clock: TextStyle) {
+    val prefs = context.prefs
     SubLabel(stringResource(R.string.settings_clock_format))
     val afternoon = remember { ZonedDateTime.now().withHour(FORMAT_SAMPLE_HOUR).withMinute(FORMAT_SAMPLE_MINUTE) }
     ChoiceRow(ClockFormat.entries.size) { tile ->
@@ -168,9 +202,26 @@ internal fun ClockChoices(context: SettingsContext) {
             }
         }
     }
-    ClockAlignChoices(context, now)
-    DateStyleChoices(context, now)
-    ClockAppOptions(context)
+}
+
+/**
+ * La fecha bajo la hora: cómo se escribe y qué app abre al tocarla. Grupo propio, aparte de la hora,
+ * para que la hora no pase de unas seis filas (DISENO §4.2).
+ */
+@Composable
+internal fun DateChoices(context: SettingsContext) {
+    SettingAnchor("home.date_style") { DateStyleChoices(context, rememberNow()) }
+    SettingAnchor("home.calendar_app") {
+        ChosenAppRow(
+            context = context,
+            title = stringResource(R.string.settings_calendar_app),
+            chosenPackage = context.prefs.calendarApp,
+            fallbackIcon = R.drawable.ic_event,
+            fallbackLabel = stringResource(R.string.settings_app_system),
+            pickerTitle = stringResource(R.string.settings_calendar_app_title),
+            onSet = context.settings::setCalendarApp
+        )
+    }
 }
 
 /**
@@ -215,12 +266,14 @@ private fun ClockAlignChoices(context: SettingsContext, now: ZonedDateTime) {
     }
 }
 
-/** Cómo se escribe la fecha bajo la hora: cada tesela la escribe así, con la de hoy; oculta, solo la hora. */
+/**
+ * Cómo se escribe la fecha bajo la hora: cada tesela la escribe así, con la de hoy; oculta, solo la
+ * hora. Sin subetiqueta: abre el grupo Fecha, que ya la nombra.
+ */
 @Composable
 private fun DateStyleChoices(context: SettingsContext, now: ZonedDateTime) {
     val prefs = context.prefs
     val clock = AlisioTokens.Clock.copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
-    SubLabel(stringResource(R.string.settings_date_style))
     ChoiceRow(DateStyle.entries.size) { tile ->
         DateStyle.entries.forEach { style ->
             PreviewChoice(
@@ -248,32 +301,6 @@ private fun DateStyleChoices(context: SettingsContext, now: ZonedDateTime) {
             }
         }
     }
-}
-
-/** Qué app abre tocar la hora y cuál tocar la fecha; sin elegir, las del sistema. */
-@Composable
-private fun ClockAppOptions(context: SettingsContext) {
-    val prefs = context.prefs
-    val system = stringResource(R.string.settings_app_system)
-    SubLabel(stringResource(R.string.settings_clock_apps))
-    ChosenAppRow(
-        context = context,
-        title = stringResource(R.string.settings_clock_app),
-        chosenPackage = prefs.clockApp,
-        fallbackIcon = R.drawable.ic_alarm,
-        fallbackLabel = system,
-        pickerTitle = stringResource(R.string.settings_clock_app_title),
-        onSet = context.settings::setClockApp
-    )
-    ChosenAppRow(
-        context = context,
-        title = stringResource(R.string.settings_calendar_app),
-        chosenPackage = prefs.calendarApp,
-        fallbackIcon = R.drawable.ic_event,
-        fallbackLabel = system,
-        pickerTitle = stringResource(R.string.settings_calendar_app_title),
-        onSet = context.settings::setCalendarApp
-    )
 }
 
 /**
@@ -342,21 +369,21 @@ private fun DateStyle.label(): Int = when (this) {
 }
 
 @StringRes
-private fun ClockWeight.label(): Int = when (this) {
+internal fun ClockWeight.label(): Int = when (this) {
     ClockWeight.LIGHT -> R.string.settings_clock_light
     ClockWeight.REGULAR -> R.string.settings_clock_regular
     ClockWeight.BOLD -> R.string.settings_clock_bold
 }
 
 @StringRes
-private fun ClockSize.label(): Int = when (this) {
+internal fun ClockSize.label(): Int = when (this) {
     ClockSize.SMALL -> R.string.settings_clock_small
     ClockSize.MEDIUM -> R.string.settings_clock_medium
     ClockSize.LARGE -> R.string.settings_clock_large
 }
 
 @StringRes
-private fun ClockFormat.label(): Int = when (this) {
+internal fun ClockFormat.label(): Int = when (this) {
     ClockFormat.SYSTEM -> R.string.settings_clock_system
     ClockFormat.H12 -> R.string.settings_clock_12
     ClockFormat.H24 -> R.string.settings_clock_24
@@ -451,6 +478,33 @@ internal fun GlanceChoices(context: SettingsContext, home: HomeViewModel, askNot
     }
 
     val ordered = prefs.glance + GlanceOrder.filter { it !in prefs.glance }
+    SettingAnchor("home.glance_items") { GlanceRows(context, ordered, live, data) }
+
+    // Las opciones de cada pieza, como sub-etiquetas del mismo grupo: solo con la pieza encendida.
+    if (GlanceItem.BATTERY in prefs.glance) {
+        SettingAnchor("home.battery") {
+            SubLabel(stringResource(R.string.settings_glance_battery))
+            BatteryChoices(context)
+        }
+    }
+    if (GlanceItem.WEATHER in prefs.glance || GlanceItem.SUN in prefs.glance) {
+        SettingAnchor("home.weather_place") {
+            SubLabel(stringResource(R.string.settings_glance_weather))
+            WeatherOptions(context, home)
+        }
+    }
+}
+
+/** Una fila por pieza, las encendidas primero y en su orden, con «subir» desde la segunda. */
+@Composable
+private fun GlanceRows(
+    context: SettingsContext,
+    ordered: List<GlanceItem>,
+    live: Map<GlanceItem?, GlancePiece>,
+    data: GlanceData
+) {
+    val prefs = context.prefs
+    val access = context.access
     ordered.forEach { item ->
         val info = item.info()
         val on = item in prefs.glance
@@ -477,16 +531,6 @@ internal fun GlanceChoices(context: SettingsContext, home: HomeViewModel, askNot
                     null
                 }
         )
-    }
-
-    // Las opciones de cada pieza, como sub-etiquetas del mismo grupo: solo con la pieza encendida.
-    if (GlanceItem.BATTERY in prefs.glance) {
-        SubLabel(stringResource(R.string.settings_glance_battery))
-        BatteryChoices(context)
-    }
-    if (GlanceItem.WEATHER in prefs.glance || GlanceItem.SUN in prefs.glance) {
-        SubLabel(stringResource(R.string.settings_glance_weather))
-        WeatherOptions(context, home)
     }
 }
 

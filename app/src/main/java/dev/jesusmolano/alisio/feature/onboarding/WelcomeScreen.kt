@@ -1,7 +1,6 @@
 package dev.jesusmolano.alisio.feature.onboarding
 
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
 import androidx.annotation.RawRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -51,16 +50,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.glance.GlanceItem
+import dev.jesusmolano.alisio.core.settings.Access
 import dev.jesusmolano.alisio.core.theme.WALLPAPER_ACCENT
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.settings.Prefs
+import dev.jesusmolano.alisio.feature.settings.AccessItem
 import dev.jesusmolano.alisio.feature.settings.KNOWN_ASSISTANTS
 import dev.jesusmolano.alisio.feature.settings.PermissionRow
 import dev.jesusmolano.alisio.feature.settings.RequirementRow
 import dev.jesusmolano.alisio.feature.settings.SettingsAccess
 import dev.jesusmolano.alisio.feature.settings.accentColorOf
 import dev.jesusmolano.alisio.feature.settings.accentName
+import dev.jesusmolano.alisio.feature.settings.row
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.TextAction
@@ -438,14 +440,14 @@ private fun WelcomeAccent(name: String, chosen: Boolean, fill: Brush, onClick: (
 /**
  * Una pieza de la línea bajo la hora que la bienvenida enciende junto con su permiso.
  *
+ * @param access el acceso que pide: de él salen el nombre y el icono, los mismos que en Permisos.
  * @param needsPermission sin él la pieza no necesita el permiso (el tiempo con un sitio fijo).
  * @param permissionRow el título de la fila que pide el permiso si la pieza está encendida sin él.
  * @param systemScreen el permiso se concede en una pantalla del sistema, no en un diálogo.
  */
 private class GlanceAccess(
-    @StringRes val title: Int,
+    val access: Access,
     @StringRes val why: Int,
-    @DrawableRes val icon: Int,
     val items: List<GlanceItem>,
     val needsPermission: Boolean,
     val granted: Boolean,
@@ -456,47 +458,21 @@ private class GlanceAccess(
 
 /**
  * Cada permiso con lo que enciende. Notificaciones y contactos solo piden el permiso: con él ya
- * funciona lo que prometen. Calendario, ubicación y uso son interruptores de su pieza de la línea
- * bajo la hora (que de serie solo tiene alarma y batería): encender la pieza pide después su permiso,
- * como en los ajustes, y así lo que se permite se ve al llegar al Inicio.
+ * funciona lo que prometen, y su fila es la misma de Permisos ([AccessItem]) con un para qué más
+ * cercano. Calendario, ubicación y uso son interruptores de su pieza de la línea bajo la hora (que de
+ * serie solo tiene alarma y batería): encender la pieza pide después su permiso, como en los
+ * ajustes, y así lo que se permite se ve al llegar al Inicio.
  */
 @Composable
 private fun AccessRows(prefs: Prefs, settings: AlisioSettings, access: SettingsAccess) {
-    val allow = stringResource(R.string.welcome_allow)
-    val done = stringResource(R.string.welcome_granted)
-    val separator = stringResource(R.string.list_separator)
-    val rows =
-        listOf(
-            Triple(
-                R.string.welcome_access_notifications,
-                R.string.welcome_access_notifications_why,
-                R.drawable.ic_notifications
-            ) to
-                (access.notifications to access.onNotifications),
-            Triple(R.string.welcome_access_contacts, R.string.welcome_access_contacts_why, R.drawable.ic_contacts) to
-                (access.contacts to access.onContacts)
-        )
-    rows.forEach { (texts, state) ->
-        val (title, why, icon) = texts
-        val (granted, onAsk) = state
-        ItemRow(
-            title = AnnotatedString(stringResource(title)),
-            leadingIcon = icon,
-            // Como en Permisos: lo concedido se dice en el subtítulo y la acción solo sale si falta.
-            // Tocar una concedida lleva a donde se retira, igual que en los ajustes.
-            subtitle = if (granted) done + separator + stringResource(why) else stringResource(why),
-            subtitleLines = 2,
-            trailing = if (granted) null else allow,
-            onClick = onAsk
-        )
-    }
+    AccessItem(access, Access.NOTIFICATIONS, why = stringResource(R.string.welcome_access_notifications_why))
+    AccessItem(access, Access.CONTACTS, why = stringResource(R.string.welcome_access_contacts_why))
 
     val glanceRows =
         listOf(
             GlanceAccess(
-                R.string.welcome_access_calendar,
+                Access.CALENDAR,
                 R.string.welcome_access_calendar_why,
-                R.drawable.ic_event,
                 listOf(GlanceItem.EVENT),
                 needsPermission = true,
                 granted = access.calendar,
@@ -504,9 +480,8 @@ private fun AccessRows(prefs: Prefs, settings: AlisioSettings, access: SettingsA
                 permissionRow = R.string.settings_needs_calendar
             ),
             GlanceAccess(
-                R.string.welcome_access_location,
+                Access.LOCATION,
                 R.string.welcome_access_location_why,
-                R.drawable.ic_place,
                 listOf(GlanceItem.WEATHER, GlanceItem.SUN),
                 // Con un sitio fijo elegido, el tiempo y el sol no usan la ubicación (`usesDeviceLocation`).
                 needsPermission = prefs.weatherPlace == null,
@@ -515,9 +490,8 @@ private fun AccessRows(prefs: Prefs, settings: AlisioSettings, access: SettingsA
                 permissionRow = R.string.settings_needs_location
             ),
             GlanceAccess(
-                R.string.welcome_access_usage,
+                Access.USAGE,
                 R.string.welcome_access_usage_why,
-                R.drawable.ic_hourglass,
                 listOf(GlanceItem.SCREEN_TIME),
                 needsPermission = true,
                 granted = access.usage,
@@ -529,9 +503,10 @@ private fun AccessRows(prefs: Prefs, settings: AlisioSettings, access: SettingsA
     glanceRows.forEach { row ->
         val on = row.items.any { it in prefs.glance }
         val missing = row.needsPermission && !row.granted
+        val looks = row.access.row()
         ItemRow(
-            title = AnnotatedString(stringResource(row.title)),
-            leadingIcon = row.icon,
+            title = AnnotatedString(stringResource(looks.title)),
+            leadingIcon = looks.icon,
             subtitle = stringResource(row.why),
             subtitleLines = 2,
             checked = on,

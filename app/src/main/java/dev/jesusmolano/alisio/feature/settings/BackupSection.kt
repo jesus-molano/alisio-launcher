@@ -45,9 +45,11 @@ internal fun BackupRows(actions: BackupActions) {
     ItemRow(
         title = AnnotatedString(stringResource(R.string.backup_save)),
         leadingIcon = R.drawable.ic_download,
-        onClick = actions.save
+        onClick = actions.save,
+        modifier = Modifier.settingAnchor("cover.backup_save")
     )
     ItemRow(
+        modifier = Modifier.settingAnchor("cover.backup_load"),
         title = AnnotatedString(stringResource(R.string.backup_load)),
         leadingIcon = R.drawable.ic_upload,
         subtitle = stringResource(R.string.backup_load_hint),

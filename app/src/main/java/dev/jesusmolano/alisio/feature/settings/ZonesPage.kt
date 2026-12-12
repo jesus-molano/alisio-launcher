@@ -41,11 +41,11 @@ import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 /**
- * Zonas: verlas y sus nombres, llevar las islas propias, las apps ocultas y su candado. Tocar una
- * isla abre su hoja, la misma que en Zonas, donde se renombra, se llena y se borra.
+ * Zonas: verlas, llevar las islas propias, cómo se ven y en qué orden, y las apps ocultas con su
+ * candado. Tocar una isla abre su hoja, la misma que en Zonas, donde se renombra, se llena y se borra.
  *
  * @param home oculta y vuelve a enseñar apps.
- * @param gemini si Gemini Nano está, para «Ordenar con Gemini».
+ * @param gemini si Gemini Nano está, para «Ordenar ahora».
  * @param onOpenGemini abre el panel de Gemini en una sección: cómo ordena Gemini se elige allí.
  */
 @Composable
@@ -60,36 +60,51 @@ internal fun ZonesPage(
     var editing by remember { mutableStateOf<ZoneEdit?>(null) }
 
     // Sin miniatura: cada opción lleva sus teselas con una isla real, y «Ver Zonas» enseña el resultado.
-    SettingsGroup(stringResource(R.string.settings_zones), first = true) {
+    // Sin título: es la página.
+    SettingsGroup(null, first = true, id = "zones.top") {
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_zones_open)),
             leadingIcon = R.drawable.ic_zones,
-            onClick = zones.onOpen
+            onClick = zones.onOpen,
+            modifier = Modifier.settingAnchor("zones.open")
         )
-        SubLabel(stringResource(R.string.settings_zones_labels))
-        ZonesLabelChoices(context)
-        SubLabel(stringResource(R.string.settings_zones_plate))
-        ZonesPlateChoices(context, zones)
-        SubLabel(stringResource(R.string.settings_zones_icon_size))
-        ZonesIconSizeChoices(context, zones)
-        SubLabel(stringResource(R.string.settings_zones_order))
-        ZonesOrderChoices(context, zones)
-        SubLabel(stringResource(R.string.settings_zones_empty_dev))
-        ZonesEmptyDevChoices(context, zones)
     }
 
-    SettingsGroup(stringResource(R.string.settings_islands)) {
+    SettingsGroup(stringResource(R.string.settings_islands), id = "zones.islands") {
         Islands(zones) { editing = it }
         ZonesGeminiOptions(context, zones, gemini, onOpenGemini)
     }
 
-    SettingsGroup(stringResource(R.string.settings_hidden_apps)) {
-        HiddenApps(context, home)
+    SettingsGroup(stringResource(R.string.settings_zones_group_look), id = "zones.look") {
+        SettingAnchor("zones.labels") {
+            SubLabel(stringResource(R.string.settings_zones_labels), first = true)
+            ZonesLabelChoices(context)
+        }
+        SettingAnchor("zones.plate") {
+            SubLabel(stringResource(R.string.settings_zones_plate))
+            ZonesPlateChoices(context, zones)
+        }
+        SettingAnchor("zones.icon_size") {
+            SubLabel(stringResource(R.string.settings_zones_icon_size))
+            ZonesIconSizeChoices(context, zones)
+        }
     }
 
-    // Al final, como opción avanzada: el candado de las apps ocultas.
-    SettingsGroup(stringResource(R.string.settings_section_lock)) {
-        HiddenLockOption(context, home)
+    SettingsGroup(stringResource(R.string.settings_zones_group_order), id = "zones.order") {
+        SettingAnchor("zones.island_order") {
+            SubLabel(stringResource(R.string.settings_zones_order), first = true)
+            ZonesOrderChoices(context, zones)
+        }
+        SettingAnchor("zones.empty_dev") {
+            SubLabel(stringResource(R.string.settings_zones_empty_dev))
+            ZonesEmptyDevChoices(context, zones)
+        }
+    }
+
+    // El candado va con las apps ocultas, que es lo que protege.
+    SettingsGroup(stringResource(R.string.settings_hidden_apps), id = "zones.hidden") {
+        SettingAnchor("zones.hide_apps") { HiddenApps(context, home) }
+        SettingAnchor("zones.hidden_lock") { HiddenLockOption(context, home) }
     }
 
     editing?.let { edit ->
@@ -142,7 +157,7 @@ private fun Islands(zones: ZoneSettings, onEdit: (ZoneEdit) -> Unit) {
  * Las apps ocultas, cada una con «Mostrar» (se puede deshacer), y la fila que abre el selector para
  * marcar las que se ocultan. Sin ninguna oculta, solo esa fila, que dice qué hace ocultar.
  *
- * Con el candado ([HiddenLockOption], en su grupo al final de la página) encendido y sin desbloquear,
+ * Con el candado ([HiddenLockOption], debajo en el mismo grupo) encendido y sin desbloquear,
  * la lista y el selector se sustituyen por «Ver la lista», porque enseñarlos ya diría qué se esconde.
  */
 @Composable
@@ -230,7 +245,7 @@ private fun HiddenLockOption(context: SettingsContext, home: HomeViewModel) {
 }
 
 /**
- * «Ordenar con Gemini» (docs/PLAN.md §8, G4i): la fila que abre Zonas y lanza el orden, atenuada sin
+ * «Ordenar ahora» con Gemini (docs/PLAN.md §8, G4i): la fila que abre Zonas y lanza el orden, atenuada sin
  * la opción o sin el modelo, y «Deshacer el último orden» mientras dura el deshacer del último orden
  * aplicado, porque la barra caduca. Cómo ordena se elige en el panel de Gemini, al que lleva la última
  * fila, que también dice por qué está atenuada.
@@ -248,16 +263,24 @@ private fun ZonesGeminiOptions(
     val zonesState by editor.state.collectAsStateWithLifecycle()
     val devName = zoneName(ZoneId.Dev, zonesState?.fixedName(ZoneId.Dev))
     val kindNames = zoneKindNames()
-    // Atenuada, la fila dice por qué; lista, para qué sirve.
+    // Atenuada, la fila dice por qué; lista, para qué sirve. Si falta su interruptor del panel, lo
+    // dice la fila «Necesita… · Abrir» de encima, que lleva a él.
     val subtitle =
         when {
             !prefs.geminiAnswers -> stringResource(R.string.settings_gemini_link_off)
-            !prefs.zonesGemini -> stringResource(R.string.zones_gemini_sort_off)
-            status.availability != NanoAvailability.AVAILABLE -> geminiShortStatus(status)
+            prefs.zonesGemini && status.availability != NanoAvailability.AVAILABLE -> geminiShortStatus(status)
             else -> stringResource(R.string.zones_gemini_sort_hint)
         }
+    if (prefs.geminiAnswers && !prefs.zonesGemini) {
+        val openFocus = LocalOpenSettingFocus.current
+        RequirementRow(
+            R.string.settings_zones_needs_gemini_sort,
+            { openFocus("gemini.zones_sort") },
+            action = R.string.settings_open
+        )
+    }
     ItemRow(
-        title = AnnotatedString(stringResource(R.string.zones_gemini_sort)),
+        title = AnnotatedString(stringResource(R.string.settings_zones_sort_now)),
         leadingIcon = R.drawable.ic_auto_awesome,
         subtitle = subtitle,
         subtitleLines = Int.MAX_VALUE,

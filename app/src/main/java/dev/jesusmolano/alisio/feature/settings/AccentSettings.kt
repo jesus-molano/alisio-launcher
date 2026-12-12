@@ -152,14 +152,16 @@ internal fun AccentChoices(context: SettingsContext) {
     }
     if (editing) {
         val start = custom ?: AlisioTokens.Accent.toArgb()
-        CustomAccentEditor(
-            start = start,
-            onPreview = { settings.accentDraft.value = it },
-            onCommit = settings::setCustomAccent,
-            onClose = { settings.accentDraft.value = null },
-            recents = prefs.recentAccents,
-            onRemember = settings::rememberAccent
-        )
+        SettingAnchor("look.custom_accent") {
+            CustomAccentEditor(
+                start = start,
+                onPreview = { settings.accentDraft.value = it },
+                onCommit = settings::setCustomAccent,
+                onClose = { settings.accentDraft.value = null },
+                recents = prefs.recentAccents,
+                onRemember = settings::rememberAccent
+            )
+        }
     }
 }
 

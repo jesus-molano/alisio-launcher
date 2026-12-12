@@ -47,6 +47,7 @@ import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.icons.PackFallback
 import dev.jesusmolano.alisio.core.notify.UnreadStyle
+import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.MonoTint
 import dev.jesusmolano.alisio.core.theme.PlateDensity
@@ -124,63 +125,87 @@ internal fun LookPage(
 ) {
     val prefs = context.prefs
     val settings = context.settings
-    // En el orden en que se mira el Inicio: el fondo, el color, lo que va encima y la letra. Al final
-    // lo avanzado (los fondos que rotan, con su carpeta) y la pantalla, que es del sistema.
-    SettingsGroup(stringResource(R.string.settings_section_wallpaper), first = true) {
+    val openFocus = LocalOpenSettingFocus.current
+    // Lo más usado arriba (docs/AJUSTES.md §3.1): los estilos guardados, el color y su tono de noche,
+    // el fondo con los que rotan al lado, lo que va encima, la letra y la pantalla, que es del sistema.
+    SettingsGroup(stringResource(R.string.settings_my_styles), first = true, id = "look.styles") {
+        MyStyles(context)
+    }
+
+    SettingsGroup(stringResource(R.string.settings_accent), id = "look.accent") {
+        AccentChoices(context)
+    }
+
+    SettingsGroup(stringResource(R.string.settings_night_accent_group), id = "look.night_accent") {
+        DayAccentOptions(context, home)
+    }
+
+    SettingsGroup(stringResource(R.string.settings_section_wallpaper), id = "look.wallpaper") {
         val rotating = prefs.wallpaperRotation && prefs.wallpaperFolder != null
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_wallpaper)),
             leadingIcon = R.drawable.ic_wallpaper,
             titleMark = R.drawable.ic_open_in_new,
-            // Los fondos que rotan van al final de la página: con ellos encendidos, el fondo puesto
-            // cambia solo y la fila lo dice para que no se busque aquí.
+            // Con los fondos que rotan encendidos, el fondo puesto cambia solo: la fila lo dice.
             subtitle = stringResource(R.string.settings_wallpaper_rotating).takeIf { rotating },
             subtitleLines = Int.MAX_VALUE,
-            onClick = onWallpaper
+            onClick = onWallpaper,
+            modifier = Modifier.settingAnchor("look.wallpaper_picker")
         )
-        SubLabel(stringResource(R.string.settings_wallpaper_dim))
-        VeilChoices(prefs.wallpaperDim, settings::setWallpaperDim)
+        SettingAnchor("look.wallpaper_dim") {
+            SubLabel(stringResource(R.string.settings_wallpaper_dim))
+            VeilChoices(prefs.wallpaperDim, settings::setWallpaperDim)
+        }
     }
 
-    SettingsGroup(stringResource(R.string.settings_accent)) {
-        AccentChoices(context)
+    // Junto al fondo, que es lo que cambian.
+    SettingsGroup(stringResource(R.string.settings_wallpaper_rotation), id = "look.rotation") {
+        WallpaperRotationOptions(context, wallpaper)
     }
 
-    // Tras el acento: el tinte de las superficies es ese color. La propia página cambia al tocar.
-    SettingsGroup(stringResource(R.string.settings_surfaces)) {
-        SurfaceChoices(prefs.surfaceTone, prefs.surfaceTint, settings::setSurfaceTone)
+    // El tinte de las superficies es el acento de arriba. La propia página cambia al tocar.
+    SettingsGroup(stringResource(R.string.settings_surfaces), id = "look.surfaces") {
+        SettingAnchor("look.surface_tone") {
+            SurfaceChoices(prefs.surfaceTone, prefs.surfaceTint, settings::setSurfaceTone)
+        }
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_surface_tint)),
             subtitle = stringResource(R.string.settings_surface_tint_hint),
             subtitleLines = Int.MAX_VALUE,
             leadingIcon = R.drawable.ic_palette,
             checked = prefs.surfaceTint,
-            onClick = { settings.toggleSurfaceTint() }
+            onClick = { settings.toggleSurfaceTint() },
+            modifier = Modifier.settingAnchor("look.surface_tint")
         )
-    }
-
-    SettingsGroup(stringResource(R.string.settings_night_accent_group)) {
-        DayAccentOptions(context, home)
     }
 
     // Cuánto tapan el fondo la barra, Ahora y el reproductor: la miniatura de arriba lo enseña
     // sobre el fondo de verdad, y cada tesela, sobre el velo elegido.
-    SettingsGroup(stringResource(R.string.settings_plate_opacity)) {
-        Note(stringResource(R.string.settings_plate_opacity_hint))
-        PlateChoices(prefs.plateOpacity, prefs.wallpaperDim, settings::setPlateOpacity)
-        SubLabel(stringResource(R.string.settings_plate_density))
-        PlateDensityChoices(prefs.plateDensity, prefs.plateOpacity, settings::setPlateDensity)
+    SettingsGroup(stringResource(R.string.settings_plate_opacity), id = "look.plate") {
+        SettingAnchor("look.plate_opacity") {
+            Note(stringResource(R.string.settings_plate_opacity_hint))
+            PlateChoices(prefs.plateOpacity, prefs.wallpaperDim, settings::setPlateOpacity)
+        }
+        SettingAnchor("look.plate_density") {
+            SubLabel(stringResource(R.string.settings_plate_density))
+            PlateDensityChoices(prefs.plateDensity, prefs.plateOpacity, settings::setPlateDensity)
+        }
     }
 
-    SettingsGroup(stringResource(R.string.settings_font)) {
+    SettingsGroup(stringResource(R.string.settings_font), id = "look.font") {
         FontChoices(prefs.font, AlisioTokens.clockWeight(prefs.clockWeight), settings::setFont)
+        // Las teselas dibujan la hora con su grosor, que se elige en Inicio: un enlace a esa fila, no
+        // otra opción.
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_font_weight_link)),
+            leadingIcon = R.drawable.ic_home,
+            subtitle = stringResource(R.string.settings_font_weight_link_hint),
+            trailing = stringResource(R.string.settings_open),
+            onClick = { openFocus("home.clock_weight") }
+        )
     }
 
-    SettingsGroup(stringResource(R.string.settings_wallpaper_rotation)) {
-        WallpaperRotationOptions(context, wallpaper)
-    }
-
-    SettingsGroup(stringResource(R.string.settings_section_display)) {
+    SettingsGroup(stringResource(R.string.settings_section_display), id = "look.screen") {
         // Se ve el efecto al momento en la propia página: la barra de arriba se va o vuelve.
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_hide_status_bar)),
@@ -202,24 +227,24 @@ internal fun LookPage(
  */
 @Composable
 internal fun IconsPage(context: SettingsContext, home: HomeViewModel) {
-    SettingsGroup(stringResource(R.string.settings_icon_style), first = true) {
+    SettingsGroup(stringResource(R.string.settings_icon_style), first = true, id = "icons.style") {
         IconStyleChoices(context, home)
     }
 
-    SettingsGroup(stringResource(R.string.settings_icon_shape)) {
+    SettingsGroup(stringResource(R.string.settings_icon_shape), id = "icons.shape") {
         IconShapeChoices(context, home)
     }
 
-    SettingsGroup(stringResource(R.string.settings_icon_size)) {
+    SettingsGroup(stringResource(R.string.settings_icon_size), id = "icons.size") {
         IconScaleChoices(context, home)
     }
 
-    SettingsGroup(stringResource(R.string.settings_live_icons)) {
+    SettingsGroup(stringResource(R.string.settings_live_icons), id = "icons.live") {
         LiveIconChoices(context)
     }
 
     // Al final: un icono elegido a mano para una app concreta es lo menos habitual.
-    SettingsGroup(stringResource(R.string.settings_app_icons)) {
+    SettingsGroup(stringResource(R.string.settings_app_icons), id = "icons.app") {
         AppIconChoices(context, home)
     }
 }
@@ -679,25 +704,49 @@ private fun IconStyleChoices(context: SettingsContext, home: HomeViewModel) {
                     if (it < 0) 0 else BUILT_IN_ICON_STYLES + it
                 }
         }
-    ChoiceRow(BUILT_IN_ICON_STYLES + installed.size, shown = chosen) { tile ->
-        IconStyleChoice(stringResource(R.string.icons_color), IconStyle.Color, effective, sample, context, home, tile)
-        IconStyleChoice(
-            stringResource(R.string.icons_mono),
-            IconStyle.Monochrome,
-            effective,
-            sample,
-            context,
-            home,
-            tile
-        )
-        IconStyleChoice(stringResource(R.string.icons_system), IconStyle.System, effective, sample, context, home, tile)
-        installed.forEach { pack ->
-            IconStyleChoice(pack.label, IconStyle.Pack(pack.packageName), effective, sample, context, home, tile)
+    // Cada parte es un sitio de llegada: si se busca el color del monocromo con otro estilo elegido,
+    // se cae en esta fila y la nota del grupo dice qué elegir (`SettingDependencyNote`).
+    SettingAnchor("icons.icon_style") {
+        ChoiceRow(BUILT_IN_ICON_STYLES + installed.size, shown = chosen) { tile ->
+            IconStyleChoice(
+                stringResource(R.string.icons_color),
+                IconStyle.Color,
+                effective,
+                sample,
+                context,
+                home,
+                tile
+            )
+            IconStyleChoice(
+                stringResource(R.string.icons_mono),
+                IconStyle.Monochrome,
+                effective,
+                sample,
+                context,
+                home,
+                tile
+            )
+            IconStyleChoice(
+                stringResource(R.string.icons_system),
+                IconStyle.System,
+                effective,
+                sample,
+                context,
+                home,
+                tile
+            )
+            installed.forEach { pack ->
+                IconStyleChoice(pack.label, IconStyle.Pack(pack.packageName), effective, sample, context, home, tile)
+            }
         }
     }
     if (packMissing) Note(stringResource(R.string.icons_pack_missing))
-    if (effective == IconStyle.Monochrome) MonoTintChoices(sample, context, home)
-    if (effective is IconStyle.Pack) PackFallbackChoices(effective, context, home)
+    if (effective == IconStyle.Monochrome) {
+        SettingAnchor("icons.mono_tint") { MonoTintChoices(sample, context, home) }
+    }
+    if (effective is IconStyle.Pack) {
+        SettingAnchor("icons.pack_fallback") { PackFallbackChoices(effective, context, home) }
+    }
     // Sin ningún paquete, nada diría que Alisio los admite.
     if (packs?.isEmpty() == true) {
         ItemRow(

@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -49,7 +50,21 @@ import dev.jesusmolano.alisio.core.scene.parseCarApps
 import dev.jesusmolano.alisio.core.scene.toggleCarApp as toggledCarApps
 import dev.jesusmolano.alisio.core.search.SearchOutputs
 import dev.jesusmolano.alisio.core.search.SearchRecents
+import dev.jesusmolano.alisio.core.settings.BUILT_IN_STYLES
 import dev.jesusmolano.alisio.core.settings.GeminiFeature
+import dev.jesusmolano.alisio.core.settings.STYLE_KEYS
+import dev.jesusmolano.alisio.core.settings.SavedStyle
+import dev.jesusmolano.alisio.core.settings.SettingsDestination
+import dev.jesusmolano.alisio.core.settings.addStyle as withAddedStyle
+import dev.jesusmolano.alisio.core.settings.changedOptions
+import dev.jesusmolano.alisio.core.settings.decodeStyles
+import dev.jesusmolano.alisio.core.settings.defaultsKeys
+import dev.jesusmolano.alisio.core.settings.encodeStyles
+import dev.jesusmolano.alisio.core.settings.matchingStyle
+import dev.jesusmolano.alisio.core.settings.removeStyle as withoutStyle
+import dev.jesusmolano.alisio.core.settings.renameStyle as renamedStyles
+import dev.jesusmolano.alisio.core.settings.withStyle
+import dev.jesusmolano.alisio.core.settings.withoutKeys
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.DEFAULT_NIGHT_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
@@ -74,12 +89,15 @@ import dev.jesusmolano.alisio.core.zones.ZoneOrder
 import java.io.IOException
 import kotlin.reflect.KClass
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -272,6 +290,7 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param nowClipTools «Lo copiado en el Inicio»: una frase, un texto o una imagen copiados hace poco
  *   salen en Ahora con los chips de Nano, que abren la barra con la tarea. Cuelga de Ahora y de
  *   [geminiClipTools] ([nowClipToolsOn]); lee el portapapeles al volver al Inicio, una vez por copia.
+ * @param savedStyles los estilos propios de Aspecto › Mis estilos, sin los de serie ([BUILT_IN_STYLES]).
  */
 data class Prefs(
     val iconStyle: IconStyle = IconStyle.Color,
@@ -400,7 +419,8 @@ data class Prefs(
     val nowRoute: Boolean = false,
     val nowClip: Boolean = false,
     val nowWhyGemini: Boolean = false,
-    val nowClipTools: Boolean = false
+    val nowClipTools: Boolean = false,
+    val savedStyles: List<SavedStyle> = emptyList()
 ) {
     /** Si el dock enseña los nombres bajo los iconos ([dockLabelsShown]). */
     val dockLabels: Boolean get() = dockLabelsShown(dockLabelsChoice, dockSlots)
@@ -525,6 +545,18 @@ enum class WallpaperDim(val factor: Float) {
     MEDIUM(1f),
     STRONG(1.6f)
 }
+
+/**
+ * Los estilos de Aspecto › Mis estilos, cada uno con las [Prefs] que daría aplicarlo (sus teselas lo
+ * dibujan), y el que coincide con lo de ahora: `null` es «Estilo propio».
+ */
+data class StyleChoices(val options: List<Pair<SavedStyle, Prefs>>, val current: SavedStyle?)
+
+/**
+ * Lo que haría «De serie» en una página: las opciones que cambiarían (ids del registro, en su orden) y
+ * las [Prefs] de antes y de después, para enseñarlas en la hoja que lo confirma.
+ */
+data class PageDefaults(val changed: List<String>, val before: Prefs, val after: Prefs)
 
 /** Preferencias simples de Alisio (DataStore, §4 del plan). */
 class AlisioSettings(context: Context, private val scope: CoroutineScope) {
@@ -682,7 +714,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         nowRoute = stored[NOW_ROUTE] ?: false,
         nowClip = stored[NOW_CLIP] ?: false,
         nowWhyGemini = stored[NOW_WHY_GEMINI] ?: false,
-        nowClipTools = stored[NOW_CLIP_TOOLS] ?: false
+        nowClipTools = stored[NOW_CLIP_TOOLS] ?: false,
+        savedStyles = decodeStyles(stored[SAVED_STYLES])
     )
 
     /** Borra las claves guardadas con un tipo distinto del que Alisio espera para ellas. */
@@ -1247,6 +1280,106 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun toggleSceneHeadphones() = write { it[SCENE_HEADPHONES] = !(it[SCENE_HEADPHONES] ?: false) }
 
+    // «De serie» y Mis estilos (docs/AJUSTES.md §3.13). Trabajan con lo escrito, clave a clave: una
+    // clave borrada vuelve a su valor de serie, y así no hace falta saber el de cada una.
+
+    /** Lo escrito, con su tipo. */
+    private fun Preferences.values(): Map<String, PrefValue> =
+        asMap().mapNotNull { (key, value) -> value.toPrefValue()?.let { key.name to it } }.toMap()
+
+    /**
+     * Las [Prefs] que darían [values], sin escribir nada. Solo pasan los valores con el tipo que Alisio
+     * lee: uno distinto (de un estilo editado a mano) haría fallar la lectura.
+     */
+    private fun readValues(values: Map<String, PrefValue>): Prefs = read(
+        mutablePreferencesOf().apply {
+            values.forEach { (name, value) -> if (hasExpectedType(name, value)) put(name, value) }
+        }
+    )
+
+    private val storedValues =
+        store.data
+            .catch { emit(emptyPreferences()) }
+            .map { it.values() }
+
+    /** Los estilos para Mis estilos y la línea «Estilo: …» de la portada; `null` hasta leerlos. */
+    val styles: StateFlow<StyleChoices?> =
+        storedValues
+            .map { values ->
+                val all = BUILT_IN_STYLES + decodeStyles((values[SAVED_STYLES.name] as? PrefValue.Text)?.value)
+                StyleChoices(
+                    options = all.map { it to readValues(withStyle(values, it)) },
+                    current = matchingStyle(values, all, ::readValues)
+                )
+            }
+            .flowOn(Dispatchers.Default)
+            .stateIn(scope, SharingStarted.WhileSubscribed(STYLES_KEEP_MILLIS), null)
+
+    /** Lo que haría «De serie» en [page], al día con cada cambio. */
+    fun pageDefaults(page: SettingsDestination): Flow<PageDefaults> = storedValues
+        .map { values ->
+            PageDefaults(
+                changed = changedOptions(page, values, ::readValues).map { it.id },
+                before = readValues(values),
+                after = readValues(withoutKeys(values, defaultsKeys(page)))
+            )
+        }
+        .flowOn(Dispatchers.Default)
+
+    /**
+     * Pone [values] en lugar de lo escrito en [keys], en una sola escritura, y devuelve lo que había en
+     * [keys] para deshacerlo; `null` si no se pudo escribir. Lo que no esté en [keys] no cambia.
+     */
+    private suspend fun replaceKeys(keys: Set<String>, values: Map<String, PrefValue>): Map<String, PrefValue>? = try {
+        var before = emptyMap<String, PrefValue>()
+        store.edit { prefs ->
+            before = prefs.values().filterKeys { it in keys }
+            prefs.asMap().keys.filter { it.name in keys }.forEach { prefs.remove(it) }
+            values.forEach { (name, value) -> if (name in keys && hasExpectedType(name, value)) prefs.put(name, value) }
+        }
+        // Un color a medio arrastrar taparía el que se acaba de poner.
+        accentDraft.value = null
+        nightDraft.value = null
+        before
+    } catch (e: IOException) {
+        Log.w(TAG, "No se han podido cambiar las preferencias", e)
+        null
+    }
+
+    /**
+     * Vuelve a lo de serie las opciones de [page] ([defaultsKeys]): nunca las listas personales ni lo
+     * que vive en Room. Devuelve lo que había, para [restoreKeys]; `null` si no se pudo escribir.
+     */
+    suspend fun resetPage(page: SettingsDestination): Map<String, PrefValue>? =
+        replaceKeys(defaultsKeys(page), emptyMap())
+
+    /** Aplica [style] a todo el aspecto ([STYLE_KEYS]); devuelve el de antes, para [restoreKeys]. */
+    suspend fun applyStyle(style: SavedStyle): Map<String, PrefValue>? = replaceKeys(STYLE_KEYS, style.values)
+
+    /** Deshace [resetPage] o [applyStyle]: vuelve a poner en [keys] lo que devolvieron. */
+    fun restoreKeys(keys: Set<String>, previous: Map<String, PrefValue>) {
+        scope.launch { replaceKeys(keys, previous) }
+    }
+
+    /** Guarda el aspecto de ahora como un estilo propio con [name]; en blanco no guarda nada. */
+    fun saveStyle(name: String) = write { stored ->
+        val styles = withAddedStyle(decodeStyles(stored[SAVED_STYLES]), name, stored.values())
+        stored[SAVED_STYLES] = encodeStyles(styles)
+    }
+
+    fun renameStyle(id: String, name: String) = write { stored ->
+        stored[SAVED_STYLES] = encodeStyles(renamedStyles(decodeStyles(stored[SAVED_STYLES]), id, name))
+    }
+
+    fun deleteStyle(id: String) = write { stored ->
+        stored[SAVED_STYLES] = encodeStyles(withoutStyle(decodeStyles(stored[SAVED_STYLES]), id))
+    }
+
+    /** Vuelve a poner la lista de estilos propios [styles]: el deshacer de [deleteStyle]. */
+    fun setStyles(styles: List<SavedStyle>) = write { stored ->
+        if (styles.isEmpty()) stored.remove(SAVED_STYLES) else stored[SAVED_STYLES] = encodeStyles(styles)
+    }
+
     private fun write(change: (MutablePreferences) -> Unit) {
         scope.launch {
             try {
@@ -1258,8 +1391,13 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         }
     }
 
-    private companion object {
+    // Interno y no privado: el test del registro de opciones lee [knownKeys].
+    internal companion object {
         const val TAG = "AlisioSettings"
+
+        // Lo que sigue vivo el cálculo de los estilos sin nadie que lo mire: al volver de una
+        // página a otra no se repite.
+        private const val STYLES_KEEP_MILLIS = 5_000L
 
         /** La ciudad elegida, si están las tres piezas que la forman. */
         fun storedPlace(stored: Preferences): Place? {
@@ -1299,6 +1437,9 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         fun expectedType(name: String): KClass<out PrefValue>? = expected[name]
 
         fun hasExpectedType(name: String, value: PrefValue?): Boolean = expected[name]?.isInstance(value) == true
+
+        /** Los nombres de todas las claves que Alisio lee; el registro de opciones los reparte. */
+        fun knownKeys(): Set<String> = expected.keys.toSet()
 
         private fun text(name: String) = stringPreferencesKey(name).also { expected[name] = PrefValue.Text::class }
 
@@ -1473,6 +1614,9 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val NOW_CLIP = bool("now_clip")
         val NOW_WHY_GEMINI = bool("now_why_gemini")
         val NOW_CLIP_TOOLS = bool("now_clip_tools")
+
+        // Los estilos propios, en JSON (encodeStyles). Viajan en la copia como un texto más.
+        val SAVED_STYLES = text("saved_styles")
 
         // Estado del teléfono, no configuración: ni viaja en la copia ni la copia lo pisa. Va tras las
         // claves que nombra (se inicializan en orden).

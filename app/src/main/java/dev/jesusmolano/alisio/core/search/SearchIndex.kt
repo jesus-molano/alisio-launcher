@@ -19,7 +19,7 @@ class IndexItem<T>(
     val key: String,
     val label: String,
     val payload: T,
-    synonyms: List<String> = emptyList(),
+    val synonyms: List<String> = emptyList(),
     val weight: Double = 1.0,
     val exactOnly: Boolean = false,
     val synonymsAreNames: Boolean = false
@@ -34,8 +34,16 @@ private fun synonymQuality(query: String, queryLetters: String, synonym: String,
 /**
  * @param tier nivel de la coincidencia ([matchTier]): ordena antes que [score], así que la
  *   frecencia solo reordena dentro de un mismo nivel.
+ * @param matched el sinónimo, tal como se escribió, que coincidió mejor que la etiqueta; `null` si
+ *   ganó la etiqueta. Sirve para decir por qué sale un resultado cuyo nombre no se parece a lo escrito.
  */
-class SearchHit<T>(val item: IndexItem<T>, val score: Double, val positions: IntArray, val tier: Int = 0)
+class SearchHit<T>(
+    val item: IndexItem<T>,
+    val score: Double,
+    val positions: IntArray,
+    val tier: Int = 0,
+    val matched: String? = null
+)
 
 /**
  * Nivel de una calidad de coincidencia, de mejor (0) a peor: el nombre entero, después prefijo,
@@ -78,10 +86,15 @@ fun <T> search(items: List<IndexItem<T>>, query: String, usage: Usage): List<Sea
             continue
         }
         val onLabel = match(normalizedQuery, item.normalized, queryLetters = queryLetters)
-        val onSynonym =
-            item.normalizedSynonyms.maxOfOrNull {
-                synonymQuality(normalizedQuery, queryLetters, it, item.synonymsAreNames)
-            } ?: 0.0
+        var onSynonym = 0.0
+        var bestSynonym = -1
+        item.normalizedSynonyms.forEachIndexed { index, synonym ->
+            val synonymQuality = synonymQuality(normalizedQuery, queryLetters, synonym, item.synonymsAreNames)
+            if (synonymQuality > onSynonym) {
+                onSynonym = synonymQuality
+                bestSynonym = index
+            }
+        }
         val quality = maxOf(onLabel?.quality ?: 0.0, onSynonym)
         if (quality == 0.0) continue
         val total =
@@ -91,7 +104,8 @@ fun <T> search(items: List<IndexItem<T>>, query: String, usage: Usage): List<Sea
         // Notas». Dentro del nivel, el peso y la frecencia deciden.
         val synonymTierQuality = if (item.synonymsAreNames) onSynonym else minOf(onSynonym, QUALITY_PREFIX)
         val tierQuality = maxOf(onLabel?.quality ?: 0.0, synonymTierQuality)
-        hits += SearchHit(item, total, onLabel?.positions ?: IntArray(0), matchTier(tierQuality))
+        val matched = item.synonyms.getOrNull(bestSynonym)?.takeIf { onSynonym > (onLabel?.quality ?: 0.0) }
+        hits += SearchHit(item, total, onLabel?.positions ?: IntArray(0), matchTier(tierQuality), matched)
     }
     hits.sortWith(
         compareBy<SearchHit<T>> { it.tier }

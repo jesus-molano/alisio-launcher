@@ -80,7 +80,12 @@ internal fun Context.answerText(answer: InlineAnswer, query: String): AnswerText
             val date = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "dMMM"), locale)
             val subtitle =
                 getString(R.string.search_answer_rate, conversion.query.from, rate, to, date.format(answer.date))
-            AnswerText("${number.shown} $to", subtitle, number.copied, R.drawable.ic_swap_horiz)
+            AnswerText(
+                getString(R.string.search_answer_amount, number.shown, to),
+                subtitle,
+                number.copied,
+                R.drawable.ic_swap_horiz
+            )
         }
 
         is InlineAnswer.Days -> {

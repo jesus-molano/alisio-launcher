@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
@@ -38,6 +39,7 @@ import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPickerSheet
 import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
+import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
@@ -72,45 +74,46 @@ internal fun PausePage(context: SettingsContext, onPreviewPause: (AppEntry) -> U
     val candidates =
         remember(pausable, picking) { pausedFirst(pausable, prefs.pausedApps) { it.component.packageName } }
 
-    SettingsGroup(stringResource(R.string.settings_pause_apps), first = true) {
-        PausedApps(paused, onPick = { picking = true }) { app ->
-            val packageName = app.component.packageName
-            settings.togglePauseFor(packageName)
-            undo.show(resources.getString(R.string.undo_pause_removed, app.label)) {
-                settings.addPauseFor(packageName)
+    SettingsGroup(stringResource(R.string.settings_pause_apps), first = true, id = "pause.apps") {
+        // Sitio de llegada de las opciones de abajo cuando aún no hay apps: la nota del grupo lo dice.
+        SettingAnchor("pause.paused_apps") {
+            PausedApps(paused, onPick = { picking = true }) { app ->
+                val packageName = app.component.packageName
+                settings.togglePauseFor(packageName)
+                undo.show(resources.getString(R.string.undo_pause_removed, app.label)) {
+                    settings.addPauseFor(packageName)
+                }
             }
         }
     }
 
     if (paused.isNotEmpty()) {
-        SettingsGroup(stringResource(R.string.settings_pause_duration)) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        SettingsGroup(stringResource(R.string.settings_pause_duration), id = "pause.duration") {
+            // Cada tesela dibuja el arranque de la cuenta atrás como sale en la pausa: la cifra con la
+            // letra de la hora (PauseScreen) sobre la app. La pausa real no tiene anillo.
+            val sample = paused.first()
+            ChoiceRow(count = PAUSE_SECONDS.size) { tile ->
                 PAUSE_SECONDS.forEach { seconds ->
-                    Chip(
+                    PreviewChoice(
                         label = stringResource(R.string.pause_seconds_short, seconds),
                         selected = prefs.pauseSeconds == seconds,
                         onClick = { settings.setPauseSeconds(seconds) },
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
+                        modifier = tile
+                    ) { CountSample(seconds, sample) }
                 }
-                Spacer(Modifier.weight(1f))
-                // Con la duración elegida al lado: se toca y se ve lo que durará.
-                RoundIconButton(
-                    R.drawable.ic_play,
-                    stringResource(R.string.settings_pause_preview),
-                    AlisioTokens.Text,
-                    onClick = { onPreviewPause(paused.first()) },
-                    container = AlisioTokens.Fill
-                )
             }
+            // Con la duración elegida encima: se toca y se ve lo que durará.
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.settings_pause_preview)),
+                leadingIcon = R.drawable.ic_play,
+                onClick = { onPreviewPause(sample) },
+                modifier = Modifier.settingAnchor("pause.preview")
+            )
         }
 
         // Con o sin el dato de hoy bajo el título (docs/IDEAS.md §2.4): se elige viéndolo, y «Ver la
         // pausa» lo enseña con el uso real de la app. Sin acceso a uso no hay dato que poner.
-        SettingsGroup(stringResource(R.string.settings_pause_stats)) {
+        SettingsGroup(stringResource(R.string.settings_pause_stats), id = "pause.stats") {
             if (!context.access.usage) RequirementRow(R.string.settings_needs_usage, context.access.onUsage)
             val sample = paused.first().label
             ChoiceRow(count = 2) { tile ->
@@ -201,6 +204,25 @@ private fun BoxScope.PauseSample(label: String, stats: Boolean) {
         }
     }
 }
+
+/** El principio de la cuenta atrás en pequeño: la cifra de segundos y, debajo, el icono de la app. */
+@Composable
+private fun BoxScope.CountSample(seconds: Int, app: AppEntry) {
+    Column(Modifier.align(Alignment.CenterStart)) {
+        Text(
+            text = seconds.toString(),
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontFamily = AlisioTokens.Clock.fontFamily,
+                fontWeight = AlisioTokens.Clock.fontWeight
+            ),
+            color = AlisioTokens.Text,
+            maxLines = 1
+        )
+        AppIcon(app.icon, CountSampleIcon)
+    }
+}
+
+private val CountSampleIcon = 24.dp
 
 // «3.ª vez hoy · 38 min»: el ejemplo de docs/IDEAS.md §2.4.
 private const val SAMPLE_ENTRIES = 2

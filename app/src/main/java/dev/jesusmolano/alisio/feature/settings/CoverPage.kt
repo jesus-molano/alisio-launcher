@@ -27,20 +27,26 @@ import dev.jesusmolano.alisio.core.glance.GlanceItem
 import dev.jesusmolano.alisio.core.icons.IconScale
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
+import dev.jesusmolano.alisio.core.notify.UnreadStyle
+import dev.jesusmolano.alisio.core.search.SearchRecents
 import dev.jesusmolano.alisio.core.settings.Access
+import dev.jesusmolano.alisio.core.settings.AccessReason
 import dev.jesusmolano.alisio.core.settings.AccessUse
 import dev.jesusmolano.alisio.core.settings.CoverGroup
 import dev.jesusmolano.alisio.core.settings.GeminiSummary
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
-import dev.jesusmolano.alisio.core.settings.blockingAccess
+import dev.jesusmolano.alisio.core.settings.accessNeeds
 import dev.jesusmolano.alisio.core.settings.coverSections
 import dev.jesusmolano.alisio.core.settings.geminiSummary
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
+import dev.jesusmolano.alisio.core.theme.SurfaceTone
 import dev.jesusmolano.alisio.core.theme.WALLPAPER_ACCENT
+import dev.jesusmolano.alisio.core.trace.TraceRail
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.apps.IconPackInfo
+import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.openNoteLink
 import dev.jesusmolano.alisio.feature.search.appLabel
@@ -70,7 +76,8 @@ internal fun FontChoice.label(): Int = when (this) {
 /**
  * La portada: una fila por sección, con lo elegido en ella como resumen, en grupos ([coverSections]).
  * Permisos va en el grupo Alisio, salvo que falte un acceso que algo encendido necesita: entonces va
- * sola arriba del todo, porque es lo primero que hay que ver.
+ * sola arriba del todo, porque es lo primero que hay que ver. Al pie, lo que se usa una vez: la
+ * bienvenida, el café y los créditos.
  */
 @Composable
 internal fun CoverPage(
@@ -81,12 +88,18 @@ internal fun CoverPage(
     home: HomeViewModel,
     onNavigate: (SettingsDestination) -> Unit
 ) {
-    val blocked = context.blockingAccess().isNotEmpty()
+    val blocked = context.accessNeeds().isNotEmpty()
     // Fuera del hilo principal y con caché (`HomeViewModel.iconPacks`); se vuelve a pedir cuando
     // cambian las apps, que es cuando la caché se olvida. null mientras se lee, como en LookPage.
     val iconPacks by produceState<List<IconPackInfo>?>(null, context.apps) { value = home.iconPacks() }
+    // Bajo la miniatura, el estilo con el que se ve (docs/AJUSTES.md §2).
+    CoverStyleLine(context.settings)
     coverSections(blocked).forEachIndexed { index, section ->
-        SettingsGroup(section.group?.let { stringResource(it.title()) }, first = index == 0) {
+        SettingsGroup(
+            section.group?.let { stringResource(it.title()) },
+            first = index == 0,
+            id = "cover.alisio".takeIf { section.group == CoverGroup.ALISIO }
+        ) {
             section.pages.forEach { page ->
                 ItemRow(
                     title = AnnotatedString(stringResource(page.title())),
@@ -95,27 +108,26 @@ internal fun CoverPage(
                     onClick = { onNavigate(page) }
                 )
             }
-            if (section.group == CoverGroup.ALISIO) {
-                BackupRows(backup)
-                ItemRow(
-                    title = AnnotatedString(stringResource(R.string.settings_replay_welcome)),
-                    leadingIcon = R.drawable.ic_restart,
-                    // Al dejar de estar vista, MainActivity enseña la bienvenida en lugar de todo lo demás.
-                    onClick = { context.settings.replayWelcome() }
-                )
-            }
+            if (section.group == CoverGroup.ALISIO) BackupRows(backup)
         }
     }
-    // Sin título, separado del grupo Alisio solo por el aire: no es un ajuste.
+    // Sin título, separado del grupo Alisio solo por el aire: es lo que se usa una vez, no un ajuste.
     SettingsGroup(null) {
+        ItemRow(
+            modifier = Modifier.settingAnchor("cover.welcome"),
+            title = AnnotatedString(stringResource(R.string.settings_replay_welcome)),
+            leadingIcon = R.drawable.ic_restart,
+            // Al dejar de estar vista, MainActivity enseña la bienvenida en lugar de todo lo demás.
+            onClick = { context.settings.replayWelcome() }
+        )
         Credits()
     }
 }
 
 @StringRes
 private fun CoverGroup.title(): Int = when (this) {
-    CoverGroup.HOME_SCREEN -> R.string.settings_group_home_screen
-    CoverGroup.FEATURES -> R.string.settings_group_features
+    CoverGroup.WHAT_YOU_SEE -> R.string.settings_group_what_you_see
+    CoverGroup.WHAT_IT_DOES -> R.string.settings_group_what_it_does
     CoverGroup.APPS -> R.string.settings_group_apps
     CoverGroup.ALISIO -> R.string.app_name
 }
@@ -156,10 +168,11 @@ private const val KOFI_URL = "https://ko-fi.com/jesusmolano"
 private const val KOFI_NAME = "Ko-fi"
 
 /**
- * Los accesos que faltan y que algo encendido necesita (ver [blockingAccess]). Lo usan la portada,
- * para subir Permisos y su resumen, y la página Permisos, para su grupo «Hace falta».
+ * Los accesos que faltan y que algo encendido necesita, con las opciones que los piden (ver
+ * [accessNeeds]). Lo usan la portada, para subir Permisos y su resumen, y la página Permisos, para su
+ * grupo «Hace falta».
  */
-internal fun SettingsContext.blockingAccess(): Set<Access> = blockingAccess(
+internal fun SettingsContext.accessNeeds(): Map<Access, List<AccessReason>> = accessNeeds(
     access.granted,
     AccessUse(
         player = prefs.playerEnabled,
@@ -177,11 +190,15 @@ internal fun SettingsContext.blockingAccess(): Set<Access> = blockingAccess(
     )
 )
 
-// Lo que cabe en el resumen de una fila antes de que se corte: las primeras cosas encendidas.
-private const val SUMMARY_ITEMS = 4
+// Lo que cabe en el resumen de una fila antes de que se corte: las tres primeras piezas, en el orden
+// de importancia de cada página (docs/AJUSTES.md §2). Con nombres largos como «Cambia con el sol» o
+// «Fondo de la barra: Ligero», una cuarta ya no cabe.
+private const val SUMMARY_ITEMS = 3
 
-// En Aspecto los nombres son largos («Color del día», «Translúcidas»): con cuatro ya no caben.
-private const val LOOK_SUMMARY_ITEMS = 3
+// En el resumen de la hora, lo que no es de serie cuenta como una sola pieza: como mucho dos nombres.
+private const val CLOCK_SUMMARY_ITEMS = 2
+
+private const val MINUTES_PER_HOUR = 60
 
 /** El vector de cada sección: el mismo en la portada y en los resultados de la barra. */
 @DrawableRes
@@ -190,6 +207,7 @@ internal fun SettingsDestination.icon(): Int = when (this) {
     SettingsDestination.LOOK -> R.drawable.ic_palette
     SettingsDestination.ICONS -> R.drawable.ic_interests
     SettingsDestination.HOME -> R.drawable.ic_home
+    SettingsDestination.NOW -> R.drawable.ic_lightbulb
     SettingsDestination.DOCK -> R.drawable.ic_dock
     SettingsDestination.GESTURES -> R.drawable.ic_gesture
     SettingsDestination.GEMINI -> R.drawable.ic_auto_awesome
@@ -215,20 +233,25 @@ private fun summary(
     return when (page) {
         SettingsDestination.COVER -> ""
 
+        // El acento siempre; lo demás solo si no es lo de serie, por este orden.
         SettingsDestination.LOOK ->
             listOfNotNull(
                 stringResource(if (prefs.dayAccent) R.string.settings_day_accent_summary else accentName(prefs.accent)),
-                stringResource(prefs.font.label()),
-                // Las placas solo se nombran si no son las de serie.
+                when {
+                    prefs.surfaceTone != SurfaceTone.BLACK -> null
+                    prefs.surfaceTint -> stringResource(R.string.settings_summary_black_tinted)
+                    else -> stringResource(R.string.settings_surface_black)
+                },
+                stringResource(R.string.settings_wallpaper_rotation).takeIf {
+                    prefs.wallpaperRotation && prefs.wallpaperFolder != null
+                },
+                stringResource(prefs.font.label()).takeIf { prefs.font != FontChoice.PAIR },
                 when (prefs.plateOpacity) {
                     PlateOpacity.SOLID -> null
                     PlateOpacity.MEDIUM -> stringResource(R.string.settings_plate_medium)
                     PlateOpacity.LOW -> stringResource(R.string.settings_plate_low)
-                }?.let { stringResource(R.string.settings_plates_summary, it) },
-                stringResource(R.string.settings_wallpaper_rotation).takeIf {
-                    prefs.wallpaperRotation && prefs.wallpaperFolder != null
-                }
-            ).take(LOOK_SUMMARY_ITEMS).joinToString(separator)
+                }?.let { stringResource(R.string.settings_plates_summary, it) }
+            ).take(SUMMARY_ITEMS).joinToString(separator)
 
         SettingsDestination.ICONS -> {
             val style =
@@ -270,20 +293,52 @@ private fun summary(
                 size,
                 stringResource(R.string.settings_live_icons).takeIf { prefs.liveIcons },
                 pluralStringResource(R.plurals.settings_summary_custom_icons, custom, custom).takeIf { custom > 0 }
+            ).take(SUMMARY_ITEMS).joinToString(separator)
+        }
+
+        SettingsDestination.HOME -> {
+            // La hora es una sola pieza: lo que no es de serie de ella, o «Hora» si todo lo es.
+            val defaults = Prefs()
+            val clock =
+                listOfNotNull(
+                    stringResource(prefs.clockWeight.label()).takeIf { prefs.clockWeight != defaults.clockWeight },
+                    stringResource(prefs.clockSize.label()).takeIf { prefs.clockSize != defaults.clockSize },
+                    stringResource(prefs.clockFormat.label()).takeIf { prefs.clockFormat != defaults.clockFormat }
+                ).take(CLOCK_SUMMARY_ITEMS)
+                    .ifEmpty { listOf(stringResource(R.string.settings_clock)) }
+                    .joinToString(separator)
+            listOfNotNull(
+                clock,
+                pluralStringResource(R.plurals.settings_summary_glance, prefs.glance.size, prefs.glance.size)
+                    .takeIf { prefs.glance.isNotEmpty() },
+                // Sin acceso a notificaciones no hay reproductor, esté como esté su opción.
+                if (prefs.homeNotes) {
+                    stringResource(R.string.settings_section_notes)
+                } else {
+                    stringResource(R.string.settings_player).takeIf {
+                        prefs.playerEnabled && context.access.notifications
+                    }
+                }
             ).joinToString(separator)
         }
 
-        SettingsDestination.HOME ->
-            listOfNotNull(
-                stringResource(R.string.settings_now).takeIf { prefs.nowEnabled },
-                pluralStringResource(R.plurals.settings_summary_glance, prefs.glance.size, prefs.glance.size)
-                    .takeIf { prefs.glance.isNotEmpty() },
-                stringResource(R.string.settings_section_notes).takeIf { prefs.homeNotes },
-                // Sin acceso a notificaciones no hay reproductor, esté como esté su opción.
-                stringResource(R.string.settings_player).takeIf { prefs.playerEnabled && context.access.notifications }
-            ).take(SUMMARY_ITEMS)
-                .ifEmpty { listOf(stringResource(R.string.settings_clock)) }
-                .joinToString(separator)
+        // Solo lo encendido. Sin el acceso a notificaciones, En curso y las respuestas no trabajan: se
+        // dice eso, que es lo que el dueño tiene que arreglar.
+        SettingsDestination.NOW ->
+            when {
+                prefs.nowEnabled && !context.access.notifications ->
+                    stringResource(R.string.settings_needs_notifications)
+
+                !prefs.nowEnabled && !prefs.dayBrief -> stringResource(R.string.settings_summary_off)
+
+                else ->
+                    listOfNotNull(
+                        stringResource(R.string.settings_live_now).takeIf { prefs.nowEnabled && prefs.liveNow },
+                        stringResource(R.string.settings_day_brief).takeIf { prefs.dayBrief },
+                        stringResource(R.string.settings_quick_replies).takeIf { prefs.quickRepliesOn() }
+                    ).ifEmpty { listOf(stringResource(R.string.settings_summary_on)) }
+                        .joinToString(separator)
+            }
 
         SettingsDestination.DOCK ->
             if (prefs.dockSlots == 0) {
@@ -295,29 +350,30 @@ private fun summary(
                         listOfNotNull(
                             stringResource(R.string.settings_dock_group_names).takeIf { prefs.dockLabels },
                             // Sin acceso a notificaciones no hay puntos, esté como esté su opción.
-                            stringResource(R.string.settings_summary_dots).takeIf {
-                                prefs.unreadDots && context.access.notifications
-                            },
+                            stringResource(
+                                if (prefs.unreadStyle == UnreadStyle.COUNT) {
+                                    R.string.settings_summary_numbers
+                                } else {
+                                    R.string.settings_summary_dots
+                                }
+                            ).takeIf { prefs.unreadDots && context.access.notifications },
                             stringResource(R.string.settings_summary_swipe).takeIf { prefs.dockGestures }
                         )
                     ).take(SUMMARY_ITEMS).joinToString(separator)
             }
 
         SettingsDestination.GESTURES -> {
-            // Un gesto sin acción, o con una del servicio sin él, no hace nada: no se cuenta. Mantener
-            // tampoco, como antes: no era un gesto de más.
-            val served = context.access.accessibility
-            val actions = prefs.gestureActions
-            fun counts(gesture: HomeGesture) = actions[gesture].let {
-                it.action != HomeAction.NONE && (served || !it.action.needsService)
-            }
+            // Cuenta los cuatro gestos, también Mantener pulsado, con una acción distinta de «Nada».
+            val gestures = HomeGesture.entries.count { prefs.gestureActions[it].action != HomeAction.NONE }
             listOfNotNull(
                 stringResource(R.string.settings_draw_initial).takeIf { prefs.drawInitial },
-                stringResource(R.string.settings_summary_pinch).takeIf { counts(HomeGesture.PINCH) },
-                stringResource(R.string.settings_summary_double_tap).takeIf { counts(HomeGesture.DOUBLE_TAP) },
-                stringResource(R.string.settings_summary_swipe_down).takeIf { counts(HomeGesture.SWIPE_DOWN) }
-            ).take(SUMMARY_ITEMS)
-                .ifEmpty { listOf(stringResource(R.string.settings_summary_gestures_none)) }
+                pluralStringResource(R.plurals.settings_summary_gestures, gestures, gestures).takeIf { gestures > 0 },
+                when (prefs.traceRail) {
+                    TraceRail.ALWAYS -> null
+                    TraceRail.EDGE -> stringResource(R.string.settings_summary_rail_edge)
+                    TraceRail.NEVER -> stringResource(R.string.settings_summary_rail_never)
+                }
+            ).ifEmpty { listOf(stringResource(R.string.settings_summary_gestures_none)) }
                 .joinToString(separator)
         }
 
@@ -331,46 +387,92 @@ private fun summary(
             }
         }
 
-        // Gemini tiene su propia fila: aquí solo lo de la barra que no es Gemini.
+        // Solo opciones reales de la barra: Gemini tiene su propia fila, y un permiso no es una opción.
         SettingsDestination.SEARCH -> {
             val assistant = remember(prefs.assistantPackage, context.apps) { android.appLabel(prefs.assistantPackage) }
             listOfNotNull(
-                assistant,
-                stringResource(R.string.settings_clipboard).takeIf { prefs.clipboardActions },
-                stringResource(R.string.settings_section_people).takeIf { context.access.contacts },
-                stringResource(R.string.settings_section_commands).takeIf { prefs.phoneCommands }
-            ).take(SUMMARY_ITEMS).ifEmpty {
-                listOf(stringResource(R.string.settings_web_search))
-            }.joinToString(separator)
+                stringResource(
+                    if (prefs.searchKeyboardOnOpen) {
+                        R.string.settings_summary_keyboard_open
+                    } else {
+                        R.string.settings_summary_keyboard_tap
+                    }
+                ),
+                stringResource(
+                    when (prefs.searchRecents) {
+                        SearchRecents.APPS_AND_PEOPLE -> R.string.recents_apps_people
+                        SearchRecents.PEOPLE -> R.string.recents_people
+                        SearchRecents.NONE -> R.string.recents_none
+                    }
+                ),
+                assistant
+            ).joinToString(separator)
         }
 
         SettingsDestination.SCENES ->
-            sceneNames(prefs).map { stringResource(it) }
-                .ifEmpty { listOf(stringResource(R.string.settings_summary_scenes_none)) }
+            sceneNames(prefs).map { name ->
+                if (name == R.string.settings_scene_night) {
+                    // Las horas se guardan en minutos desde medianoche: el resumen dice solo la hora.
+                    stringResource(
+                        R.string.settings_summary_night_hours,
+                        prefs.nightFrom / MINUTES_PER_HOUR,
+                        prefs.nightUntil / MINUTES_PER_HOUR
+                    )
+                } else {
+                    stringResource(name)
+                }
+            }.ifEmpty { listOf(stringResource(R.string.settings_summary_scenes_none)) }
                 .joinToString(separator)
 
-        SettingsDestination.ZONES ->
-            if (zones.islands.isEmpty()) {
-                stringResource(R.string.settings_summary_no_islands)
-            } else {
+        SettingsDestination.ZONES -> {
+            val hidden = context.apps.count { it.hidden }
+            listOfNotNull(
                 pluralStringResource(R.plurals.settings_summary_islands, zones.islands.size, zones.islands.size)
-            }
+                    .takeIf { zones.islands.isNotEmpty() },
+                when {
+                    hidden == 0 -> null
+                    prefs.hiddenLock -> pluralStringResource(R.plurals.settings_summary_hidden_locked, hidden, hidden)
+                    else -> pluralStringResource(R.plurals.settings_summary_hidden, hidden, hidden)
+                }
+            ).ifEmpty { listOf(stringResource(R.string.settings_summary_no_islands)) }
+                .joinToString(separator)
+        }
 
         SettingsDestination.PAUSE -> {
             val paused = context.apps.map { it.component.packageName }.distinct().count { it in prefs.pausedApps }
             if (paused == 0) {
                 stringResource(R.string.settings_pause_none)
             } else {
-                pluralStringResource(R.plurals.settings_summary_pause, paused, paused, prefs.pauseSeconds)
+                listOfNotNull(
+                    pluralStringResource(R.plurals.settings_summary_pause, paused, paused, prefs.pauseSeconds),
+                    stringResource(R.string.settings_summary_pause_stats).takeIf { prefs.pauseStats }
+                ).joinToString(separator)
             }
         }
 
         // Solo cuenta como «falta» lo que algo encendido necesita: los accesos opcionales (el brillo,
         // no molestar, el audio Bluetooth…) sin conceder no son un aviso.
+        // El resumen nombra el primer acceso que falta y la primera opción que lo pide.
         SettingsDestination.PERMISSIONS -> {
-            val missing = context.blockingAccess().size
+            val needs = context.accessNeeds()
+            val first = needs.entries.firstOrNull()
+            val missing = needs.size
             when {
-                missing > 0 -> pluralStringResource(R.plurals.settings_summary_missing, missing, missing)
+                first != null -> {
+                    val name = stringResource(first.key.row().short)
+                    val reason = first.value.firstOrNull()
+                    if (reason == null) {
+                        pluralStringResource(R.plurals.settings_summary_missing, missing, missing, name)
+                    } else {
+                        pluralStringResource(
+                            R.plurals.settings_summary_missing_for,
+                            missing,
+                            missing,
+                            name,
+                            stringResource(reason.label())
+                        )
+                    }
+                }
 
                 context.access.granted.size == Access.entries.size -> stringResource(
                     R.string.settings_summary_all_granted

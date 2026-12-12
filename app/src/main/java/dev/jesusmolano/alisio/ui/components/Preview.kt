@@ -2,6 +2,7 @@ package dev.jesusmolano.alisio.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -103,6 +106,8 @@ fun Modifier.selectedTileSegment(
  * @param enabled sin su requisito cumplido la tesela se atenúa y no responde.
  * @param backdrop lo que pinta el fondo de la tesela en lugar del relleno de siempre, cuando el
  *   resultado que se enseña es un fondo (el velo del fondo de pantalla).
+ * @param onLongClick con valor, mantener pulsada la tesela hace algo más que elegirla (cambiar el
+ *   nombre de un estilo propio); [onLongClickLabel] es lo que TalkBack ofrece como acción.
  * @param preview el resultado de elegir esta opción, a escala.
  */
 @Composable
@@ -114,20 +119,43 @@ fun PreviewChoice(
     previewHeight: Dp = TilePreviewHeight,
     enabled: Boolean = true,
     backdrop: Modifier? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     preview: @Composable BoxScope.() -> Unit
 ) {
     val shape = AlisioTokens.CardShape
     val view = LocalView.current
+    val choose = {
+        if (!selected) AlisioHaptics.select(view)
+        onClick()
+    }
     Column(
         modifier
             .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
             .clip(shape)
             .then(backdrop ?: Modifier.background(AlisioTokens.Fill, shape))
             .selectedTile(selected && enabled, shape)
-            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton) {
-                if (!selected) AlisioHaptics.select(view)
-                onClick()
-            }
+            .then(
+                if (onLongClick == null) {
+                    Modifier.selectable(
+                        selected = selected,
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        onClick = choose
+                    )
+                } else {
+                    // `selectable` no admite mantener: el estado elegido se dice a mano a TalkBack.
+                    Modifier
+                        .semantics { this.selected = selected }
+                        .combinedClickable(
+                            enabled = enabled,
+                            role = Role.RadioButton,
+                            onLongClickLabel = onLongClickLabel,
+                            onLongClick = onLongClick,
+                            onClick = choose
+                        )
+                }
+            )
             .padding(horizontal = AlisioTokens.ControlPadding, vertical = AlisioTokens.Outset),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

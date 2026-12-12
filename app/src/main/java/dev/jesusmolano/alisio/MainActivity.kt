@@ -59,6 +59,7 @@ import dev.jesusmolano.alisio.core.notify.unreadShown
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.settings.GeminiSection
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
+import dev.jesusmolano.alisio.core.settings.settingDestination
 import dev.jesusmolano.alisio.core.zones.ZoneId
 import dev.jesusmolano.alisio.data.lock.AppLock
 import dev.jesusmolano.alisio.data.lock.UnlockRequest
@@ -150,11 +151,12 @@ class MainActivity : ComponentActivity() {
     // subpágina a la portada y para que la barra abra una sección concreta.
     private var settingsPage by mutableStateOf(SettingsDestination.COVER)
 
-    // Al abrir el panel de Gemini desde el enlace de otra página: la sección que se deja arriba. El
-    // camino de vuelta guarda las páginas de las que se salió por un enlace o por un requisito del
-    // panel: Atrás vuelve a la última, no a la portada. `settingsReturning` dice si la página actual
-    // se alcanzó volviendo, para que SettingsScreen la deje donde estaba.
-    private var settingsSection by mutableStateOf<GeminiSection?>(null)
+    // La opción o el grupo del registro (core/settings/SettingOption.kt) que la página lleva a la vista
+    // y resalta al entrar: desde un resultado de la barra, un enlace al panel de Gemini o un requisito.
+    // El camino de vuelta guarda las páginas de las que se salió por un enlace o por un requisito:
+    // Atrás vuelve a la última, no a la portada. `settingsReturning` dice si la página actual se
+    // alcanzó volviendo, para que SettingsScreen la deje donde estaba.
+    private var settingsFocus by mutableStateOf<String?>(null)
     private var settingsTrail by mutableStateOf(emptyList<SettingsDestination>())
     private var settingsReturning by mutableStateOf(false)
     private var zonesOpen by mutableStateOf(false)
@@ -625,9 +627,9 @@ class MainActivity : ComponentActivity() {
                                             prefs = prefs,
                                             fromClip = searchFromClip,
                                             clipTask = searchClipTask,
-                                            onOpenSettings = { page ->
+                                            onOpenSettings = { page, focus ->
                                                 searchOpen = false
-                                                openSettings(page)
+                                                openSettings(page, focus)
                                             },
                                             onOpenZones = {
                                                 searchOpen = false
@@ -651,12 +653,13 @@ class MainActivity : ComponentActivity() {
                                         back = back,
                                         onNavigate = ::navigateSettings,
                                         onOpenGemini = { section ->
-                                            settingsSection = section
                                             followSettings(SettingsDestination.GEMINI)
+                                            // Arriba del panel no hay nada que resaltar: se abre sin más.
+                                            if (section != GeminiSection.TOP) settingsFocus = section.group
                                         },
-                                        onOpenRequirement = ::followSettings,
+                                        onOpenFocus = ::followSettingFocus,
                                         onBack = ::backSettings,
-                                        geminiSection = settingsSection,
+                                        focus = settingsFocus,
                                         trail = settingsTrail,
                                         returning = settingsReturning,
                                         onClose = { settingsOpen = false },
@@ -857,7 +860,8 @@ class MainActivity : ComponentActivity() {
                 )
             },
             callLog = callLogGranted,
-            onCallLog = { onGranted -> askNowPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), onGranted) }
+            onCallLog = { onGranted -> askNowPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), onGranted) },
+            onAppDetails = ::openAppDetails
         )
     }
 
@@ -1040,35 +1044,50 @@ class MainActivity : ComponentActivity() {
         openSettings(SettingsDestination.GEMINI)
     }
 
-    /** Abre los ajustes de Alisio en su portada o, desde un resultado de la barra, en una sección. */
-    private fun openSettings(page: SettingsDestination = SettingsDestination.COVER) {
+    /**
+     * Abre los ajustes de Alisio en su portada o, desde un resultado de la barra, en una sección y,
+     * si el resultado es una opción o un grupo ([focus]), con él a la vista y resaltado.
+     */
+    private fun openSettings(page: SettingsDestination = SettingsDestination.COVER, focus: String? = null) {
         navigateSettings(page)
+        settingsFocus = focus
         settingsOpen = true
     }
 
     /** Cambia de página de los ajustes sin enlace de por medio: Atrás vuelve a la portada. */
     private fun navigateSettings(page: SettingsDestination) {
         settingsPage = page
-        settingsSection = null
+        settingsFocus = null
         settingsTrail = emptyList()
         settingsReturning = false
     }
 
     /**
-     * Sigue un enlace al panel de Gemini o un requisito del panel: la página actual entra en el
-     * camino de vuelta. Si [page] ya estaba en él, se corta ahí para no dar vueltas en círculo.
+     * Sigue un enlace o un requisito: la página actual entra en el camino de vuelta. Si [page] ya
+     * estaba en él, se corta ahí para no dar vueltas en círculo.
      */
     private fun followSettings(page: SettingsDestination) {
         val trail = settingsTrail + settingsPage
         settingsTrail = trail.indexOf(page).let { if (it >= 0) trail.take(it) else trail }
         settingsPage = page
+        settingsFocus = null
         settingsReturning = false
+    }
+
+    /**
+     * Sigue un enlace a una opción o a un grupo del registro: abre su página como [followSettings] y
+     * la deja a la vista y resaltada. Un id que no está en el registro no hace nada.
+     */
+    private fun followSettingFocus(focus: String) {
+        val page = settingDestination(focus) ?: return
+        followSettings(page)
+        settingsFocus = focus
     }
 
     /** Atrás desde una subpágina: a la última página del camino de vuelta o, sin camino, a la portada. */
     private fun backSettings() {
         val to = settingsTrail.lastOrNull() ?: SettingsDestination.COVER
-        if (to == SettingsDestination.COVER) settingsSection = null
+        settingsFocus = null
         settingsTrail = settingsTrail.dropLast(1)
         settingsPage = to
         settingsReturning = true

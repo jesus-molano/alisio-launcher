@@ -373,8 +373,8 @@ internal fun LiveIconChoices(context: SettingsContext) {
 }
 
 /**
- * El tono de la noche: los cuatro de la paleta y uno propio con [CustomAccentEditor]. Lo usan el
- * color del día y la escena Noche, que apaga este tono para la calma (`calmAccent`). El tono en
+ * El tono de la noche: los cuatro de la paleta y uno propio con [CustomAccentEditor]. Lo usan
+ * «Cambiar con el sol» y la escena Noche, que apaga este tono para la calma (`calmAccent`). El tono en
  * elección (`nightDraft`) se ve en toda la app a cualquier hora (`rememberActivityAccent`).
  *
  * @param day el acento de día: un tono igual no cambiaría nada y se ve apagado.
@@ -437,10 +437,12 @@ internal fun NightToneChooser(context: SettingsContext, day: Color, night: Color
 }
 
 /**
- * El color del día: el interruptor y, encendido, el tono de la noche (los cuatro de la paleta o uno
- * propio, con el mismo editor que el acento: [CustomAccentEditor]) y la
- * franja de las 24 horas con el acento de cada tramo, la hora de ahora marcada y, debajo, la escala de
- * horas, qué tono manda ahora y hasta cuándo, y la salida y la puesta del sol de este sitio.
+ * El acento de noche: el interruptor «Cambiar con el sol» y el tono de la noche (los cuatro de la
+ * paleta o uno propio, con el mismo editor que el acento: [CustomAccentEditor]). El tono se ve siempre,
+ * porque también lo usa la escena Noche y este es su único sitio (docs/AJUSTES.md §6). Con el
+ * interruptor encendido, además, la franja de las 24 horas con el acento de cada tramo, la hora de
+ * ahora marcada y, debajo, la escala de horas, qué tono manda ahora y hasta cuándo, y la salida y la
+ * puesta del sol de este sitio.
  */
 @Composable
 internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
@@ -451,8 +453,22 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
         subtitle = stringResource(R.string.settings_day_accent_hint),
         subtitleLines = Int.MAX_VALUE,
         checked = prefs.dayAccent,
-        onClick = { context.settings.toggleDayAccent() }
+        onClick = { context.settings.toggleDayAccent() },
+        modifier = Modifier.settingAnchor("look.day_accent")
     )
+    // El acento de día es el elegido arriba, sin el paso del día encima.
+    val day = accentColorOf(prefs)
+    val customNight = prefs.customNightAccent
+    // Mientras se mueve un deslizador del tono propio, la franja pinta el del dedo, aún sin guardar.
+    val nightDraft by context.settings.nightDraft.collectAsStateWithLifecycle()
+    val night = nightDraft?.let { nightAccentColor(CUSTOM_ACCENT, it) }
+        ?: nightAccentColor(prefs.nightAccent, customNight)
+    // Escenas › Tono de la noche lleva aquí (ScenesPage, NightToneLink).
+    SettingAnchor("look.night_tone") {
+        SubLabel(stringResource(R.string.settings_day_accent_night))
+        NightToneChooser(context, day, night)
+        Note(stringResource(R.string.settings_night_tone_note))
+    }
     if (!prefs.dayAccent) return
     val glance by home.glance.collectAsStateWithLifecycle()
     val now = rememberNow()
@@ -461,19 +477,10 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
     val longitude = prefs.weatherPlace?.longitude ?: glance.location?.longitude
     val sun =
         remember(now.toLocalDate(), latitude, longitude) { sunMinutes(now.toLocalDate(), zone, latitude, longitude) }
-    // El acento de día es el elegido arriba, sin el paso del día encima.
-    val day = accentColorOf(prefs)
-    val customNight = prefs.customNightAccent
-    // Mientras se mueve un deslizador del tono propio, la franja pinta el del dedo, aún sin guardar.
-    val nightDraft by context.settings.nightDraft.collectAsStateWithLifecycle()
-    val night = nightDraft?.let { nightAccentColor(CUSTOM_ACCENT, it) }
-        ?: nightAccentColor(prefs.nightAccent, customNight)
     val strip =
         remember(day, night, sun) {
             dayStrip(day.toArgb(), night.toArgb(), sun, AlisioTokens.OnAccent.toArgb(), step = STRIP_STEP_MINUTES)
         }
-    SubLabel(stringResource(R.string.settings_day_accent_night))
-    NightToneChooser(context, day, night)
     val minute = now.hour * 60 + now.minute
     Canvas(
         Modifier
@@ -724,11 +731,12 @@ internal fun InlineAnswersOption(context: SettingsContext) {
         title = AnnotatedString(stringResource(R.string.settings_currency_rates)),
         leadingIcon = R.drawable.ic_swap_horiz,
         subtitle = stringResource(R.string.settings_currency_rates_hint),
-        // Es el aviso de privacidad y no se puede cortar.
         subtitleLines = Int.MAX_VALUE,
         checked = prefs.currencyRates,
         onClick = { context.settings.toggleCurrencyRates() }
     )
+    // El aviso de privacidad (a quién pregunta y qué envía) va aparte, con la opción encendida.
+    if (prefs.currencyRates) Note(stringResource(R.string.settings_currency_rates_note))
 }
 
 // Destinos que enseña el ejemplo de la música: con más, el título se queda sin sitio y se corta.

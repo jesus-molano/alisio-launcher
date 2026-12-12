@@ -39,20 +39,29 @@ enum class SettingsDestination(
     PERMISSIONS("permissions", hasPreview = false),
 
     // Las escenas cambian el Inicio: sus teselas eligen qué escena enseña la miniatura.
-    SCENES("scenes", hasPreview = true)
+    SCENES("scenes", hasPreview = true),
+
+    // Ahora sale de Inicio, que con sus reglas pasaba de diez grupos. Va al final del enum para no
+    // mover a nadie: el orden de la portada lo fija coverSections, no el enum.
+    NOW("now", hasPreview = true)
 }
 
 /**
  * Las secciones del panel de Gemini, cada una por la parte de Alisio con la que tiene relación. Los
  * enlaces de las otras páginas abren el panel en la suya.
+ *
+ * @param group su grupo en el registro ([SETTING_GROUPS]): el enlace lleva a él y lo resalta.
  */
-enum class GeminiSection { TOP, BAR, CLIP, NOW, MESSAGES, NOTES, ZONES, PRIVACY }
-
-/**
- * Los grupos de la página Inicio a los que lleva una fila «Necesita…» del panel de Gemini: la página
- * abre con ese grupo a la vista, porque la opción que falta suele quedar bajo la miniatura.
- */
-enum class HomeAnchor { MESSAGES, DAY_BRIEF, NOTES }
+enum class GeminiSection(val group: String) {
+    TOP("gemini.top"),
+    BAR("gemini.bar"),
+    CLIP("gemini.clip"),
+    NOW("gemini.now"),
+    MESSAGES("gemini.messages"),
+    NOTES("gemini.notes"),
+    ZONES("gemini.zones"),
+    PRIVACY("gemini.privacy")
+}
 
 /** Cada función de Gemini Nano con interruptor propio, en la sección del panel donde va. */
 enum class GeminiFeature(val section: GeminiSection) {
@@ -102,12 +111,27 @@ fun geminiSummary(enabled: Boolean, ready: Boolean, on: Set<GeminiFeature>): Gem
     else -> GeminiSummary.Ready(geminiCount(on).on)
 }
 
-/** Lo que Alisio necesita que el sistema le conceda, sea un permiso, un rol o un servicio. */
+/**
+ * Lo que Alisio necesita que el sistema le conceda, sea un permiso, un rol o un servicio. El orden de
+ * los valores es el de las filas de Permisos ([accessGroups]); no se guarda en ningún sitio.
+ */
 enum class Access {
     HOME_ROLE,
     CONTACTS,
     CALENDAR,
     LOCATION,
+
+    /**
+     * La ubicación precisa: nombres y distancia en Sitios cercanos. Nunca bloquea: sin ella, Sitios
+     * cercanos abre la búsqueda del mapa y Apps de cada sitio usa la aproximada.
+     */
+    PRECISE_LOCATION,
+
+    /**
+     * El registro de llamadas de Devolver llamadas. No cuenta como necesario: esa fila se ve apagada
+     * sin el permiso y tocarla lo pide, así que no hay nada encendido que no haga nada.
+     */
+    CALL_LOG,
     BLUETOOTH,
     NOTIFICATIONS,
     USAGE,
@@ -118,6 +142,28 @@ enum class Access {
 
     /** La política de notificaciones: «no molestar» desde la barra. */
     DO_NOT_DISTURB
+}
+
+/**
+ * Las opciones encendidas que piden un acceso, para decir en Permisos y en la portada por qué hace
+ * falta. Cada una sale de un campo de [AccessUse].
+ *
+ * @param settingId la opción o el grupo del registro ([SETTING_OPTIONS]) donde se apaga o se cambia:
+ *   Permisos lleva allí para elegir entre permitir y apagar. Los gestos y las escenas son varias
+ *   opciones, así que van a su grupo.
+ */
+enum class AccessReason(val settingId: String) {
+    PLAYER("home.player"),
+    UNREAD_DOTS("dock.unread_dots"),
+    HOME_GESTURES("gestures.home"),
+    CONTACT_PHOTOS("search.contact_photos"),
+    FAVORITE_PEOPLE("search.favorites"),
+    NEXT_EVENT("home.glance_items"),
+    DAY_BRIEF("now.your_day"),
+    NOW_ROUTE("now.route"),
+    DEVICE_LOCATION("home.weather_place"),
+    SCREEN_TIME("home.glance_items"),
+    BLUETOOTH_SCENE("scenes.top")
 }
 
 /**
@@ -160,18 +206,44 @@ data class AccessUse(
  * las escenas Coche y Auriculares, que sin él no actúan. El acceso a uso, lo
  * mismo, salvo para el uso del teléfono bajo la hora, que sin él no tiene nada que enseñar. Cambiar
  * ajustes del sistema y «No molestar» tampoco: sin ellos, las órdenes de la barra abren el ajuste.
+ * Ni la ubicación precisa ni el registro de llamadas (ver sus valores en [Access]).
  */
-fun blockingAccess(granted: Set<Access>, use: AccessUse): Set<Access> {
-    val needed = HashSet<Access>()
-    needed += Access.HOME_ROLE
-    if (use.player || use.unreadDots) needed += Access.NOTIFICATIONS
-    if (use.lockGesture || use.notificationsGesture) needed += Access.ACCESSIBILITY
-    if (use.contactPhotos || use.favoritePeople) needed += Access.CONTACTS
-    if (use.nextEvent || use.dayBrief || use.nowRoute) needed += Access.CALENDAR
-    if (use.deviceLocation) needed += Access.LOCATION
-    if (use.screenTime) needed += Access.USAGE
-    if (use.bluetoothScene || use.nowRoute) needed += Access.BLUETOOTH
-    return needed - granted
+fun blockingAccess(granted: Set<Access>, use: AccessUse): Set<Access> = accessNeeds(granted, use).keys
+
+/**
+ * Lo mismo que [blockingAccess], con las opciones encendidas que piden cada acceso, en el orden de
+ * [Access] y de [AccessReason]. Ser la app de inicio no tiene motivo: hace falta siempre.
+ */
+fun accessNeeds(granted: Set<Access>, use: AccessUse): Map<Access, List<AccessReason>> {
+    val reasons =
+        mapOf(
+            Access.HOME_ROLE to emptyList(),
+            Access.CONTACTS to listOfNotNull(
+                AccessReason.CONTACT_PHOTOS.takeIf { use.contactPhotos },
+                AccessReason.FAVORITE_PEOPLE.takeIf { use.favoritePeople }
+            ),
+            Access.CALENDAR to listOfNotNull(
+                AccessReason.NEXT_EVENT.takeIf { use.nextEvent },
+                AccessReason.DAY_BRIEF.takeIf { use.dayBrief },
+                AccessReason.NOW_ROUTE.takeIf { use.nowRoute }
+            ),
+            Access.LOCATION to listOfNotNull(AccessReason.DEVICE_LOCATION.takeIf { use.deviceLocation }),
+            Access.BLUETOOTH to listOfNotNull(
+                AccessReason.BLUETOOTH_SCENE.takeIf { use.bluetoothScene },
+                AccessReason.NOW_ROUTE.takeIf { use.nowRoute }
+            ),
+            Access.NOTIFICATIONS to listOfNotNull(
+                AccessReason.PLAYER.takeIf { use.player },
+                AccessReason.UNREAD_DOTS.takeIf { use.unreadDots }
+            ),
+            Access.USAGE to listOfNotNull(AccessReason.SCREEN_TIME.takeIf { use.screenTime }),
+            Access.ACCESSIBILITY to listOfNotNull(
+                AccessReason.HOME_GESTURES.takeIf { use.lockGesture || use.notificationsGesture }
+            )
+        )
+    return Access.entries
+        .filter { it !in granted && (it == Access.HOME_ROLE || reasons[it].orEmpty().isNotEmpty()) }
+        .associateWith { reasons.getValue(it) }
 }
 
 /**
@@ -188,8 +260,11 @@ fun accessGroups(granted: Set<Access>, blocking: Set<Access>): AccessGroups = Ac
     granted = Access.entries.filter { it in granted }
 )
 
-/** Los grupos de la portada de los ajustes, con su título. */
-enum class CoverGroup { HOME_SCREEN, FEATURES, APPS, ALISIO }
+/**
+ * Los grupos de la portada de los ajustes, con su título: lo que se ve, lo que hace, las apps y
+ * Alisio (docs/AJUSTES.md §2).
+ */
+enum class CoverGroup { WHAT_YOU_SEE, WHAT_IT_DOES, APPS, ALISIO }
 
 /**
  * Un grupo de filas de la portada.
@@ -199,23 +274,24 @@ enum class CoverGroup { HOME_SCREEN, FEATURES, APPS, ALISIO }
 data class CoverSection(val group: CoverGroup?, val pages: List<SettingsDestination>)
 
 /**
- * Las páginas de la portada por grupos: la pantalla de inicio, las funciones, las apps y Alisio.
- * Permisos va en Alisio, salvo que falte un acceso que algo encendido necesita ([blocked]): entonces
- * va sola arriba del todo, porque es lo primero que hay que ver, y no se repite en Alisio. El grupo
- * Alisio sale aunque se quede sin páginas: lleva también la copia y la bienvenida.
+ * Las páginas de la portada por grupos, lo más usado arriba: lo que se ve, lo que hace, las apps y
+ * Alisio. Permisos va en Alisio, salvo que falte un acceso que algo encendido necesita ([blocked]):
+ * entonces va sola arriba del todo, porque es lo primero que hay que ver, y no se repite en Alisio.
+ * El grupo Alisio sale aunque se quede sin páginas: lleva también la copia.
  */
 fun coverSections(blocked: Boolean): List<CoverSection> = listOfNotNull(
     CoverSection(null, listOf(SettingsDestination.PERMISSIONS)).takeIf { blocked },
     CoverSection(
-        CoverGroup.HOME_SCREEN,
+        CoverGroup.WHAT_YOU_SEE,
         listOf(SettingsDestination.LOOK, SettingsDestination.ICONS, SettingsDestination.HOME, SettingsDestination.DOCK)
     ),
     CoverSection(
-        CoverGroup.FEATURES,
+        CoverGroup.WHAT_IT_DOES,
         listOf(
-            SettingsDestination.GEMINI,
+            SettingsDestination.NOW,
             SettingsDestination.SEARCH,
             SettingsDestination.GESTURES,
+            SettingsDestination.GEMINI,
             SettingsDestination.SCENES
         )
     ),

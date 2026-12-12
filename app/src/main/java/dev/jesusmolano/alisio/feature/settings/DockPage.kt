@@ -39,8 +39,8 @@ private val TargetBadgeSize = 24.dp
 private val TargetBadgeOffset = 6.dp
 
 /**
- * Dock: todo lo del dock en un sitio (cuántos huecos y su placa, cómo se ordenan, sus nombres, sus puntos y
- * deslizar sobre él). Antes estaba repartido entre Inicio, Iconos y Gestos. La miniatura va anclada
+ * Dock: todo lo del dock en un sitio (cuántos huecos, su fondo y cómo se ordenan, sus nombres, sus
+ * puntos y deslizar sobre él). Antes estaba repartido entre Inicio, Iconos y Gestos. La miniatura va anclada
  * abajo: plegada, el dock sigue a la vista y enseña cada cambio. El dock del coche sigue en Escenas.
  *
  * @param home de dónde salen los ocho huecos guardados y los destinos al deslizar, y quien los cambia.
@@ -54,55 +54,58 @@ internal fun DockPage(context: SettingsContext, home: HomeViewModel) {
 
     // Sin huecos no hay dock en la miniatura: el resto de grupos se elegiría sin ver el resultado.
     val noDock = prefs.dockSlots == 0
-    SettingsGroup(stringResource(R.string.settings_dock_group_slots), first = true) {
-        DockSlotChoices(context, allSlots.orEmpty())
+    SettingsGroup(stringResource(R.string.settings_dock_group_slots), first = true, id = "dock.slots") {
+        SettingAnchor("dock.slot_count") { DockSlotChoices(context, allSlots.orEmpty()) }
         if (noDock) {
             Note(stringResource(R.string.settings_dock_off_note))
         } else {
-            SubLabel(stringResource(R.string.settings_dock_plate))
-            DockPlateChoices(context)
+            SettingAnchor("dock.plate") {
+                SubLabel(stringResource(R.string.settings_dock_plate))
+                DockPlateChoices(context)
+            }
+            // El orden se cambia en el propio dock: la miniatura no recibe toques y otra lista sería
+            // un segundo sitio para lo mismo. Aquí solo se dice cómo.
+            Note(stringResource(R.string.settings_dock_move_note))
         }
     }
     if (noDock) return
 
-    // El orden se cambia en el propio dock: la miniatura no recibe toques y otra lista sería un
-    // segundo sitio para lo mismo. Aquí solo se dice cómo.
-    SettingsGroup(stringResource(R.string.settings_dock_group_order)) {
-        Note(stringResource(R.string.settings_dock_move_note))
-    }
-
-    SettingsGroup(stringResource(R.string.settings_dock_group_names)) {
+    SettingsGroup(stringResource(R.string.settings_dock_group_names), id = "dock.labels") {
         DockLabelChoices(context)
     }
 
-    SettingsGroup(stringResource(R.string.settings_unread)) {
+    SettingsGroup(stringResource(R.string.settings_dock_group_dots), id = "dock.dots") {
         if (!access.notifications) RequirementRow(R.string.settings_needs_notifications, access.onNotifications)
         DependentSwitch(
             title = R.string.settings_unread,
             icon = R.drawable.ic_dot,
             on = prefs.unreadDots,
             met = access.notifications,
-            onToggle = { settings.toggleUnreadDots() }
+            onToggle = { settings.toggleUnreadDots() },
+            modifier = Modifier.settingAnchor("dock.unread_dots")
         )
         if (prefs.unreadDots && access.notifications) {
-            UnreadStyleChoices(context)
-            UnreadApps(
-                context.dock.dockApps(),
-                prefs.unreadMuted,
-                SAMPLE_UNREAD_COUNT.takeIf { prefs.unreadStyle == UnreadStyle.COUNT },
-                settings::toggleUnreadFor
-            )
+            SettingAnchor("dock.unread_style") { UnreadStyleChoices(context) }
+            SettingAnchor("dock.unread_muted") {
+                UnreadApps(
+                    context.dock.dockApps(),
+                    prefs.unreadMuted,
+                    SAMPLE_UNREAD_COUNT.takeIf { prefs.unreadStyle == UnreadStyle.COUNT },
+                    settings::toggleUnreadFor
+                )
+            }
         }
     }
 
-    SettingsGroup(stringResource(R.string.settings_dock_group_swipe)) {
+    SettingsGroup(stringResource(R.string.settings_dock_group_swipe), id = "dock.swipe") {
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_dock_gestures)),
             leadingIcon = R.drawable.ic_swipe_up,
             checked = prefs.dockGestures,
-            onClick = { settings.toggleDockGestures() }
+            onClick = { settings.toggleDockGestures() },
+            modifier = Modifier.settingAnchor("dock.gestures")
         )
-        if (prefs.dockGestures) SwipeTargets(context, home)
+        if (prefs.dockGestures) SettingAnchor("dock.swipe_targets") { SwipeTargets(context, home) }
     }
 }
 

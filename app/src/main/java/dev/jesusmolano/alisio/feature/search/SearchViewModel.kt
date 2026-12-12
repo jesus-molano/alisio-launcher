@@ -3,6 +3,8 @@ package dev.jesusmolano.alisio.feature.search
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Process
+import androidx.annotation.ArrayRes
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -75,6 +77,8 @@ import dev.jesusmolano.alisio.core.search.recentApps
 import dev.jesusmolano.alisio.core.search.search
 import dev.jesusmolano.alisio.core.search.toSections
 import dev.jesusmolano.alisio.core.search.withoutRepeated
+import dev.jesusmolano.alisio.core.settings.SETTING_GROUPS
+import dev.jesusmolano.alisio.core.settings.SETTING_OPTIONS
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.core.time.daysUntil
@@ -108,6 +112,14 @@ import dev.jesusmolano.alisio.feature.people.WHATSAPP_FALLBACK_LABEL
 import dev.jesusmolano.alisio.feature.people.WHATSAPP_PACKAGE
 import dev.jesusmolano.alisio.feature.people.opensWhatsApp
 import dev.jesusmolano.alisio.feature.people.whatsappApp
+import dev.jesusmolano.alisio.feature.settings.SETTING_GROUPS_NOT_SEARCHED
+import dev.jesusmolano.alisio.feature.settings.SETTING_GROUP_TITLES
+import dev.jesusmolano.alisio.feature.settings.SETTING_OPTION_TITLES
+import dev.jesusmolano.alisio.feature.settings.SETTING_PAGE_SYNONYMS
+import dev.jesusmolano.alisio.feature.settings.SettingTexts
+import dev.jesusmolano.alisio.feature.settings.settingSynonyms
+import dev.jesusmolano.alisio.feature.settings.settingTitle
+import dev.jesusmolano.alisio.feature.settings.title
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -139,11 +151,18 @@ sealed interface Target {
     class Contact(val person: Person) : Target
 
     /**
-     * Los ajustes del propio Alisio: su portada o una de sus secciones.
+     * Los ajustes del propio Alisio: su portada, una de sus secciones o una opción o un grupo de ellas.
      *
-     * @param section nombre de los ajustes cuando [page] es una sección, para decir de dónde es.
+     * @param section de dónde es: «Ajustes de Alisio» para una sección, «Página › Grupo» para una opción.
+     * @param focus la opción o el grupo del registro (`core/settings/SettingOption.kt`) que la página
+     *   lleva a la vista y resalta; `null` abre la página arriba.
      */
-    class AlisioSettings(val label: String, val page: SettingsDestination, val section: String?) : Target
+    class AlisioSettings(
+        val label: String,
+        val page: SettingsDestination,
+        val section: String?,
+        val focus: String? = null
+    ) : Target
 
     /** Zonas, la vista de islas con todas las apps. */
     class Zones(val label: String) : Target
@@ -156,7 +175,8 @@ enum class Section(val limit: Int) {
     SETTINGS(3)
 }
 
-class Result(val target: Target, val positions: IntArray)
+/** @param matched el sinónimo que coincidió en vez del nombre ([SearchHit.matched]), para decirlo. */
+class Result(val target: Target, val positions: IntArray, val matched: String? = null)
 
 /** Lo que lo escrito pide hacer en vez de buscar (§5.8). */
 sealed interface Quick {
@@ -376,6 +396,7 @@ class SearchViewModel(
     private val gemini: GeminiNano,
     appLock: AppLock,
     private val text: (Int) -> String,
+    private val settingTexts: SettingTexts,
     private val playsFromSearch: (packageName: String) -> Boolean,
     dock: Flow<List<SlotConfig>?>,
     recentsSkipDock: Flow<Boolean>,
@@ -607,24 +628,12 @@ class SearchViewModel(
     private val settingItems = locales.map { settingItems() }
 
     private fun settingItems(): List<IndexItem<Target>> {
-        val alisioSettingsLabel = text(R.string.settings_title)
         val zonesLabel = text(R.string.zones_title)
         return SYSTEM_SETTINGS.map { setting ->
             val label = text(setting.label)
             IndexItem<Target>(setting.key, label, Target.Setting(setting, label), setting.synonyms, SETTING_WEIGHT)
         } +
-            // La portada y cada sección: quien escribe «acento» o «pausa» llega a su página sin recorrerlos.
-            ALISIO_PAGES.map { page ->
-                val label = text(page.label)
-                val cover = page.destination == SettingsDestination.COVER
-                IndexItem<Target>(
-                    key = alisioSettingsKey(page.destination),
-                    label = label,
-                    payload = Target.AlisioSettings(label, page.destination, alisioSettingsLabel.takeIf { !cover }),
-                    synonyms = page.synonyms,
-                    weight = SETTING_WEIGHT
-                )
-            } +
+            alisioSettingItems() +
             // Zonas hace de cajón de apps: se encuentra también por los nombres de siempre.
             IndexItem<Target>(
                 key = ZONES_KEY,
@@ -634,6 +643,79 @@ class SearchViewModel(
                     listOf("zonas", "zones", "islas", "islands", "todas las apps", "all apps", "cajón", "drawer"),
                 weight = SETTING_WEIGHT
             )
+    }
+
+    /**
+     * Los ajustes de Alisio en la barra: cada página, cada opción del registro y cada grupo con
+     * título. Todo sale de `core/settings/SettingOption.kt` y de los títulos de sus filas, en los dos
+     * idiomas ([settingTexts]): una opción nueva se encuentra sin tocar este archivo.
+     */
+    private fun alisioSettingItems(): List<IndexItem<Target>> {
+        val alisioSettingsLabel = text(R.string.settings_title)
+        val pathFormat = text(R.string.settings_search_path)
+
+        // Lo escrito en el otro idioma también encuentra: el título traducido cuenta como sinónimo.
+        fun synonyms(label: String, @StringRes title: Int?, @ArrayRes array: Int?): List<String> =
+            (title?.let(settingTexts::strings).orEmpty() + array?.let(settingTexts::arrays).orEmpty())
+                .filter { it != label }
+                .distinct()
+
+        // Una opción que se llama como su página («Ahora» enciende Ahora) no sale aparte: serían dos
+        // resultados iguales. Sus sinónimos pasan a la página, que ya la tiene arriba.
+        val (namedLikePage, ownOptions) =
+            SETTING_OPTIONS.partition { text(SETTING_OPTION_TITLES.getValue(it.id)) == text(it.destination.title()) }
+
+        val pages =
+            SettingsDestination.entries.map { page ->
+                val label = text(page.title())
+                val cover = page == SettingsDestination.COVER
+                val folded =
+                    namedLikePage
+                        .filter { it.destination == page }
+                        .flatMap { option -> settingSynonyms(option.id)?.let(settingTexts::arrays).orEmpty() }
+                IndexItem<Target>(
+                    key = alisioSettingsKey(page),
+                    label = label,
+                    payload = Target.AlisioSettings(label, page, alisioSettingsLabel.takeIf { !cover }),
+                    synonyms = (synonyms(label, page.title(), SETTING_PAGE_SYNONYMS[page]) + folded).distinct(),
+                    weight = SETTING_WEIGHT
+                )
+            }
+
+        fun item(id: String, page: SettingsDestination, label: String, path: String, @ArrayRes array: Int?) =
+            IndexItem<Target>(
+                key = alisioSettingsKey(page, id),
+                label = label,
+                payload = Target.AlisioSettings(label, page, path, id),
+                synonyms = synonyms(label, settingTitle(id), array),
+                weight = OPTION_WEIGHT
+            )
+
+        val options =
+            ownOptions.map { option ->
+                val label = text(SETTING_OPTION_TITLES.getValue(option.id))
+                val pageLabel = text(option.destination.title())
+                // Un grupo que se llama como su opción no se repite: «Iconos › Forma › Forma» no dice más.
+                val group = SETTING_GROUP_TITLES[option.group]?.let(text)?.takeIf { it != label }
+                val path = group?.let { pathFormat.format(pageLabel, it) } ?: pageLabel
+                item(option.id, option.destination, label, path, settingSynonyms(option.id))
+            }
+        // Las opciones de cada grupo por su nombre ya normalizado, para no repetir un grupo que se llama
+        // como una de sus filas.
+        val optionLabels =
+            ownOptions.zip(options).groupBy({ it.first.group }, { it.second.normalized })
+        // Los grupos con título son un resultado más («Teclado» lleva a sus dos filas), salvo los que
+        // ya salen como una opción del mismo nombre, los de la portada, que ya es una página, y los que
+        // se llaman como una búsqueda de otra cosa: Intro abriría Ajustes en vez de la web o el asistente.
+        val groups =
+            SETTING_GROUPS
+                .filter { it.destination != SettingsDestination.COVER && it.id !in SETTING_GROUPS_NOT_SEARCHED }
+                .mapNotNull { group ->
+                    val label = SETTING_GROUP_TITLES[group.id]?.let(text) ?: return@mapNotNull null
+                    item(group.id, group.destination, label, text(group.destination.title()), null)
+                        .takeIf { it.normalized !in optionLabels[group.id].orEmpty() }
+                }
+        return pages + options + groups
     }
 
     // Solo si está encendido: desbloquear no debe rehacer el índice.
@@ -841,7 +923,7 @@ class SearchViewModel(
             search(source.index, query, source.usage)
                 .withoutRepeated(repeated) { (it.item.payload as? Target.Setting)?.setting?.commandId }
                 .toSections(sectionOf = { sectionOf(it.item.payload) }, limitOf = Section::limit)
-                .map { (section, hits) -> section to hits.map { Result(it.item.payload, it.positions) } }
+                .map { (section, hits) -> section to hits.map { Result(it.item.payload, it.positions, it.matched) } }
         // Los dueños del número ocupan Personas, sin letras en acento: no coincide el nombre, sino el número.
         val sections =
             if (owners.isEmpty()) {
@@ -1068,7 +1150,8 @@ class SearchViewModel(
 
         is Target.Setting -> history.record(LaunchHistory.TYPE_SETTING, target.setting.key)
 
-        is Target.AlisioSettings -> history.record(LaunchHistory.TYPE_SETTING, alisioSettingsKey(target.page))
+        is Target.AlisioSettings ->
+            history.record(LaunchHistory.TYPE_SETTING, alisioSettingsKey(target.page, target.focus))
 
         is Target.Zones -> history.record(LaunchHistory.TYPE_SETTING, ZONES_KEY)
 
@@ -1097,175 +1180,23 @@ class SearchViewModel(
         private const val ALISIO_SETTINGS_KEY = "setting:alisio"
         private const val ZONES_KEY = "alisio:zones"
 
-        /** La portada conserva la clave de siempre, para no perder su historial; cada sección añade la suya. */
-        private fun alisioSettingsKey(page: SettingsDestination): String =
-            if (page == SettingsDestination.COVER) ALISIO_SETTINGS_KEY else ALISIO_SETTINGS_KEY + ":" + page.id
-
         /**
-         * Una página de los ajustes de Alisio como resultado de la barra.
-         *
-         * @param synonyms las opciones que hay dentro, en español y en inglés: se encuentra por ellas.
+         * La portada conserva la clave de siempre, para no perder su historial; cada sección añade la
+         * suya, y cada opción o grupo ([focus]) la suya tras la de su página.
          */
-        private class AlisioPage(val destination: SettingsDestination, val label: Int, val synonyms: List<String>)
-
-        private val ALISIO_PAGES =
-            listOf(
-                AlisioPage(
-                    SettingsDestination.COVER,
-                    R.string.settings_title,
-                    listOf(
-                        "ajustes de alisio", "alisio settings", "launcher", "configuración", "preferences",
-                        "copia", "backup", "exportar", "importar", "export", "import", "bienvenida", "welcome"
-                    )
-                ),
-                AlisioPage(
-                    SettingsDestination.LOOK,
-                    R.string.settings_appearance,
-                    listOf(
-                        "aspecto", "apariencia", "look", "appearance", "acento", "accent", "color propio",
-                        "custom color", "color del día", "day color", "velo", "veil", "fondo de pantalla",
-                        "wallpaper", "fondos que rotan", "rotating wallpapers", "tipografía", "letra", "fuente", "font",
-                        "opacidad", "transparencia", "translúcido", "opacity", "transparency", "see-through",
-                        "barra de estado", "status bar", "tono de la noche", "night tone"
-                    )
-                ),
-                AlisioPage(
-                    SettingsDestination.ICONS,
-                    R.string.settings_icons,
-                    listOf(
-                        "iconos", "icons", "estilo de iconos", "icon style", "monocromo", "monochrome",
-                        "paquete de iconos", "icon pack", "iconos vivos", "live icons", "icono propio", "custom icon",
-                        "cambiar icono", "change icon",
-                        // Forma de los iconos (E12).
-                        "forma de los iconos", "icon shape", "forma", "shape", "redondeada", "rounded",
-                        "suave", "squircle", "círculo", "circle", "redondos", "round icons"
-                    )
-                ),
-                AlisioPage(
-                    SettingsDestination.HOME,
-                    R.string.settings_home,
-                    listOf(
-                        "inicio", "home screen", "hora", "reloj",
-                        "clock", "formato de la hora", "time format", "12 h", "24 h", "junto a la hora",
-                        "next to the time", "alarma", "batería", "battery", "tiempo", "weather", "salida del sol",
-                        "puesta del sol", "sunrise", "sunset", "evento", "event", "uso del teléfono", "screen time",
-                        "notas", "notes", "sugerencia", "ahora", "suggestion", "en curso", "reproductor", "player",
-                        "bluetooth", "apps de cada sitio", "apps for this place", "sitios cercanos",
-                        "places nearby", "devolver llamadas", "return calls",
-                        "respuestas rápidas", "quick replies", "responder", "reply", "mensajes", "messages",
-                        "tu día", "your day", "resumen del día", "day summary",
-                        // Sin «ruta» ni «mañana» sueltas, que son búsquedas de mapas y de agenda, ni
-                        // «portapapeles», que lleva a Búsqueda.
-                        "más en ahora", "more in now",
-                        "ruta en el coche", "directions in the car", "lo copiado", "what you copied",
-                        "por qué sale", "why it shows", "tu día a lo largo del día", "your day through the day",
-                        // Sin «música» suelta: esta página saldría al buscar una canción o una app de música.
-                        "app de música", "music app"
-                    )
-                ),
-                AlisioPage(
-                    SettingsDestination.DOCK,
-                    R.string.settings_dock,
-                    listOf(
-                        "dock", "huecos del dock", "dock slots", "orden del dock", "reorder dock",
-                        "mover", "move", "reordenar", "reorder",
-                        "nombres en el dock", "dock labels", "puntos", "no leído", "unread", "dots",
-                        "deslizar sobre el dock", "swipe on the dock"
-                    )
-                ),
-                AlisioPage(
-                    SettingsDestination.GESTURES,
-                    R.string.settings_gestures,
-                    listOf(
-                        "gestos", "gestures", "índice de letras", "letter index", "trazo", "trace",
-                        "dibujar la inicial", "draw the initial",
-                        "deslizar", "swipe", "pellizcar", "pinch", "dos toques", "double tap", "bloquear", "lock",
-                        "bajar las notificaciones", "pull down notifications"
-                    )
-                ),
-                AlisioPage(
-                    SettingsDestination.SEARCH,
-                    R.string.settings_search,
-                    listOf(
-                        "búsqueda", "barra", "search", "asistente", "assistant", "búsqueda web", "web search",
-                        "portapapeles", "clipboard", "personas", "people", "fotos de contacto", "contact photos",
-                        "personas en la barra", "favoritos", "favorites",
-                        "órdenes", "commands", "órdenes del teléfono", "phone commands",
-                        "crear evento", "create event", "recordatorio", "reminder", "lenguaje natural",
-                        "natural language", "alarma con nombre", "alarm label", "respuestas al instante",
-                        "quick answers", "cálculos", "conversiones", "unidades", "units", "divisas", "currency",
-                        "cambio de moneda",
-                        // Sin nombres de apps ni «canción»: esta página saldría al buscar Spotify.
-                        "exchange rate", "poner música", "play music", "buscar música", "music search"
-                    )
-                ),
-                // Todo lo de Gemini Nano: el panel tiene su propia página (sus funciones ya no salen
-                // en Búsqueda, Inicio ni Zonas).
-                AlisioPage(
-                    SettingsDestination.GEMINI,
-                    R.string.settings_gemini_page,
-                    listOf(
-                        "gemini", "nano", "gemini nano", "ia", "ai", "inteligencia artificial",
-                        "artificial intelligence", "assistant on the phone", "clave de la api", "api key",
-                        "resumir", "summarize", "responder aquí", "answer here", "entender con gemini",
-                        "understand with gemini", "buscar antes en internet", "search the internet first",
-                        "buscar apps por lo que hacen", "find apps by what they do",
-                        "corregir", "fix text", "traducir", "translate", "reescribir", "rewrite", "traducir a",
-                        "translate to", "imagen copiada", "copied image", "describir imagen", "describe image",
-                        "sacar el texto", "get the text", "sugerir respuestas", "suggest replies",
-                        "frase de gemini", "gemini sentence", "tu día en una frase", "your day in one sentence",
-                        "resumir con gemini", "summarize with gemini",
-                        "por qué, con gemini", "why, with gemini",
-                        "ordenar con gemini", "sort with gemini", "apps que gemini no lee",
-                        "apps gemini doesn't read"
-                    )
-                ),
-                AlisioPage(
-                    SettingsDestination.ZONES,
-                    R.string.settings_islands,
-                    listOf(
-                        "islas propias", "nueva isla", "your islands", "new island", "ajustes de zonas",
-                        "nombres en zonas", "zones labels",
-                        "apps ocultas", "hidden apps", "ocultar apps", "hide apps",
-                        "huella", "fingerprint", "candado", "app lock",
-                        "ordenar con gemini", "sort with gemini", "ordenar zonas", "sort zones", "ordenar apps",
-                        "sort apps", "deshacer el último orden", "undo the last sort"
-                    )
-                ),
-                AlisioPage(
-                    SettingsDestination.PAUSE,
-                    R.string.settings_pause,
-                    listOf(
-                        "pausa", "pause", "esperar", "delay", "apps con pausa", "veces hoy", "times today",
-                        "uso de hoy", "today's use", "today’s use"
-                    )
-                ),
-                AlisioPage(
-                    SettingsDestination.PERMISSIONS,
-                    R.string.settings_permissions,
-                    listOf(
-                        "permisos", "permissions", "accesos", "access", "accesibilidad", "accessibility",
-                        "notificaciones", "notifications", "acceso a uso", "usage access", "app de inicio",
-                        "default home", "permiso de calendario", "calendar permission", "ubicación aproximada",
-                        "approximate location", "ubicación", "location", "modificar ajustes del sistema",
-                        "modify system settings"
-                    )
-                ),
-                AlisioPage(
-                    SettingsDestination.SCENES,
-                    R.string.settings_scenes,
-                    listOf(
-                        "escenas", "scenes", "coche", "car", "modo coche", "car mode", "dock del coche", "car dock",
-                        "conducir", "driving", "noche", "night", "calma", "calm", "modo noche", "night mode",
-                        "auriculares", "cascos", "headphones", "earbuds", "tono de la noche", "night tone"
-                    )
-                )
-            )
+        private fun alisioSettingsKey(page: SettingsDestination, focus: String? = null): String {
+            val pageKey =
+                if (page == SettingsDestination.COVER) ALISIO_SETTINGS_KEY else ALISIO_SETTINGS_KEY + ":" + page.id
+            return if (focus == null) pageKey else "$ALISIO_SETTINGS_KEY:${page.id}:$focus"
+        }
 
         // Por debajo de 1 para que, a igual coincidencia, ganen la app y la persona de la agenda.
         private const val CONVERSATION_WEIGHT = 0.95
         private const val SHORTCUT_WEIGHT = 0.85
         private const val SETTING_WEIGHT = 0.8
+
+        // Una opción de Alisio va tras su página: si lo escrito nombra la página, sale ella antes.
+        private const val OPTION_WEIGHT = 0.75
 
         fun factory(container: AppContainer, context: Context): ViewModelProvider.Factory = viewModelFactory {
             initializer {
@@ -1285,6 +1216,7 @@ class SearchViewModel(
                     container.appLock,
                     // El contexto de la aplicación: sus recursos siguen el idioma actual del sistema.
                     context::getString,
+                    SettingTexts(context),
                     context::supportsPlayFromSearch,
                     container.homeConfig.dock,
                     // Sin leer aún las preferencias vale su valor de serie: Recientes no espera al disco.

@@ -3293,7 +3293,7 @@ private fun RowScope.SuggestChip(suggestion: ReplySuggestion?, onSuggest: () -> 
         else -> Chip(
             label = retry,
             icon = R.drawable.ic_auto_awesome,
-            contentDescription = "$failed. $retry",
+            contentDescription = stringResource(R.string.two_sentences, failed, retry),
             onClick = onSuggest,
             modifier = live.weight(1f, fill = false)
         )

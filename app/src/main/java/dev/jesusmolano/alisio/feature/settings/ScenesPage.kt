@@ -2,6 +2,7 @@ package dev.jesusmolano.alisio.feature.settings
 
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +38,7 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.scene.CAR_DOCK_MAX
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.scene.hideableAtNight
-import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
+import dev.jesusmolano.alisio.core.theme.nightAccentIndex
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.icon
@@ -91,7 +93,7 @@ internal fun ScenesPage(
     val settings = context.settings
 
     // El preámbulo, sin título: qué son las escenas y las teselas que eligen qué enseña la miniatura.
-    SettingsGroup(null, first = true) {
+    SettingsGroup(null, first = true, id = "scenes.top") {
         Note(stringResource(R.string.settings_scenes_hint))
         Spacer(Modifier.height(8.dp))
         val kinds = listOf(null, SceneKind.CAR, SceneKind.NIGHT, SceneKind.HEADPHONES)
@@ -109,7 +111,7 @@ internal fun ScenesPage(
 
     // Las opciones de cada escena salen con ella encendida o con su tesela elegida: si no, la
     // miniatura enseñaría (el dock del coche, el tono de la noche) algo que no se puede cambiar.
-    SettingsGroup(stringResource(R.string.settings_scene_car)) {
+    SettingsGroup(stringResource(R.string.settings_scene_car), id = "scenes.car") {
         var choosingCar by remember { mutableStateOf(false) }
         // Encendida sin coche y sin el permiso: se pide el permiso y, al concederlo, se abre la hoja.
         var chooseAfterGrant by remember { mutableStateOf(false) }
@@ -122,7 +124,7 @@ internal fun ScenesPage(
             }
         }
         ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_scene_car)),
+            title = AnnotatedString(stringResource(R.string.settings_scene_car_on)),
             leadingIcon = R.drawable.ic_car,
             subtitle = stringResource(R.string.settings_scene_car_hint),
             subtitleLines = Int.MAX_VALUE,
@@ -147,14 +149,14 @@ internal fun ScenesPage(
             }
         )
         if (prefs.sceneCar || preview == SceneKind.CAR) {
-            CarDeviceRow(context, home, choosingCar) { choosingCar = it }
-            CarApps(context, home)
+            SettingAnchor("scenes.car_device") { CarDeviceRow(context, home, choosingCar) { choosingCar = it } }
+            SettingAnchor("scenes.car_apps") { CarApps(context, home) }
         }
     }
 
-    SettingsGroup(stringResource(R.string.settings_scene_night)) {
+    SettingsGroup(stringResource(R.string.settings_scene_night), id = "scenes.night") {
         ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_scene_night)),
+            title = AnnotatedString(stringResource(R.string.settings_scene_night_on)),
             leadingIcon = R.drawable.ic_weather_clear_night,
             subtitle = stringResource(R.string.settings_scene_night_hint),
             subtitleLines = Int.MAX_VALUE,
@@ -165,16 +167,18 @@ internal fun ScenesPage(
             }
         )
         if (prefs.sceneNight || preview == SceneKind.NIGHT) {
-            SubLabel(stringResource(R.string.settings_night_hours))
-            NightHours(context)
-            NightTone(context)
-            NightIslands(context, zones)
+            SettingAnchor("scenes.night_hours") {
+                SubLabel(stringResource(R.string.settings_night_hours))
+                NightHours(context)
+            }
+            NightToneLink(context)
+            SettingAnchor("scenes.night_hidden") { NightIslands(context, zones) }
         }
     }
 
-    SettingsGroup(stringResource(R.string.settings_scene_headphones)) {
+    SettingsGroup(stringResource(R.string.settings_scene_headphones), id = "scenes.headphones") {
         ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_scene_headphones)),
+            title = AnnotatedString(stringResource(R.string.settings_scene_headphones_on)),
             leadingIcon = R.drawable.ic_headphones,
             subtitle = stringResource(R.string.settings_scene_headphones_hint),
             subtitleLines = Int.MAX_VALUE,
@@ -186,33 +190,35 @@ internal fun ScenesPage(
         )
         // Sin el permiso no se sabe qué hay conectado: la escena encendida no haría nada.
         if (prefs.sceneHeadphones && !context.access.bluetooth) {
-            ItemRow(
-                title = AnnotatedString(stringResource(R.string.settings_bluetooth)),
-                leadingIcon = R.drawable.ic_bluetooth,
-                subtitle = stringResource(R.string.settings_headphones_permission),
-                subtitleLines = Int.MAX_VALUE,
-                trailing = stringResource(R.string.settings_allow),
-                onClick = context.access.onBluetooth
-            )
+            RequirementRow(R.string.settings_needs_bluetooth, context.access.onBluetooth)
         }
     }
 }
 
 /**
- * El tono de la noche, que la calma de la escena apaga (`calmAccent`, `rememberActivityAccent`). Es el mismo que
- * el del color del día ([NightToneChooser]), a propósito en los dos sitios: aquí sale también con el
- * color del día apagado, porque si no la escena usaría un tono que no se puede ver ni cambiar.
+ * El tono de la noche, que la calma de la escena apaga (`calmAccent`, `rememberActivityAccent`). Se
+ * elige en Aspecto › Acento de noche, su único sitio ([DayAccentOptions]): aquí va un enlace con la
+ * muestra del tono de ahora, para que se vea cuál usará la escena sin ir a mirarlo.
  */
 @Composable
-private fun NightTone(context: SettingsContext) {
+private fun NightToneLink(context: SettingsContext) {
+    val openFocus = LocalOpenSettingFocus.current
     val prefs = context.prefs
-    val nightDraft by context.settings.nightDraft.collectAsStateWithLifecycle()
-    val night = nightDraft?.let { nightAccentColor(CUSTOM_ACCENT, it) }
-        ?: nightAccentColor(prefs.nightAccent, prefs.customNightAccent)
-    SubLabel(stringResource(R.string.settings_day_accent_night))
-    Note(stringResource(R.string.settings_scene_night_tone))
-    NightToneChooser(context, accentColorOf(prefs), night)
+    val night = nightAccentColor(prefs.nightAccent, prefs.customNightAccent)
+    val index = nightAccentIndex(prefs.nightAccent, prefs.customNightAccent, AlisioTokens.Accents.size)
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_day_accent_night)),
+        leadingIcon = R.drawable.ic_palette,
+        subtitle = stringResource(R.string.settings_night_tone_link, stringResource(accentName(index))),
+        onClickLabel = stringResource(R.string.settings_open),
+        // La muestra es decorativa: el nombre del tono ya va en el secundario.
+        actions = { Box(Modifier.size(NightToneSwatch).background(night, CircleShape)) },
+        onClick = { openFocus("look.night_tone") }
+    )
 }
+
+// La muestra del tono de la noche junto al enlace, del tamaño de un dibujo de fila.
+private val NightToneSwatch = 24.dp
 
 // Las horas que se ofrecen: las noches de verdad empiezan y acaban por aquí. Más finas no hacen falta.
 private val NightStarts = listOf(21, 22, 23, 0).map { it * 60 }
@@ -320,7 +326,7 @@ private fun CarDeviceRow(
             when {
                 !access.bluetooth && missingCar -> stringResource(R.string.settings_car_device_needed_permission)
 
-                !access.bluetooth -> stringResource(R.string.settings_car_device_permission)
+                !access.bluetooth -> stringResource(R.string.settings_needs_bluetooth)
 
                 missingCar -> stringResource(R.string.settings_car_device_needed)
 

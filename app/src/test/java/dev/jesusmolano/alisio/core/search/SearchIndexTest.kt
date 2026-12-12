@@ -136,4 +136,16 @@ class SearchIndexTest {
         val described = IndexItem("d", "Chat", "frase", synonyms = listOf("WhatsApp"))
         assertEquals(listOf("app"), search(listOf(renamed, described), "wapp", Usage.NONE).map { it.item.payload })
     }
+
+    @Test
+    fun `dice qué sinónimo coincidió, tal como se escribió`() {
+        val veil = IndexItem("v", "Detrás de la barra", "barra", synonyms = listOf("Teclado", "Velo"))
+        assertEquals("Velo", search(listOf(veil), "velo", Usage.NONE).single().matched)
+    }
+
+    @Test
+    fun `si gana la etiqueta no hay sinónimo que contar`() {
+        val keyboard = IndexItem("k", "Teclado", "teclado", synonyms = listOf("Teclado al abrir"))
+        assertEquals(null, search(listOf(keyboard), "teclado", Usage.NONE).single().matched)
+    }
 }
