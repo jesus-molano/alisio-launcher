@@ -403,7 +403,7 @@
     <string name="accessibility_notice_does_notifications">Pulls down the notifications when you swipe down on the home screen</string>
     <string name="accessibility_notice_does_not_label">What it doesn\'t do</string>
     <string name="accessibility_notice_does_not">It doesn\'t read the screen or what you type, or tap anything for you. It sends nothing anywhere.</string>
-    <string name="accessibility_notice_why">It doesn\'t watch other apps: it asks Android for no events and no window content, so it has nothing to send. Alisio only uses the internet for the weather, currency exchange, nearby places and Gemini answers, each behind its own switch. Android only lets an accessibility service lock the screen or open the notifications. Without it those two gestures do nothing, and the rest of Alisio works the same. Some apps, such as banking apps, check for active accessibility services and may warn you.</string>
+    <string name="accessibility_notice_why">It doesn\'t watch other apps: it asks Android for no events and no window content, so it has nothing to send. Alisio only uses the internet for the weather, currency exchange, nearby places and Gemini\'s internet search, each behind its own switch. Android only lets an accessibility service lock the screen or open the notifications. Without it those two gestures do nothing, and the rest of Alisio works the same. Some apps, such as banking apps, check for active accessibility services and may warn you.</string>
     <string name="accessibility_notice_how">On the next screen, find Alisio (on Samsung, under Installed apps) and turn it on. Android shows its own generic warning about full control: it is the same for every service. You can turn it off there at any time.</string>
     <string name="accessibility_notice_continue">Open accessibility settings</string>
     <string name="accessibility_notice_dismiss">Not now</string>
@@ -781,7 +781,7 @@
     <string name="welcome_music_body">When something plays, the player shows up at the bottom with its artwork. Pick your music app and you can start it from the home screen without opening it.</string>
     <string name="welcome_music_none">We couldn\'t find a music app. You can pick one later in Settings.</string>
     <string name="welcome_access_title">You decide what Alisio sees</string>
-    <string name="welcome_access_body">Each permission turns on something specific, and you can grant it now or later in Settings. What Alisio reads stays on your phone. Only a few things use the internet, each with its own switch: the weather, with your approximate location; currency exchange and Gemini answers in the bar; and nearby places in Now.</string>
+    <string name="welcome_access_body">Each permission turns on something specific, and you can grant it now or later in Settings. What Alisio reads stays on your phone. Only a few things use the internet, each with its own switch: the weather, with your approximate location; currency exchange and Gemini\'s internet search in the bar; and nearby places in Now.</string>
     <string name="welcome_access_notifications">Notifications</string>
     <string name="welcome_access_notifications_why">The player, what\'s ongoing and the dots on apps</string>
     <string name="welcome_access_contacts">Contacts</string>
@@ -896,38 +896,37 @@
     <string name="settings_now_call_back_permission">Needs access to the call log.</string>
     <string name="settings_preview_caller">Laura</string>
 
-    <!-- Gemini en la barra (fase 7, G1–G2). -->
+    <!-- Gemini Nano en la barra (fase 7, G1–G2). -->
     <string name="gemini_name" translatable="false">Gemini</string>
     <string name="search_gemini_ask">Answer here with Gemini</string>
-    <string name="search_gemini_ask_sub">Sends what you typed to Gemini</string>
+    <string name="search_gemini_ask_sub">Gemini Nano, on this phone</string>
     <string name="search_gemini_thinking">Gemini is thinking…</string>
     <string name="search_gemini_failed">Gemini didn\'t answer</string>
-    <string name="search_gemini_offline">No connection</string>
-    <string name="search_gemini_no_key">Add your Gemini key in Settings</string>
+    <string name="search_gemini_busy">It\'s busy with another app. Try again in a moment.</string>
+    <string name="search_gemini_quota">Android limits how much each app uses it, to save battery. Try again later.</string>
+    <string name="search_gemini_not_ready">Gemini Nano isn\'t ready on this phone. Check it in Settings.</string>
+    <string name="search_gemini_too_large">It\'s too long for Gemini Nano.</string>
+    <string name="search_gemini_no_answer">It couldn\'t answer that.</string>
+    <string name="search_gemini_other">Something went wrong. Try again.</string>
     <string name="search_gemini_retry">Retry</string>
     <string name="search_gemini_copy">Copy</string>
     <string name="search_gemini_continue">Continue in %1$s</string>
-    <string name="search_gemini_sources">Sources: %1$s</string>
+    <string name="search_gemini_sources">Read: %1$s</string>
     <string name="search_gemini_summarize">Summarize with Gemini</string>
     <string name="search_gemini_summary_of">Summary of what you copied</string>
     <string name="settings_section_gemini">Gemini</string>
-    <string name="settings_gemini">Gemini answers</string>
-    <string name="settings_gemini_hint">When you tap “Answer here”, what you typed goes to Google with your key. Never with Enter.</string>
-    <string name="settings_gemini_key">API key</string>
-    <string name="settings_gemini_key_missing">Create one in Google AI Studio. With AI Ultra, your monthly Google Cloud credits can pay for it.</string>
-    <string name="settings_gemini_key_set">Saved · ends in %1$s</string>
-    <string name="settings_gemini_key_add">Add</string>
-    <string name="settings_gemini_key_title">Gemini API key</string>
-    <string name="settings_gemini_key_field">Paste the key here</string>
-    <string name="settings_gemini_key_save">Save</string>
-    <string name="settings_gemini_key_remove">Remove the key</string>
-    <string name="settings_gemini_key_studio">Get a key in AI Studio</string>
-    <string name="settings_gemini_key_note">It stays on this phone and isn\'t included in Alisio\'s backup.</string>
-    <string name="settings_gemini_model">Model</string>
-    <string name="settings_gemini_flash">Fast</string>
-    <string name="settings_gemini_pro">Smarter</string>
-    <string name="settings_gemini_search">Search Google</string>
-    <string name="settings_gemini_search_hint">For what\'s happening today: scores, opening hours, news. A little slower.</string>
+    <string name="settings_gemini">Gemini Nano</string>
+    <string name="settings_gemini_hint">Answers and summarizes in the bar with the AI built into the phone. Free, and nothing leaves the phone. Only when you tap, never with Enter.</string>
+    <string name="settings_gemini_status">On this phone</string>
+    <string name="settings_gemini_unknown">Checking…</string>
+    <string name="settings_gemini_available">Ready</string>
+    <string name="settings_gemini_downloadable">The model isn\'t downloaded yet. Android downloads it once for every app.</string>
+    <string name="settings_gemini_downloading">Downloading the model…</string>
+    <string name="settings_gemini_downloading_progress">Downloading the model… %1$d%%</string>
+    <string name="settings_gemini_unavailable">This phone can\'t use Gemini Nano right now. It needs AICore up to date and a locked bootloader.</string>
+    <string name="settings_gemini_download">Download</string>
+    <string name="settings_gemini_web">Search the internet first</string>
+    <string name="settings_gemini_web_hint">For what\'s happening today: before answering, it looks up what you typed in Google News and Wikipedia and gives it to Gemini Nano with today\'s date. Only what you typed is sent, and only in questions.</string>
     <string name="settings_gemini_preview_question">how tall is the eiffel tower</string>
     <string name="settings_gemini_preview_answer">330 m to the tip of its antenna. It was built for the 1889 World\'s Fair.</string>
 </resources>

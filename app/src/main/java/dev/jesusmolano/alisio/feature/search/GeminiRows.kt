@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.ai.GeminiAnswer
+import dev.jesusmolano.alisio.core.ai.NanoFailure
 import dev.jesusmolano.alisio.data.ai.GeminiReply
 import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ItemRow
@@ -37,8 +38,8 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 internal const val GEMINI_PACKAGE = "com.google.android.apps.bard"
 
 /**
- * La oferta de la barra: «Responder aquí con Gemini». Nunca es la fila de Enter: lo escrito solo sale
- * hacia la nube con un toque (docs/PLAN.md §8, decisiones comunes de la fase 7).
+ * La oferta de la barra: «Responder aquí con Gemini». Nunca es la fila de Enter: Nano gasta batería
+ * y, con la búsqueda en internet, lo escrito sale del teléfono, así que solo con un toque.
  */
 @Composable
 internal fun GeminiOfferRow(geminiIcon: Bitmap?, onAsk: () -> Unit) {
@@ -56,7 +57,8 @@ private val ProgressSize = 20.dp
 
 /**
  * La respuesta de Gemini dentro de la barra: mientras piensa, una línea con su rueda; respondida, el
- * texto entero y sus fuentes, con «Copiar» y «Seguir en Gemini»; si falla, el motivo y «Reintentar».
+ * texto entero y de dónde ha leído (si ha buscado en internet), con «Copiar» y «Seguir en Gemini»;
+ * si falla, el motivo y «Reintentar».
  * TalkBack la anuncia al cambiar (región viva), porque llega sin que se toque nada.
  *
  * @param title encima de la respuesta: lo preguntado, o «Resumen de lo copiado».
@@ -118,12 +120,7 @@ internal fun GeminiAnswerCard(
                 if (reply.answer.sources.isNotEmpty()) {
                     Spacer(Modifier.size(6.dp))
                     Text(
-                        stringResource(
-                            R.string.search_gemini_sources,
-                            reply.answer.sources.joinToString(" · ") {
-                                it.title
-                            }
-                        ),
+                        stringResource(R.string.search_gemini_sources, reply.answer.sources.joinToString(" · ")),
                         style = MaterialTheme.typography.bodySmall,
                         color = AlisioTokens.TextTertiary,
                         maxLines = 2,
@@ -146,28 +143,25 @@ internal fun GeminiAnswerCard(
 
             is GeminiReply.Failed -> {
                 Text(
-                    stringResource(
-                        if (reply.code ==
-                            null
-                        ) {
-                            R.string.search_gemini_offline
-                        } else {
-                            R.string.search_gemini_failed
-                        }
-                    ),
+                    stringResource(R.string.search_gemini_failed),
                     style = MaterialTheme.typography.bodyLarge,
                     color = AlisioTokens.Text
                 )
-                // El motivo de la API dice, por ejemplo, que la clave no vale: se arregla en Ajustes.
-                reply.message?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AlisioTokens.TextTertiary,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                // Por qué, en lo que le sirve al dueño: esperar, probar luego o recortar lo copiado.
+                Text(
+                    stringResource(
+                        when (reply.reason) {
+                            NanoFailure.BUSY -> R.string.search_gemini_busy
+                            NanoFailure.QUOTA -> R.string.search_gemini_quota
+                            NanoFailure.NOT_READY -> R.string.search_gemini_not_ready
+                            NanoFailure.TOO_LARGE -> R.string.search_gemini_too_large
+                            NanoFailure.NO_ANSWER -> R.string.search_gemini_no_answer
+                            NanoFailure.OTHER -> R.string.search_gemini_other
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AlisioTokens.TextTertiary
+                )
                 Chip(stringResource(R.string.search_gemini_retry), icon = R.drawable.ic_refresh, onClick = onRetry)
             }
         }

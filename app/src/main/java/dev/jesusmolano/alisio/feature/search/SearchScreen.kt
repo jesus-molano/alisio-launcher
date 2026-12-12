@@ -95,6 +95,7 @@ import dev.jesusmolano.alisio.TouchTrace
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.ai.GeminiAnswer
 import dev.jesusmolano.alisio.core.ai.GeminiTask
+import dev.jesusmolano.alisio.core.ai.NanoAvailability
 import dev.jesusmolano.alisio.core.ai.offersGemini
 import dev.jesusmolano.alisio.core.calc.Calculation
 import dev.jesusmolano.alisio.core.clip.Carrier
@@ -227,10 +228,12 @@ fun SearchScreen(
     // Las salidas llevan el icono de la app a la que mandan, para reconocerlas sin leer.
     val assistantIcon = remember(source, prefs.assistantPackage) { source.appIcon(prefs.assistantPackage) }
     val playIcon = remember(source) { source.appIcon(PLAY_STORE_PACKAGE) }
-    // Gemini en la barra: con su interruptor y una clave guardada. Pregunta solo al tocar.
-    val geminiKey by viewModel.geminiKey.collectAsStateWithLifecycle()
+    // Gemini Nano en la barra: con su interruptor y el modelo ya en el teléfono. Pregunta solo al tocar.
+    val geminiStatus by viewModel.geminiStatus.collectAsStateWithLifecycle()
     val geminiReply by viewModel.geminiReply.collectAsStateWithLifecycle()
-    val geminiOn = prefs.geminiAnswers && geminiKey != null
+    val geminiOn = prefs.geminiAnswers && geminiStatus.availability == NanoAvailability.AVAILABLE
+    // Una mirada a AICore por apertura, sin bajar nada: el modelo puede haber llegado o irse.
+    LaunchedEffect(prefs.geminiAnswers) { if (prefs.geminiAnswers) viewModel.refreshGemini() }
     val geminiApp = remember { context.appLabel(GEMINI_PACKAGE) }
     val geminiIcon = remember(source) { source.appIcon(GEMINI_PACKAGE) }
     // Las cifras del cálculo, en el idioma de la configuración, como las respuestas (`answerText`).
@@ -404,7 +407,7 @@ fun SearchScreen(
     }
 
     fun askGemini(task: GeminiTask, input: String) {
-        viewModel.askGemini(GeminiRequest(task, input), prefs.geminiModel, prefs.geminiSearch, numberLocale.language)
+        viewModel.askGemini(GeminiRequest(task, input), numberLocale, prefs.geminiWeb)
     }
 
     fun continueInGemini(input: String) = finish(context.askAssistant(GEMINI_PACKAGE, input), geminiApp.orEmpty())

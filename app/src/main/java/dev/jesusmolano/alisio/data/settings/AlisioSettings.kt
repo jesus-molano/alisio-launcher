@@ -14,7 +14,6 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import dev.jesusmolano.alisio.core.ai.GeminiModel
 import dev.jesusmolano.alisio.core.backup.PrefValue
 import dev.jesusmolano.alisio.core.backup.acceptedPrefs
 import dev.jesusmolano.alisio.core.backup.mergeRestored
@@ -113,16 +112,17 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   «alarma 7:30 gimnasio»).
  * @param inlineAnswers si la barra responde al momento unidades, porcentajes, días hasta una fecha y
  *   la hora en otra ciudad («10 km en millas», «hora en tokio»), sin red.
- * @param currencyRates si la barra convierte divisas («50 usd en euros»). Usa la red, como Gemini:
+ * @param currencyRates si la barra convierte divisas («50 usd en euros»). Usa la red:
  *   usa la red: pide los tipos del BCE a frankfurter.app, como mucho una vez al día. Apagado de serie
  *   (docs/PLAN.md §7), y sin [inlineAnswers] no hace nada.
  * @param musicSearch si «pon godsmack» busca y pone eso en la app de música, y si se ofrece ponerlo
  *   cuando la barra no encuentra nada. No usa la red de Alisio: lo hace la app de música.
  * @param geminiAnswers si la barra ofrece «Responder aquí con Gemini» y «Resumir con Gemini» para lo
- *   copiado. Usa la red y la clave del dueño (guardada aparte, fuera de la copia): apagado por defecto,
- *   y aun encendido solo pregunta con un toque.
- * @param geminiModel el modelo al que pregunta: rápido o más listo.
- * @param geminiSearch si Gemini puede buscar en Google antes de responder, para lo que pasa hoy.
+ *   copiado, con Gemini Nano en el propio teléfono: sin red ni clave. Apagado por defecto, y aun
+ *   encendido solo pregunta con un toque.
+ * @param geminiWeb si antes de responder se busca lo escrito en Google Noticias y en Wikipedia y se le
+ *   pasa a Nano con la fecha, para lo que pasa hoy. Es lo único de Gemini que usa la red: apagado por
+ *   defecto.
  * @param searchOutputs cuándo enseña la barra sus salidas (el asistente, Web y Play Store).
  * @param searchRecents qué recientes enseña la barra con el campo vacío.
  * @param recentsSkipDock si las apps del dock no salen en esos recientes: ya están a un toque.
@@ -204,8 +204,7 @@ data class Prefs(
     val inlineAnswers: Boolean = true,
     val currencyRates: Boolean = false,
     val geminiAnswers: Boolean = false,
-    val geminiModel: GeminiModel = GeminiModel.FLASH,
-    val geminiSearch: Boolean = true,
+    val geminiWeb: Boolean = false,
     val musicSearch: Boolean = true,
     val searchOutputs: SearchOutputs = SearchOutputs.WHILE_TYPING,
     val searchRecents: SearchRecents = SearchRecents.APPS_AND_PEOPLE,
@@ -342,8 +341,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         inlineAnswers = stored[INLINE_ANSWERS] ?: true,
         currencyRates = stored[CURRENCY_RATES] ?: false,
         geminiAnswers = stored[GEMINI_ANSWERS] ?: false,
-        geminiModel = GeminiModel.parse(stored[GEMINI_MODEL]),
-        geminiSearch = stored[GEMINI_SEARCH] ?: true,
+        geminiWeb = stored[GEMINI_WEB] ?: false,
         musicSearch = stored[MUSIC_SEARCH] ?: true,
         searchOutputs = SearchOutputs.parse(stored[SEARCH_OUTPUTS]),
         searchRecents = SearchRecents.parse(stored[SEARCH_RECENTS]),
@@ -579,9 +577,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun toggleGeminiAnswers() = write { it[GEMINI_ANSWERS] = !(it[GEMINI_ANSWERS] ?: false) }
 
-    fun setGeminiModel(model: GeminiModel) = write { it[GEMINI_MODEL] = model.id }
-
-    fun toggleGeminiSearch() = write { it[GEMINI_SEARCH] = !(it[GEMINI_SEARCH] ?: true) }
+    fun toggleGeminiWeb() = write { it[GEMINI_WEB] = !(it[GEMINI_WEB] ?: false) }
 
     fun toggleMusicSearch() = write { it[MUSIC_SEARCH] = !(it[MUSIC_SEARCH] ?: true) }
 
@@ -867,8 +863,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val INLINE_ANSWERS = bool("inline_answers")
         val CURRENCY_RATES = bool("currency_rates")
         val GEMINI_ANSWERS = bool("gemini_answers")
-        val GEMINI_MODEL = text("gemini_model")
-        val GEMINI_SEARCH = bool("gemini_search")
+        val GEMINI_WEB = bool("gemini_web")
         val MUSIC_SEARCH = bool("music_search")
         val SEARCH_OUTPUTS = text("search_outputs")
         val SEARCH_RECENTS = text("search_recents")

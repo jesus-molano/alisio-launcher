@@ -48,6 +48,8 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.room.runtime)
+    // Gemini Nano en el teléfono (G1–G2): sin red ni clave, a través de AICore.
+    implementation(libs.mlkit.genai.prompt)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)

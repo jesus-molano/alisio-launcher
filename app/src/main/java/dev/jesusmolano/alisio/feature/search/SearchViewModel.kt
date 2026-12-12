@@ -13,7 +13,6 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.agenda.agendaTakesEnter
 import dev.jesusmolano.alisio.core.agenda.parseAgenda
-import dev.jesusmolano.alisio.core.ai.GeminiModel
 import dev.jesusmolano.alisio.core.calc.Calculation
 import dev.jesusmolano.alisio.core.calc.CurrencyQuery
 import dev.jesusmolano.alisio.core.calc.DatedRates
@@ -56,9 +55,10 @@ import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.core.time.daysUntil
 import dev.jesusmolano.alisio.core.time.timeIn
+import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.ai.GeminiReply
 import dev.jesusmolano.alisio.data.ai.GeminiRequest
-import dev.jesusmolano.alisio.data.ai.GeminiService
+import dev.jesusmolano.alisio.data.ai.NanoStatus
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.AppsRepository
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
@@ -259,7 +259,7 @@ class SearchViewModel(
     private val phone: PhoneControls,
     private val music: MusicStarter,
     private val currencyRates: CurrencyRatesSource,
-    private val gemini: GeminiService,
+    private val gemini: GeminiNano,
     appLock: AppLock,
     private val text: (Int) -> String,
     private val playsFromSearch: (packageName: String) -> Boolean,
@@ -272,12 +272,14 @@ class SearchViewModel(
     /** La respuesta de Gemini a la vista; la pantalla solo la pinta si es de lo que hay escrito o copiado. */
     val geminiReply: StateFlow<GeminiReply?> = gemini.reply
 
-    /** Si hay clave de Gemini guardada: sin ella la barra no ofrece preguntarle. */
-    val geminiKey: StateFlow<String?> = gemini.key
+    /** Si Gemini Nano está en el teléfono: sin él la barra no ofrece preguntarle. */
+    val geminiStatus: StateFlow<NanoStatus> = gemini.status
 
-    /** Pregunta a Gemini. Solo la llama un toque del dueño; el interruptor lo mira la pantalla. */
-    fun askGemini(request: GeminiRequest, model: GeminiModel, search: Boolean, language: String) =
-        gemini.ask(request, model, search, language)
+    /** Mira si el modelo está; la llama la pantalla al abrirse con la opción encendida. */
+    fun refreshGemini() = gemini.refresh()
+
+    /** Pregunta a Gemini Nano. Solo la llama un toque del dueño; los interruptores los mira la pantalla. */
+    fun askGemini(request: GeminiRequest, locale: Locale, web: Boolean) = gemini.ask(request, locale, web)
 
     /** Al cerrar la barra: la próxima vez se abre sin la respuesta de antes. */
     fun clearGemini() = gemini.clear()

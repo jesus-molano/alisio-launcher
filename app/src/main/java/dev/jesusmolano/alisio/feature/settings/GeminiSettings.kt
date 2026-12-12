@@ -1,140 +1,103 @@
 package dev.jesusmolano.alisio.feature.settings
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.ai.GeminiAnswer
-import dev.jesusmolano.alisio.core.ai.GeminiModel
-import dev.jesusmolano.alisio.core.ai.GeminiSource
 import dev.jesusmolano.alisio.core.ai.GeminiTask
+import dev.jesusmolano.alisio.core.ai.NanoAvailability
+import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.ai.GeminiReply
 import dev.jesusmolano.alisio.data.ai.GeminiRequest
-import dev.jesusmolano.alisio.data.ai.GeminiService
+import dev.jesusmolano.alisio.data.ai.NanoStatus
 import dev.jesusmolano.alisio.feature.search.GeminiAnswerCard
-import dev.jesusmolano.alisio.ui.components.AlisioSheet
-import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ItemRow
-import dev.jesusmolano.alisio.ui.components.Note
-import dev.jesusmolano.alisio.ui.components.PillTextField
-import dev.jesusmolano.alisio.ui.components.PrimaryButton
-import dev.jesusmolano.alisio.ui.components.SheetTitle
-import dev.jesusmolano.alisio.ui.components.SubLabel
-import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
-// Donde se crea la clave: AI Studio, con la misma cuenta de Google que la suscripción.
-private const val AI_STUDIO_KEYS = "https://aistudio.google.com/apikey"
-
-// Lo que se enseña de la clave guardada: lo justo para reconocerla.
-private const val KEY_TAIL = 4
+private const val PERCENT = 100
 
 /**
- * Gemini en la barra (docs/PLAN.md §8, fase 7, G1–G2): el interruptor, la clave, el modelo y la
- * búsqueda en Google. La vista previa es la tarjeta de respuesta tal como sale en la barra, con
- * fuentes solo si la búsqueda está encendida.
+ * Gemini Nano en la barra (docs/PLAN.md §8, fase 7, G1–G2): el interruptor, si el modelo está en el
+ * teléfono (con «Bajar» si falta) y la búsqueda en internet. La vista previa es la tarjeta de
+ * respuesta tal como sale en la barra, con lo leído solo si la búsqueda está encendida.
  */
 @Composable
-internal fun GeminiOption(context: SettingsContext, gemini: GeminiService) {
+internal fun GeminiOption(context: SettingsContext, gemini: GeminiNano) {
     val prefs = context.prefs
     val settings = context.settings
-    val key by gemini.key.collectAsStateWithLifecycle()
-    var editing by rememberSaveable { mutableStateOf(false) }
+    val status by gemini.status.collectAsStateWithLifecycle()
+    // Al entrar se mira si el modelo está; no se baja nada sin tocar «Bajar».
+    LaunchedEffect(Unit) { gemini.refresh() }
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_gemini)),
         leadingIcon = R.drawable.ic_auto_awesome,
-        // Es el aviso de privacidad: qué sale del teléfono y cuándo. No se corta.
+        // Dice qué hace, que no sale del teléfono y cuándo trabaja: no se corta.
         subtitle = stringResource(R.string.settings_gemini_hint),
         subtitleLines = 4,
         checked = prefs.geminiAnswers,
         onClick = { settings.toggleGeminiAnswers() }
     )
+    val downloadable = status.availability == NanoAvailability.DOWNLOADABLE
     ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_gemini_key)),
-        leadingIcon = R.drawable.ic_lock,
-        subtitle =
-            key?.let { stringResource(R.string.settings_gemini_key_set, it.takeLast(KEY_TAIL)) }
-                ?: stringResource(R.string.settings_gemini_key_missing),
+        title = AnnotatedString(stringResource(R.string.settings_gemini_status)),
+        leadingIcon = R.drawable.ic_smartphone,
+        subtitle = statusText(status),
         subtitleLines = 3,
-        trailing = stringResource(if (key == null) R.string.settings_gemini_key_add else R.string.settings_change),
-        onClick = { editing = true }
+        trailing = stringResource(R.string.settings_gemini_download).takeIf { downloadable },
+        enabled = status.availability != NanoAvailability.UNAVAILABLE,
+        onClick = { if (downloadable) gemini.download() else gemini.refresh() }
     )
     if (prefs.geminiAnswers) {
-        SubLabel(stringResource(R.string.settings_gemini_model))
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Outset),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            GeminiModel.entries.forEach { model ->
-                Chip(
-                    stringResource(
-                        when (model) {
-                            GeminiModel.FLASH -> R.string.settings_gemini_flash
-                            GeminiModel.PRO -> R.string.settings_gemini_pro
-                        }
-                    ),
-                    selected = model == prefs.geminiModel,
-                    onClick = { settings.setGeminiModel(model) }
-                )
-            }
-        }
         ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_gemini_search)),
+            title = AnnotatedString(stringResource(R.string.settings_gemini_web)),
             leadingIcon = R.drawable.ic_search,
-            subtitle = stringResource(R.string.settings_gemini_search_hint),
-            subtitleLines = 2,
-            checked = prefs.geminiSearch,
-            onClick = { settings.toggleGeminiSearch() }
+            // Es el aviso de privacidad de lo único que usa la red: no se corta.
+            subtitle = stringResource(R.string.settings_gemini_web_hint),
+            subtitleLines = 5,
+            checked = prefs.geminiWeb,
+            onClick = { settings.toggleGeminiWeb() }
         )
-        GeminiPreview(prefs.geminiSearch)
+        GeminiPreview(prefs.geminiWeb)
     }
-    if (editing) {
-        GeminiKeySheet(
-            hasKey = key != null,
-            onSave = {
-                gemini.setKey(it)
-                // Con una clave nueva, lo natural es querer usarla.
-                if (!prefs.geminiAnswers && it.isNotBlank()) settings.toggleGeminiAnswers()
-                editing = false
-            },
-            onRemove = {
-                gemini.setKey(null)
-                editing = false
-            },
-            onDismiss = { editing = false }
-        )
+}
+
+@Composable
+private fun statusText(status: NanoStatus): String = when (status.availability) {
+    NanoAvailability.UNKNOWN -> stringResource(R.string.settings_gemini_unknown)
+
+    NanoAvailability.AVAILABLE -> stringResource(R.string.settings_gemini_available)
+
+    NanoAvailability.DOWNLOADABLE -> stringResource(R.string.settings_gemini_downloadable)
+
+    NanoAvailability.DOWNLOADING -> {
+        val done = status.downloaded
+        val total = status.total
+        if (done != null && total != null && total > 0) {
+            stringResource(R.string.settings_gemini_downloading_progress, (done * PERCENT / total).toInt())
+        } else {
+            stringResource(R.string.settings_gemini_downloading)
+        }
     }
+
+    NanoAvailability.UNAVAILABLE -> stringResource(R.string.settings_gemini_unavailable)
 }
 
 /** La tarjeta de la barra con una respuesta de ejemplo. Solo se mira: ni se toca ni la lee TalkBack. */
 @Composable
-private fun GeminiPreview(search: Boolean) {
+private fun GeminiPreview(web: Boolean) {
     val question = stringResource(R.string.settings_gemini_preview_question)
     val answer =
         GeminiAnswer(
             stringResource(R.string.settings_gemini_preview_answer),
-            if (search) listOf(GeminiSource("toureiffel.paris", ""), GeminiSource("wikipedia.org", "")) else emptyList()
+            if (web) listOf("Google News", "Wikipedia · Torre Eiffel") else emptyList()
         )
     Box(Modifier.padding(horizontal = AlisioTokens.Outset).clearAndSetSemantics {}) {
         GeminiAnswerCard(
@@ -145,56 +108,5 @@ private fun GeminiPreview(search: Boolean) {
             onCopy = {},
             onContinue = {}
         )
-    }
-}
-
-/**
- * Pegar o quitar la clave. Se guarda en este teléfono, fuera de los ajustes, y no viaja en la copia
- * de Alisio. «Conseguir una clave» abre AI Studio, donde se crea con la cuenta de la suscripción.
- */
-@Composable
-private fun GeminiKeySheet(hasKey: Boolean, onSave: (String) -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
-    val android = LocalContext.current
-    var value by remember { mutableStateOf("") }
-    AlisioSheet(onDismiss = onDismiss) {
-        SheetTitle(stringResource(R.string.settings_gemini_key_title))
-        Note(stringResource(R.string.settings_gemini_key_note))
-        PillTextField(
-            value = value,
-            onValueChange = { value = it },
-            placeholder = stringResource(R.string.settings_gemini_key_field),
-            leadingIcon = R.drawable.ic_lock,
-            onEnter = { if (value.isNotBlank()) onSave(value) },
-            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-        )
-        Spacer(Modifier.height(12.dp))
-        PrimaryButton(
-            stringResource(R.string.settings_gemini_key_save),
-            onClick = { onSave(value) },
-            enabled = value.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Outset)
-        )
-        TextAction(
-            stringResource(R.string.settings_gemini_key_studio),
-            onClick = {
-                try {
-                    android.startActivity(
-                        Intent(Intent.ACTION_VIEW, AI_STUDIO_KEYS.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                } catch (e: ActivityNotFoundException) {
-                    // Sin navegador no hay a dónde ir: la hoja sigue abierta.
-                }
-            },
-            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-        )
-        if (hasKey) {
-            TextAction(
-                stringResource(R.string.settings_gemini_key_remove),
-                onClick = onRemove,
-                secondary = true,
-                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-            )
-        }
-        Spacer(Modifier.height(16.dp).imePadding())
     }
 }

@@ -33,7 +33,7 @@ import dev.jesusmolano.alisio.core.search.FallbackTarget
 import dev.jesusmolano.alisio.core.search.SearchOutputs
 import dev.jesusmolano.alisio.core.search.SearchRecents
 import dev.jesusmolano.alisio.core.search.visibleOutputs
-import dev.jesusmolano.alisio.data.ai.GeminiService
+import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
@@ -72,14 +72,14 @@ internal val KNOWN_ASSISTANTS =
  *
  * @param contacts la agenda: de ella sale la foto real de la tesela «Foto».
  * @param home las personas de la agenda y sus fotos, para las caras de la barra.
- * @param gemini dónde se guarda la clave de Gemini.
+ * @param gemini Gemini Nano: si está en el teléfono y su descarga.
  */
 @Composable
 internal fun SearchPage(
     context: SettingsContext,
     contacts: ContactsRepository,
     home: HomeViewModel,
-    gemini: GeminiService
+    gemini: GeminiNano
 ) {
     val android = LocalContext.current
     val prefs = context.prefs
@@ -191,7 +191,7 @@ internal fun SearchPage(
         InlineAnswersOption(context)
     }
 
-    // Al final, como el cambio de divisas: usa la red y la clave del dueño.
+    // Al final: responde y resume en el propio teléfono.
     SettingsGroup(stringResource(R.string.settings_section_gemini)) {
         GeminiOption(context, gemini)
     }
