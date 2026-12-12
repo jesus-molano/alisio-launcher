@@ -37,6 +37,11 @@ import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.icons.PackFallback
 import dev.jesusmolano.alisio.core.icons.iconLook
 import dev.jesusmolano.alisio.core.search.AppCategory
+import dev.jesusmolano.alisio.core.theme.MONO_SURFACE
+import dev.jesusmolano.alisio.core.theme.MonoColors
+import dev.jesusmolano.alisio.core.theme.MonoTint
+import dev.jesusmolano.alisio.core.theme.hexOf
+import dev.jesusmolano.alisio.core.theme.monoColors
 import dev.jesusmolano.alisio.data.db.AppCustom
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import java.util.concurrent.ConcurrentHashMap
@@ -91,6 +96,8 @@ class AppsRepository(
     private val iconShape: StateFlow<IconShape?>,
     private val iconScale: StateFlow<IconScale?>,
     private val packFallback: StateFlow<PackFallback?>,
+    private val monoTint: StateFlow<MonoTint?>,
+    private val iconAccent: StateFlow<Int?>,
     private val custom: StateFlow<Map<String, AppCustom>?>,
     private val images: CustomImages,
     private val packs: IconPackCatalog
@@ -156,13 +163,25 @@ class AppsRepository(
         // cada cambio de cualquiera vuelve a dibujar los iconos (la caché suelta los del aspecto
         // anterior en `useLook`). Salen de la misma lectura de preferencias: `combine` solo emite
         // cuando están todos, así que el arranque no dibuja dos veces.
+        // Los colores del Monocromo solo cuentan con ese estilo: con otro, cambiar el acento no vuelve
+        // a dibujar nada. Con el acento, la carga espera a que una actividad lo publique
+        // (`rememberActivityAccent`): si no, saldrían un instante en blanco y se dibujarían dos veces.
+        val mono =
+            combine(iconStyle.filterNotNull(), monoTint.filterNotNull(), iconAccent) { style, tint, accent ->
+                if (style != IconStyle.Monochrome || tint == MonoTint.LIGHT) {
+                    monoColors(MonoTint.LIGHT, 0)
+                } else {
+                    accent?.let { monoColors(MonoTint.ACCENT, it) }
+                }
+            }.filterNotNull()
         scope.launch {
             combine(
                 iconStyle.filterNotNull(),
                 iconShape.filterNotNull(),
                 iconScale.filterNotNull(),
-                packFallback.filterNotNull()
-            ) { style, shape, scale, fallback -> listOf(style, shape, scale, fallback) }
+                packFallback.filterNotNull(),
+                mono
+            ) { style, shape, scale, fallback, colors -> listOf(style, shape, scale, fallback, colors) }
                 .distinctUntilChanged()
                 .collect { reload() }
         }
@@ -499,20 +518,24 @@ class AppsRepository(
      * Los iconos de [apps] dibujados con [style] y [shape], sin cambiar lo elegido: es lo que enseña
      * cada opción de estilo, de forma y de tamaño en los ajustes. Son pocos iconos y se guardan en
      * memoria hasta la próxima recarga de apps; una app que ya no está se queda con el icono que tenía.
-     * Se dibujan al lado mayor: la muestra del tamaño grande los enseña así sin emborronarse.
+     * Se dibujan al lado mayor: la muestra del tamaño grande los enseña así sin emborronarse. [mono]
+     * es el color del Monocromo que se enseña; `null`, el elegido.
      */
     suspend fun previewIcons(
         style: IconStyle,
         shape: IconShape,
         apps: List<AppEntry>,
-        fallback: PackFallback
+        fallback: PackFallback,
+        mono: MonoTint? = null
     ): List<Bitmap> = withContext(Dispatchers.IO) {
         val sizePx = largestIconSizePx(appContext)
         // El paquete solo se lee si algún icono no está ya dibujado.
         val pack by lazy { (style as? IconStyle.Pack)?.let { packs.pack(it.packageName) } }
         val fallbackId = if (style is IconStyle.Pack) fallback.id else ""
+        val colors = currentMono(mono ?: monoTint.value)
+        val monoId = if (style == IconStyle.Monochrome) hexOf(colors.tint) else ""
         apps.map { app ->
-            previewIcons.getOrPut(style.id + "|" + fallbackId + "|" + shape.id + "|" + app.key) {
+            previewIcons.getOrPut(style.id + monoId + "|" + fallbackId + "|" + shape.id + "|" + app.key) {
                 val info =
                     try {
                         launcherApps
@@ -527,7 +550,7 @@ class AppsRepository(
                     app.icon
                 } else {
                     val (packIcon, packLayers) = packDrawables(pack, app.component, fallback)
-                    safeIcon(info.getIcon(0), packIcon, style, shape, sizePx, packLayers)
+                    safeIcon(info.getIcon(0), packIcon, style, shape, sizePx, colors, packLayers)
                         ?.let { badged(it, app.user) }
                         ?: createBitmap(sizePx, sizePx)
                 }
@@ -555,13 +578,20 @@ class AppsRepository(
         val fallback = packFallback.value ?: PackFallback.ORIGINAL
         // Con la versión del paquete en el aspecto, actualizar el paquete vuelve a dibujar todas las apps.
         val packVersion = packName?.let(::updatedAt) ?: 0L
-        // Las apps fuera del paquete solo cambian de aspecto con un paquete elegido.
-        val lookStyle = if (packName != null) style.id + "+" + fallback.id else style.id
+        val mono = currentMono()
+        // Las apps fuera del paquete solo cambian de aspecto con un paquete elegido, y el color solo
+        // cuenta en el Monocromo: así cambiar el acento no suelta la caché de los otros estilos.
+        val lookStyle =
+            when {
+                packName != null -> style.id + "+" + fallback.id
+                style == IconStyle.Monochrome -> style.id + hexOf(mono.tint)
+                else -> style.id
+            }
         val theme = systemThemeToken().also { systemTheme = it }
         val look = iconLook(lookStyle, shape.id, sizePx, packVersion, theme)
         iconCache.useLook(look)
         val used = HashSet<IconKey>()
-        val apps = loadApps(IconRender(look, style, shape, sizePx, fallback, packName), used)
+        val apps = loadApps(IconRender(look, style, shape, sizePx, fallback, mono, packName), used)
         iconCache.retainOnly(look, used)
         return apps
     }
@@ -601,6 +631,7 @@ class AppsRepository(
         val shape: IconShape,
         val sizePx: Int,
         val fallback: PackFallback,
+        val mono: MonoColors,
         packName: String?
     ) {
         // `IconPackCatalog` guarda el paquete leído y lo suelta en `forget` cuando se actualiza.
@@ -680,9 +711,10 @@ class AppsRepository(
         style: IconStyle,
         shape: IconShape,
         sizePx: Int,
+        mono: MonoColors,
         packLayers: PackLayers? = null
-    ): Bitmap? = tryRender(drawable, packIcon, style, shape, sizePx, packLayers)
-        ?: tryRender(drawable, null, IconStyle.Color, shape, sizePx)
+    ): Bitmap? = tryRender(drawable, packIcon, style, shape, sizePx, mono, packLayers)
+        ?: tryRender(drawable, null, IconStyle.Color, shape, sizePx, mono)
 
     /**
      * Lo que dibuja una app con [pack]: su dibujo del paquete y, si no tiene y se ha pedido vestir
@@ -708,7 +740,7 @@ class AppsRepository(
         iconCache.get(render.look, key)?.let { return it }
         val (packIcon, packLayers) = packDrawables(render.pack, info.componentName, render.fallback)
         val drawn =
-            safeIcon(info.getIcon(0), packIcon, render.style, render.shape, render.sizePx, packLayers)
+            safeIcon(info.getIcon(0), packIcon, render.style, render.shape, render.sizePx, render.mono, packLayers)
                 ?.let { badged(it, info.user) }
                 ?: return createBitmap(render.sizePx, render.sizePx)
         iconCache.put(render.look, key, drawn)
@@ -738,9 +770,12 @@ class AppsRepository(
         style: IconStyle,
         shape: IconShape,
         sizePx: Int,
+        mono: MonoColors,
         packLayers: PackLayers? = null
     ): Bitmap? = try {
-        renderIcon(drawable, packIcon, style, shape, sizePx, ICON_TINT, ICON_SURFACE, packLayers)
+        // La superficie del Monocromo solo se usa en ese estilo; los demás siguen con la de siempre.
+        val surface = if (style == IconStyle.Monochrome) mono.surface else MONO_SURFACE
+        renderIcon(drawable, packIcon, style, shape, sizePx, mono.tint, surface, packLayers)
     } catch (e: RuntimeException) {
         Log.w(TAG, "Icono imposible de dibujar con $style", e)
         null
@@ -793,9 +828,18 @@ class AppsRepository(
         const val OPAQUE = 255
         const val CONVERSATION_CATEGORY = "android.shortcut.conversation"
         const val SHARE_TARGET_MARK = "SHARE_TARGET"
+    }
 
-        // Tokens «Texto» y «Superficie elevada» de docs/PLAN.md §6.
-        const val ICON_TINT = 0xFFF2F3F5.toInt()
-        const val ICON_SURFACE = 0xFF1B1E22.toInt()
+    /**
+     * Los colores del Monocromo con [tint] (por defecto, el elegido). Sin acento publicado aún, el
+     * blanco de siempre: la carga ya espera al acento cuando hace falta (ver `init`).
+     */
+    private fun currentMono(tint: MonoTint? = monoTint.value): MonoColors {
+        val accent = iconAccent.value
+        return if (tint == MonoTint.ACCENT && accent != null) {
+            monoColors(MonoTint.ACCENT, accent)
+        } else {
+            monoColors(MonoTint.LIGHT, 0)
+        }
     }
 }

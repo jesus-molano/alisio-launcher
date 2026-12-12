@@ -1,6 +1,7 @@
 package dev.jesusmolano.alisio
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -10,9 +11,9 @@ import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.accentSource
 import dev.jesusmolano.alisio.core.theme.calmAccent
 import dev.jesusmolano.alisio.data.settings.Prefs
+import dev.jesusmolano.alisio.ui.components.rememberAccentColor
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-import dev.jesusmolano.alisio.ui.theme.accentColor
 import dev.jesusmolano.alisio.ui.theme.dayAccentColor
 import dev.jesusmolano.alisio.ui.theme.nightAccentColor
 
@@ -26,7 +27,8 @@ data class ActivityAccent(val color: Color, val instant: Boolean)
  * El acento de una actividad de Alisio, con la prioridad de [accentSource]: el Inicio y la hoja de fijar
  * accesos pintan el mismo color. El color del día cambia cada minuto ([rememberNow]) con el sol del
  * sitio del tiempo o, sin él, de la última ubicación del Inicio. [calm] es la calma de la escena Noche,
- * que solo conoce el Inicio (`HomeViewModel.scene`).
+ * que solo conoce el Inicio (`HomeViewModel.scene`). El acento del fondo de pantalla cambia al cambiar
+ * el fondo ([rememberAccentColor]); como cualquier otro cambio, `AlisioTheme` lo funde.
  */
 @Composable
 fun rememberActivityAccent(container: AppContainer, prefs: Prefs, calm: Boolean): ActivityAccent {
@@ -34,7 +36,11 @@ fun rememberActivityAccent(container: AppContainer, prefs: Prefs, calm: Boolean)
     val nightDraft by container.settings.nightDraft.collectAsStateWithLifecycle()
     val glanceData by container.glance.data.collectAsStateWithLifecycle()
     val minute = rememberNow()
-    val chosen = accentColor(prefs.accent, prefs.customAccent)
+    // Con el acento del fondo, también el tono de día del color del día sigue al fondo.
+    val chosen = rememberAccentColor(prefs.accent, prefs.customAccent)
+    // El Monocromo con el acento usa este tono y no el del día: si no, habría que volver a dibujar
+    // todos los iconos cada minuto del atardecer.
+    LaunchedEffect(chosen) { container.iconAccent.value = chosen.toArgb() }
     val night = nightAccentColor(prefs.nightAccent, prefs.customNightAccent)
     val source = accentSource(accentDraft != null, nightDraft != null, calm, prefs.dayAccent)
     val color =
@@ -44,7 +50,7 @@ fun rememberActivityAccent(container: AppContainer, prefs: Prefs, calm: Boolean)
             AccentSource.NIGHT_DRAFT -> nightAccentColor(CUSTOM_ACCENT, nightDraft)
 
             // El tono de noche elegido (también el propio), apagado hacia el fondo.
-            AccentSource.CALM -> Color(calmAccent(night.toArgb(), AlisioTokens.Background.toArgb()))
+            AccentSource.CALM -> Color(calmAccent(night.toArgb(), AlisioTokens.OnAccent.toArgb()))
 
             AccentSource.DAY -> {
                 val place = prefs.weatherPlace

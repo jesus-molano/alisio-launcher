@@ -35,9 +35,11 @@ import kotlin.math.sin
 internal fun WelcomeBackground(accent: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val phase = welcomePhase()
     val others = remember(accent) { AlisioTokens.Accents.filter { it != accent }.take(2) }
+    val background = AlisioTokens.Background
+    val scrim = AlisioTokens.Scrim
     Box(
         modifier.drawBehind {
-            drawRect(AlisioTokens.Background)
+            drawRect(background)
             val t = phase.value * 2 * PI.toFloat()
             // Manchas más pequeñas que la pantalla: separadas, cada color se ve entero y no se funden en gris.
             val radius = max(size.width, size.height) * GLOW_RADIUS
@@ -65,7 +67,7 @@ internal fun WelcomeBackground(accent: Color, modifier: Modifier = Modifier, con
             drawRect(
                 Brush.verticalGradient(
                     0.45f to Color.Transparent,
-                    1f to AlisioTokens.Scrim
+                    1f to scrim
                 )
             )
         }

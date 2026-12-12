@@ -112,6 +112,13 @@ class AppContainer(context: Context) {
     val customImages = CustomImages(context, settings.iconShape)
     val iconPacks = IconPackCatalog(context)
     val appCustom = AppCustomRepository(database.appCustom(), customImages, appScope)
+
+    /**
+     * El acento elegido (el tono de día, sin fundido ni calma) en ARGB, para el Monocromo con el
+     * acento. Lo publica cada actividad (`rememberActivityAccent`), porque el del fondo de pantalla
+     * solo se resuelve con la actividad delante; `null` hasta entonces.
+     */
+    val iconAccent = MutableStateFlow<Int?>(null)
     val appsRepository =
         AppsRepository(
             context,
@@ -120,6 +127,8 @@ class AppContainer(context: Context) {
             settings.iconShape,
             settings.iconScale,
             settings.packFallback,
+            settings.monoTint,
+            iconAccent.asStateFlow(),
             appCustom.all,
             customImages,
             iconPacks

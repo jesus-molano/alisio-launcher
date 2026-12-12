@@ -87,7 +87,7 @@ fun ChannelButton(
             description = label,
             tint =
                 when {
-                    main -> AlisioTokens.Background
+                    main -> AlisioTokens.OnAccent
                     whatsapp -> AlisioTokens.WhatsAppGreen
                     else -> AlisioTokens.Text
                 },

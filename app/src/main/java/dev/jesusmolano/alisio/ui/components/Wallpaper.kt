@@ -13,13 +13,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
+import dev.jesusmolano.alisio.core.theme.WALLPAPER_ACCENT
+import dev.jesusmolano.alisio.core.theme.wallpaperAccent
 import dev.jesusmolano.alisio.core.wallpaper.VEIL_MIDDLE
 import dev.jesusmolano.alisio.core.wallpaper.previewVeilStops
 import dev.jesusmolano.alisio.core.wallpaper.veilStops
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.GraphiteSurfaces
+import dev.jesusmolano.alisio.ui.theme.accentColor
 
 /**
  * El velo que oscurece el fondo de pantalla para que el texto claro se lea (docs/DISENO.md §3): un
@@ -35,12 +42,15 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
  */
 fun Modifier.wallpaperVeil(dim: Float, lightWallpaper: Boolean, overHome: Boolean = false, bleed: Dp = 0.dp): Modifier {
     val stops = if (overHome) previewVeilStops(dim, lightWallpaper) else veilStops(dim, lightWallpaper)
+    // Siempre el grafito, sin tinte ni tono: el velo es para leer sobre el fondo y debe oscurecer
+    // igual con cualquier superficie elegida.
+    val veil = GraphiteSurfaces.background
     return drawBehind {
         drawRect(
             Brush.verticalGradient(
-                0f to AlisioTokens.Background.copy(alpha = stops.top),
-                VEIL_MIDDLE to AlisioTokens.Background.copy(alpha = stops.middle),
-                1f to AlisioTokens.Background.copy(alpha = stops.bottom),
+                0f to veil.copy(alpha = stops.top),
+                VEIL_MIDDLE to veil.copy(alpha = stops.middle),
+                1f to veil.copy(alpha = stops.bottom),
                 // Pasado endY el degradado se queda en su último color (TileMode.Clamp).
                 endY = (size.height - bleed.toPx()).coerceAtLeast(0f)
             )
@@ -71,22 +81,48 @@ fun rememberLightWallpaper(): Boolean {
 
 /**
  * Los colores principales del fondo de pantalla según el sistema (ARGB, del más al menos presente),
- * para proponer un acento. No piden permiso. Vacía sin datos (fondo animado, lectura fallida).
+ * para proponer un acento o sacarlo del fondo. No piden permiso. Vacía sin datos (fondo animado,
+ * lectura fallida).
+ *
+ * Escucha los cambios solo con la pantalla a la vista (de `ON_START` a `ON_STOP`), sin sondeo: al volver
+ * lee los colores de nuevo, por si el fondo cambió mientras tanto. Un cambio con Alisio delante (los
+ * fondos que rotan, `WallpaperRotation`, ponen el suyo al volver al Inicio) llega por el escuchador.
  */
 @Composable
 fun rememberWallpaperColors(): List<Int> {
     val context = LocalContext.current
     val manager = remember(context) { WallpaperManager.getInstance(context) }
     var colors by remember { mutableStateOf(manager.systemColors().mainColors()) }
-    DisposableEffect(manager) {
+    LifecycleStartEffect(manager) {
+        colors = manager.systemColors().mainColors()
         val listener =
             WallpaperManager.OnColorsChangedListener { changed, which ->
                 if (which and WallpaperManager.FLAG_SYSTEM != 0) colors = changed.mainColors()
             }
         manager.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
-        onDispose { manager.removeOnColorsChangedListener(listener) }
+        onStopOrDispose { manager.removeOnColorsChangedListener(listener) }
     }
     return colors
+}
+
+/**
+ * El acento que sale del fondo de pantalla, ya legible con el texto de los botones encima
+ * ([wallpaperAccent]); `null` si el fondo no tiene color (gris, animado, sin datos) y toca la paleta.
+ */
+@Composable
+fun rememberWallpaperAccent(): Int? {
+    val colors = rememberWallpaperColors()
+    return remember(colors) { wallpaperAccent(colors, AlisioTokens.OnAccent.toArgb()) }
+}
+
+/**
+ * El acento elegido ([accentColor]) con el color del fondo resuelto. Solo escucha al fondo cuando el
+ * acento es el del fondo ([WALLPAPER_ACCENT]): con otro, no hay nada que seguir.
+ */
+@Composable
+fun rememberAccentColor(index: Int, custom: Int?): Color {
+    val wallpaper = if (index == WALLPAPER_ACCENT) rememberWallpaperAccent() else null
+    return accentColor(index, custom, wallpaper)
 }
 
 private fun WallpaperColors?.mainColors(): List<Int> =

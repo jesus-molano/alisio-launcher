@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
@@ -46,8 +48,10 @@ import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.icons.PackFallback
 import dev.jesusmolano.alisio.core.notify.UnreadStyle
 import dev.jesusmolano.alisio.core.theme.FontChoice
+import dev.jesusmolano.alisio.core.theme.MonoTint
 import dev.jesusmolano.alisio.core.theme.PlateDensity
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
+import dev.jesusmolano.alisio.core.theme.SurfaceTone
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.AppKey
 import dev.jesusmolano.alisio.data.apps.IconPackInfo
@@ -76,14 +80,20 @@ import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.rememberWallpaperColors
 import dev.jesusmolano.alisio.ui.components.wallpaperVeil
+import dev.jesusmolano.alisio.ui.theme.AlisioSurfaces
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
+import dev.jesusmolano.alisio.ui.theme.LocalSurfaces
 import dev.jesusmolano.alisio.ui.theme.fontsFor
 
 private val VeilPreviewHeight = 88.dp
 
 // La píldora de muestra de la opacidad de las placas: cabe en la tesela y deja ver el fondo alrededor.
 private val PlatePreviewHeight = 36.dp
+
+// El asa de la hoja de muestra de las superficies: la de `AlisioSheet` (32 × 4 dp) a menor escala.
+private val SampleHandleWidth = 24.dp
+private val SampleHandleHeight = 3.dp
 
 // La placa de muestra de cada densidad, a esta fracción de su tamaño: cabe entera en media fila.
 private const val DENSITY_TILE_SCALE = 0.5f
@@ -136,7 +146,20 @@ internal fun LookPage(
         AccentChoices(context)
     }
 
-    SettingsGroup(stringResource(R.string.settings_day_accent)) {
+    // Tras el acento: el tinte de las superficies es ese color. La propia página cambia al tocar.
+    SettingsGroup(stringResource(R.string.settings_surfaces)) {
+        SurfaceChoices(prefs.surfaceTone, prefs.surfaceTint, settings::setSurfaceTone)
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_surface_tint)),
+            subtitle = stringResource(R.string.settings_surface_tint_hint),
+            subtitleLines = Int.MAX_VALUE,
+            leadingIcon = R.drawable.ic_palette,
+            checked = prefs.surfaceTint,
+            onClick = { settings.toggleSurfaceTint() }
+        )
+    }
+
+    SettingsGroup(stringResource(R.string.settings_night_accent_group)) {
         DayAccentOptions(context, home)
     }
 
@@ -441,6 +464,76 @@ private fun VeilChoices(current: WallpaperDim, onChoose: (WallpaperDim) -> Unit)
 }
 
 /**
+ * Los tonos de las superficies: cada tesela pinta, sobre el fondo de ese tono, una fila de ajustes y
+ * el borde de una hoja con su asa, con el tinte del acento si está encendido. Así se ve cuánto se
+ * separa la hoja del fondo y cómo se lee el texto antes de elegir.
+ */
+@Composable
+private fun SurfaceChoices(current: SurfaceTone, tint: Boolean, onChoose: (SurfaceTone) -> Unit) {
+    val accent = AlisioTokens.Accent.takeIf { tint }
+    ChoiceRow(SurfaceTone.entries.size) { tile ->
+        SurfaceTone.entries.forEach { tone ->
+            val surfaces = remember(tone, accent) { AlisioSurfaces.of(tone, accent) }
+            PreviewChoice(
+                label =
+                    stringResource(
+                        when (tone) {
+                            SurfaceTone.GRAPHITE -> R.string.settings_surface_graphite
+                            SurfaceTone.BLACK -> R.string.settings_surface_black
+                        }
+                    ),
+                selected = tone == current,
+                onClick = { onChoose(tone) },
+                modifier = tile,
+                previewHeight = VeilPreviewHeight,
+                backdrop = Modifier.background(surfaces.background)
+            ) {
+                CompositionLocalProvider(LocalSurfaces provides surfaces) { SurfaceSample() }
+            }
+        }
+    }
+}
+
+/** Una fila con su relleno y, debajo, el borde de una hoja: con las superficies de [LocalSurfaces]. */
+@Composable
+private fun SurfaceSample() {
+    Column(verticalArrangement = Arrangement.spacedBy(StyleIconGap)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(PlatePreviewHeight)
+                .background(AlisioTokens.Fill, AlisioTokens.PillShape)
+                .padding(horizontal = AlisioTokens.Outset),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.settings_surfaces),
+                style = MaterialTheme.typography.bodyMedium,
+                color = AlisioTokens.Text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(AlisioTokens.Surface, AlisioTokens.SheetShape)
+                .padding(AlisioTokens.ControlPadding),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(Modifier.size(SampleHandleWidth, SampleHandleHeight).background(AlisioTokens.Handle, CircleShape))
+            Text(
+                text = stringResource(R.string.settings_surface_sheet),
+                style = MaterialTheme.typography.bodySmall,
+                color = AlisioTokens.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
  * Las opacidades de las placas del Inicio, cada una con una píldora de la barra dibujada con ella
  * sobre el velo elegido: se ve cuánto del fondo deja pasar. Debajo van franjas con los colores del
  * fondo de pantalla (o los acentos, sin ellos) alternadas con gris: sobre un fondo liso las tres
@@ -603,6 +696,7 @@ private fun IconStyleChoices(context: SettingsContext, home: HomeViewModel) {
         }
     }
     if (packMissing) Note(stringResource(R.string.icons_pack_missing))
+    if (effective == IconStyle.Monochrome) MonoTintChoices(sample, context, home)
     if (effective is IconStyle.Pack) PackFallbackChoices(effective, context, home)
     // Sin ningún paquete, nada diría que Alisio los admite.
     if (packs?.isEmpty() == true) {
@@ -642,7 +736,34 @@ private fun IconStyleChoice(
         onClick = { context.settings.setIconStyle(style) },
         modifier = modifier,
         previewHeight = StyleIconSize * 2 + StyleIconGap
-    ) { SampleIcons(style, shape, sample, home, context.prefs.packFallback) }
+    ) { SampleIcons(style, shape, sample, home, context.prefs.packFallback, context.prefs.monoTint) }
+}
+
+/**
+ * El color del Monocromo, solo con ese estilo elegido: cada tesela dibuja las apps de muestra en
+ * blanco o con el acento, tal como quedarán en el dock.
+ */
+@Composable
+private fun MonoTintChoices(sample: List<AppEntry>, context: SettingsContext, home: HomeViewModel) {
+    val shape = context.prefs.iconShape
+    SubLabel(stringResource(R.string.icons_mono_tint))
+    ChoiceRow(MonoTint.entries.size) { tile ->
+        MonoTint.entries.forEach { tint ->
+            PreviewChoice(
+                label =
+                    stringResource(
+                        when (tint) {
+                            MonoTint.LIGHT -> R.string.icons_mono_light
+                            MonoTint.ACCENT -> R.string.icons_mono_accent
+                        }
+                    ),
+                selected = tint == context.prefs.monoTint,
+                onClick = { context.settings.setMonoTint(tint) },
+                modifier = tile,
+                previewHeight = StyleIconSize * 2 + StyleIconGap
+            ) { SampleIcons(IconStyle.Monochrome, shape, sample, home, context.prefs.packFallback, tint) }
+        }
+    }
 }
 
 /**
@@ -698,7 +819,7 @@ private fun IconShapeChoices(context: SettingsContext, home: HomeViewModel) {
                 onClick = { context.settings.setIconShape(shape) },
                 modifier = tile,
                 previewHeight = StyleIconSize * 2 + StyleIconGap
-            ) { SampleIcons(style, shape, sample, home, context.prefs.packFallback) }
+            ) { SampleIcons(style, shape, sample, home, context.prefs.packFallback, context.prefs.monoTint) }
         }
     }
 }
@@ -714,8 +835,9 @@ private fun IconScaleChoices(context: SettingsContext, home: HomeViewModel) {
     val style = context.prefs.iconStyle
     val shape = context.prefs.iconShape
     val fallback = context.prefs.packFallback
-    val icons by produceState(emptyList<Bitmap>(), style, shape, sample, fallback) {
-        value = home.previewIcons(style, shape, sample, fallback)
+    val mono = context.prefs.monoTint
+    val icons by produceState(emptyList<Bitmap>(), style, shape, sample, fallback, mono) {
+        value = home.previewIcons(style, shape, sample, fallback, mono)
     }
     val largest = IconScale.LARGEST.sizeDp(APP_ICON_DP).dp
     ChoiceRow(IconScale.entries.size) { tile ->
@@ -762,11 +884,12 @@ private fun SampleIcons(
     shape: IconShape,
     sample: List<AppEntry>,
     home: HomeViewModel,
-    fallback: PackFallback
+    fallback: PackFallback,
+    mono: MonoTint? = null
 ) {
     // Mientras se dibujan (fuera del hilo principal) la tesela guarda su sitio vacía.
-    val icons by produceState(emptyList<Bitmap>(), style, shape, sample, fallback) {
-        value = home.previewIcons(style, shape, sample, fallback)
+    val icons by produceState(emptyList<Bitmap>(), style, shape, sample, fallback, mono) {
+        value = home.previewIcons(style, shape, sample, fallback, mono)
     }
     Column(verticalArrangement = Arrangement.spacedBy(StyleIconGap)) {
         icons.chunked(2).forEach { row ->

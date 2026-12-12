@@ -237,11 +237,17 @@
     <string name="settings_dim_light">Poco</string>
     <string name="settings_dim_medium">Medio</string>
     <string name="settings_dim_strong">Mucho</string>
-    <string name="settings_plate_opacity">Transparencia</string>
-    <string name="settings_plate_solid">Opacas</string>
-    <string name="settings_plate_medium">Medias</string>
-    <string name="settings_plate_low">Translúcidas</string>
-    <string name="settings_plates_summary">Placas: %1$s</string>
+    <string name="settings_surfaces">Superficies</string>
+    <string name="settings_surface_graphite">Grafito</string>
+    <string name="settings_surface_black">Negro</string>
+    <string name="settings_surface_sheet">Hoja</string>
+    <string name="settings_surface_tint">Teñir con el acento</string>
+    <string name="settings_surface_tint_hint">Las hojas, los ajustes, la barra y las placas llevan un toque de tu acento.</string>
+    <string name="settings_plate_opacity">Fondo de la barra y Ahora</string>
+    <string name="settings_plate_solid">Sólido</string>
+    <string name="settings_plate_medium">Medio</string>
+    <string name="settings_plate_low">Ligero</string>
+    <string name="settings_plates_summary">Fondo de la barra: %1$s</string>
     <string name="settings_font">Tipografía</string>
     <string name="font_pair">Original</string>
     <string name="font_system">Sistema</string>
@@ -358,6 +364,9 @@
     <string name="settings_icons">Iconos</string>
     <string name="icons_color">A color</string>
     <string name="icons_mono">Monocromo</string>
+    <string name="icons_mono_tint">Color del monocromo</string>
+    <string name="icons_mono_light">Blanco</string>
+    <string name="icons_mono_accent">Con el acento</string>
     <string name="icons_system">Del sistema</string>
     <string name="icons_pack_missing">El paquete de iconos ya no está; se usan los colores de cada app.</string>
     <string name="icons_pack_fallback">Apps fuera del paquete</string>
@@ -762,6 +771,16 @@
     <string name="accent_code">%1$s · contraste %2$.1f:1</string>
     <string name="accent_from_wallpaper">Del fondo de pantalla</string>
     <string name="accent_proposal">Color del fondo %1$s</string>
+    <string name="accent_source_wallpaper">Del fondo</string>
+    <string name="accent_source_palette">Paleta</string>
+    <string name="accent_source_custom">Propio</string>
+    <string name="accent_wallpaper">Del fondo de pantalla</string>
+    <string name="accent_wallpaper_note">Sigue al fondo de pantalla: ahora %1$s. Cambia cuando cambia el fondo, también con los fondos que rotan.</string>
+    <string name="accent_wallpaper_gray">Tu fondo no tiene un color claro, así que Alisio usa %1$s hasta que lo tenga.</string>
+    <string name="accent_hex_hint">Código hex: %1$s</string>
+    <string name="accent_hex_invalid">Escribe seis cifras hexadecimales, como #FF7A59.</string>
+    <string name="accent_recents">Recientes</string>
+    <string name="accent_recent">Color reciente %1$s</string>
     <string name="appmenu_look">Personalizar</string>
     <string name="icon_title">Icono</string>
     <string name="icon_source_original">El suyo</string>
@@ -786,7 +805,7 @@
     <string name="undo_hidden">%1$s, oculta</string>
     <string name="undo_shown">%1$s vuelve a verse</string>
     <string name="undo_stack_image">Imagen de la pila cambiada</string>
-    <string name="settings_app_icons">Iconos de apps</string>
+    <string name="settings_app_icons">Icono de una app</string>
     <string name="settings_app_icon_pick">Cambiar el icono de una app</string>
     <string name="settings_hidden_apps">Apps ocultas</string>
     <string name="settings_hidden_show">Mostrar</string>
@@ -1055,7 +1074,9 @@
     <string name="settings_live_icons_off">Como son</string>
 
     <!-- Color del día -->
-    <string name="settings_day_accent">Color del día</string>
+    <string name="settings_night_accent_group">Acento de noche</string>
+    <string name="settings_day_accent">Cambiar con el sol</string>
+    <string name="settings_day_accent_summary">Cambia con el sol</string>
     <string name="settings_day_accent_hint">El acento pasa con el sol al tono de la noche y vuelve</string>
     <string name="settings_day_accent_night">Tono de la noche</string>
     <string name="settings_day_accent_sun">Sale a las %1$s · se pone a las %2$s</string>
@@ -1236,7 +1257,7 @@
     <string name="settings_summary_scenes_none">Apagadas</string>
     <string name="scene_why_night">De %1$s a %2$s: iconos en grises, acento más suave y las islas elegidas ocultas en Zonas.</string>
     <string name="settings_scene_night_hint">Iconos en grises, acento más suave y menos islas</string>
-    <string name="settings_scene_night_tone">Tono de la noche: la escena lo suaviza. Es el mismo que el de Color del día.</string>
+    <string name="settings_scene_night_tone">Tono de la noche: la escena lo suaviza. Es el mismo que el de Acento de noche.</string>
     <string name="settings_night_from">Desde</string>
     <string name="settings_night_until">Hasta</string>
     <string name="settings_night_hidden">Ocultar islas en Zonas</string>

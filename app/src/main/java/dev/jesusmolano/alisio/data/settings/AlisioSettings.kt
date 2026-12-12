@@ -53,8 +53,15 @@ import dev.jesusmolano.alisio.core.settings.GeminiFeature
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.DEFAULT_NIGHT_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
+import dev.jesusmolano.alisio.core.theme.MonoTint
 import dev.jesusmolano.alisio.core.theme.PlateDensity
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
+import dev.jesusmolano.alisio.core.theme.RECENT_ACCENTS_LIMIT
+import dev.jesusmolano.alisio.core.theme.SurfaceTone
+import dev.jesusmolano.alisio.core.theme.WALLPAPER_ACCENT
+import dev.jesusmolano.alisio.core.theme.formatRecentAccents
+import dev.jesusmolano.alisio.core.theme.parseRecentAccents
+import dev.jesusmolano.alisio.core.theme.rememberRecentAccent
 import dev.jesusmolano.alisio.core.time.ClockAlign
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.core.time.ClockSize
@@ -79,8 +86,11 @@ private val Context.dataStore by preferencesDataStore("settings")
 /**
  * Lo que se elige en los ajustes de Alisio. Cada función nueva añade aquí sus opciones.
  *
- * @param accent índice del color de acento en la paleta del tema, o [CUSTOM_ACCENT] para [customAccent].
+ * @param accent índice del color de acento en la paleta del tema, [CUSTOM_ACCENT] para [customAccent] o
+ *   [WALLPAPER_ACCENT] (el de serie) para el que sale del fondo de pantalla.
  * @param customAccent el color propio (ARGB) elegido a mano; se recuerda aunque se vuelva a la paleta.
+ * @param recentAccents los últimos colores propios elegidos (de día o de noche), del más nuevo al más
+ *   viejo, como mucho [RECENT_ACCENTS_LIMIT].
  * @param font familias de letra de toda la interfaz.
  * @param plateOpacity cuánto tapan el fondo las placas del pie del Inicio.
  * @param assistantPackage app de IA a la que la barra manda las preguntas.
@@ -121,6 +131,9 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param clockApp app que abre tocar la hora; `null` es el reloj que diga el sistema.
  * @param calendarApp app que abre tocar la fecha; `null` es el calendario que diga el sistema.
  * @param plateDensity cuánto aire llevan dentro las placas de Ahora.
+ * @param surfaceTone el tono de hojas, ajustes, barra y placas: Grafito (el de siempre) o Negro.
+ * @param surfaceTint si placas y superficies llevan un poco del acento elegido.
+ * @param monoTint el color de los iconos en estilo Monocromo: blanco (el de siempre) o el acento.
  * @param glance las piezas de la línea bajo la hora, en su orden.
  * @param batteryShow cuándo tiene algo que decir la batería de esa línea.
  * @param weatherPlace la ciudad elegida para el tiempo; `null` es la ubicación aproximada.
@@ -247,8 +260,9 @@ private val Context.dataStore by preferencesDataStore("settings")
  */
 data class Prefs(
     val iconStyle: IconStyle = IconStyle.Color,
-    val accent: Int = 0,
+    val accent: Int = WALLPAPER_ACCENT,
     val customAccent: Int? = null,
+    val recentAccents: List<Int> = emptyList(),
     val font: FontChoice = FontChoice.PAIR,
     val wallpaperDim: WallpaperDim = WallpaperDim.MEDIUM,
     val plateOpacity: PlateOpacity = PlateOpacity.SOLID,
@@ -282,6 +296,9 @@ data class Prefs(
     val clockApp: String? = null,
     val calendarApp: String? = null,
     val plateDensity: PlateDensity = PlateDensity.NORMAL,
+    val surfaceTone: SurfaceTone = SurfaceTone.GRAPHITE,
+    val surfaceTint: Boolean = false,
+    val monoTint: MonoTint = MonoTint.LIGHT,
     val glance: List<GlanceItem> = DEFAULT_GLANCE,
     val batteryShow: BatteryShow = BatteryShow.LOW,
     val weatherPlace: Place? = null,
@@ -504,8 +521,10 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     private fun read(stored: Preferences): Prefs = Prefs(
         iconStyle = IconStyle.parse(stored[ICON_STYLE]),
-        accent = stored[ACCENT] ?: 0,
+        // Sin acento guardado, el del fondo de pantalla; uno que el dueño ya eligió se respeta.
+        accent = stored[ACCENT] ?: WALLPAPER_ACCENT,
         customAccent = stored[CUSTOM_ACCENT_COLOR],
+        recentAccents = parseRecentAccents(stored[RECENT_ACCENTS]),
         font = FontChoice.parse(stored[FONT]),
         dockLabelsChoice = stored[DOCK_LABELS],
         wallpaperDim =
@@ -542,6 +561,9 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         clockApp = stored[CLOCK_APP],
         calendarApp = stored[CALENDAR_APP],
         plateDensity = PlateDensity.parse(stored[PLATE_DENSITY]),
+        surfaceTone = SurfaceTone.parse(stored[SURFACE_TONE]),
+        surfaceTint = stored[SURFACE_TINT] ?: false,
+        monoTint = MonoTint.parse(stored[MONO_TINT]),
         glance = parseGlance(stored[GLANCE]),
         batteryShow = BatteryShow.parse(stored[BATTERY_SHOW]),
         weatherPlace = storedPlace(stored),
@@ -715,6 +737,11 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         it[ACCENT] = CUSTOM_ACCENT
     }
 
+    /** Pone [argb] el primero de los colores recientes del editor del acento. */
+    fun rememberAccent(argb: Int) = write {
+        it[RECENT_ACCENTS] = formatRecentAccents(rememberRecentAccent(parseRecentAccents(it[RECENT_ACCENTS]), argb))
+    }
+
     fun setFont(font: FontChoice) = write { it[FONT] = font.id }
 
     fun setTraceRail(rail: TraceRail) = write { it[TRACE_RAIL] = rail.id }
@@ -757,6 +784,16 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     }
 
     fun setPlateDensity(density: PlateDensity) = write { it[PLATE_DENSITY] = density.id }
+
+    fun setSurfaceTone(tone: SurfaceTone) = write { it[SURFACE_TONE] = tone.id }
+
+    fun toggleSurfaceTint() = write { it[SURFACE_TINT] = !(it[SURFACE_TINT] ?: false) }
+
+    // Aparte de [prefs], como [iconStyle]: cambiarlo vuelve a dibujar los iconos, y nada más debe hacerlo.
+    val monoTint: StateFlow<MonoTint?> =
+        prefs.map { it?.monoTint }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
+
+    fun setMonoTint(tint: MonoTint) = write { it[MONO_TINT] = tint.id }
 
     /** El orden nuevo se decide dentro de la escritura: dos toques seguidos no pisan el mismo valor. */
     fun toggleGlance(item: GlanceItem) = write {
@@ -943,6 +980,12 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     fun setLiveIcons(on: Boolean) = write { it[LIVE_ICONS] = on }
 
     fun toggleDayAccent() = write { it[DAY_ACCENT] = !(it[DAY_ACCENT] ?: false) }
+
+    /** Enciende o apaga el color del día sin conmutar: tocar dos veces el mismo círculo no lo apaga. */
+    fun setDayAccent(on: Boolean) {
+        accentDraft.value = null
+        write { it[DAY_ACCENT] = on }
+    }
 
     fun setNightAccent(index: Int) {
         nightDraft.value = null
@@ -1190,6 +1233,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val ICON_STYLE = text("icon_style")
         val ACCENT = whole("accent")
         val CUSTOM_ACCENT_COLOR = whole("custom_accent")
+        val RECENT_ACCENTS = text("recent_accents")
         val FONT = text("font")
         val DOCK_LABELS = bool("dock_labels")
         val WALLPAPER_DIM = whole("wallpaper_dim")
@@ -1238,6 +1282,9 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val CLOCK_APP = text("clock_app")
         val CALENDAR_APP = text("calendar_app")
         val PLATE_DENSITY = text("plate_density")
+        val SURFACE_TONE = text("surface_tone")
+        val SURFACE_TINT = bool("surface_tint")
+        val MONO_TINT = text("mono_tint")
         val UNREAD_STYLE = text("unread_style")
         val DOCK_PLATE = bool("dock_plate")
 

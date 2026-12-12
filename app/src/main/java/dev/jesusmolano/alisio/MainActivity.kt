@@ -458,7 +458,9 @@ class MainActivity : ComponentActivity() {
                 instantAccent = accent.instant,
                 font = prefs.font,
                 iconShape = prefs.iconShape,
-                iconScale = prefs.iconScale
+                iconScale = prefs.iconScale,
+                surfaceTone = prefs.surfaceTone,
+                surfaceTint = prefs.surfaceTint
             ) {
                 // Una sola barra de deshacer para toda la actividad: la usan el Inicio, Zonas y los ajustes.
                 val undo = rememberUndoState()

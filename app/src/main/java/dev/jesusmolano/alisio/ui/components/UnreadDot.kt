@@ -56,11 +56,11 @@ fun BoxScope.UnreadDot(ring: Color = AlisioTokens.Background, count: Int? = null
             .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Sobre el acento va el mismo tono que el visto de un acento elegido (`Background`).
+        // Sobre el acento va el mismo tono que el visto de un acento elegido (`OnAccent`).
         Text(
             text = unreadBadgeText(count),
             style = MaterialTheme.typography.labelSmall,
-            color = AlisioTokens.Background,
+            color = AlisioTokens.OnAccent,
             textAlign = TextAlign.Center,
             maxLines = 1
         )

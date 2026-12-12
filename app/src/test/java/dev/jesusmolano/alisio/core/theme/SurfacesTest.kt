@@ -1,0 +1,71 @@
+package dev.jesusmolano.alisio.core.theme
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SurfacesTest {
+    private val palette = listOf(0xFF6FD6C6, 0xFF8FB4FF, 0xFFF2B872, 0xFFC9A7FF).map { it.toInt() }
+    private val text = 0xFFF2F3F5.toInt()
+    private val textSecondary = 0xFF9AA0A8.toInt()
+
+    @Test
+    fun graphiteKeepsTheBaseColors() {
+        assertEquals(SurfaceColors(GRAPHITE_BACKGROUND, GRAPHITE_SURFACE), surfaceColors(SurfaceTone.GRAPHITE))
+    }
+
+    @Test
+    fun blackIsPureBlackEvenWhenTinted() {
+        assertEquals(0xFF000000.toInt(), surfaceColors(SurfaceTone.BLACK).background)
+        assertEquals(0xFF000000.toInt(), surfaceColors(SurfaceTone.BLACK, palette[0]).background)
+        assertNotEquals(surfaceColors(SurfaceTone.BLACK).surface, surfaceColors(SurfaceTone.BLACK, palette[0]).surface)
+    }
+
+    @Test
+    fun blackSurfaceIsDarkerThanGraphite() {
+        val black = surfaceColors(SurfaceTone.BLACK).surface
+        assertTrue(relativeLuminance(black) < relativeLuminance(GRAPHITE_SURFACE))
+    }
+
+    @Test
+    fun secondaryTextStaysReadableOnEverySurface() {
+        for (tone in SurfaceTone.entries) {
+            for (accent in palette + listOf<Int?>(null)) {
+                val colors = surfaceColors(tone, accent)
+                assertTrue(contrastRatio(textSecondary, colors.surface) >= 4.5)
+                assertTrue(contrastRatio(textSecondary, colors.background) >= 4.5)
+                assertTrue(contrastRatio(text, colors.surface) >= 7.0)
+            }
+        }
+    }
+
+    @Test
+    fun lightMonochromeIsTheClassicOne() {
+        assertEquals(MonoColors(text, MONO_SURFACE), monoColors(MonoTint.LIGHT, palette[1]))
+    }
+
+    @Test
+    fun accentMonochromeReadsOnItsSurface() {
+        for (accent in palette) {
+            val colors = monoColors(MonoTint.ACCENT, accent)
+            assertEquals(accent, colors.tint)
+            assertTrue(contrastRatio(colors.tint, colors.surface) >= 4.5)
+        }
+    }
+
+    @Test
+    fun mixGoesFromOneColorToTheOther() {
+        assertEquals(0xFF000000.toInt(), mixArgb(0xFF000000.toInt(), -1, 0f))
+        assertEquals(-1, mixArgb(0xFF000000.toInt(), -1, 1f))
+        assertEquals(0xFF808080.toInt(), mixArgb(0xFF000000.toInt(), -1, 0.5f))
+    }
+
+    @Test
+    fun unknownIdsFallBackToTheDefaults() {
+        assertEquals(SurfaceTone.GRAPHITE, SurfaceTone.parse(null))
+        assertEquals(SurfaceTone.BLACK, SurfaceTone.parse("black"))
+        assertEquals(MonoTint.LIGHT, MonoTint.parse("x"))
+        assertEquals(MonoTint.ACCENT, MonoTint.parse("accent"))
+    }
+}

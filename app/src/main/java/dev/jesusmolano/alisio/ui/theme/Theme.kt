@@ -14,6 +14,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -36,12 +37,17 @@ import dev.jesusmolano.alisio.core.icons.IconScale
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
+import dev.jesusmolano.alisio.core.theme.GRAPHITE_BACKGROUND
 import dev.jesusmolano.alisio.core.theme.PlateDensity
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
+import dev.jesusmolano.alisio.core.theme.SurfaceTone
+import dev.jesusmolano.alisio.core.theme.WALLPAPER_ACCENT
+import dev.jesusmolano.alisio.core.theme.chosenAccent
 import dev.jesusmolano.alisio.core.theme.dayAccent
 import dev.jesusmolano.alisio.core.theme.daylight
 import dev.jesusmolano.alisio.core.theme.nightAccent
 import dev.jesusmolano.alisio.core.theme.sunMinutes
+import dev.jesusmolano.alisio.core.theme.surfaceColors
 import dev.jesusmolano.alisio.core.time.ClockSize
 import dev.jesusmolano.alisio.core.time.ClockWeight
 import java.time.ZonedDateTime
@@ -51,7 +57,48 @@ import java.time.ZonedDateTime
  * los ajustes (`Prefs.plateOpacity`). `MainActivity` la fija para toda la actividad, pero solo deben
  * leerla esas placas, en el Inicio y en su miniatura: lo demás flota con [AlisioTokens.Plate].
  */
-val LocalHomePlate = staticCompositionLocalOf { HomePlate(AlisioTokens.Plate, AlisioTokens.TextSecondary) }
+val LocalHomePlate = staticCompositionLocalOf { HomePlate(GraphiteSurfaces.plate, AlisioTokens.TextSecondary) }
+
+/**
+ * Las superficies del tema (DISENO §2.4) con el tono y el tinte elegidos (`Prefs.surfaceTone`,
+ * `Prefs.surfaceTint`). Todas salen de [background] y [surface]: el fondo opaco y la hoja.
+ */
+@Immutable
+data class AlisioSurfaces(
+    val background: Color,
+    val surface: Color,
+    val fill: Color,
+    val plate: Color,
+    val zonesVeil: Color,
+    val scrim: Color
+) {
+    companion object {
+        /** Las superficies de [tone], teñidas con [tintAccent] si llega ([surfaceColors]). */
+        fun of(tone: SurfaceTone, tintAccent: Color? = null): AlisioSurfaces {
+            val colors = surfaceColors(tone, tintAccent?.toArgb())
+            val background = Color(colors.background)
+            val surface = Color(colors.surface)
+            return AlisioSurfaces(
+                background = background,
+                surface = surface,
+                // Sobre negro puro el 6 % de Grafito casi no separa un campo del fondo.
+                fill = AlisioTokens.Text.copy(alpha = if (tone == SurfaceTone.BLACK) 0.08f else 0.06f),
+                plate = surface.copy(alpha = 0.86f),
+                zonesVeil = background.copy(alpha = 0.70f),
+                scrim = background.copy(alpha = 0.86f)
+            )
+        }
+    }
+}
+
+/** Las superficies de siempre: lo que vale fuera de [AlisioTheme]. */
+val GraphiteSurfaces = AlisioSurfaces.of(SurfaceTone.GRAPHITE)
+
+/**
+ * Las superficies de cada actividad ([AlisioTheme]). No es estático: con el tinte cambian con el
+ * acento (también el del día, cada minuto) y así solo se recomponen quienes las leen.
+ */
+val LocalSurfaces = compositionLocalOf { GraphiteSurfaces }
 
 /**
  * El relleno de una placa del Inicio y el color de su texto secundario (motivo, artista, pista y
@@ -84,9 +131,25 @@ val LocalAccent = compositionLocalOf { AlisioTokens.Accents.first() }
  * colores, alfas, márgenes, radios ni tamaños de letra propios: se cambian aquí.
  */
 object AlisioTokens {
-    // Color y superficies (§2.4).
-    val Background = Color(0xFF0B0C0E)
-    val Surface = Color(0xFF15171A)
+    // Color y superficies (§2.4). Fondo, superficie, relleno, placa y velos siguen el tono elegido
+    // ([LocalSurfaces]), así que solo se leen al componer.
+
+    /** Fondo opaco: ajustes, barra, pausa. Negro puro con el tono Negro. */
+    val Background: Color
+        @Composable @ReadOnlyComposable
+        get() = LocalSurfaces.current.background
+
+    /** Hoja y superficie elevada. */
+    val Surface: Color
+        @Composable @ReadOnlyComposable
+        get() = LocalSurfaces.current.surface
+
+    /**
+     * Texto e iconos sobre el acento (botón principal, interruptor encendido, cifra del punto) y el
+     * color con que se mide si un acento es legible. Fijo en el grafito de siempre: no cambia con
+     * el tono, así el mismo acento sale igual en los dos y sobre negro solo gana contraste.
+     */
+    val OnAccent = Color(GRAPHITE_BACKGROUND)
     val Text = Color(0xFFF2F3F5)
     val TextSecondary = Color(0xFF9AA0A8)
 
@@ -97,7 +160,9 @@ object AlisioTokens {
      * Único relleno dentro de fondo opaco, hoja o placa: campo, chip sin elegir, botón tonal, avatar
      * sin foto, fondo de tesela y pista del interruptor apagado.
      */
-    val Fill = Text.copy(alpha = 0.06f)
+    val Fill: Color
+        @Composable @ReadOnlyComposable
+        get() = LocalSurfaces.current.fill
 
     /**
      * Asa de una hoja. No es [Fill]: sobre [Surface] ese relleno queda a 1,15:1 y el asa, que dice
@@ -106,13 +171,17 @@ object AlisioTokens {
     val Handle = TextSecondary.copy(alpha = 0.4f)
 
     /** Todo lo que flota sobre el fondo de pantalla: píldora, Ahora, reproductor, islas, pila y hueco vacío. */
-    val Plate = Surface.copy(alpha = 0.86f)
+    val Plate: Color
+        @Composable @ReadOnlyComposable
+        get() = LocalSurfaces.current.plate
 
     /**
      * Las placas del Inicio con la opacidad elegida. Medias y translúcidas llevan el texto secundario
      * en [Text] al 80 %: sobre una zona blanca del fondo con el velo «Poco», el gris quedaría cerca de
      * 2,5:1 y este pasa de 4,5:1. Por debajo de [PlateOpacity.LOW] ni el texto principal se leería.
      */
+    @Composable
+    @ReadOnlyComposable
     fun homePlate(opacity: PlateOpacity, density: PlateDensity = PlateDensity.NORMAL): HomePlate {
         val plate =
             when (opacity) {
@@ -134,10 +203,14 @@ object AlisioTokens {
     const val WELCOME_GLOW_ALPHA = 0.7f
 
     /** Velo uniforme de Zonas sobre el fondo de pantalla. */
-    val ZonesVeil = Background.copy(alpha = 0.70f)
+    val ZonesVeil: Color
+        @Composable @ReadOnlyComposable
+        get() = LocalSurfaces.current.zonesVeil
 
     /** Velo de Trazo abierto: tapa el Inicio mientras dura el gesto. */
-    val Scrim = Background.copy(alpha = 0.86f)
+    val Scrim: Color
+        @Composable @ReadOnlyComposable
+        get() = LocalSurfaces.current.scrim
 
     /** Contenido de una opción a la que le falta un requisito y de un destino de arrastre imposible. */
     const val DISABLED_ALPHA = 0.38f
@@ -406,19 +479,19 @@ fun TextStyle.onWallpaper(): TextStyle {
     return copy(color = AlisioTokens.Text, shadow = Shadow(OnWallpaperShadowColor, Offset.Zero, blur))
 }
 
-private fun colorScheme(accent: Color): androidx.compose.material3.ColorScheme {
+private fun colorScheme(accent: Color, surfaces: AlisioSurfaces): androidx.compose.material3.ColorScheme {
     // Lo que Material pinta como contenedor o contorno usa el único relleno de la guía.
-    val fill = AlisioTokens.Fill.compositeOver(AlisioTokens.Surface)
+    val fill = surfaces.fill.compositeOver(surfaces.surface)
     return darkColorScheme(
         primary = accent,
-        onPrimary = AlisioTokens.Background,
-        background = AlisioTokens.Background,
+        onPrimary = AlisioTokens.OnAccent,
+        background = surfaces.background,
         onBackground = AlisioTokens.Text,
-        surface = AlisioTokens.Surface,
+        surface = surfaces.surface,
         onSurface = AlisioTokens.Text,
-        surfaceContainerLow = AlisioTokens.Surface,
+        surfaceContainerLow = surfaces.surface,
         surfaceContainer = fill,
-        inverseSurface = AlisioTokens.Surface,
+        inverseSurface = surfaces.surface,
         inverseOnSurface = AlisioTokens.Text,
         onSurfaceVariant = AlisioTokens.TextSecondary,
         outline = fill,
@@ -509,20 +582,19 @@ private val Pressed =
     )
 
 /**
- * El acento elegido: uno de [AlisioTokens.Accents] por su índice o, con [CUSTOM_ACCENT], el color
- * propio [custom]. Un índice fuera de rango, o el propio sin color guardado, es el de por defecto.
+ * El acento elegido: uno de [AlisioTokens.Accents] por su índice, con [CUSTOM_ACCENT] el color propio
+ * [custom] y con [WALLPAPER_ACCENT] el del fondo [wallpaper] (ya legible, `wallpaperAccent`). Lo que
+ * falta cae en el primero de la paleta ([chosenAccent]).
  */
-fun accentColor(index: Int, custom: Int?): Color = when {
-    index == CUSTOM_ACCENT && custom != null -> Color(custom)
-    else -> AlisioTokens.Accents.getOrElse(index) { AlisioTokens.Accents.first() }
-}
+fun accentColor(index: Int, custom: Int?, wallpaper: Int? = null): Color =
+    Color(chosenAccent(index, custom, wallpaper, AccentArgbs))
 
 /**
  * El tono de la noche elegido: uno de [AlisioTokens.Accents] por su índice o, con [CUSTOM_ACCENT], el
  * propio [custom], ya legible con el texto de los botones encima ([nightAccent]).
  */
 fun nightAccentColor(index: Int, custom: Int?): Color =
-    Color(nightAccent(index, custom, AccentArgbs, AlisioTokens.Background.toArgb()))
+    Color(nightAccent(index, custom, AccentArgbs, AlisioTokens.OnAccent.toArgb()))
 
 // Se llama en cada recomposición del Inicio y en cada paso del deslizador: la lista se crea una vez.
 private val AccentArgbs = AlisioTokens.Accents.map { it.toArgb() }
@@ -535,7 +607,7 @@ private val AccentArgbs = AlisioTokens.Accents.map { it.toArgb() }
 fun dayAccentColor(day: Color, night: Color, now: ZonedDateTime, latitude: Double?, longitude: Double?): Color {
     val sun = sunMinutes(now.toLocalDate(), now.zone, latitude, longitude)
     val light = daylight(now.hour * 60 + now.minute, sun)
-    return Color(dayAccent(day.toArgb(), night.toArgb(), light, AlisioTokens.Background.toArgb()))
+    return Color(dayAccent(day.toArgb(), night.toArgb(), light, AlisioTokens.OnAccent.toArgb()))
 }
 
 /**
@@ -546,6 +618,8 @@ fun dayAccentColor(day: Color, night: Color, now: ZonedDateTime, latitude: Doubl
  * @param font familias de toda la interfaz.
  * @param iconShape forma de los iconos de app y de lo que los acompaña ([LocalIconShape]).
  * @param iconScale tamaño de los iconos de app en el dock, Zonas y Trazo ([LocalIconScale]).
+ * @param surfaceTone tono de fondo, hojas y placas ([LocalSurfaces]).
+ * @param surfaceTint si esas superficies llevan un poco de [accent].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -555,8 +629,14 @@ fun AlisioTheme(
     font: FontChoice = FontChoice.PAIR,
     iconShape: IconShape = IconShape.ROUNDED,
     iconScale: IconScale = IconScale.NORMAL,
+    surfaceTone: SurfaceTone = SurfaceTone.GRAPHITE,
+    surfaceTint: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    // Con el acento de destino, no con el fundido: teñir en cada fotograma del fundido recompondría
+    // todo lo que pinta una superficie. El tinte es tan leve que el salto no se nota.
+    val tintAccent = accent.takeIf { surfaceTint }
+    val surfaces = remember(surfaceTone, tintAccent) { AlisioSurfaces.of(surfaceTone, tintAccent) }
     val shown by animateColorAsState(
         targetValue = accent,
         animationSpec = if (instantAccent) snap() else AlisioMotion.screen(),
@@ -568,12 +648,13 @@ fun AlisioTheme(
     MaterialTheme(
         // Con el destino, no con el color fundido: el esquema de Material es estático y cambiarlo en
         // cada fotograma recompondría toda la app. Las piezas de Alisio leen [LocalAccent].
-        colorScheme = remember(accent) { colorScheme(accent) },
+        colorScheme = remember(accent, surfaces) { colorScheme(accent, surfaces) },
         typography = remember(fonts) { typography(fonts) },
         shapes = AlisioShapes
     ) {
         CompositionLocalProvider(
             LocalAccent provides shown,
+            LocalSurfaces provides surfaces,
             LocalAlisioFonts provides fonts,
             LocalRippleConfiguration provides Pressed,
             LocalIconShape provides IconOutlineShape.of(iconShape),

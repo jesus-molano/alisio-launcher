@@ -87,6 +87,7 @@ import dev.jesusmolano.alisio.core.scene.activeScene
 import dev.jesusmolano.alisio.core.scene.carDockKeys
 import dev.jesusmolano.alisio.core.scene.headphonesSince
 import dev.jesusmolano.alisio.core.search.Usage
+import dev.jesusmolano.alisio.core.theme.MonoTint
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.core.zones.ZoneId as IslandId
 import dev.jesusmolano.alisio.data.ai.GeminiNano
@@ -1740,8 +1741,9 @@ class HomeViewModel(
         style: IconStyle,
         shape: IconShape,
         apps: List<AppEntry>,
-        fallback: PackFallback
-    ): List<Bitmap> = appsRepository.previewIcons(style, shape, apps, fallback)
+        fallback: PackFallback,
+        mono: MonoTint? = null
+    ): List<Bitmap> = appsRepository.previewIcons(style, shape, apps, fallback, mono)
 
     suspend fun uncoveredApps(style: IconStyle.Pack, apps: List<AppEntry>, limit: Int): List<AppEntry> =
         appsRepository.uncoveredApps(style, apps, limit)

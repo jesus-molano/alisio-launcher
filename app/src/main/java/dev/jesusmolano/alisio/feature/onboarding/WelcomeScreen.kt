@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.glance.GlanceItem
+import dev.jesusmolano.alisio.core.theme.WALLPAPER_ACCENT
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.settings.Prefs
@@ -57,13 +59,16 @@ import dev.jesusmolano.alisio.feature.settings.KNOWN_ASSISTANTS
 import dev.jesusmolano.alisio.feature.settings.PermissionRow
 import dev.jesusmolano.alisio.feature.settings.RequirementRow
 import dev.jesusmolano.alisio.feature.settings.SettingsAccess
+import dev.jesusmolano.alisio.feature.settings.accentColorOf
 import dev.jesusmolano.alisio.feature.settings.accentName
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.components.TonalButton
+import dev.jesusmolano.alisio.ui.components.rememberWallpaperAccent
 import dev.jesusmolano.alisio.ui.components.stableSystemBars
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.nightAccentColor
 import kotlinx.coroutines.launch
 
 /** Los pasos de la bienvenida, en orden: primero lo que se ve, luego lo que se hace y al final lo que se pide. */
@@ -224,7 +229,7 @@ private fun StepPage(
         Spacer(Modifier.height(16.dp))
         when (step) {
             WelcomeStep.STYLE -> {
-                AccentChoices(prefs, accent, settings)
+                AccentChoices(prefs, settings)
                 Spacer(Modifier.height(12.dp))
                 TonalButton(
                     stringResource(R.string.welcome_change_wallpaper),
@@ -324,7 +329,9 @@ private fun Recap(prefs: Prefs, apps: List<AppEntry>, onGoTo: (WelcomeStep) -> U
     ItemRow(
         title = AnnotatedString(stringResource(R.string.welcome_recap_accent)),
         leadingIcon = R.drawable.ic_palette,
-        subtitle = stringResource(if (prefs.dayAccent) R.string.settings_day_accent else accentName(prefs.accent)),
+        subtitle = stringResource(
+            if (prefs.dayAccent) R.string.settings_day_accent_summary else accentName(prefs.accent)
+        ),
         onClick = { onGoTo(WelcomeStep.STYLE) }
     )
     ItemRow(
@@ -376,29 +383,56 @@ private fun WelcomeStep.texts(isHome: Boolean): Pair<Int, Int> = when (this) {
 }
 
 /**
- * Los acentos, como círculos que se eligen tocando: el fondo cambia al momento. Con el color del día
- * o uno propio no hay ninguno marcado; elegir uno apaga el del día, que si no seguiría mandando.
+ * Los acentos, como círculos que se eligen tocando: el fondo cambia al momento. Primero el del fondo
+ * de pantalla (el de serie), luego los cuatro de la paleta y al final el color del día, pintado del
+ * tono de día al de la noche. Con uno propio no hay ninguno marcado; elegir un color fijo apaga el del
+ * día, que si no seguiría mandando, y el del día deja el acento como está: será su tono de día.
  */
 @Composable
-private fun AccentChoices(prefs: Prefs, current: Color, settings: AlisioSettings) {
-    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun AccentChoices(prefs: Prefs, settings: AlisioSettings) {
+    val wallpaper = rememberWallpaperAccent()
+    val day = accentColorOf(prefs)
+    val night = nightAccentColor(prefs.nightAccent, prefs.customNightAccent)
+    // Seis círculos de 48 dp: con 8 dp entre ellos la fila mide 328 dp y cabe en un teléfono estrecho.
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WelcomeAccent(
+            name = stringResource(R.string.accent_wallpaper),
+            chosen = !prefs.dayAccent && prefs.accent == WALLPAPER_ACCENT,
+            fill = SolidColor(wallpaper?.let(::Color) ?: AlisioTokens.Accents.first()),
+            onClick = { settings.chooseFixedAccent(WALLPAPER_ACCENT) }
+        )
         AlisioTokens.Accents.forEachIndexed { index, color ->
-            val chosen = !prefs.dayAccent && color == current
-            val name = stringResource(accentName(index))
-            Box(
-                Modifier
-                    .size(AlisioTokens.MinTouch)
-                    .clip(CircleShape)
-                    // Todo el círculo de 48 dp se toca, también el aro que rodea al color.
-                    .selectable(selected = chosen, role = Role.RadioButton) { settings.chooseFixedAccent(index) }
-                    .semantics { contentDescription = name }
-                    .then(if (chosen) Modifier.border(3.dp, AlisioTokens.Text, CircleShape) else Modifier)
-                    .padding(6.dp)
-                    .clip(CircleShape)
-                    .background(color)
+            WelcomeAccent(
+                name = stringResource(accentName(index)),
+                chosen = !prefs.dayAccent && prefs.accent == index,
+                fill = SolidColor(color),
+                onClick = { settings.chooseFixedAccent(index) }
             )
         }
+        WelcomeAccent(
+            name = stringResource(R.string.settings_day_accent_summary),
+            chosen = prefs.dayAccent,
+            fill = Brush.linearGradient(listOf(day, night)),
+            onClick = { settings.setDayAccent(true) }
+        )
     }
+}
+
+/** Un círculo de [AccentChoices]: 48 dp de toque, con un aro claro si es el elegido. */
+@Composable
+private fun WelcomeAccent(name: String, chosen: Boolean, fill: Brush, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(AlisioTokens.MinTouch)
+            .clip(CircleShape)
+            // Todo el círculo de 48 dp se toca, también el aro que rodea al color.
+            .selectable(selected = chosen, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = name }
+            .then(if (chosen) Modifier.border(3.dp, AlisioTokens.Text, CircleShape) else Modifier)
+            .padding(6.dp)
+            .clip(CircleShape)
+            .background(fill)
+    )
 }
 
 /**

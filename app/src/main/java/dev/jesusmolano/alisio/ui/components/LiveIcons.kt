@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,12 +54,14 @@ private val MinuteHandWidth = 1.75.dp
 private val RingWidth = 2.5.dp
 
 // Las agujas y la letra sobre la cara clara del icono: el fondo de la app, un poco aclarado el día.
-private val LightInk = AlisioTokens.Background
-private val LightSoftInk = AlisioTokens.Background.copy(alpha = 0.6f)
+private val LightInk = AlisioTokens.OnAccent
+private val LightSoftInk = AlisioTokens.OnAccent.copy(alpha = 0.6f)
 
 // El recorrido que queda por sonar, bajo el progreso: se ve sin competir con él.
 private val TrackAlpha = 0.28f
 
+@Composable
+@ReadOnlyComposable
 private fun faceColor(look: LiveLook): Color = if (look == LiveLook.LIGHT) AlisioTokens.Text else AlisioTokens.Plate
 
 private fun inkColor(look: LiveLook): Color = if (look == LiveLook.LIGHT) LightInk else AlisioTokens.Text

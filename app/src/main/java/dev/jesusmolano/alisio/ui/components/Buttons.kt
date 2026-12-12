@@ -86,18 +86,18 @@ fun PrimaryButton(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (icon != null) {
-                ButtonIcon(icon, AlisioTokens.Background)
+                ButtonIcon(icon, AlisioTokens.OnAccent)
                 Spacer(Modifier.width(AlisioTokens.InlineGap))
             }
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
-                color = AlisioTokens.Background,
+                color = AlisioTokens.OnAccent,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f, fill = false)
             )
         }
-        if (trailingIcon != null) ButtonIcon(trailingIcon, AlisioTokens.Background)
+        if (trailingIcon != null) ButtonIcon(trailingIcon, AlisioTokens.OnAccent)
     }
 }
 

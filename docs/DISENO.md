@@ -7,7 +7,7 @@ Los valores marcados «comprobar» se calcularon sin verlos en pantalla: hay que
 
 - **Un filo.** Todo empieza a 24 dp del borde: reloj, fecha, primer icono del dock, iconos de fila, etiquetas y títulos. El texto de toda fila empieza en un segundo filo, a 84 dp.
 - **Una placa.** Lo que flota sobre el fondo de pantalla usa un solo material: la placa, oscura, translúcida, sin borde y sin sombra. Sobre fondo opaco (barra, ajustes, hojas) no hay cajas: solo filas, espacio y letra.
-- **El acento responde.** El acento solo marca tres cosas: lo que hará Enter, lo elegido y la acción principal. Nunca decora.
+- **El acento responde.** El acento solo marca tres cosas: lo que hará Enter, lo elegido y la acción principal. Nunca decora, salvo lo que el dueño elige: el tinte de las superficies (§2.4) y el Monocromo «Con el acento» (§6.9).
 - **Todo crece desde el pulgar.** Campo abajo; encima, las salidas; encima, el mejor resultado; lo secundario, arriba.
 - **Se elige mirando.** Cada opción visual se elige tocando una vista previa dibujada con las piezas reales.
 
@@ -59,7 +59,7 @@ Todos viven en `ui/theme` (`AlisioTokens`, `AlisioTypography`, `AlisioMotion`). 
 | `IconLabelGap` | 6 dp | Del dibujo a su nombre, debajo: teselas de app, Zonas, Trazo y miniaturas de fondo |
 | `InlineGap` | 8 dp | Del icono al texto en la misma línea de un control (botón, chip, cabecera de tarjeta) y entre chips. Mide como `LabelGap`, pero es otro papel |
 
-Placas del Inicio (Ahora, Tu día, respuesta rápida y lo copiado): `PlateMinHeight` 68 dp, `PlatePadding` 12 dp con 4 dp al final (el botón ya trae 48 dp de toque), `PlateIconSize` 20 dp (la X), `ChipRowInset` 8 dp (fila de chips, a los lados y debajo). Con la densidad «Compacta» (opción del dueño en Aspecto → Transparencia, `Prefs.plateDensity`), la fila pasa a `RowMinHeight` 56 dp y `PlatePaddingCompact` (`ControlPadding` 8 dp arriba y abajo, mismos lados): una placa de título y motivo queda en unos 60 dp. Las dos medidas viajan en `HomePlate` (`LocalHomePlate`), que fija `MainActivity` y repite la miniatura con sus propias `Prefs`. La hora del Inicio baja `ClockTop` (40 dp) desde la barra de estado; el título de un evento bajo la hora se corta en `GlanceEventTitleMax` (140 dp).
+Placas del Inicio (Ahora, Tu día, respuesta rápida y lo copiado): `PlateMinHeight` 68 dp, `PlatePadding` 12 dp con 4 dp al final (el botón ya trae 48 dp de toque), `PlateIconSize` 20 dp (la X), `ChipRowInset` 8 dp (fila de chips, a los lados y debajo). Con la densidad «Compacta» (opción del dueño en Aspecto → Fondo de la barra y Ahora, `Prefs.plateDensity`), la fila pasa a `RowMinHeight` 56 dp y `PlatePaddingCompact` (`ControlPadding` 8 dp arriba y abajo, mismos lados): una placa de título y motivo queda en unos 60 dp. Las dos medidas viajan en `HomePlate` (`LocalHomePlate`), que fija `MainActivity` y repite la miniatura con sus propias `Prefs`. La hora del Inicio baja `ClockTop` (40 dp) desde la barra de estado; el título de un evento bajo la hora se corta en `GlanceEventTitleMax` (140 dp).
 
 Se borran los `ScreenMargin` locales (Inicio, barra, ajustes, pausa, aviso, Zonas).
 Toda altura de una pieza con texto es `heightIn(min = …)`, nunca `height(…)`.
@@ -82,7 +82,9 @@ Avatares en círculo. `Shapes.small` pasa a `RowShape`. No hay un quinto radio.
 
 ### 2.4 Color y superficies
 
-Colores base, sin cambio: `Background` `#0B0C0E`, `Surface` `#15171A`, `Text` `#F2F3F5`, `TextSecondary` `#9AA0A8`, `TextTertiary` `#8A9099` (solo texto de marcador de campo). Acentos: `#6FD6C6` Turquesa, `#8FB4FF` Azul, `#F2B872` Ámbar, `#C9A7FF` Lila.
+Colores base de serie (tono «Grafito»): `Background` `#0B0C0E`, `Surface` `#15171A`, `Text` `#F2F3F5`, `TextSecondary` `#9AA0A8`, `TextTertiary` `#8A9099` (solo texto de marcador de campo). Acentos: `#6FD6C6` Turquesa, `#8FB4FF` Azul, `#F2B872` Ámbar, `#C9A7FF` Lila.
+
+**Superficies** (decisión del dueño, Ajustes → Aspecto → Superficies, `Prefs.surfaceTone` y `Prefs.surfaceTint`): `Background`, `Surface`, `Fill`, `Plate`, `ZonesVeil` y `Scrim` no son constantes: salen de `AlisioSurfaces` (`LocalSurfaces`, que fija `AlisioTheme`) y solo se leen al componer. Tonos: «Grafito» (de serie, los colores de arriba) y «Negro» para el panel AMOLED: `Background` `#000000`, `Surface` `#0D0E10` y `Fill` `Text` α 0,08 (con 0,06 un campo casi no se separaba del negro). «Teñir con el acento» (apagado de serie) mezcla un 8 % del acento en `Surface` y un 4 % en el `Background` Grafito; el `Background` Negro sigue negro puro. Con cualquier tono y acento de la paleta, `TextSecondary` pasa de 4,5:1 sobre fondo y superficie y `Text` de 7:1 (`SurfacesTest`). El velo del Inicio (`wallpaperVeil`) sigue siempre en grafito: oscurece para leer, no es superficie. El tinte usa el acento de destino, no el del fundido.
 
 | Token | Valor | Uso |
 | --- | --- | --- |
@@ -90,16 +92,17 @@ Colores base, sin cambio: `Background` `#0B0C0E`, `Surface` `#15171A`, `Text` `#
 | `ZonesVeil` | `Background` α 0,70 uniforme | Zonas |
 | `Scrim` | `Background` α 0,86 | Trazo abierto |
 | `Plate` | `Surface` α 0,86 | Todo lo que flota sobre el fondo: píldora, Ahora, reproductor, islas, carpeta de pila, hueco vacío. La píldora, Ahora, En curso y el reproductor siguen la opacidad elegida (`homePlate`: 0,86, 0,62 o 0,40; con 0,62 y 0,40 su secundario pasa a `Text` α 0,8) |
-| `Background` opaco | `#0B0C0E` | Barra, ajustes, pausa, bienvenida, aviso |
-| `Surface` opaco | `#15171A` | Hojas inferiores y barra de deshacer |
-| `Fill` | `Text` α 0,06 | Único relleno dentro de fondo opaco, hoja o placa: campo, chip sin elegir, botón tonal, avatar sin foto, fondo de tesela, pista del interruptor apagado |
+| `Background` opaco | `#0B0C0E` (Negro: `#000000`) | Barra, ajustes, pausa, bienvenida, aviso |
+| `Surface` opaco | `#15171A` (Negro: `#0D0E10`) | Hojas inferiores y barra de deshacer |
+| `OnAccent` | `#0B0C0E` fijo | Texto e iconos sobre el acento y color con que se mide si un acento es legible; no cambia con el tono |
+| `Fill` | `Text` α 0,06 (Negro: 0,08) | Único relleno dentro de fondo opaco, hoja o placa: campo, chip sin elegir, botón tonal, avatar sin foto, fondo de tesela, pista del interruptor apagado |
 | `Handle` | `TextSecondary` α 0,4 | Asa de hoja: unos 2,1:1 sobre `Surface`. Con `Fill` quedaba a 1,15:1 y casi no se veía |
 | `AccentSoft` | `Accent` α 0,14 | Relleno del destino de Enter y del chip elegido |
 | `OnWallpaperShadow` | Negro α 0,45, desenfoque 10 dp, sin desplazamiento | Texto que va directo sobre el fondo |
 
 - Se borran `SurfaceElevated`, `CardBorder` y `ControlBorder`. En el `colorScheme`, `surfaceContainer`, `outline` y `outlineVariant` apuntan a `Fill` (resuelto sobre `Surface`).
 - Texto directo sobre el fondo: siempre `Text` opaco con `OnWallpaperShadow`. Se quitan las alfas 0,82, 0,9 y 0,72.
-- Texto sobre acento: `Background`.
+- Texto sobre acento: `OnAccent` (el grafito de siempre, también con el tono Negro: sobre negro el acento solo gana contraste).
 - No hay rojo. Lo destructivo va en `TextSecondary` y se puede deshacer.
 
 ### 2.5 Acento: usos permitidos
@@ -109,7 +112,7 @@ Colores base, sin cambio: `Background` `#0B0C0E`, `Surface` `#15171A`, `Text` `#
 3. **Acción principal:** relleno de `PrimaryButton` y texto de `TextAction`.
 4. **Señal viva:** cursor, letras coincidentes de la búsqueda, punto de no leído, marca de deslizar sobre un icono.
 
-Fuera de esos cuatro usos no hay acento: ni en iconos de fila, ni en etiquetas, ni en bordes de campo, ni en textos informativos, ni en brillos.
+Fuera de esos cuatro usos no hay acento: ni en iconos de fila, ni en etiquetas, ni en bordes de campo, ni en textos informativos, ni en brillos. Excepciones elegidas por el dueño, apagadas de serie: el tinte de las superficies (§2.4) y el Monocromo «Con el acento» de los iconos de app (§6.9, Iconos).
 
 **Excepción, elegida por el dueño (revisión E3): la marca de Gemini.** La estrella que abre una tarjeta de Gemini (`GeminiCard`) y la pieza de ofertas (`GeminiOffers`) va en acento, siempre con el componente `GeminiMark` (`ui/components/GeminiMark.kt`, 18 dp). En filas, chips y hojas la estrella es un icono más, en `Text` o `TextSecondary`.
 
@@ -267,7 +270,7 @@ Todo ejemplo de una opción de Ajustes tiene el mismo aspecto. Así no se confun
 - Caracteres como icono: «‹», «›», «✕», «+», «≡», «⋮», «•», flechas Unicode, emojis.
 - Etiquetas en mayúsculas, versalitas o con interletrado.
 - Acento como decoración. Degradados de color, brillos, desenfoque o vidrio. Excepciones (fase 7): la pista de `ColorSlider`, donde el degradado es lo que se elige, y la franja de 24 h del color del día, que es la vista previa de lo elegido. El anillo de progreso de la app que suena y el arco del temporizador en el dock son acento como señal viva (§2.5, uso 4).
-- Color tomado del fondo de pantalla (Material You) sin que se elija. Desde la fase 7 el editor del acento propone los colores del fondo, ya legibles; solo se usan si el dueño toca uno. Fondos animados. Iconos 3D.
+- Color tomado del fondo de pantalla sin pasar por `wallpaperAccent`. Decisión del dueño (revisión E5b): el acento de serie es «Del fondo», un solo color (el primero de los principales del fondo con croma ≥ 0,08, hecho legible con `legibleAccent`), nunca la paleta entera de Material You; con un fondo gris se usa Turquesa. Un acento que el dueño ya guardó se respeta. El editor del acento propio sigue proponiendo los colores del fondo. Fondos animados. Iconos 3D.
 - Filas «Sí/No» y cualquier estado escrito como texto al final de una fila.
 - Textos que explican lo que ya se ve.
 - Chips con desplazamiento horizontal para acciones.
@@ -439,6 +442,7 @@ Gestos asignables (decisión del dueño, diciembre de 2026): dos toques, desliza
 - **Excepción a §2.7 (decisión del dueño):** el fondo se mueve solo. Tres manchas de color (la primera, el acento) derivan despacio sobre `Background` (`WelcomeBackground.kt`, una vuelta cada 24 s), con un velo hacia `Scrim` en la mitad de abajo. Con «Quitar animaciones» se quedan quietas.
 - Las demostraciones son grabaciones reales del Inicio (`res/raw/welcome_*.mp4`), mudas y en bucle, con `CardShape` y un borde de `Text` α 0,16. Solo avanza la del paso que se ve, y se pausa fuera de la app; sin animaciones queda el primer fotograma.
 - El primer paso abre con «Hola,» y el último con «Todo listo.» o «Ya casi está.», con el estilo de la hora y un degradado del acento a otro color; encogen para caber en una línea.
+- El paso de estilo: seis círculos de 48 dp de toque, separados 8 dp: «Del fondo de pantalla» (el de serie, pintado con el color que sale del fondo), los cuatro de la paleta y «Cambia con el sol» (el color del día), con un degradado del tono de día al de la noche. El elegido lleva un aro de 3 dp en `Text`. Un color fijo apaga el del día; el del día lo enciende y deja el acento elegido como tono de día.
 - El paso de permisos: Notificaciones y Contactos son filas con «Permitir» o «Hecho» en el secundario. Calendario, Ubicación aproximada y Uso de apps son interruptores (`ItemRow` con `checked`) de su pieza de la línea bajo la hora (evento; tiempo y sol; tiempo de pantalla): encender la pieza pide después su permiso, y si falta, debajo sale la misma fila de aviso que en Inicio (`PermissionRow` o `RequirementRow`). Lo que se permite se ve al llegar al Inicio.
 - El último paso repasa lo elegido (color, asistente, inicial, música): cada fila vuelve a su paso. Si Alisio no es el inicio, el botón lo pide y `TextAction` «Ahora no» acaba sin pedirlo.
 - Acabar o saltar la bienvenida se guarda en `Prefs` y no viaja en la copia de ajustes. Se repite desde Ajustes → «Ver la bienvenida otra vez».
@@ -470,7 +474,7 @@ Gestos asignables (decisión del dueño, diciembre de 2026): dos toques, desliza
 
 | Fila | Vector | Resumen de ejemplo |
 | --- | --- | --- |
-| Aspecto | `ic_palette` | «Turquesa · Original · Fondos que rotan» (o «Color del día») |
+| Aspecto | `ic_palette` | «Turquesa · Original · Fondos que rotan» (o «Cambia con el sol»; con otro fondo de barra, «Fondo de la barra: Medio») |
 | Iconos | `ic_interests` | «A color · Iconos vivos · 2 iconos propios» |
 | Inicio | `ic_home` | «Ahora · 4 piezas · Notas · Reproductor» |
 | Dock | `ic_dock` | «6 huecos · Nombres · Puntos · Deslizar» o «Sin dock» |
@@ -484,22 +488,22 @@ Gestos asignables (decisión del dueño, diciembre de 2026): dos toques, desliza
 
 Si falta algún permiso que una opción encendida necesita, la fila Permisos va sola arriba del todo, sin título, y no se repite en «Alisio». «Falta N» cuenta solo esos (`blockingAccess`); un acceso opcional sin conceder (Bluetooth, brillo, no molestar) no es un aviso.
 
-**Iconos** (con vista previa): «Estilo» (A color, Monocromo, Del sistema y cada paquete; con un paquete elegido, debajo, «Apps fuera del paquete»), «Forma», «Iconos vivos» y, al final, «Iconos de apps». Los nombres bajo los iconos están en Dock y en Zonas.
+**Iconos** (con vista previa): «Estilo» (A color, Monocromo, Del sistema y cada paquete; con un paquete elegido, debajo, «Apps fuera del paquete»; con Monocromo, debajo, «Color del monocromo»: «Blanco», de serie, o «Con el acento», capa en el acento elegido sobre la superficie del icono mezclada con un 15 % de él, `Prefs.monoTint`), «Forma», «Iconos vivos» y, al final, «Icono de una app». Los nombres bajo los iconos están en Dock y en Zonas.
 
 **Dock** (con vista previa, anclada abajo): «Huecos» (las teselas de 0 a 8 y su `Note`), «Orden» (`Note`: el orden se cambia en el propio dock, arrastrando o con «Mover» en el Interior de app), «Nombres» (dos `PreviewChoice` con tres huecos reales, con nombre y sin él), «Puntos de no leído» (la fila que pide las notificaciones, el interruptor y la rejilla de apps del dock con su punto) y «Deslizar hacia arriba» (el interruptor y la rejilla de apps con su destino en la esquina). Con 0 huecos solo sale «Huecos», con una `Note` que dice que el resto sale al elegir alguno: sin dock en la miniatura no hay resultado que ver.
 
 **Gestos** (sin vista previa): «En el Inicio» (Dibujar la inicial con su muestra; la fila que pide el servicio de accesibilidad, solo si algún gesto bloquea o baja las notificaciones y falta; la nota «En una zona vacía del Inicio» y una fila por gesto asignable: Dos toques, Deslizar hacia abajo, Mantener pulsado y Pellizcar, cada una con el icono y el nombre de lo que hace ahora, o el icono y el nombre de la app elegida) e «Índice de letras» (Trazo). Tocar la fila de un gesto abre `AppPickerSheet` con las acciones de Alisio fijadas arriba (cada una con su icono) y debajo las apps no ocultas.
 
-**Aspecto** (con vista previa). Desde la fase 7: fondo de pantalla, velo, acento (con el propio), color del día, transparencia, tipografía y fondos que rotan; lo de iconos y nombres pasa a Iconos, Dock y Zonas. Siete grupos, en el orden en que se mira el Inicio y con lo avanzado al final: «Fondo» (fondo de pantalla y la sub-etiqueta Oscurecer con el velo), «Acento», «Color del día» (lo de dentro solo encendido, con la sub-etiqueta «Tono de la noche»), «Transparencia» (una `Note` con a qué afecta y la opacidad de las placas), «Tipografía», «Fondos que rotan» y «Pantalla» («Ocultar la barra de estado», con la ayuda en dos líneas). Con los fondos que rotan encendidos, «Fondo de pantalla» lo dice en su secundario.
+**Aspecto** (con vista previa). Desde la fase 7: fondo de pantalla con su velo, acento (con el propio), superficies, acento de noche, fondo de la barra y Ahora, tipografía, fondos que rotan y pantalla; lo de iconos y nombres pasa a Iconos, Dock y Zonas. Ocho grupos, en el orden en que se mira el Inicio y con lo avanzado al final: «Fondo» (fondo de pantalla y la sub-etiqueta Oscurecer con el velo), «Acento», «Superficies» (dos `PreviewChoice`, «Grafito» y «Negro», que pintan sobre el fondo de ese tono una fila con su `Fill` y el borde de una hoja con su asa; debajo, la fila con interruptor «Teñir con el acento»), «Acento de noche» (la fila «Cambiar con el sol» y lo de dentro solo encendido, con la sub-etiqueta «Tono de la noche»), «Fondo de la barra y Ahora» (una `Note` con a qué afecta y la opacidad de las placas: «Sólido», «Medio» y «Ligero»), «Tipografía», «Fondos que rotan» y «Pantalla» («Ocultar la barra de estado», con la ayuda en dos líneas). Con los fondos que rotan encendidos, «Fondo de pantalla» lo dice en su secundario.
 
-- «Transparencia»: bajo el velo y la píldora real, cada tesela lleva franjas verticales con los colores del fondo de pantalla (o los cuatro acentos sin ellos) alternadas con `TextSecondary`; sobre un fondo liso las tres opacidades no se distinguían.
-- «Color del día»: el tono de la noche igual al acento de día sale con `AlisioTokens.DISABLED_ALPHA`, sin toque y con «Turquesa, el mismo que el de día» para TalkBack. Bajo la franja de 24 h, las horas 0, 6, 12, 18 y 24 en `bodySmall` secundario (la primera y la última pegadas a los bordes) y la nota «Ahora: acento de día hasta las 18:12» (o tono de la noche, o «cambiando de tono» dentro de la hora y media del paso), antes de la de la salida y la puesta. Tras los cuatro tonos va un quinto círculo, «Propio» (`CustomSwatch`), que abre el mismo editor que el acento propio (`CustomAccentEditor`); mientras se arrastra, la franja y todo Alisio se pintan con el tono del dedo, ya legible.
+- «Fondo de la barra y Ahora»: bajo el velo y la píldora real, cada tesela lleva franjas verticales con los colores del fondo de pantalla (o los cuatro acentos sin ellos) alternadas con `TextSecondary`; sobre un fondo liso las tres opacidades no se distinguían.
+- «Acento de noche» (el color del día): el tono de la noche igual al acento de día sale con `AlisioTokens.DISABLED_ALPHA`, sin toque y con «Turquesa, el mismo que el de día» para TalkBack. Bajo la franja de 24 h, las horas 0, 6, 12, 18 y 24 en `bodySmall` secundario (la primera y la última pegadas a los bordes) y la nota «Ahora: acento de día hasta las 18:12» (o tono de la noche, o «cambiando de tono» dentro de la hora y media del paso), antes de la de la salida y la puesta. Tras los cuatro tonos va un quinto círculo, «Propio» (`CustomSwatch`), que abre el mismo editor que el acento propio (`CustomAccentEditor`); mientras se arrastra, la franja y todo Alisio se pintan con el tono del dedo, ya legible.
 - «Tipografía» e «Iconos»: la fila de teselas abre con la opción elegida a la vista. La hora de las teselas de tipografía va en el grosor elegido para la hora del Inicio (Light de serie); Inter y Space Grotesk llevan los tres pesos.
 - «Fondos que rotan» → «Carpeta»: sin `ic_open_in_new`, porque no sale de Alisio a otra app sino al selector de carpetas.
 
 - Fila `ic_wallpaper` «Fondo de pantalla», con `ic_open_in_new` al final: abre `Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER))`.
 - «Velo»: tres `PreviewChoice` de 96 × 120 dp. Cada una es una ventana al fondo real con su `WallpaperVeil` y «9:41» en `Numeral`. Nombres: Poco, Medio, Mucho.
-- «Acento»: cuatro círculos de 36 dp, separados 16 dp, en 48 dp de toque. El elegido lleva `ic_check` en `Background`; ninguno cambia de tamaño. `contentDescription` con el nombre del color.
+- «Acento»: tres `PreviewChoice` por fuente en un `ChoiceRow`, «Del fondo» (la de serie), «Paleta» y «Propio», cada una con un círculo de 36 dp del color que pinta esa fuente ahora (el propio sin color todavía, `CustomSwatch` con la paleta). Con «Del fondo», una `Note` con el código del color y que cambia con el fondo (o, con un fondo gris, que se usa Turquesa). Con «Paleta», debajo, sus cuatro círculos de 36 dp, separados 16 dp, en 48 dp de toque; el elegido lleva `ic_check` en `OnAccent` y ninguno cambia de tamaño; `contentDescription` con el nombre del color. Con «Propio», el editor. El acento del fondo escucha `addOnColorsChangedListener` solo con la pantalla a la vista (de `ON_START` a `ON_STOP`, `rememberWallpaperColors`) y relee al volver: sin sondeo, y los fondos que rotan lo cambian al ponerse. El cambio se funde como cualquier otro (§2.7); con el color del día es su tono de día.
 - «Iconos»: `PreviewChoice` en fila horizontal, una tesela por estilo (A color, Monocromo, Del sistema) y otra por paquete instalado. Cada una enseña las cuatro primeras apps del dock en ese estilo, en 2 × 2 a 40 dp. Los iconos se dibujan en `Dispatchers.IO` con una función de vista previa de `AppsRepository`, con caché en memoria. La lista de paquetes sale de `IconPackCatalog.installed()`, fuera del hilo principal. Si el paquete elegido se ha desinstalado, queda marcada «A color», que es lo que se ve, con la `Note` «El paquete de iconos ya no está; se usan los colores de cada app» (la preferencia se guarda por si vuelve). Sin ningún paquete instalado, debajo va la fila «Conseguir paquetes de iconos» (`ic_download`, marca `ic_open_in_new`), que busca «icon pack» en Play Store. Con un paquete elegido, bajo las teselas va la `SubLabel` «Apps fuera del paquete» con dos `PreviewChoice`: «Como el paquete» y «Iconos originales» (de serie). Cada una dibuja hasta cuatro apps que el paquete no trae; si las trae todas, no sale, y tampoco si el paquete no trae `iconback`, `iconmask` ni `iconupon` (`IconPack.hasFallbackLayers`), porque las dos teselas dibujarían lo mismo.
 - «Nombres» (en Dock): dos `PreviewChoice` (tres iconos reales del dock con nombre y sin nombre).
 - «Nombres en Zonas» (en Zonas): dos `PreviewChoice` (tres apps de fuera del dock con nombre y sin nombre).
@@ -519,7 +523,7 @@ Si falta algún permiso que una opción encendida necesita, la fila Permisos va 
 - Las opciones de Coche y Noche se ven con la escena encendida o con su tesela elegida (si no, la miniatura enseñaría algo que no se puede cambiar). «Bluetooth del coche» es una fila; «Dock del coche», «Horas», «Tono de la noche» y «Ocultar islas en Zonas» son sub-etiquetas (`SubLabel`).
 - Preámbulo sin título: `Note` con lo que hacen («Al volver al Inicio, se adapta…») y una `ChoiceRow` de `PreviewChoice` (Normal, Coche, Noche, Auriculares; la fila se desplaza si no caben) con el vector de cada escena: solo cambian lo que enseña la miniatura, no guardan nada. Encender una escena la enseña en la miniatura.
 - «Coche»: fila con interruptor (`ic_car`); «Bluetooth del coche» (`ic_bluetooth`) con el nombre elegido como secundario o «Permitir» sin el permiso; con la escena encendida y sin coche, la fila lleva `ic_info`, el aviso «No se activará hasta elegir el coche» y «Elegir», y la portada la resume como «Coche (falta elegirlo)». Encender la escena sin coche abre ya la hoja (o pide antes el permiso y la abre al concederlo). La hoja con los enlazados (`ItemRow` con `selected`); «Dock del coche»: `Note` y `AppGrid` con las apps elegidas (insignia de quitar, como en Pausa) y la tesela `ic_add`, que abre el `AppPicker` múltiple.
-- «Noche»: fila con interruptor (`ic_weather_clear_night`, la luna, el único icono de la noche); «Desde» (21, 22, 23 y 0 h) y «Hasta» (6, 7 y 8 h) como `Chip` de elección con el formato de hora elegido; «Tono de la noche» (`Note` y los círculos de `NightToneChooser`, los mismos de Color del día, también con este apagado); «Ocultar islas en Zonas» con un `Chip` por isla que se puede ocultar (Dev, pilas y propias). La tesela Noche pinta la miniatura en calma (iconos en grises; el acento de la miniatura es el de la actividad, `LocalAccent`, el que fija `AlisioTheme`; como la calma no se aplica dentro de los ajustes, ese acento no pasa al tono de la noche).
+- «Noche»: fila con interruptor (`ic_weather_clear_night`, la luna, el único icono de la noche); «Desde» (21, 22, 23 y 0 h) y «Hasta» (6, 7 y 8 h) como `Chip` de elección con el formato de hora elegido; «Tono de la noche» (`Note` y los círculos de `NightToneChooser`, los mismos de Acento de noche, también con este apagado); «Ocultar islas en Zonas» con un `Chip` por isla que se puede ocultar (Dev, pilas y propias). La tesela Noche pinta la miniatura en calma (iconos en grises; el acento de la miniatura es el de la actividad, `LocalAccent`, el que fija `AlisioTheme`; como la calma no se aplica dentro de los ajustes, ese acento no pasa al tono de la noche).
 - «Auriculares»: fila con interruptor (`ic_headphones`) y, sin el permiso de Bluetooth, una fila `ic_bluetooth` con «Permitir».
 - **Calma de noche.** Los iconos de app van en grises (`LocalCalm`, filtro de saturación 0 en `AppIcon`) en el Inicio, Zonas y la barra, nunca en los ajustes. El acento no pasa a gris: es el tono de la noche (`nightAccent`) con un 35 % de su saturación y pasado por `legibleAccent`, así el texto `Background` sobre él sigue en 4,5:1 (§2.5 y §8). Prioridad: borrador del editor > calma > color del día > acento elegido.
 
@@ -576,7 +580,7 @@ Si falta algún permiso que una opción encendida necesita, la fila Permisos va 
 ## 8. Fuera de esta guía
 
 - Elegir tipografía, icono por app e imagen para una pila: hecho en las fases 6 y 7 (ver `docs/PLAN.md` §11). El icono elegido y la imagen van recortados a la forma de iconos elegida (§2.3), sin caja alrededor.
-- Acento propio (fase 7): un quinto círculo junto a los cuatro de la paleta abre el editor bajo ellos. Texto sobre el acento: `Background`, con aviso por debajo de 4,5:1. El tono de noche propio usa el mismo editor sin aviso: su círculo y su muestra enseñan el color ya hecho legible, que es el que se aplica.
+- Acento propio (fase 7): la tesela «Propio» abre el editor bajo las teselas. Texto sobre el acento: `Background`, con aviso por debajo de 4,5:1. Bajo la muestra, un `PillTextField` para el código hex («Código hex: #4FD1C5» como texto de ayuda): el color se aplica solo con seis cifras válidas, y si hay seis que no son hex sale una `Note` bajo los deslizadores. Tras el aviso de contraste, «Recientes»: los últimos 6 colores propios (`Prefs.recentAccents`, compartidos con el tono de noche) en círculos de 36 dp en 48 dp de toque, como las propuestas del fondo. Un toque, un código o una propuesta entran en el acto; los deslizadores, al cerrar el editor. Los cuatro acentos de la paleta no crecen (decisión del dueño, revisión E5b). El tono de noche propio usa el mismo editor sin aviso: su círculo y su muestra enseñan el color ya hecho legible, que es el que se aplica.
 - `error += "UnusedResources"` en lint: lo decide el dueño.
 
 ## 9. Orden de aplicación
@@ -600,7 +604,7 @@ Lo que existe en el código tras el paso 1 (fundamentos). Antes de crear algo, s
 
 | Grupo | Nombres |
 | --- | --- |
-| Color | `Background`, `Surface`, `Text`, `TextSecondary`, `TextTertiary`, `Fill`, `Handle`, `Plate`, `ZonesVeil`, `Scrim`, `Accents`, `Accent`, `AccentSoft`, `DISABLED_ALPHA` (0,38), `PRESSED_SCALE` (0,94, el pulsado de un icono de app) |
+| Color | `Background`, `Surface` (con `Fill`, `Plate`, `ZonesVeil` y `Scrim`, del tono elegido: `AlisioSurfaces`, `LocalSurfaces`), `OnAccent`, `Text`, `TextSecondary`, `TextTertiary`, `Fill`, `Handle`, `Plate`, `ZonesVeil`, `Scrim`, `Accents`, `Accent`, `AccentSoft`, `DISABLED_ALPHA` (0,38), `PRESSED_SCALE` (0,94, el pulsado de un icono de app) |
 | Espaciado | `Edge` 24, `Outset` 12, `IconSlot` 44, `IconGap` 16, `RowMinHeight` 56, `GroupGap` 28, `LabelGap` 8, `SettingsGroupGap` 36, `SubGroupGap` 16, `TitleGap` 24, `SheetTitleGap` 20, `PlateGap` 12, `TightGap` 4, `IconLabelGap` 6, `InlineGap` 8, `MinTouch` 48, `ControlPadding` 8 (relleno pequeño de botones y de `PreviewChoice`), `PillPadding` 16 (a los lados de un botón secundario y de un chip), `InfoRow` 32 (renglones bajo la hora), `DockIconSize` 52, `GlanceIconSize` 18 (renglones en `bodyLarge`: notas), `GlancePieceIconSize` 16 (piezas de la línea, en `labelLarge`), `ClockTop` 40, `GlanceEventTitleMax` 140 |
 | Placas del Inicio | `PlateMinHeight` 68, `PlatePadding` (12, con 4 al final), `PlatePaddingCompact` (8 arriba y abajo), `PlateIconSize` 20, `ChipRowInset` 8 |
 | Radios | `PillShape`, `CardShape`, `RowShape`, `SheetShape` (esquinas superiores de hoja); los iconos, `LocalIconShape` |

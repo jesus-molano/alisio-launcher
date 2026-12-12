@@ -236,11 +236,17 @@
     <string name="settings_dim_light">Light</string>
     <string name="settings_dim_medium">Medium</string>
     <string name="settings_dim_strong">Strong</string>
-    <string name="settings_plate_opacity">Transparency</string>
+    <string name="settings_surfaces">Surfaces</string>
+    <string name="settings_surface_graphite">Graphite</string>
+    <string name="settings_surface_black">Black</string>
+    <string name="settings_surface_sheet">Sheet</string>
+    <string name="settings_surface_tint">Tint with the accent</string>
+    <string name="settings_surface_tint_hint">Sheets, settings, the bar and the plates take a touch of your accent.</string>
+    <string name="settings_plate_opacity">Bar and Now background</string>
     <string name="settings_plate_solid">Solid</string>
     <string name="settings_plate_medium">Medium</string>
-    <string name="settings_plate_low">See-through</string>
-    <string name="settings_plates_summary">Plates: %1$s</string>
+    <string name="settings_plate_low">Light</string>
+    <string name="settings_plates_summary">Bar background: %1$s</string>
     <string name="settings_font">Typeface</string>
     <string name="font_pair">Original</string>
     <string name="font_inter" translatable="false">Inter</string>
@@ -356,6 +362,9 @@
     <string name="settings_icons">Icons</string>
     <string name="icons_color">Color</string>
     <string name="icons_mono">Monochrome</string>
+    <string name="icons_mono_tint">Monochrome color</string>
+    <string name="icons_mono_light">White</string>
+    <string name="icons_mono_accent">Accent</string>
     <string name="icons_system">System</string>
     <string name="icons_pack_missing">The icon pack is no longer installed, so each app uses its own colors.</string>
     <string name="icons_pack_fallback">Apps not in the pack</string>
@@ -767,6 +776,16 @@
     <string name="accent_code">%1$s · contrast %2$.1f:1</string>
     <string name="accent_from_wallpaper">From your wallpaper</string>
     <string name="accent_proposal">Wallpaper color %1$s</string>
+    <string name="accent_source_wallpaper">Wallpaper</string>
+    <string name="accent_source_palette">Palette</string>
+    <string name="accent_source_custom">Custom</string>
+    <string name="accent_wallpaper">From your wallpaper</string>
+    <string name="accent_wallpaper_note">Follows your wallpaper: now %1$s. It changes when the wallpaper changes, also with rotating wallpapers.</string>
+    <string name="accent_wallpaper_gray">Your wallpaper has no clear colour, so Alisio uses %1$s until it does.</string>
+    <string name="accent_hex_hint">Hex code: %1$s</string>
+    <string name="accent_hex_invalid">Type six hex digits, like #FF7A59.</string>
+    <string name="accent_recents">Recent</string>
+    <string name="accent_recent">Recent color %1$s</string>
     <string name="appmenu_look">Customize</string>
     <string name="icon_title">Icon</string>
     <string name="icon_source_original">Its own icon</string>
@@ -791,7 +810,7 @@
     <string name="undo_hidden">%1$s hidden</string>
     <string name="undo_shown">%1$s shown again</string>
     <string name="undo_stack_image">Stack image changed</string>
-    <string name="settings_app_icons">App icons</string>
+    <string name="settings_app_icons">Icon for one app</string>
     <string name="settings_app_icon_pick">Change an app\'s icon</string>
     <string name="settings_hidden_apps">Hidden apps</string>
     <string name="settings_hidden_show">Show</string>
@@ -1054,7 +1073,9 @@
     <string name="settings_live_icons_off">As they are</string>
 
     <!-- Color del día -->
-    <string name="settings_day_accent">Colour of the day</string>
+    <string name="settings_night_accent_group">Night accent</string>
+    <string name="settings_day_accent">Change with the sun</string>
+    <string name="settings_day_accent_summary">Changes with the sun</string>
     <string name="settings_day_accent_hint">The accent shifts with the sun to the night tone and back</string>
     <string name="settings_day_accent_night">Night tone</string>
     <string name="settings_day_accent_sun">Sunrise %1$s · sunset %2$s</string>
@@ -1233,7 +1254,7 @@
     <string name="settings_summary_scenes_none">Off</string>
     <string name="scene_why_night">From %1$s to %2$s: icons in grey, a softer accent and the chosen islands hidden in Zones.</string>
     <string name="settings_scene_night_hint">Grey icons, softer accent and fewer islands</string>
-    <string name="settings_scene_night_tone">Night tone: the scene softens it. It is the same as in Colour of the day.</string>
+    <string name="settings_scene_night_tone">Night tone: the scene softens it. It is the same as in Night accent.</string>
     <string name="settings_night_from">From</string>
     <string name="settings_night_until">Until</string>
     <string name="settings_night_hidden">Hide islands in Zones</string>

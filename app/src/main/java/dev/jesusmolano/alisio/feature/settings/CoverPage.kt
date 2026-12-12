@@ -38,6 +38,7 @@ import dev.jesusmolano.alisio.core.settings.geminiSummary
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
+import dev.jesusmolano.alisio.core.theme.WALLPAPER_ACCENT
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.apps.IconPackInfo
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
@@ -52,8 +53,11 @@ private val AccentNames =
 
 /** El nombre de un acento, para decirlo en voz alta y para el resumen de Aspecto. */
 @StringRes
-internal fun accentName(index: Int): Int =
-    if (index == CUSTOM_ACCENT) R.string.accent_custom else AccentNames.getOrElse(index) { AccentNames.first() }
+internal fun accentName(index: Int): Int = when (index) {
+    CUSTOM_ACCENT -> R.string.accent_custom
+    WALLPAPER_ACCENT -> R.string.accent_wallpaper
+    else -> AccentNames.getOrElse(index) { AccentNames.first() }
+}
 
 @StringRes
 internal fun FontChoice.label(): Int = when (this) {
@@ -213,7 +217,7 @@ private fun summary(
 
         SettingsDestination.LOOK ->
             listOfNotNull(
-                stringResource(if (prefs.dayAccent) R.string.settings_day_accent else accentName(prefs.accent)),
+                stringResource(if (prefs.dayAccent) R.string.settings_day_accent_summary else accentName(prefs.accent)),
                 stringResource(prefs.font.label()),
                 // Las placas solo se nombran si no son las de serie.
                 when (prefs.plateOpacity) {

@@ -580,7 +580,7 @@ private fun Modifier.islandSurface(
     val blocked = drag != null && zone != drag.from && !drag.accepts(zone)
     return this
         .alpha(if (blocked) AlisioTokens.DISABLED_ALPHA else 1f)
-        .islandPlate(shape)
+        .islandPlate(shape, AlisioTokens.Plate)
         .ring(hovered)
 }
 
@@ -591,8 +591,7 @@ private fun Modifier.islandSurface(
  * @param fill el relleno: [AlisioTokens.Plate] sobre el fondo de pantalla; dentro de una hoja, que ya
  *   es opaca, [AlisioTokens.Fill] (docs/DISENO.md §2.4).
  */
-internal fun Modifier.islandPlate(shape: Shape = IslandShape, fill: Color = AlisioTokens.Plate): Modifier =
-    background(fill, shape)
+internal fun Modifier.islandPlate(shape: Shape, fill: Color): Modifier = background(fill, shape)
 
 /** Una isla que no es Resto: su nombre y sus apps en tantas columnas como ocupa de ancho. */
 @Composable

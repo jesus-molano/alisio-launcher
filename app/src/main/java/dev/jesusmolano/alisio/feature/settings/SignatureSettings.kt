@@ -104,10 +104,10 @@ import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.components.formatHourMark
 import dev.jesusmolano.alisio.ui.components.formatShortTime
 import dev.jesusmolano.alisio.ui.components.liveLookFor
+import dev.jesusmolano.alisio.ui.components.rememberAccentColor
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-import dev.jesusmolano.alisio.ui.theme.accentColor
 import dev.jesusmolano.alisio.ui.theme.nightAccentColor
 import java.time.LocalDate
 import java.time.LocalTime
@@ -429,6 +429,8 @@ internal fun NightToneChooser(context: SettingsContext, day: Color, night: Color
             onPreview = { context.settings.nightDraft.value = it },
             onCommit = context.settings::setCustomNightAccent,
             onClose = { context.settings.nightDraft.value = null },
+            recents = prefs.recentAccents,
+            onRemember = context.settings::rememberAccent,
             autoLegible = true
         )
     }
@@ -468,7 +470,7 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
         ?: nightAccentColor(prefs.nightAccent, customNight)
     val strip =
         remember(day, night, sun) {
-            dayStrip(day.toArgb(), night.toArgb(), sun, AlisioTokens.Background.toArgb(), step = STRIP_STEP_MINUTES)
+            dayStrip(day.toArgb(), night.toArgb(), sun, AlisioTokens.OnAccent.toArgb(), step = STRIP_STEP_MINUTES)
         }
     SubLabel(stringResource(R.string.settings_day_accent_night))
     NightToneChooser(context, day, night)
@@ -487,7 +489,7 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
         }
         val x = size.width * minute / DAY_MINUTES
         drawRect(
-            AlisioTokens.Background,
+            AlisioTokens.OnAccent,
             topLeft = Offset(x - StripMarkWidth.toPx() / 2, 0f),
             size = Size(StripMarkWidth.toPx(), size.height)
         )
@@ -544,8 +546,9 @@ private fun StripHourMarks(prefs: Prefs) {
     }
 }
 
-/** El acento elegido en la paleta o el propio, sin el color del día: es el tono de día. */
-internal fun accentColorOf(prefs: Prefs): Color = accentColor(prefs.accent, prefs.customAccent)
+/** El acento elegido (del fondo, de la paleta o el propio), sin el color del día: es el tono de día. */
+@Composable
+internal fun accentColorOf(prefs: Prefs): Color = rememberAccentColor(prefs.accent, prefs.customAccent)
 
 /**
  * Fondos que rotan: la carpeta (elegirla enciende el cambio diario), el interruptor y la vista

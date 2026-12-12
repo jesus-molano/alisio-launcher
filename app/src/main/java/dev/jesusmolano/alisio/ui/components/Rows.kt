@@ -325,7 +325,7 @@ private fun TrailingMark(@DrawableRes icon: Int) {
 @Composable
 private fun switchColors() = SwitchDefaults.colors(
     checkedTrackColor = AlisioTokens.Accent,
-    checkedThumbColor = AlisioTokens.Background,
+    checkedThumbColor = AlisioTokens.OnAccent,
     uncheckedTrackColor = AlisioTokens.Fill,
     uncheckedThumbColor = AlisioTokens.TextSecondary,
     uncheckedBorderColor = Color.Transparent
