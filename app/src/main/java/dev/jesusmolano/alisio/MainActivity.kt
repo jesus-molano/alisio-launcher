@@ -646,6 +646,7 @@ class MainActivity : ComponentActivity() {
                                         access = access,
                                         wallpaper = wallpaperActions,
                                         contacts = contacts,
+                                        gemini = container.gemini,
                                         onWallpaper = ::openWallpaperPicker,
                                         onPreviewPause = { container.launchPause.preview(it, prefs.pauseSeconds) },
                                         backup = backupActions

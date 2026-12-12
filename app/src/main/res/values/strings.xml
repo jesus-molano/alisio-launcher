@@ -403,7 +403,7 @@
     <string name="accessibility_notice_does_notifications">Pulls down the notifications when you swipe down on the home screen</string>
     <string name="accessibility_notice_does_not_label">What it doesn\'t do</string>
     <string name="accessibility_notice_does_not">It doesn\'t read the screen or what you type, or tap anything for you. It sends nothing anywhere.</string>
-    <string name="accessibility_notice_why">It doesn\'t watch other apps: it asks Android for no events and no window content, so it has nothing to send. Alisio only uses the internet for the weather and currency exchange, each behind its own switch. Android only lets an accessibility service lock the screen or open the notifications. Without it those two gestures do nothing, and the rest of Alisio works the same. Some apps, such as banking apps, check for active accessibility services and may warn you.</string>
+    <string name="accessibility_notice_why">It doesn\'t watch other apps: it asks Android for no events and no window content, so it has nothing to send. Alisio only uses the internet for the weather, currency exchange, nearby places and Gemini answers, each behind its own switch. Android only lets an accessibility service lock the screen or open the notifications. Without it those two gestures do nothing, and the rest of Alisio works the same. Some apps, such as banking apps, check for active accessibility services and may warn you.</string>
     <string name="accessibility_notice_how">On the next screen, find Alisio (on Samsung, under Installed apps) and turn it on. Android shows its own generic warning about full control: it is the same for every service. You can turn it off there at any time.</string>
     <string name="accessibility_notice_continue">Open accessibility settings</string>
     <string name="accessibility_notice_dismiss">Not now</string>
@@ -781,7 +781,7 @@
     <string name="welcome_music_body">When something plays, the player shows up at the bottom with its artwork. Pick your music app and you can start it from the home screen without opening it.</string>
     <string name="welcome_music_none">We couldn\'t find a music app. You can pick one later in Settings.</string>
     <string name="welcome_access_title">You decide what Alisio sees</string>
-    <string name="welcome_access_body">Each permission turns on something specific, and you can grant it now or later in Settings. What Alisio reads stays on your phone. Only two things use the internet, each with its own switch: the weather, with your approximate location, and currency exchange in the bar.</string>
+    <string name="welcome_access_body">Each permission turns on something specific, and you can grant it now or later in Settings. What Alisio reads stays on your phone. Only a few things use the internet, each with its own switch: the weather, with your approximate location; currency exchange and Gemini answers in the bar; and nearby places in Now.</string>
     <string name="welcome_access_notifications">Notifications</string>
     <string name="welcome_access_notifications_why">The player, what\'s ongoing and the dots on apps</string>
     <string name="welcome_access_contacts">Contacts</string>
@@ -895,4 +895,39 @@
     <string name="settings_now_call_back_hint">Reads the call log when you open Alisio and suggests calling back a contact you missed in the last 2 hours. It never leaves the phone.</string>
     <string name="settings_now_call_back_permission">Needs access to the call log.</string>
     <string name="settings_preview_caller">Laura</string>
+
+    <!-- Gemini en la barra (fase 7, G1–G2). -->
+    <string name="gemini_name" translatable="false">Gemini</string>
+    <string name="search_gemini_ask">Answer here with Gemini</string>
+    <string name="search_gemini_ask_sub">Sends what you typed to Gemini</string>
+    <string name="search_gemini_thinking">Gemini is thinking…</string>
+    <string name="search_gemini_failed">Gemini didn\'t answer</string>
+    <string name="search_gemini_offline">No connection</string>
+    <string name="search_gemini_no_key">Add your Gemini key in Settings</string>
+    <string name="search_gemini_retry">Retry</string>
+    <string name="search_gemini_copy">Copy</string>
+    <string name="search_gemini_continue">Continue in %1$s</string>
+    <string name="search_gemini_sources">Sources: %1$s</string>
+    <string name="search_gemini_summarize">Summarize with Gemini</string>
+    <string name="search_gemini_summary_of">Summary of what you copied</string>
+    <string name="settings_section_gemini">Gemini</string>
+    <string name="settings_gemini">Gemini answers</string>
+    <string name="settings_gemini_hint">When you tap “Answer here”, what you typed goes to Google with your key. Never with Enter.</string>
+    <string name="settings_gemini_key">API key</string>
+    <string name="settings_gemini_key_missing">Create one in Google AI Studio. With AI Ultra, your monthly Google Cloud credits can pay for it.</string>
+    <string name="settings_gemini_key_set">Saved · ends in %1$s</string>
+    <string name="settings_gemini_key_add">Add</string>
+    <string name="settings_gemini_key_title">Gemini API key</string>
+    <string name="settings_gemini_key_field">Paste the key here</string>
+    <string name="settings_gemini_key_save">Save</string>
+    <string name="settings_gemini_key_remove">Remove the key</string>
+    <string name="settings_gemini_key_studio">Get a key in AI Studio</string>
+    <string name="settings_gemini_key_note">It stays on this phone and isn\'t included in Alisio\'s backup.</string>
+    <string name="settings_gemini_model">Model</string>
+    <string name="settings_gemini_flash">Fast</string>
+    <string name="settings_gemini_pro">Smarter</string>
+    <string name="settings_gemini_search">Search Google</string>
+    <string name="settings_gemini_search_hint">For what\'s happening today: scores, opening hours, news. A little slower.</string>
+    <string name="settings_gemini_preview_question">how tall is the eiffel tower</string>
+    <string name="settings_gemini_preview_answer">330 m to the tip of its antenna. It was built for the 1889 World\'s Fair.</string>
 </resources>

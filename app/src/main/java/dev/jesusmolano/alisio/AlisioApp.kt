@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import androidx.room.Room
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.data.accessibility.GlobalActions
+import dev.jesusmolano.alisio.data.ai.GeminiService
 import dev.jesusmolano.alisio.data.apps.AppCustomRepository
 import dev.jesusmolano.alisio.data.apps.AppsRepository
 import dev.jesusmolano.alisio.data.apps.CustomImages
@@ -153,6 +154,7 @@ class AppContainer(context: Context) {
     val notes = NotesRepository(database.homeNotes(), clock, appScope)
     val phoneControls = PhoneControls(context)
     val currencyRates = CurrencyRatesSource(context, clock, appScope)
+    val gemini = GeminiService(context, clock, appScope)
     val wallpaperRotation = WallpaperRotation(context)
 
     init {

@@ -2,7 +2,7 @@
 
 Launcher Android personal para un Galaxy S26 Ultra. **Lee `docs/PLAN.md` antes de tocar nada**: es la fuente de verdad (alcance por fases, arquitectura, diseño y reglas de §10). Lo que se descubra al implementar va a su §11.
 
-Estado: fases 0 a 6 implementadas (la 6 es el rediseño de `docs/DISENO.md`); en curso la fase 7, con su alcance y sus entregas (N1–N2, E1–E13c, E14a–c) en §8 del plan. Ya hechos en ella: Trazo nuevo, personalización e ideas de `docs/IDEAS.md`; quedan el buscador, más personalización, las escenas y las mejoras de *Ahora*.
+Estado: fases 0 a 6 implementadas (la 6 es el rediseño de `docs/DISENO.md`); en curso la fase 7, con su alcance y sus entregas (N1–N2, E1–E13c, E14a–c, G1–G4) en §8 del plan. Ya hechos en ella: Trazo nuevo, personalización, ideas de `docs/IDEAS.md` y Gemini en la barra (G1–G2); quedan el buscador, más personalización, las escenas, las mejoras de *Ahora* y G3–G4.
 
 ## Requisitos
 

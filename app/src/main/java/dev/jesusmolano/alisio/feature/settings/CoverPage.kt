@@ -31,6 +31,7 @@ import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
 import dev.jesusmolano.alisio.data.apps.installedIconPacks
 import dev.jesusmolano.alisio.feature.home.openNoteLink
+import dev.jesusmolano.alisio.feature.search.GEMINI_PACKAGE
 import dev.jesusmolano.alisio.feature.search.appLabel
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
@@ -280,10 +281,16 @@ private fun summary(page: SettingsDestination, context: SettingsContext, zones: 
             val assistant = remember(prefs.assistantPackage, context.apps) { android.appLabel(prefs.assistantPackage) }
             listOfNotNull(
                 assistant,
+                stringResource(R.string.gemini_name).takeIf {
+                    prefs.geminiAnswers &&
+                        prefs.assistantPackage != GEMINI_PACKAGE
+                },
                 stringResource(R.string.settings_clipboard).takeIf { prefs.clipboardActions },
                 stringResource(R.string.settings_section_people).takeIf { context.access.contacts },
                 stringResource(R.string.settings_section_commands).takeIf { prefs.phoneCommands }
-            ).ifEmpty { listOf(stringResource(R.string.settings_web_search)) }.joinToString(separator)
+            ).take(SUMMARY_ITEMS).ifEmpty {
+                listOf(stringResource(R.string.settings_web_search))
+            }.joinToString(separator)
         }
 
         SettingsDestination.SCENES ->

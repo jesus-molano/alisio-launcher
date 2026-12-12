@@ -13,6 +13,7 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.agenda.agendaTakesEnter
 import dev.jesusmolano.alisio.core.agenda.parseAgenda
+import dev.jesusmolano.alisio.core.ai.GeminiModel
 import dev.jesusmolano.alisio.core.calc.Calculation
 import dev.jesusmolano.alisio.core.calc.CurrencyQuery
 import dev.jesusmolano.alisio.core.calc.DatedRates
@@ -55,6 +56,9 @@ import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.core.time.daysUntil
 import dev.jesusmolano.alisio.core.time.timeIn
+import dev.jesusmolano.alisio.data.ai.GeminiReply
+import dev.jesusmolano.alisio.data.ai.GeminiRequest
+import dev.jesusmolano.alisio.data.ai.GeminiService
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.AppsRepository
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
@@ -255,6 +259,7 @@ class SearchViewModel(
     private val phone: PhoneControls,
     private val music: MusicStarter,
     private val currencyRates: CurrencyRatesSource,
+    private val gemini: GeminiService,
     appLock: AppLock,
     private val text: (Int) -> String,
     private val playsFromSearch: (packageName: String) -> Boolean,
@@ -263,6 +268,19 @@ class SearchViewModel(
 ) : ViewModel() {
     /** Los tipos de cambio guardados; la pantalla los pasa a [search] y vuelve a buscar si cambian. */
     val rates: StateFlow<DatedRates?> = currencyRates.rates
+
+    /** La respuesta de Gemini a la vista; la pantalla solo la pinta si es de lo que hay escrito o copiado. */
+    val geminiReply: StateFlow<GeminiReply?> = gemini.reply
+
+    /** Si hay clave de Gemini guardada: sin ella la barra no ofrece preguntarle. */
+    val geminiKey: StateFlow<String?> = gemini.key
+
+    /** Pregunta a Gemini. Solo la llama un toque del dueño; el interruptor lo mira la pantalla. */
+    fun askGemini(request: GeminiRequest, model: GeminiModel, search: Boolean, language: String) =
+        gemini.ask(request, model, search, language)
+
+    /** Al cerrar la barra: la próxima vez se abre sin la respuesta de antes. */
+    fun clearGemini() = gemini.clear()
 
     private val usage = MutableStateFlow(Usage.NONE)
 
@@ -774,7 +792,9 @@ class SearchViewModel(
                         "natural language", "alarma con nombre", "alarm label", "respuestas rápidas",
                         "quick answers", "unidades", "units", "divisas", "currency", "cambio de moneda",
                         // Sin nombres de apps ni «canción»: esta página saldría al buscar Spotify.
-                        "exchange rate", "poner música", "play music", "buscar música", "music search"
+                        "exchange rate", "poner música", "play music", "buscar música", "music search",
+                        "gemini", "inteligencia artificial", "artificial intelligence", "clave de la api", "api key",
+                        "resumir", "summarize", "responder aquí", "answer here"
                     )
                 ),
                 AlisioPage(
@@ -836,6 +856,7 @@ class SearchViewModel(
                     container.phoneControls,
                     container.music,
                     container.currencyRates,
+                    container.gemini,
                     container.appLock,
                     // El contexto de la aplicación: sus recursos siguen el idioma actual del sistema.
                     context::getString,

@@ -33,6 +33,7 @@ import dev.jesusmolano.alisio.core.search.FallbackTarget
 import dev.jesusmolano.alisio.core.search.SearchOutputs
 import dev.jesusmolano.alisio.core.search.SearchRecents
 import dev.jesusmolano.alisio.core.search.visibleOutputs
+import dev.jesusmolano.alisio.data.ai.GeminiService
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
@@ -71,9 +72,15 @@ internal val KNOWN_ASSISTANTS =
  *
  * @param contacts la agenda: de ella sale la foto real de la tesela «Foto».
  * @param home las personas de la agenda y sus fotos, para las caras de la barra.
+ * @param gemini dónde se guarda la clave de Gemini.
  */
 @Composable
-internal fun SearchPage(context: SettingsContext, contacts: ContactsRepository, home: HomeViewModel) {
+internal fun SearchPage(
+    context: SettingsContext,
+    contacts: ContactsRepository,
+    home: HomeViewModel,
+    gemini: GeminiService
+) {
     val android = LocalContext.current
     val prefs = context.prefs
     val settings = context.settings
@@ -180,9 +187,13 @@ internal fun SearchPage(context: SettingsContext, contacts: ContactsRepository, 
         MusicSearchOption(context)
     }
 
-    // Al final: Cambio de divisas, dentro de las respuestas, es lo único de la barra que usa la red.
     SettingsGroup(stringResource(R.string.settings_section_answers)) {
         InlineAnswersOption(context)
+    }
+
+    // Al final, como el cambio de divisas: usa la red y la clave del dueño.
+    SettingsGroup(stringResource(R.string.settings_section_gemini)) {
+        GeminiOption(context, gemini)
     }
 
     when (picking) {

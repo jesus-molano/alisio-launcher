@@ -44,12 +44,13 @@ Hábitos que hay que respetar: una interfaz limpia y abrir apps «dentro de otra
 
 **Opcional:** doble toque para bloquear y deslizar ↓ para notificaciones (necesitan el servicio de accesibilidad), pausa antes de abrir X y YouTube, y una página «Hoy».
 
-**Descartado:** perfiles que cambian el inicio entero, dock que se reordena solo, mapa o zoom como pantalla principal, inicio como línea de tiempo, resumen propio de notificaciones, widgets de Android, IA propia o en la nube, iconos que pierden color con el uso, limpieza de apps, S Pen y AppFunctions (su permiso está reservado a apps del sistema).
+**Descartado:** perfiles que cambian el inicio entero, dock que se reordena solo, mapa o zoom como pantalla principal, inicio como línea de tiempo, resumen propio de notificaciones, widgets de Android, iconos que pierden color con el uso, limpieza de apps, S Pen y AppFunctions (su permiso está reservado a apps del sistema).
 
 **Cambios de la fase 7 (decisiones del dueño, 8 de diciembre de 2026):**
 
 - **Escenas (Coche, Noche y Auriculares).** Son una excepción consciente a «Nada cambia de sitio solo» (§1) y a «dock que se reordena solo». Con una escena activa, el Inicio cambia el dock, las zonas visibles, la calma o el orden del pie sin que el dueño toque nada. Se aceptan con tres condiciones: las tres vienen **apagadas** y cada una tiene su interruptor; el cambio solo se aplica al calcular el Inicio (al abrirlo o al pulsar «inicio»), nunca bajo el dedo; y mientras una escena manda, una pieza visible dice cuál es y por qué, con «Salir hasta la próxima vez». No son perfiles: no cambian el Inicio entero ni la configuración guardada.
 - **Conversión de divisas.** Sale de lo descartado: la nueva política de §7 permite la red detrás de un interruptor. Entra en E7 (§8, fase 7).
+- **IA en Alisio (12 de diciembre de 2026).** Sale de lo descartado «IA propia o en la nube». El dueño tiene Google AI Ultra y quiere aprovecharlo: Alisio puede preguntar a Gemini (la API, con la clave del dueño) y, más adelante, usar Gemini Nano en el teléfono. Con las reglas de siempre: detrás de su interruptor, apagado de serie; lo escrito solo sale hacia la nube con un toque, nunca con Enter ni al escribir; nada en segundo plano. Entregas G1–G4 (§8, fase 7).
 
 ## 4. Stack y estructura
 
@@ -247,7 +248,7 @@ Los textos de la interfaz siguen el idioma del sistema: inglés por defecto (`va
 | `BLUETOOTH_CONNECT` | 3 | Saber qué audio está conectado y elegir el coche (E13a); la copia de la configuración lleva la dirección Bluetooth del coche y su nombre | No |
 | `SET_ALARM` | 5 | Comandos de alarma | Se concede al instalar |
 | Accesibilidad | 5 | Bloquear y bajar notificaciones | No |
-| `INTERNET` | 7 | El tiempo junto a la hora, desde E7 el cambio de divisas y «Sitios cercanos» de Ahora (Overpass de OpenStreetMap: el centro de una celda de ~300 m y el tipo de sitio, como mucho cada 30 min) | Se concede al instalar |
+| `INTERNET` | 7 | El tiempo junto a la hora, desde E7 el cambio de divisas, «Sitios cercanos» de Ahora (Overpass de OpenStreetMap: el centro de una celda de ~300 m y el tipo de sitio, como mucho cada 30 min) y desde G1 las respuestas de Gemini (lo escrito o lo copiado y la clave del dueño, solo al tocar «Responder aquí» o «Resumir») | Se concede al instalar |
 | `READ_CALENDAR` | 7 | El próximo evento junto a la hora | Solo con esa pieza |
 | `ACCESS_COARSE_LOCATION` | 7 | El tiempo y el sol sin una ciudad fijada | No; sin él, una ciudad escrita a mano |
 | `ACCESS_FINE_LOCATION` | 7 | «Sueles abrirla aquí» en Ahora (la celda de ~300 m de cada apertura, que nunca sale del teléfono) y la distancia de «Sitios cercanos», que se mide en el teléfono | No; se pide junto a la aproximada al encender la regla y el sistema deja elegir. Con la aproximada la regla funciona peor (Android la mueve a una rejilla de unos 2 km) |
@@ -361,6 +362,10 @@ Entregas, en este orden:
 - [ ] **E14b · Sitios cercanos.** «Comer cerca» o «Gasolinera cerca» con OpenStreetMap (Overpass), detrás de su interruptor.
 - [ ] **E14c · Devolver llamadas.** «Devolver la llamada a …» desde el registro de llamadas, con su interruptor y `READ_CALL_LOG`.
   El alcance de E14a–c se escribió al implementarlas (§11) y falta el visto bueno del dueño.
+- [ ] **G1 · Gemini responde en la barra.** «Responder aquí con Gemini» (`offersGemini`, `core/ai`): sin resultados, o si lo escrito parece una pregunta. Un toque manda lo escrito a la API de Gemini (`generateContent`, alias `gemini-flash-latest` o `gemini-pro-latest`, con búsqueda en Google si el dueño quiere) y la respuesta sale dentro de la barra con sus fuentes, «Copiar» y «Seguir en Gemini». Clave del dueño (AI Studio; con AI Ultra la pagan sus créditos mensuales de Google Cloud), guardada aparte y fuera de la copia. Ajustes → Búsqueda → Gemini.
+- [ ] **G2 · Resumir lo copiado.** Con un texto largo en el portapapeles, el botón de Gemini de su fila lo resume en tres líneas dentro de la barra, sin salir.
+- [ ] **G3 · Gemini por encima del Inicio.** Un destino de gesto que abre la capa del asistente del sistema (Gemini Live, cámara, compartir pantalla) sin salir de Alisio. Pendiente: pide un destino nuevo en Room (`IconGesture`) o un gesto libre que no pise los de `HomeGestureArbiter`.
+- [ ] **G4 · Gemini Nano en el teléfono.** ML Kit GenAI (Prompt API, en alfa; el S26 Ultra sale en su lista) para lo que no deba salir del teléfono: entender órdenes que la agenda de E5 no saca y el motivo de *Ahora*. Dependencia nueva que hay que justificar; esperar a que salga de alfa.
 
 **Descartado a propósito** (para que no vuelva): barra arriba, píldora cuadrada, tamaño de los iconos del dock, tamaño de letra de la barra, tintes, vidrio o temas de placa, acento tomado del fondo, el tipo «código de un solo uso» del portapapeles, `ACTION_PROCESS_TEXT`, `<queries>` para la música y una orden de evento aparte (`EventCommand`): la agenda en lenguaje natural de E5 la sustituye. En *Ahora*: la carga, la Wi‑Fi o la ubicación como señal, rotar sugerencias, guardar el uso en disco y un ajuste de confianza.
 
@@ -1160,6 +1165,17 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 
 **El motivo de la escena es un icono** (pedido del dueño tras instalar la 0.9.0: «Headphones on» ocupaba una línea entera). `SceneBadge` (`feature/home/Scenes.kt`) reutiliza `RoundIconButton`: el vector de la escena (coche, luna o cascos) de 20 dp sobre un círculo con el relleno de la placa del Inicio, arriba a la derecha a la altura de la hora y dentro del margen que deja el índice de Trazo. TalkBack lee el motivo en palabras; un toque abre la hoja de la escena. La miniatura de los ajustes lo enseña en el mismo sitio. Bajo la hora ya no hay renglón de escena; se borra `scene_open_action`, sin uso. **Por probar en el S26:** con la hora en tamaño Grande y formato de 12 h, que el icono no pise la última cifra.
 
+**Gemini en la barra: G1 y G2** (12 de diciembre de 2026; el dueño quita «IA propia o en la nube» de §3).
+
+- **Qué hace.** Con «Respuestas de Gemini» encendido y una clave guardada, la barra ofrece «Responder aquí con Gemini» encima de la fila de respaldo: siempre sin resultados y, con resultados, solo si lo escrito acaba o empieza en interrogación o tiene tres palabras o más (`offersGemini`), para no estorbar al buscar una app. Nunca es la fila de Enter: sin resultados va encima de la fila de respaldo y, con resultados, arriba del todo, para no apartar de la barra la fila de Enter. La respuesta sale siempre junto a la barra. Un toque pregunta y la fila pasa a ser la tarjeta de la respuesta (`GeminiAnswerCard`, `feature/search/GeminiRows.kt`): «Gemini está pensando…», luego el texto entero, hasta tres fuentes, «Copiar» (copia y cierra) y «Seguir en Gemini» (la pregunta va a la app con `ACTION_SEND`, si está instalada). Si falla, dice si es la red o la API, con el mensaje de la API (una clave mal pegada se ve ahí) y «Reintentar». TalkBack la anuncia como región viva.
+- **Portapapeles.** Un texto largo lleva en su fila un botón de Gemini que lo resume en tres viñetas, en una tarjeta encima. El toque en la fila sigue preguntando al asistente elegido.
+- **Petición.** `core/ai/Gemini.kt` (puro, con `GeminiTest`) arma el cuerpo de `generateContent` con instrucciones en inglés que piden contestar en el idioma del sistema, breve y en texto plano, y lee la respuesta: salta los pensamientos, quita el markdown que se cuele (`plainText`) y toma las fuentes de `groundingMetadata`. Lo enviado se recorta a 12.000 caracteres. `data/ai/GeminiService.kt` hace la petición con `HttpURLConnection` (sin dependencias nuevas): la clave va en la cabecera `x-goog-api-key`, nunca en la URL, y al registro solo llega el código HTTP. Una petición a la vez; lo respondido se guarda 30 min en memoria (12 entradas) y la respuesta a la vista se olvida al cerrar la barra.
+- **Modelo.** Alias `gemini-flash-latest` (Rápido, de serie) y `gemini-pro-latest` (Más listo), para no quedarse atrás con cada modelo nuevo. «Buscar en Google» (de serie encendido) añade la herramienta `google_search` solo a las preguntas, no a los resúmenes. Con Gemini 3, Google cobra cada búsqueda que decida hacer el modelo.
+- **Clave.** Se pega en Ajustes → Búsqueda → Gemini (hoja con «Conseguir una clave en AI Studio» y «Quitar la clave»). Va en un DataStore propio (`gemini`), fuera de `Prefs`, así que no viaja en la copia de Alisio; `allowBackup` sigue en falso. Guardar una clave enciende el interruptor. Con AI Ultra hay créditos mensuales de Google Cloud para la API (se activan a mano en Google Developer Program y piden 5 $ de prepago en la facturación de Cloud); la cuantía para Ultra no está confirmada por Google.
+- **Textos de red.** `welcome_access_body` y `accessibility_notice_why` (inglés y español) dicen ahora todo lo que usa internet: el tiempo, divisas, sitios cercanos (que faltaba desde E14b) y Gemini.
+- **Desviación.** Sin vista previa con teselas: la opción es un interruptor y la vista previa es la tarjeta de respuesta tal como sale en la barra, con fuentes solo si la búsqueda está encendida. El modelo se elige con dos `Chip`.
+- **Por probar en el S26 (release):** pegar una clave real y preguntar «quién ganó ayer el Madrid» (con y sin búsqueda); que el alias `gemini-flash-latest` responda (si la API lo rechaza, el mensaje sale en la tarjeta); una clave mal pegada enseña el motivo; sin red, «Sin conexión» y «Reintentar»; resumir un texto largo copiado; «Seguir en Gemini» abre la app con la pregunta; TalkBack lee la respuesta al llegar; la tarjeta con la letra al máximo; que Enter nunca pregunte a Gemini.
+
 ## 12. Referencias
 
 - [LauncherApps](https://developer.android.com/reference/android/content/pm/LauncherApps): quién puede leer los accesos directos de otras apps.
@@ -1169,4 +1185,7 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 - [Uso de la API AccessibilityService](https://support.google.com/googleplay/android-developer/answer/10964491?hl=en): los launchers no son herramientas de accesibilidad para Google Play.
 - [One UI 2.5 y gestos con launchers de terceros](https://www.androidpolice.com/2020/08/18/samsungs-oneui-2-5-finally-lets-you-use-android-10s-gesture-navigation-in-third-party-launchers/): Android Police.
 - [Vista previa del gesto atrás en One UI 8.5](https://www.sammobile.com/opinion/the-one-reason-i-am-not-looking-forward-to-one-ui-8-5/): SamMobile.
+- [Grounding con la búsqueda de Google](https://ai.google.dev/gemini-api/docs/grounding): la herramienta `google_search` de `generateContent`.
+- [Planes de Google AI y la API de Gemini](https://ai.google.dev/gemini-api/docs/google-ai-plans): los créditos de Cloud de AI Pro y Ultra.
+- [ML Kit GenAI](https://developers.google.com/ml-kit/genai): Gemini Nano en el teléfono, para G4.
 - [Permisos de AppFunctions](https://gitlab.e.foundation/e/os/android_frameworks_base/-/commit/1c7f2811703d207e823972aceb4d93c56733005a): reservados a apps del sistema.

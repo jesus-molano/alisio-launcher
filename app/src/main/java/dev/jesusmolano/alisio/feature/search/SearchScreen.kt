@@ -45,6 +45,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -92,6 +93,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.TouchTrace
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
+import dev.jesusmolano.alisio.core.ai.GeminiAnswer
+import dev.jesusmolano.alisio.core.ai.GeminiTask
+import dev.jesusmolano.alisio.core.ai.offersGemini
 import dev.jesusmolano.alisio.core.calc.Calculation
 import dev.jesusmolano.alisio.core.clip.Carrier
 import dev.jesusmolano.alisio.core.clip.ClipContent
@@ -106,6 +110,8 @@ import dev.jesusmolano.alisio.core.search.SearchRecents
 import dev.jesusmolano.alisio.core.search.highlightRuns
 import dev.jesusmolano.alisio.core.search.visibleOutputs
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
+import dev.jesusmolano.alisio.data.ai.GeminiReply
+import dev.jesusmolano.alisio.data.ai.GeminiRequest
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
 import dev.jesusmolano.alisio.data.contacts.Person
@@ -221,6 +227,12 @@ fun SearchScreen(
     // Las salidas llevan el icono de la app a la que mandan, para reconocerlas sin leer.
     val assistantIcon = remember(source, prefs.assistantPackage) { source.appIcon(prefs.assistantPackage) }
     val playIcon = remember(source) { source.appIcon(PLAY_STORE_PACKAGE) }
+    // Gemini en la barra: con su interruptor y una clave guardada. Pregunta solo al tocar.
+    val geminiKey by viewModel.geminiKey.collectAsStateWithLifecycle()
+    val geminiReply by viewModel.geminiReply.collectAsStateWithLifecycle()
+    val geminiOn = prefs.geminiAnswers && geminiKey != null
+    val geminiApp = remember { context.appLabel(GEMINI_PACKAGE) }
+    val geminiIcon = remember(source) { source.appIcon(GEMINI_PACKAGE) }
     // Las cifras del cálculo, en el idioma de la configuración, como las respuestas (`answerText`).
     val numberLocale = resources.configuration.locales[0]
     val quickOptions =
@@ -333,6 +345,10 @@ fun SearchScreen(
     // acción del portapapeles, que se coloca ahí. Con las claves de `state` menos `minute`: el cambio de
     // minuto solo pone al día la fila de la agenda y no debe subir la lista que se está mirando.
     LaunchedEffect(query, source, whatsappWithoutRows, quickOptions, rates, clip) { listState.scrollToItem(0) }
+    // La respuesta llega o cambia sin tocar nada: la lista vuelve a ella, junto a la barra.
+    LaunchedEffect(geminiReply) { if (geminiReply != null) listState.animateScrollToItem(0) }
+    // Al cerrar la barra se olvida la respuesta a la vista: la próxima vez se abre limpia.
+    DisposableEffect(Unit) { onDispose { viewModel.clearGemini() } }
 
     fun finish(opened: Boolean, failureLabel: String) {
         if (opened) {
@@ -386,6 +402,12 @@ fun SearchScreen(
             finish(context.searchWeb(prefs.webSearchPackage, query), webLabel)
         }
     }
+
+    fun askGemini(task: GeminiTask, input: String) {
+        viewModel.askGemini(GeminiRequest(task, input), prefs.geminiModel, prefs.geminiSearch, numberLocale.language)
+    }
+
+    fun continueInGemini(input: String) = finish(context.askAssistant(GEMINI_PACKAGE, input), geminiApp.orEmpty())
 
     fun copyResult(text: String) {
         context.copyToClipboard(text)
@@ -675,8 +697,28 @@ fun SearchScreen(
                                 whatsappDigits = clipWhatsapp,
                                 whatsappIcon = whatsappIcon,
                                 onClick = { runClip(content) },
-                                onWhatsapp = ::runClipWhatsapp
+                                onWhatsapp = ::runClipWhatsapp,
+                                onSummarize =
+                                    if (geminiOn && content is ClipContent.LongText) {
+                                        { askGemini(GeminiTask.SUMMARY, content.text) }
+                                    } else {
+                                        null
+                                    }
                             )
+                        }
+                        // El resumen, encima de lo copiado: solo si es de este texto.
+                        val summary = GeminiRequest(GeminiTask.SUMMARY, content.text)
+                        geminiReply?.takeIf { it.request == summary }?.let { reply ->
+                            item(key = "clip-summary") {
+                                GeminiAnswerCard(
+                                    reply = reply,
+                                    title = stringResource(R.string.search_gemini_summary_of),
+                                    continueLabel = geminiApp,
+                                    onRetry = { askGemini(GeminiTask.SUMMARY, content.text) },
+                                    onCopy = { copyResult(it.text) },
+                                    onContinue = { continueInGemini(content.text) }
+                                )
+                            }
                         }
                     }
                     recents(state, prefs.searchRecents, photos, onOpen = ::open, onAppMenu = onAppMenu) { person ->
@@ -705,7 +747,26 @@ fun SearchScreen(
                         onQuick = ::runQuick,
                         onMusicIn = ::searchMusicIn,
                         onFallback = ::fallback,
-                        hiddenLock = prefs.hiddenLock
+                        hiddenLock = prefs.hiddenLock,
+                        gemini =
+                            if (geminiOn) {
+                                val question = state.query.trim()
+                                GeminiSlot(
+                                    reply = geminiReply?.takeIf {
+                                        it.request ==
+                                            GeminiRequest(GeminiTask.ANSWER, question)
+                                    },
+                                    offered = offersGemini(question, state.fallback),
+                                    question = question,
+                                    icon = geminiIcon,
+                                    continueLabel = geminiApp,
+                                    onAsk = { askGemini(GeminiTask.ANSWER, question) },
+                                    onCopy = { copyResult(it.text) },
+                                    onContinue = { continueInGemini(question) }
+                                )
+                            } else {
+                                null
+                            }
                     ) { person -> PersonActions(person, ::channelsOf, whatsappIcon, ::contact) }
                 }
             }
@@ -931,6 +992,7 @@ private fun LazyListScope.results(
     onMusicIn: (Quick.MusicSearch, MusicDestination) -> Unit,
     onFallback: (String) -> Unit,
     hiddenLock: Boolean,
+    gemini: GeminiSlot?,
     personActions: @Composable RowScope.(Person) -> Unit
 ) {
     val quick = state.quick
@@ -970,6 +1032,25 @@ private fun LazyListScope.results(
                 stateDescription = enterState(),
                 onClick = { onFallback(state.query) }
             )
+        }
+    }
+    // Encima del respaldo y sin Enter: la respuesta, si ya se ha pedido, o la oferta de pedirla. Con
+    // resultados la oferta va arriba del todo (al final de la lista): no aparta la fila de Enter de la barra.
+    if (gemini != null) {
+        val reply = gemini.reply
+        if (reply != null) {
+            item(key = "gemini-answer") {
+                GeminiAnswerCard(
+                    reply = reply,
+                    title = gemini.question,
+                    continueLabel = gemini.continueLabel,
+                    onRetry = gemini.onAsk,
+                    onCopy = gemini.onCopy,
+                    onContinue = gemini.onContinue
+                )
+            }
+        } else if (gemini.offered && state.fallback) {
+            item(key = "gemini-offer") { GeminiOfferRow(gemini.icon, gemini.onAsk) }
         }
     }
     // Encima del respaldo y sin Enter: lo escrito puede ser una pregunta, no una canción.
@@ -1059,6 +1140,9 @@ private fun LazyListScope.results(
         }
         // Un evento débil cede Enter a la mejor sección, pero sigue a un toque justo detrás de ella.
         if (sectionIndex == 0 && quick != null && !state.quickFirst) quickRow(quick, onQuick, onMusicIn, enter = false)
+    }
+    if (gemini != null && gemini.reply == null && gemini.offered && !state.fallback) {
+        item(key = "gemini-offer") { GeminiOfferRow(gemini.icon, gemini.onAsk) }
     }
 }
 
@@ -1213,7 +1297,8 @@ private fun ClipRow(
     whatsappDigits: String?,
     whatsappIcon: Bitmap?,
     onClick: () -> Unit,
-    onWhatsapp: (String) -> Unit
+    onWhatsapp: (String) -> Unit,
+    onSummarize: (() -> Unit)? = null
 ) {
     val enter = content.enterSafe
     ItemRow(
@@ -1245,9 +1330,36 @@ private fun ClipRow(
                         whatsappIcon = whatsappIcon
                     )
                 }
+            } ?: onSummarize?.let { summarize ->
+                {
+                    // Resumir aquí, sin salir de la barra; el toque en la fila sigue preguntando al asistente.
+                    RoundIconButton(
+                        R.drawable.ic_auto_awesome,
+                        stringResource(R.string.search_gemini_summarize),
+                        AlisioTokens.Accent,
+                        summarize
+                    )
+                }
             }
     )
 }
+
+/**
+ * Lo que la lista de resultados necesita de Gemini para lo escrito.
+ *
+ * @param reply la respuesta, solo si es de [question]; `null` si no se ha pedido.
+ * @param offered si se ofrece preguntarle ([offersGemini]).
+ */
+private class GeminiSlot(
+    val reply: GeminiReply?,
+    val offered: Boolean,
+    val question: String,
+    val icon: Bitmap?,
+    val continueLabel: String?,
+    val onAsk: () -> Unit,
+    val onCopy: (GeminiAnswer) -> Unit,
+    val onContinue: () -> Unit
+)
 
 /** Lo que hará la fila del portapapeles. Un enlace nombra su sitio, para verlo antes de abrirlo. */
 @Composable

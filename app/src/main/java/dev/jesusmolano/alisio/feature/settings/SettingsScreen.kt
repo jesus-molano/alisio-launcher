@@ -54,6 +54,7 @@ import dev.jesusmolano.alisio.core.settings.Access
 import dev.jesusmolano.alisio.core.settings.PreviewAnchor
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.settings.previewOffset
+import dev.jesusmolano.alisio.data.ai.GeminiService
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
@@ -203,6 +204,7 @@ internal class SettingsContext(
  * @param onClose cierra los ajustes: es el botón de volver de la portada.
  * @param home de dónde salen las apps, el dock y los destinos al deslizar que se enseñan y se cambian.
  * @param contacts la agenda, para enseñar una foto real al elegir entre fotos e iniciales.
+ * @param gemini la clave de Gemini, que se guarda aparte de los ajustes.
  * @param onWallpaper abre el selector de fondo de pantalla del sistema.
  * @param onPreviewPause enseña la pausa de esa app tal como saldrá, sin abrirla.
  * @param backup guarda la configuración en un archivo o la carga de uno.
@@ -221,6 +223,7 @@ fun SettingsScreen(
     settings: AlisioSettings,
     access: SettingsAccess,
     contacts: ContactsRepository,
+    gemini: GeminiService,
     onWallpaper: () -> Unit,
     onPreviewPause: (AppEntry) -> Unit,
     backup: BackupActions,
@@ -358,7 +361,7 @@ fun SettingsScreen(
 
                                 SettingsDestination.GESTURES -> GesturesPage(context)
 
-                                SettingsDestination.SEARCH -> SearchPage(context, contacts, home)
+                                SettingsDestination.SEARCH -> SearchPage(context, contacts, home, gemini)
 
                                 SettingsDestination.ZONES -> ZonesPage(context, zones, home)
 
