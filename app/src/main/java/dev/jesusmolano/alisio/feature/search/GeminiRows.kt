@@ -2,6 +2,7 @@ package dev.jesusmolano.alisio.feature.search
 
 import android.graphics.Bitmap
 import android.text.format.DateFormat
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -63,14 +64,17 @@ internal const val GEMINI_PACKAGE = "com.google.android.apps.bard"
 /**
  * La oferta de la barra: «Responder aquí con Gemini». Nunca es la fila de Enter: Nano gasta batería
  * y, con la búsqueda en internet, lo escrito sale del teléfono, así que solo con un toque.
+ *
+ * @param web «Buscar antes en internet» encendido: el subtítulo lo dice en lugar de «en el teléfono»,
+ *   porque lo escrito saldrá hacia Google Noticias y Wikipedia.
  */
 @Composable
-internal fun GeminiOfferRow(geminiIcon: Bitmap?, onAsk: () -> Unit) {
+internal fun GeminiOfferRow(geminiIcon: Bitmap?, web: Boolean, onAsk: () -> Unit) {
     ItemRow(
         title = AnnotatedString(stringResource(R.string.search_gemini_ask)),
         icon = geminiIcon,
         leadingIcon = R.drawable.ic_auto_awesome,
-        subtitle = stringResource(R.string.search_gemini_ask_sub),
+        subtitle = stringResource(if (web) R.string.search_gemini_ask_sub_web else R.string.search_gemini_ask_sub),
         onClickLabel = stringResource(R.string.search_do_ask),
         onClick = onAsk
     )
@@ -81,6 +85,9 @@ internal fun GeminiOfferRow(geminiIcon: Bitmap?, onAsk: () -> Unit) {
  * siempre ([GeminiUnderstandRow], [GeminiFindAppsRow] o [GeminiOfferRow]); con varias, el icono de
  * Gemini y un chip por oferta: tres filas seguidas casi iguales tapaban el resto de la barra
  * (criterio 1 del dueño). Una oferta es `null` si no aplica; sin ninguna no pinta nada.
+ *
+ * @param web «Buscar antes en internet» encendido: solo «Responder» sale a la red, así que solo esa
+ *   oferta lo dice (su subtítulo o, entre chips, lo que lee TalkBack).
  */
 @Composable
 internal fun GeminiOffers(
@@ -88,6 +95,7 @@ internal fun GeminiOffers(
     onUnderstand: (() -> Unit)?,
     onFindApps: (() -> Unit)?,
     onAsk: (() -> Unit)?,
+    web: Boolean,
     modifier: Modifier = Modifier
 ) {
     val count = listOfNotNull(onUnderstand, onFindApps, onAsk).size
@@ -97,7 +105,7 @@ internal fun GeminiOffers(
             when {
                 onUnderstand != null -> GeminiUnderstandRow(geminiIcon, onUnderstand)
                 onFindApps != null -> GeminiFindAppsRow(geminiIcon, onFindApps)
-                onAsk != null -> GeminiOfferRow(geminiIcon, onAsk)
+                onAsk != null -> GeminiOfferRow(geminiIcon, web, onAsk)
             }
         }
         return
@@ -133,9 +141,11 @@ internal fun GeminiOffers(
                 )
             }
             if (onAsk != null) {
+                val ask = stringResource(R.string.search_gemini_ask)
                 Chip(
                     stringResource(R.string.search_gemini_chip_ask),
-                    contentDescription = stringResource(R.string.search_gemini_ask),
+                    contentDescription =
+                        if (web) "$ask. ${stringResource(R.string.search_gemini_ask_sub_web)}" else ask,
                     onClick = onAsk
                 )
             }
@@ -162,9 +172,10 @@ internal fun GeminiAnswerCard(
     onRetry: () -> Unit,
     onCopy: (GeminiAnswer) -> Unit,
     onContinue: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    framed: Boolean = true
 ) {
-    GeminiCard(title, modifier) {
+    GeminiCard(title, modifier, framed) {
         when (reply) {
             is GeminiReply.Loading -> GeminiThinking()
 
@@ -410,7 +421,8 @@ internal fun GeminiAppsResult(
     onOpen: (AppEntry) -> Unit,
     onAppMenu: (AppEntry) -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    framed: Boolean = true
 ) {
     if (reply is AppsReply.Done && reply.apps.isNotEmpty()) {
         Column(modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
@@ -429,7 +441,7 @@ internal fun GeminiAppsResult(
         }
         return
     }
-    GeminiCard(reply.query, modifier) {
+    GeminiCard(reply.query, modifier, framed) {
         when (reply) {
             is AppsReply.Loading -> GeminiThinking()
 
@@ -477,15 +489,32 @@ private fun PersonIntentRow(
     )
 }
 
-/** El marco de una tarjeta de Gemini: el icono, [title] en secundario y debajo [content]. */
+/**
+ * El marco de una tarjeta de Gemini: el icono, [title] en secundario y debajo [content].
+ *
+ * @param framed sin marco no pinta su relleno ni su forma: va dentro de otra tesela (el ejemplo de
+ *   Ajustes), que ya lleva el suyo, y sus márgenes se alinean con las filas.
+ */
 @Composable
-private fun GeminiCard(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun GeminiCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    framed: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Column(
         modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .background(AlisioTokens.Fill, AlisioTokens.CardShape)
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
+            .then(
+                if (framed) {
+                    Modifier
+                        .padding(vertical = 4.dp)
+                        .background(AlisioTokens.Fill, AlisioTokens.CardShape)
+                        .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
+                } else {
+                    Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                }
+            )
             .semantics { liveRegion = LiveRegionMode.Polite }
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -533,9 +562,25 @@ internal fun GeminiThinking() {
  */
 val LocalNanoQuotaUntil = compositionLocalOf { 0L }
 
-/** «Gemini no ha respondido», el motivo y «Reintentar». También la usa la hoja de una nota del Inicio. */
+/**
+ * Abre Ajustes → Gemini desde la barra, el Inicio o Zonas. La pone MainActivity, que es quien sabe
+ * cerrar la barra y abrir los ajustes; `null` donde no hay a dónde ir (las miniaturas de Ajustes).
+ */
+val LocalOpenGeminiSettings = compositionLocalOf<(() -> Unit)?> { null }
+
+/**
+ * «Gemini no ha respondido», el motivo y «Reintentar». También la usan las hojas de Gemini de una nota
+ * del Inicio y de Zonas.
+ *
+ * @param onOpenSettings con el modelo sin preparar, el chip «Ajustes de Gemini» lleva a donde se baja;
+ *   una hoja lo envuelve para cerrarse antes, porque quedaría encima de los ajustes.
+ */
 @Composable
-internal fun GeminiFailure(reason: NanoFailure, onRetry: () -> Unit) {
+internal fun GeminiFailure(
+    reason: NanoFailure,
+    onRetry: () -> Unit,
+    onOpenSettings: (() -> Unit)? = LocalOpenGeminiSettings.current
+) {
     Text(
         stringResource(R.string.search_gemini_failed),
         style = MaterialTheme.typography.bodyLarge,
@@ -574,62 +619,138 @@ internal fun GeminiFailure(reason: NanoFailure, onRetry: () -> Unit) {
     if (reason == NanoFailure.NO_IMAGE) {
         Spacer(Modifier.size(10.dp))
     } else {
-        Chip(stringResource(R.string.search_gemini_retry), icon = R.drawable.ic_refresh, onClick = onRetry)
-    }
-}
-
-/** Un chip de [ClipTools]: su tarea, su texto corto y lo que dice TalkBack, que nombra lo copiado. */
-private class ClipTool(val task: GeminiTask, @StringRes val label: Int, @StringRes val description: Int)
-
-private val FixTools =
-    listOf(
-        ClipTool(GeminiTask.FIX, R.string.search_gemini_fix, R.string.search_gemini_fix_description),
-        ClipTool(GeminiTask.TRANSLATE, R.string.search_gemini_translate, R.string.search_gemini_translate_description)
-    )
-private val RewriteTools =
-    listOf(
-        ClipTool(GeminiTask.REWRITE_FORMAL, R.string.search_gemini_formal, R.string.search_gemini_formal_description),
-        ClipTool(GeminiTask.REWRITE_SHORT, R.string.search_gemini_shorter, R.string.search_gemini_shorter_description)
-    )
-
-/**
- * Los chips de Gemini Nano bajo lo copiado (docs/PLAN.md §8, G4g): «Resumir» (solo un texto largo),
- * «Corregir», «Traducir», «Formal» y «Más corto», cada uno en un toque. Pasan a otra línea si no caben:
- * DISENO §5 no admite filas que se desplazan. Por encima del tope de [rewriteFits] solo queda Resumir:
- * la salida de los de arreglar ocupa lo mismo que la entrada, y un chip apagado no sirve de nada.
- *
- * @param fixOnRow la fila de encima ya corrige al tocarla (una frase): el chip «Corregir» repetiría su acción.
- */
-@Composable
-internal fun ClipTools(
-    text: String,
-    summarize: Boolean,
-    onTask: (GeminiTask) -> Unit,
-    modifier: Modifier = Modifier,
-    fixOnRow: Boolean = false
-) {
-    val fits = rewriteFits(GeminiTask.FIX, text)
-    val tools = if (fits) (FixTools + RewriteTools).filterNot { fixOnRow && it.task == GeminiTask.FIX } else emptyList()
-    if (!summarize && tools.isEmpty()) return
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (summarize) {
-            Chip(
-                stringResource(R.string.search_gemini_summary_chip),
-                contentDescription = stringResource(R.string.search_gemini_summarize)
-            ) { onTask(GeminiTask.SUMMARY) }
-        }
-        tools.forEach { tool ->
-            Chip(stringResource(tool.label), contentDescription = stringResource(tool.description)) {
-                onTask(tool.task)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(stringResource(R.string.search_gemini_retry), icon = R.drawable.ic_refresh, onClick = onRetry)
+            // Sin el modelo, «Míralo en Ajustes» no decía dónde: el chip lleva a la página de Gemini.
+            if (reason == NanoFailure.NOT_READY && onOpenSettings != null) {
+                Chip(
+                    stringResource(R.string.search_gemini_settings),
+                    icon = R.drawable.ic_settings,
+                    onClick = onOpenSettings
+                )
             }
         }
     }
 }
 
 /**
- * La fila de una imagen copiada (docs/PLAN.md §8, G4o): tocarla describe, y su chip «Sacar el texto».
- * Solo icono, sin miniatura: enseñarla obligaría a leer la imagen al abrir la barra, y Android avisa
- * de cada lectura. La imagen se lee al tocar. Nunca es la fila de Enter: Nano solo trabaja con un toque.
+ * Una acción de Gemini Nano sobre lo copiado: su tarea, su verbo corto, su icono y lo que dice
+ * TalkBack, que nombra lo copiado. La misma pieza en la barra, en el ejemplo de Ajustes y en Ahora.
+ */
+internal class ClipTool(
+    val task: GeminiTask,
+    @StringRes val label: Int,
+    @StringRes val description: Int,
+    @DrawableRes val icon: Int
+)
+
+private val SummarizeTool =
+    ClipTool(
+        GeminiTask.SUMMARY,
+        R.string.search_gemini_summary_chip,
+        R.string.search_gemini_summarize,
+        R.drawable.ic_summarize
+    )
+private val FixTool =
+    ClipTool(
+        GeminiTask.FIX,
+        R.string.search_gemini_fix,
+        R.string.search_gemini_fix_description,
+        R.drawable.ic_spellcheck
+    )
+private val TranslateTool =
+    ClipTool(
+        GeminiTask.TRANSLATE,
+        R.string.search_gemini_translate,
+        R.string.search_gemini_translate_description,
+        R.drawable.ic_translate
+    )
+private val ShortenTool =
+    ClipTool(
+        GeminiTask.REWRITE_SHORT,
+        R.string.search_gemini_shorter,
+        R.string.search_gemini_shorter_description,
+        R.drawable.ic_short_text
+    )
+private val FormalTool =
+    ClipTool(
+        GeminiTask.REWRITE_FORMAL,
+        R.string.search_gemini_formal,
+        R.string.search_gemini_formal_description,
+        R.drawable.ic_work
+    )
+
+/** Las acciones de una imagen copiada: «Describir» y «Sacar texto», en ese orden. */
+internal val ImageClipTools: List<ClipTool> =
+    listOf(
+        ClipTool(
+            GeminiTask.IMAGE_DESCRIBE,
+            R.string.search_gemini_describe,
+            R.string.search_gemini_describe_description,
+            R.drawable.ic_image_search
+        ),
+        ClipTool(
+            GeminiTask.IMAGE_TEXT,
+            R.string.search_gemini_read_text,
+            R.string.search_gemini_read_text_description,
+            R.drawable.ic_document_scanner
+        )
+    )
+
+/** Cuántas acciones caben en la fila de la placa de Ahora, que no salta de línea. */
+private const val PLATE_CLIP_TOOLS = 3
+
+/**
+ * Las acciones de un texto copiado, en orden. En la barra: un texto largo empieza por «Resumir» y
+ * siguen Corregir, Traducir, Acortar y Formal. En la placa de Ahora ([plate]) solo caben tres: una
+ * frase da Corregir, Traducir y Acortar; un texto largo, Resumir, Traducir y Acortar. Por encima del
+ * tope de `rewriteFits` ([fits] falso) solo queda Resumir: la salida de los de arreglar ocupa lo mismo
+ * que la entrada, y un chip apagado no sirve de nada.
+ */
+internal fun textClipTools(long: Boolean, fits: Boolean, plate: Boolean = false): List<ClipTool> {
+    val rewrite = if (fits) listOf(FixTool, TranslateTool, ShortenTool, FormalTool) else emptyList()
+    val all = if (long) listOf(SummarizeTool) + rewrite else rewrite
+    // Un texto largo se resume antes que corregirse: en la placa, Corregir cede su hueco a Resumir.
+    return if (plate) all.filterNot { long && it.task == GeminiTask.FIX }.take(PLATE_CLIP_TOOLS) else all
+}
+
+/** Un chip de acción sobre lo copiado: icono y verbo, y TalkBack lee la acción entera. */
+@Composable
+internal fun ClipToolChip(tool: ClipTool, onTask: (GeminiTask) -> Unit, modifier: Modifier = Modifier) {
+    Chip(
+        stringResource(tool.label),
+        modifier = modifier,
+        icon = tool.icon,
+        contentDescription = stringResource(tool.description)
+    ) { onTask(tool.task) }
+}
+
+/**
+ * Los chips de Gemini Nano bajo lo copiado (docs/PLAN.md §8, G4g), cada uno en un toque y con su
+ * icono ([textClipTools]). Pasan a otra línea si no caben: DISENO §5 no admite filas que se desplazan.
+ *
+ * @param summarize lo copiado es un texto largo: el primer chip es «Resumir».
+ */
+@Composable
+internal fun ClipTools(text: String, summarize: Boolean, onTask: (GeminiTask) -> Unit, modifier: Modifier = Modifier) {
+    val tools = textClipTools(long = summarize, fits = rewriteFits(GeminiTask.FIX, text))
+    ClipToolRow(tools, onTask, modifier)
+}
+
+/** Unos chips de acción en una [FlowRow], con el aire de siempre entre ellos. */
+@Composable
+internal fun ClipToolRow(tools: List<ClipTool>, onTask: (GeminiTask) -> Unit, modifier: Modifier = Modifier) {
+    if (tools.isEmpty()) return
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        tools.forEach { tool -> ClipToolChip(tool, onTask) }
+    }
+}
+
+/**
+ * La fila de una imagen copiada (docs/PLAN.md §8, G4o): tocarla describe, y sus chips «Describir» y
+ * «Sacar texto» lo dicen a la vista. Solo icono, sin miniatura: enseñarla obligaría a leer la imagen al
+ * abrir la barra, y Android avisa de cada lectura. La imagen se lee al tocar. Nunca es la fila de
+ * Enter: Nano solo trabaja con un toque.
  */
 @Composable
 internal fun ClipImageRow(onTask: (GeminiTask) -> Unit, modifier: Modifier = Modifier) {
@@ -642,16 +763,7 @@ internal fun ClipImageRow(onTask: (GeminiTask) -> Unit, modifier: Modifier = Mod
             onClickLabel = stringResource(R.string.search_gemini_describe),
             onClick = { onTask(GeminiTask.IMAGE_DESCRIBE) }
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
-        ) {
-            // «Describir» es el toque en la fila: un chip con lo mismo sobraría.
-            Chip(
-                stringResource(R.string.search_gemini_read_text),
-                contentDescription = stringResource(R.string.search_gemini_read_text_description)
-            ) { onTask(GeminiTask.IMAGE_TEXT) }
-        }
+        ClipToolRow(ImageClipTools, onTask, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp))
     }
 }
 
@@ -665,12 +777,13 @@ internal fun GeminiImageCard(
     reply: GeminiReply,
     onRetry: () -> Unit,
     onCopy: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    framed: Boolean = true
 ) {
     val reading = reply.request.task == GeminiTask.IMAGE_TEXT
     val title =
         stringResource(if (reading) R.string.search_gemini_image_text_title else R.string.search_gemini_image_title)
-    GeminiCard(title, modifier) {
+    GeminiCard(title, modifier, framed) {
         when (reply) {
             is GeminiReply.Loading -> GeminiThinking()
 
@@ -744,9 +857,10 @@ internal fun GeminiRewriteCard(
     onRetry: () -> Unit,
     onRetryFresh: () -> Unit,
     onCopy: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    framed: Boolean = true
 ) {
-    GeminiCard(title, modifier) {
+    GeminiCard(title, modifier, framed) {
         when (reply) {
             is GeminiReply.Loading -> GeminiThinking()
 

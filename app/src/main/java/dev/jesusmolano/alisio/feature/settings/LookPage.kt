@@ -103,7 +103,7 @@ internal fun LookPage(
             // Los fondos que rotan van al final de la página: con ellos encendidos, el fondo puesto
             // cambia solo y la fila lo dice para que no se busque aquí.
             subtitle = stringResource(R.string.settings_wallpaper_rotating).takeIf { rotating },
-            subtitleLines = 2,
+            subtitleLines = Int.MAX_VALUE,
             onClick = onWallpaper
         )
         SubLabel(stringResource(R.string.settings_wallpaper_dim))
@@ -138,7 +138,7 @@ internal fun LookPage(
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_hide_status_bar)),
             subtitle = stringResource(R.string.settings_hide_status_bar_hint),
-            subtitleLines = 2,
+            subtitleLines = Int.MAX_VALUE,
             leadingIcon = R.drawable.ic_smartphone,
             checked = prefs.hideStatusBar,
             onClick = { settings.toggleHideStatusBar() }

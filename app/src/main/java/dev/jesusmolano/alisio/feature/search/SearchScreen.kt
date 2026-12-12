@@ -177,6 +177,9 @@ private const val IME_WAIT_MILLIS = 2_000L
  * @param onAskContacts pide los permisos de contactos y de llamada.
  * @param onOpenZones abre Zonas, que sale como resultado y, con el campo vacío, como botón.
  * @param onAppMenu abre el Interior de una app, al mantenerla pulsada.
+ * @param fromClip la abre la placa de lo copiado de Ahora: lee lo copiado aunque «Portapapeles» esté
+ *   apagado y da fila a una frase aunque ya no sea reciente, porque el dueño acaba de pedirlo.
+ * @param clipTask el chip de esa placa que se tocó: la barra lanza su tarea en cuanto puede.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -188,7 +191,9 @@ fun SearchScreen(
     onAppMenu: (AppEntry) -> Unit,
     onAskContacts: () -> Unit,
     prefs: Prefs,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fromClip: Boolean = false,
+    clipTask: GeminiTask? = null
 ) {
     val source by viewModel.source.collectAsStateWithLifecycle()
     // El texto vive aquí, no en un flujo: si volviera con retraso, el campo perdería letras y el cursor.
@@ -204,7 +209,8 @@ fun SearchScreen(
     // La acción del portapapeles llega unos fotogramas después de abrir (hace falta el foco de la
     // ventana) y entra junto al campo: si la lista ya se viera, los recientes subirían una fila de
     // golpe. La lista aparece cuando ya se sabe si la hay; la barra entra con su fundido y no se nota.
-    var clipChecked by remember { mutableStateOf(!prefs.clipboardActions) }
+    val readsClip = prefs.clipboardActions || fromClip
+    var clipChecked by remember { mutableStateOf(!readsClip) }
     val listAlpha by animateFloatAsState(
         targetValue = if (clipChecked) 1f else 0f,
         animationSpec = AlisioMotion.fast(),
@@ -377,7 +383,7 @@ fun SearchScreen(
     // Una sola lectura por apertura, porque Android avisa al usuario en cada una. Espera al foco de la
     // ventana: sin él, Android no deja leer el portapapeles y la lectura se perdería.
     LaunchedEffect(Unit) {
-        if (prefs.clipboardActions) {
+        if (readsClip) {
             try {
                 snapshotFlow { windowInfo.isWindowFocused }.first { it }
                 // Se lee en el hilo principal, que es donde lo pide Android, y se mira fuera: un
@@ -386,13 +392,16 @@ fun SearchScreen(
                 // La frase corta se pide con la opción y no con el modelo: el estado de AICore puede no
                 // haber llegado aún. Si al final no está, la lista no la enseña (clipShown).
                 // Y solo si es reciente: una frase de hace horas llenaría la barra vacía sin venir a cuento.
+                // Desde la placa de Ahora la frase ya pasó ese filtro al volver al Inicio y vive allí 30 min.
                 val sentences =
-                    prefs.clipTools() && copiedRecently(context.clipboardCopiedAt(), SystemClock.elapsedRealtime())
+                    prefs.clipTools() &&
+                        (fromClip || copiedRecently(context.clipboardCopiedAt(), System.currentTimeMillis()))
                 clip =
                     text
                         ?.let { withContext(Dispatchers.Default) { detectClip(it, sentences) } }
-                        // Un texto largo solo sirve para preguntar al asistente; sin él no hay fila.
-                        ?.takeUnless { it is ClipContent.LongText && assistant == null }
+                        // Un texto largo sirve para preguntar al asistente o para los chips de Nano
+                        // (Resumir, que también pide la placa de Ahora): sin ninguno, no hay fila.
+                        ?.takeUnless { it is ClipContent.LongText && assistant == null && !prefs.clipTools() }
                 // Sin texto, una imagen: solo se mira la descripción, que no dispara el aviso de Android.
                 // Como la frase corta, se pide con la opción y no con el modelo (clipImagesOn).
                 if (text == null && prefs.clipImages()) clipImage = context.clipboardImage()
@@ -486,6 +495,11 @@ fun SearchScreen(
         viewModel.askGemini(clipRequest(task, input), numberLocale, web = false, fresh = fresh)
     }
 
+    // Un chip de lo copiado: Resumir es una respuesta (con su tarjeta); los demás arreglan el texto.
+    fun askClipTask(task: GeminiTask, input: String) {
+        if (task == GeminiTask.SUMMARY) askGemini(task, input) else askClip(task, input)
+    }
+
     fun continueInGemini(input: String) = finish(context.askAssistant(GEMINI_PACKAGE, input), geminiApp.orEmpty())
 
     fun copyResult(text: String) {
@@ -512,6 +526,25 @@ fun SearchScreen(
             imageClip = data
             data?.getItemAt(0)?.uri?.let { context.decodeClipImage(it) }
         }
+    }
+
+    // Un chip de lo copiado en Ahora abre la barra con su tarea ([clipTask]). Se lanza una sola vez,
+    // cuando ya se ha leído lo copiado (clipChecked) y el modelo está listo: el estado de AICore llega
+    // después de abrir. Si lo copiado ya no sirve para esa tarea, la barra se queda con su fila y no pide nada.
+    var clipTaskLaunched by remember { mutableStateOf(clipTask == null) }
+    LaunchedEffect(clipChecked, clipToolsOn, clipImagesOn) {
+        val task = clipTask
+        if (clipTaskLaunched || !clipChecked || task == null) return@LaunchedEffect
+        if (task in IMAGE_TASKS) {
+            val image = clipImage?.takeIf { clip == null && clipImagesOn } ?: return@LaunchedEffect
+            askImage(task, image)
+        } else {
+            val content =
+                clip?.takeIf { clipToolsOn && (it is ClipContent.LongText || it is ClipContent.Sentence) }
+                    ?: return@LaunchedEffect
+            askClipTask(task, content.text)
+        }
+        clipTaskLaunched = true
     }
 
     // Copia algo leído en la imagen en su lugar, con deshacer que devuelve la imagen. Si la imagen ya
@@ -810,8 +843,9 @@ fun SearchScreen(
             ) {
                 // Con reverseLayout el primer elemento es el más cercano a la barra.
                 if (state.query.isBlank()) {
-                    // Una frase corta solo sirve para los chips de Nano: sin ellos, no hay fila.
-                    clip?.takeUnless { it is ClipContent.Sentence && !clipToolsOn }?.let { content ->
+                    // Una frase corta, o un texto largo sin asistente, solo sirve para los chips de
+                    // Nano: sin ellos, no hay fila.
+                    clip?.takeUnless { it.nanoOnly(assistant) && !clipToolsOn }?.let { content ->
                         val tools = clipToolsOn && (content is ClipContent.LongText || content is ClipContent.Sentence)
                         item(key = "clipboard") {
                             Column {
@@ -821,14 +855,10 @@ fun SearchScreen(
                                     assistantIcon = assistantIcon,
                                     whatsappDigits = clipWhatsapp,
                                     whatsappIcon = whatsappIcon,
-                                    // La fila de una frase corrige: es lo único que hace, y en el teléfono.
-                                    onClick = {
-                                        if (content is ClipContent.Sentence) {
-                                            askClip(GeminiTask.FIX, content.text)
-                                        } else {
-                                            runClip(content)
-                                        }
-                                    },
+                                    // La fila de una frase no hace nada sola: todas sus acciones son chips a
+                                    // la vista, también «Corregir», para no corregir sin decirlo.
+                                    onClick =
+                                        if (content.nanoOnly(assistant)) null else ({ runClip(content) }),
                                     onWhatsapp = ::runClipWhatsapp,
                                     // Con los chips, Resumir es el primero de ellos y el botón redondo sobra.
                                     onSummarize =
@@ -842,14 +872,7 @@ fun SearchScreen(
                                     ClipTools(
                                         text = content.text,
                                         summarize = content is ClipContent.LongText,
-                                        fixOnRow = content is ClipContent.Sentence,
-                                        onTask = { task ->
-                                            if (task == GeminiTask.SUMMARY) {
-                                                askGemini(task, content.text)
-                                            } else {
-                                                askClip(task, content.text)
-                                            }
-                                        },
+                                        onTask = { task -> askClipTask(task, content.text) },
                                         modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
                                     )
                                 }
@@ -955,6 +978,7 @@ fun SearchScreen(
                                             GeminiRequest(GeminiTask.ANSWER, question)
                                     },
                                     offered = offersGemini(question, state.fallback),
+                                    web = prefs.geminiWeb,
                                     question = question,
                                     icon = geminiIcon,
                                     continueLabel = geminiApp,
@@ -1401,7 +1425,7 @@ private fun LazyListScope.results(
 
 @Composable
 private fun GeminiOffersFor(gemini: GeminiSlot) {
-    GeminiOffers(gemini.icon, gemini.understandOffer, gemini.appsOffer, gemini.askOffer)
+    GeminiOffers(gemini.icon, gemini.understandOffer, gemini.appsOffer, gemini.askOffer, gemini.web)
 }
 
 /**
@@ -1488,18 +1512,20 @@ private fun LazyListScope.quickRow(
 
 /**
  * La fila de una respuesta al momento, como la del cálculo: la cifra en `Numeral`, lo escrito (o de
- * dónde sale) en secundario y Enter copia. La usa también la vista previa de los ajustes.
+ * dónde sale) en secundario y Enter copia. La usa también el ejemplo de los ajustes.
+ *
+ * @param enter lleva la marca de Enter; sin ella, en el ejemplo de los ajustes, donde no hay teclado.
  */
 @Composable
-internal fun AnswerRow(quick: Quick.Answer, onClick: () -> Unit) {
+internal fun AnswerRow(quick: Quick.Answer, onClick: () -> Unit, enter: Boolean = true) {
     val context = LocalContext.current
     val text = context.answerText(quick.answer, quick.query)
     ItemRow(
         title = AnnotatedString(text.title),
         leadingIcon = text.icon,
         subtitle = text.subtitle,
-        enterTarget = true,
-        stateDescription = enterState(),
+        enterTarget = enter,
+        stateDescription = enterState(enter),
         numeral = true,
         onClickLabel = stringResource(R.string.search_do_copy),
         onClick = onClick
@@ -1544,8 +1570,8 @@ private fun Context.clockValue(command: ClockCommand): String = when (command) {
  * manda al asistente con un toque en ella. Un teléfono lleva además el botón de WhatsApp si hay
  * [whatsappDigits].
  *
- * @param assistant nombre del asistente; con un texto largo nunca es `null` (SearchScreen no la
- *   enseña sin asistente).
+ * @param assistant nombre del asistente; con un texto largo puede ser `null` solo con los chips de
+ *   Nano a la vista (SearchScreen): entonces la fila solo enseña lo copiado.
  */
 @Composable
 private fun ClipRow(
@@ -1554,17 +1580,19 @@ private fun ClipRow(
     assistantIcon: Bitmap?,
     whatsappDigits: String?,
     whatsappIcon: Bitmap?,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     onWhatsapp: (String) -> Unit,
     onSummarize: (() -> Unit)? = null
 ) {
     val enter = content.enterSafe
     ItemRow(
+        // Sin toque propio (una frase), la fila solo enseña lo copiado: sus chips dicen qué se puede hacer.
+        readOnly = onClick == null,
         // Un enlace dice a qué sitio lleva: Enter lo abre sin haberlo escrito.
         title = AnnotatedString(clipTitle(content, assistant.orEmpty())),
         icon = assistantIcon.takeIf { content is ClipContent.LongText },
         leadingIcon = content.icon,
-        subtitle = clipSubtitle(content),
+        subtitle = clipSubtitle(content, assistant),
         enterTarget = enter,
         stateDescription = enterState(enter),
         // TalkBack anuncia la acción real: con un texto largo, que se manda al asistente.
@@ -1572,13 +1600,12 @@ private fun ClipRow(
             stringResource(
                 when (content) {
                     is ClipContent.LongText -> R.string.search_do_ask
-                    is ClipContent.Sentence -> R.string.search_gemini_fix
                     is ClipContent.Email -> R.string.search_do_write
                     is ClipContent.Phone -> R.string.search_do_call
                     else -> R.string.search_do_open
                 }
             ),
-        onClick = onClick,
+        onClick = onClick ?: {},
         actions =
             whatsappDigits?.let { digits ->
                 {
@@ -1650,10 +1677,12 @@ private fun FoundInImage(found: List<ClipContent>, onOpen: (ClipContent) -> Unit
  * @param apps las apps que sirven, solo si son de [question]; `null` si no se han pedido.
  * @param appsOffered si se ofrece «Buscar apps que sirvan» ([offersFindApps]).
  * @param onRetryApps vuelve a preguntar sin mirar la memoria de respuestas.
+ * @param web «Buscar antes en internet» encendido: la oferta de responder dice que sale a la red.
  */
 private class GeminiSlot(
     val reply: GeminiReply?,
     val offered: Boolean,
+    val web: Boolean,
     val question: String,
     val icon: Bitmap?,
     val continueLabel: String?,
@@ -1677,27 +1706,55 @@ private class GeminiSlot(
     val hasOffers: Boolean get() = understandOffer != null || appsOffer != null || askOffer != null
 }
 
+/** Lo copiado que solo usan los chips de Nano: una frase corta, o un texto largo sin asistente al que preguntar. */
+private fun ClipContent.nanoOnly(assistant: String?): Boolean =
+    this is ClipContent.Sentence || (this is ClipContent.LongText && assistant == null)
+
 /** Lo que hará la fila del portapapeles. Un enlace nombra su sitio, para verlo antes de abrirlo. */
 @Composable
 private fun clipTitle(content: ClipContent, assistant: String): String = when (content) {
     is ClipContent.Url -> stringResource(R.string.search_clip_url, content.host)
+
     is ClipContent.Email -> stringResource(R.string.search_clip_email, content.address)
+
     is ClipContent.Tracking -> stringResource(R.string.search_clip_tracking, stringResource(content.carrier.label))
+
     is ClipContent.Phone -> stringResource(R.string.search_clip_phone, content.text)
+
     is ClipContent.Address -> stringResource(R.string.search_clip_address)
-    is ClipContent.LongText -> stringResource(R.string.search_clip_ask, assistant)
+
+    // Sin asistente, la fila solo enseña lo copiado, como la de una frase: lo hacen sus chips.
+    is ClipContent.LongText ->
+        if (assistant.isEmpty()) {
+            stringResource(R.string.search_clip_sentence)
+        } else {
+            stringResource(R.string.search_clip_ask, assistant)
+        }
+
     is ClipContent.Sentence -> stringResource(R.string.search_clip_sentence)
 }
 
 /** El segundo renglón: lo copiado, salvo donde el título ya lo dice o no cabe (un texto largo). */
 @Composable
-private fun clipSubtitle(content: ClipContent): String? = when (content) {
+private fun clipSubtitle(content: ClipContent, assistant: String? = null): String? = when (content) {
     is ClipContent.Url -> content.text
+
     is ClipContent.Email -> null
+
     is ClipContent.Tracking -> stringResource(R.string.search_clip_tracking_sub, content.code)
+
     is ClipContent.Phone -> null
+
     is ClipContent.Address -> content.text
-    is ClipContent.LongText -> pluralStringResource(R.plurals.search_clip_ask_sub, content.words, content.words)
+
+    // Sin asistente no se envía nada al tocar: se enseña lo copiado, como en una frase.
+    is ClipContent.LongText ->
+        if (assistant == null) {
+            content.text
+        } else {
+            pluralStringResource(R.plurals.search_clip_ask_sub, content.words, content.words)
+        }
+
     is ClipContent.Sentence -> content.text
 }
 

@@ -26,13 +26,17 @@ import dev.jesusmolano.alisio.core.zones.ZoneStack
 import dev.jesusmolano.alisio.core.zones.ZoneTarget
 import dev.jesusmolano.alisio.core.zones.buildZones
 import dev.jesusmolano.alisio.core.zones.finishPlan
+import dev.jesusmolano.alisio.core.zones.groupBatches
+import dev.jesusmolano.alisio.core.zones.groupPool
 import dev.jesusmolano.alisio.core.zones.moveTargets
-import dev.jesusmolano.alisio.core.zones.parseZoneProposal
+import dev.jesusmolano.alisio.core.zones.parsePlacement
+import dev.jesusmolano.alisio.core.zones.parseZoneGroups
 import dev.jesusmolano.alisio.core.zones.sortCandidates
 import dev.jesusmolano.alisio.core.zones.sortIslands
 import dev.jesusmolano.alisio.core.zones.sortKey
 import dev.jesusmolano.alisio.core.zones.zoneBatches
-import dev.jesusmolano.alisio.core.zones.zoneSortPrompt
+import dev.jesusmolano.alisio.core.zones.zoneGroupPrompt
+import dev.jesusmolano.alisio.core.zones.zonePlacePrompt
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.ai.NanoStatus
 import dev.jesusmolano.alisio.data.apps.AppEntry
@@ -77,6 +81,10 @@ class ZonesState(
     fun candidatesForSort(includeManual: Boolean): List<SortCandidate> =
         sortCandidates(input, resolver, includeManual, hidden)
 
+    /** Las islas de destino de «Ordenar con Gemini», con sus apps más usadas de ejemplo (`sortIslands`). */
+    fun islandsForSort(devName: String): List<SortIsland> =
+        sortIslands(custom, devName, buildZones(input, resolver), hidden)
+
     fun zoneOf(app: AppEntry): ZoneId = resolver.zoneOf(app.toZoneApp())
 
     /** La isla que le toca a la app sin asignación: llevarla ahí es olvidar la que tuviera. */
@@ -97,12 +105,15 @@ private const val SORT_CACHE_MILLIS = 24 * 60 * 60_000L
 // «Deshacer el último orden» sigue en Ajustes media hora: después, deshacer pisaría lo movido a mano.
 private const val SORT_UNDO_MILLIS = 30 * 60_000L
 
+/** Las dos fases de «Ordenar con Gemini»: colocar en las islas que hay y buscar islas nuevas. */
+enum class SortPhase { PLACE, GROUP }
+
 /** En qué está «Ordenar con Gemini». */
 sealed interface ZoneSort {
     data object Idle : ZoneSort
 
-    /** Nano lee el lote [batch] de [total]. */
-    data class Working(val batch: Int, val total: Int) : ZoneSort
+    /** Nano lee el lote [batch] de [total] de la fase [phase]. */
+    data class Working(val phase: SortPhase, val batch: Int, val total: Int) : ZoneSort
 
     /**
      * La propuesta para revisar.
@@ -119,8 +130,14 @@ sealed interface ZoneSort {
         val stopped: NanoFailure?
     ) : ZoneSort
 
-    /** Nano no ha visto una isla mejor para ninguna app. */
-    data object NoChange : ZoneSort
+    /**
+     * Nano no ha visto una isla mejor para ninguna app.
+     *
+     * @param newIslands también ha buscado islas nuevas, sin encontrar ningún grupo: lo dice el motivo.
+     * @param includeManual el alcance ya incluía las apps colocadas a mano; sin él, la hoja ofrece
+     *   ordenarlas también.
+     */
+    data class NoChange(val newIslands: Boolean, val includeManual: Boolean) : ZoneSort
 
     /** No hay apps que mandar: Resto está vacía (o solo tiene apps colocadas a mano). */
     data object Empty : ZoneSort
@@ -128,9 +145,18 @@ sealed interface ZoneSort {
     data class Failed(val reason: NanoFailure) : ZoneSort
 }
 
-/** Lo que va saliendo de una pasada: se rellena lote a lote. */
-private class SortRun(val key: String, val candidates: Map<String, SortCandidate>, val islands: List<SortIsland>) {
+/** Lo que va saliendo de una pasada: se rellena lote a lote, en las dos fases. */
+private class SortRun(
+    val key: String,
+    val candidates: Map<String, SortCandidate>,
+    val islands: List<SortIsland>,
+    val newIslands: Boolean,
+    val includeManual: Boolean
+) {
     val moves = LinkedHashMap<String, ZoneTarget>()
+
+    // Las apps a las que la fase 1 dio una isla: no pasan a buscar islas nuevas.
+    val placed = HashSet<String>()
     var newNames: List<String> = emptyList()
 }
 
@@ -261,14 +287,16 @@ class ZonesViewModel(
 
     /**
      * Pide a Nano una isla para cada app de Resto (y, con [includeManual], para las puestas a mano), lote
-     * a lote y en serie. Solo con un toque y con Zonas o sus ajustes a la vista: AICore rechaza el segundo
-     * plano. Con la cuota agotada para y enseña lo que ya tiene. Quien llama comprueba antes el
-     * interruptor y que el modelo esté.
+     * a lote y en serie. Fase 1: colocar en las islas que ya hay. Fase 2, solo con [newIslands]: buscar
+     * grupos de apps parecidas entre las que no ha colocado, que serán islas nuevas. Solo con un toque y
+     * con Zonas o sus ajustes a la vista: AICore rechaza el segundo plano. Con la cuota agotada para y
+     * enseña lo que ya tiene de las dos fases. Quien llama comprueba antes el interruptor y que el
+     * modelo esté.
      *
      * @param devName el nombre de Dev en la interfaz, que es el que lee Nano.
      * @param language el idioma del sistema, en el que se piden las islas nuevas.
      */
-    fun startSort(devName: String, includeManual: Boolean, language: String) {
+    fun startSort(devName: String, includeManual: Boolean, newIslands: Boolean, language: String) {
         if (sortJob?.isActive == true) return
         val current = state.value ?: return
         val candidates = current.candidatesForSort(includeManual)
@@ -276,8 +304,8 @@ class ZonesViewModel(
             sortFlow.value = ZoneSort.Empty
             return
         }
-        val islands = sortIslands(current.custom, devName)
-        val key = sortKey(candidates, islands, includeManual)
+        val islands = current.islandsForSort(devName)
+        val key = sortKey(candidates, islands, includeManual, newIslands)
         val now = clock.now()
         cached?.let { (at, review) ->
             if (review.key == key && now - at < SORT_CACHE_MILLIS) {
@@ -286,29 +314,51 @@ class ZonesViewModel(
             }
         }
         val batches = zoneBatches(candidates)
-        val run = SortRun(key, candidates.associateBy { it.app.key }, islands)
+        val run = SortRun(key, candidates.associateBy { it.app.key }, islands, newIslands, includeManual)
         partial = run
-        sortFlow.value = ZoneSort.Working(1, batches.size)
+        sortFlow.value = ZoneSort.Working(SortPhase.PLACE, 1, batches.size)
         sortJob =
             viewModelScope.launch {
                 val spec = specOf(GeminiTask.ZONES)
-                var stopped: NanoFailure? = null
-                for ((index, batch) in batches.withIndex()) {
-                    sortFlow.value = ZoneSort.Working(index + 1, batches.size)
-                    val prompt = zoneSortPrompt(batch, islands, run.newNames, language)
+
+                // Un lote a Nano; devuelve por qué ha parado, o `null` si ha respondido.
+                suspend fun ask(prompt: String, read: (String) -> Unit): NanoFailure? =
                     when (val result = gemini.generate(prompt, spec)) {
                         is NanoResult.Ok -> {
-                            val read = parseZoneProposal(result.text, batch, islands, run.newNames)
-                            run.moves.putAll(read.moves)
-                            run.newNames = read.newNames
+                            read(result.text)
+                            null
                         }
 
-                        is NanoResult.Failed -> stopped = result.reason
+                        is NanoResult.Failed -> result.reason
 
                         // La barra se ha abierto encima: se para como con BUSY y se queda lo ya leído.
-                        NanoResult.Yielded -> stopped = NanoFailure.BUSY
+                        NanoResult.Yielded -> NanoFailure.BUSY
                     }
+
+                var stopped: NanoFailure? = null
+                for ((index, batch) in batches.withIndex()) {
+                    sortFlow.value = ZoneSort.Working(SortPhase.PLACE, index + 1, batches.size)
+                    stopped =
+                        ask(zonePlacePrompt(batch, islands)) { text ->
+                            val read = parsePlacement(text, batch, islands)
+                            run.moves.putAll(read.moves)
+                            run.placed.addAll(read.placed)
+                        }
                     if (stopped != null) break
+                }
+                if (stopped == null && newIslands) {
+                    // Los lotes de la fase 2 dependen de lo colocado en la 1: se calculan al acabarla.
+                    val groups = groupBatches(groupPool(candidates, run.placed, regroup = includeManual))
+                    for ((index, batch) in groups.withIndex()) {
+                        sortFlow.value = ZoneSort.Working(SortPhase.GROUP, index + 1, groups.size)
+                        stopped =
+                            ask(zoneGroupPrompt(batch, islands, run.newNames, language)) { text ->
+                                val read = parseZoneGroups(text, batch, islands, run.newNames)
+                                run.moves.putAll(read.moves)
+                                run.newNames = read.newNames
+                            }
+                        if (stopped != null) break
+                    }
                 }
                 partial = null
                 finishSort(run, stopped, complete = stopped == null)
@@ -386,7 +436,7 @@ class ZonesViewModel(
 
                 stopped != null -> ZoneSort.Failed(stopped)
 
-                complete -> ZoneSort.NoChange
+                complete -> ZoneSort.NoChange(run.newIslands, run.includeManual)
 
                 else -> ZoneSort.Idle
             }

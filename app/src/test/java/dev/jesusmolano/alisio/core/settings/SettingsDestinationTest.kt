@@ -180,4 +180,65 @@ class SettingsDestinationTest {
         val ids = SettingsDestination.entries.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
     }
+
+    @Test
+    fun `Gemini es la primera fila de Funciones y no lleva miniatura`() {
+        val features = coverSections(blocked = false).single { it.group == CoverGroup.FEATURES }.pages
+        assertEquals(
+            listOf(
+                SettingsDestination.GEMINI,
+                SettingsDestination.SEARCH,
+                SettingsDestination.GESTURES,
+                SettingsDestination.SCENES
+            ),
+            features
+        )
+        assertEquals(false, SettingsDestination.GEMINI.hasPreview)
+        assertEquals(SettingsDestination.GEMINI, SettingsDestination.entries.single { it.id == "gemini" })
+    }
+
+    @Test
+    fun `con el general apagado el resumen dice apagado aunque haya funciones encendidas`() {
+        assertEquals(
+            GeminiSummary.Off,
+            geminiSummary(enabled = false, ready = true, on = GeminiFeature.entries.toSet())
+        )
+    }
+
+    @Test
+    fun `sin el modelo listo el resumen lo dice antes de contar`() {
+        assertEquals(GeminiSummary.NotReady, geminiSummary(enabled = true, ready = false, on = emptySet()))
+    }
+
+    @Test
+    fun `listo, el resumen cuenta las funciones encendidas`() {
+        val on = setOf(GeminiFeature.WEB, GeminiFeature.ZONES, GeminiFeature.DIGEST)
+        assertEquals(GeminiSummary.Ready(3), geminiSummary(enabled = true, ready = true, on = on))
+        assertEquals(GeminiSummary.Ready(0), geminiSummary(enabled = true, ready = true, on = emptySet()))
+    }
+
+    @Test
+    fun `un enlace cuenta solo sus funciones`() {
+        val on = setOf(GeminiFeature.WEB, GeminiFeature.QUICK_REPLIES)
+        val messages = GeminiFeature.entries.filter { it.section == GeminiSection.MESSAGES }
+        assertEquals(GeminiCount(on = 1, total = 2), geminiCount(on, messages))
+        assertEquals(GeminiCount(on = 0, total = 1), geminiCount(on, listOf(GeminiFeature.DAY_BRIEF)))
+        assertEquals(GeminiCount(on = 2, total = GeminiFeature.entries.size), geminiCount(on))
+    }
+
+    @Test
+    fun `cada sección con interruptores tiene al menos una función`() {
+        val withFeatures = GeminiFeature.entries.map { it.section }.toSet()
+        assertEquals(
+            setOf(
+                GeminiSection.BAR,
+                GeminiSection.CLIP,
+                GeminiSection.NOW,
+                GeminiSection.MESSAGES,
+                GeminiSection.NOTES,
+                GeminiSection.ZONES
+            ),
+            withFeatures
+        )
+    }
 }

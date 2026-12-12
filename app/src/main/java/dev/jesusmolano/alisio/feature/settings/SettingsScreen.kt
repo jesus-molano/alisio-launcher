@@ -2,6 +2,7 @@ package dev.jesusmolano.alisio.feature.settings
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -47,11 +47,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.now.NowSlot
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.settings.Access
+import dev.jesusmolano.alisio.core.settings.GeminiSection
+import dev.jesusmolano.alisio.core.settings.HomeAnchor
 import dev.jesusmolano.alisio.core.settings.PreviewAnchor
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.settings.previewOffset
@@ -207,6 +210,14 @@ internal class SettingsContext(
  *
  * @param page la página que se enseña; la lleva quien llama para que el gesto atrás vuelva de una
  *   subpágina a la portada y para que la barra pueda abrir una sección concreta.
+ * @param onNavigate abre otra página, de la portada o de un requisito.
+ * @param onOpenGemini abre el panel de Gemini en una sección desde un enlace de otra página: quien
+ *   llama recuerda esa página en [trail], para que volver lleve a ella y no a la portada.
+ * @param onOpenRequirement abre la página de un requisito del panel de Gemini, que entra en [trail].
+ * @param onBack el botón de volver de una subpágina: a la última página de [trail] o a la portada.
+ * @param geminiSection la sección del panel de Gemini que se deja arriba al abrirlo.
+ * @param trail el camino de vuelta: sus páginas conservan su desplazamiento.
+ * @param returning si [page] se alcanzó volviendo: entonces sigue donde se dejó.
  * @param onClose cierra los ajustes: es el botón de volver de la portada.
  * @param home de dónde salen las apps, el dock y los destinos al deslizar que se enseñan y se cambian.
  * @param contacts la agenda, para enseñar una foto real al elegir entre fotos e iniciales.
@@ -222,6 +233,9 @@ fun SettingsScreen(
     page: SettingsDestination,
     back: BackFollow,
     onNavigate: (SettingsDestination) -> Unit,
+    onOpenGemini: (GeminiSection) -> Unit,
+    onOpenRequirement: (SettingsDestination) -> Unit,
+    onBack: () -> Unit,
     onClose: () -> Unit,
     home: HomeViewModel,
     zones: ZoneSettings,
@@ -234,8 +248,30 @@ fun SettingsScreen(
     onPreviewPause: (AppEntry) -> Unit,
     backup: BackupActions,
     wallpaper: WallpaperActions,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    geminiSection: GeminiSection? = null,
+    trail: List<SettingsDestination> = emptyList(),
+    returning: Boolean = false
 ) {
+    // El desplazamiento de las páginas del camino de vuelta y de la portada. Se poda al cambiar de
+    // página, antes de componer la nueva: una página a la que se llega hacia delante empieza arriba;
+    // una a la que se vuelve sigue donde se dejó. La que sale guarda su estado en su propio remember.
+    val scrolls = remember { mutableMapOf<SettingsDestination, ScrollState>() }
+    // Una mirada barata a AICore al abrir los ajustes y al volver a ellos: la portada, los enlaces al
+    // panel y «Ordenar con Gemini» de Zonas dependen del estado de Nano, que si no se queda en
+    // «Mirando…» hasta abrir el panel (GeminiModelRow también mira, al entrar en él).
+    LifecycleResumeEffect(gemini) {
+        gemini.refresh()
+        onPauseOrDispose {}
+    }
+    // El grupo de Inicio que abre una fila «Necesita…» del panel de Gemini. Vale solo para esa entrada:
+    // al cambiar a otra página se olvida, y al volver a Inicio no salta otra vez.
+    var homeAnchor by remember { mutableStateOf<HomeAnchor?>(null) }
+    remember(page) {
+        if (page != SettingsDestination.HOME) homeAnchor = null
+        if (!returning) scrolls.remove(page)
+        scrolls.keys.retainAll((trail + SettingsDestination.COVER + page).toSet())
+    }
     val loadedApps by home.apps.collectAsStateWithLifecycle()
     val loadedDock by home.dock.collectAsStateWithLifecycle()
     val swipeTargets by home.swipeTargets.collectAsStateWithLifecycle()
@@ -349,36 +385,49 @@ fun SettingsScreen(
                 BackFollowLayer(back, shown) {
                     Column(Modifier.fillMaxSize()) {
                         val cover = shown == SettingsDestination.COVER
+                        // Una página que vuelve con su desplazamiento no salta otra vez a su sección.
+                        val restored = remember(shown) { scrolls.containsKey(shown) }
+                        val scroll = remember(shown) { scrolls.getOrPut(shown) { ScrollState(0) } }
                         Header(
                             title = stringResource(shown.title()),
                             backLabel = stringResource(if (cover) R.string.settings_close else R.string.appmenu_back),
-                            onBack = { if (cover) onClose() else onNavigate(SettingsDestination.COVER) }
+                            onBack = { if (cover) onClose() else onBack() }
                         )
                         Column(
                             Modifier
                                 .weight(1f)
-                                .verticalScroll(rememberScrollState())
+                                .verticalScroll(scroll)
                                 .padding(horizontal = AlisioTokens.Outset)
                                 .padding(bottom = PageBottom)
                         ) {
                             when (shown) {
-                                SettingsDestination.COVER -> CoverPage(context, zones, backup, onNavigate)
+                                SettingsDestination.COVER -> CoverPage(context, zones, backup, gemini, onNavigate)
 
                                 SettingsDestination.LOOK -> LookPage(context, home, onWallpaper, wallpaper)
 
                                 SettingsDestination.ICONS -> IconsPage(context, home)
 
                                 SettingsDestination.HOME ->
-                                    HomePage(context, home, gemini) { onNavigate(SettingsDestination.SEARCH) }
+                                    HomePage(context, home, gemini, onOpenGemini, homeAnchor.takeUnless { restored })
 
                                 SettingsDestination.DOCK -> DockPage(context, home)
 
                                 SettingsDestination.GESTURES -> GesturesPage(context)
 
-                                SettingsDestination.SEARCH -> SearchPage(context, contacts, home, gemini)
+                                SettingsDestination.GEMINI -> GeminiPage(
+                                    context,
+                                    gemini,
+                                    geminiSection.takeUnless { restored },
+                                    onOpenRequirement,
+                                    onOpenHome = { anchor ->
+                                        homeAnchor = anchor
+                                        onOpenRequirement(SettingsDestination.HOME)
+                                    }
+                                )
 
-                                SettingsDestination.ZONES ->
-                                    ZonesPage(context, zones, home, gemini) { onNavigate(SettingsDestination.SEARCH) }
+                                SettingsDestination.SEARCH -> SearchPage(context, contacts, home, gemini, onOpenGemini)
+
+                                SettingsDestination.ZONES -> ZonesPage(context, zones, home, gemini, onOpenGemini)
 
                                 SettingsDestination.PAUSE -> PausePage(context, onPreviewPause)
 
@@ -403,6 +452,7 @@ internal fun SettingsDestination.title(): Int = when (this) {
     SettingsDestination.HOME -> R.string.settings_home
     SettingsDestination.DOCK -> R.string.settings_dock
     SettingsDestination.GESTURES -> R.string.settings_gestures
+    SettingsDestination.GEMINI -> R.string.settings_gemini_page
     SettingsDestination.SEARCH -> R.string.settings_search
     SettingsDestination.ZONES -> R.string.settings_zones
     SettingsDestination.PAUSE -> R.string.settings_pause

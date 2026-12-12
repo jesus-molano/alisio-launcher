@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
@@ -66,7 +67,6 @@ import dev.jesusmolano.alisio.core.theme.accentsDiffer
 import dev.jesusmolano.alisio.core.theme.dayStrip
 import dev.jesusmolano.alisio.core.theme.nightAccentIndex
 import dev.jesusmolano.alisio.core.theme.sunMinutes
-import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.contacts.Person
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.data.wallpaper.FolderImage
@@ -81,6 +81,8 @@ import dev.jesusmolano.alisio.feature.search.AnswerRow
 import dev.jesusmolano.alisio.feature.search.InlineAnswer
 import dev.jesusmolano.alisio.feature.search.MusicSearchRow
 import dev.jesusmolano.alisio.feature.search.Quick
+import dev.jesusmolano.alisio.feature.search.agendaSubtitle
+import dev.jesusmolano.alisio.feature.search.agendaTitle
 import dev.jesusmolano.alisio.feature.search.musicDestinations
 import dev.jesusmolano.alisio.feature.search.phoneHint
 import dev.jesusmolano.alisio.feature.search.phoneIcon
@@ -107,6 +109,7 @@ import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.accentColor
 import dev.jesusmolano.alisio.ui.theme.nightAccentColor
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -150,7 +153,7 @@ internal fun NotesOption(context: SettingsContext) {
         title = AnnotatedString(stringResource(R.string.settings_notes)),
         leadingIcon = R.drawable.ic_note,
         subtitle = stringResource(R.string.settings_notes_hint),
-        subtitleLines = 2,
+        subtitleLines = Int.MAX_VALUE,
         checked = context.prefs.homeNotes,
         onClick = { context.settings.toggleHomeNotes() }
     )
@@ -173,23 +176,12 @@ internal fun NoteActionsOption(context: SettingsContext) {
 }
 
 /**
- * Las notas con Gemini Nano: «Entender con Gemini» en una nota que el lector no entiende y tachar la
- * nota al convertirla. Cuelga de las notas, de su icono y del general de Gemini (Búsqueda); si falta
- * el modelo, el enlace a Búsqueda dice por qué ([GeminiModelRow]). La miniatura del Inicio, arriba,
- * añade una nota de muestra con la estrella.
+ * Tachar la nota al convertirla en evento o alarma. Cuelga de las notas y de su icono. Convertirla
+ * con Gemini cuando el lector no la entiende está en el panel de Gemini.
  */
 @Composable
-internal fun NoteGeminiOptions(context: SettingsContext, gemini: GeminiNano, onOpenGemini: () -> Unit) {
+internal fun NoteStrikeOption(context: SettingsContext) {
     val prefs = context.prefs
-    DependentSwitch(
-        title = R.string.settings_note_actions_gemini,
-        icon = R.drawable.ic_auto_awesome,
-        on = prefs.noteActionsGemini,
-        met = prefs.homeNotes && prefs.noteActions && prefs.geminiAnswers,
-        onToggle = { context.settings.toggleNoteActionsGemini() },
-        subtitle = stringResource(R.string.settings_note_actions_gemini_hint)
-    )
-    if (prefs.noteGemini()) GeminiModelRow(gemini, onOpen = onOpenGemini)
     DependentSwitch(
         title = R.string.settings_note_strike_on_convert,
         icon = R.drawable.ic_note,
@@ -272,7 +264,7 @@ internal fun FavoritesOptions(context: SettingsContext, home: HomeViewModel) {
 }
 
 /**
- * Dibujar la inicial: un interruptor (es un gesto) con su muestra al lado, hecha con lo real: la
+ * Dibujar la inicial: un interruptor (es un gesto) con su ejemplo debajo, hecho con lo real: la
  * letra de la app más usada del dock dibujada como se dibuja, y esa app.
  */
 @Composable
@@ -281,11 +273,10 @@ internal fun DrawInitialOption(context: SettingsContext) {
         title = AnnotatedString(stringResource(R.string.settings_draw_initial)),
         leadingIcon = R.drawable.ic_gesture,
         subtitle = stringResource(R.string.settings_draw_initial_hint),
-        subtitleLines = 2,
+        subtitleLines = Int.MAX_VALUE,
         checked = context.prefs.drawInitial,
         onClick = { context.settings.toggleDrawInitial() }
     )
-    if (!context.prefs.drawInitial) return
     // Las apps del dock primero: son las que más se usan y la muestra se reconoce de un vistazo.
     val sample =
         remember(context.apps, context.dock) {
@@ -307,25 +298,21 @@ internal fun DrawInitialOption(context: SettingsContext) {
             )
         }
     }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = AlisioTokens.Edge - AlisioTokens.Outset, top = 4.dp, bottom = 8.dp)
-            .clearAndSetSemantics { contentDescription = sample.label },
-        verticalAlignment = Alignment.CenterVertically
+    SettingsExample(
+        description = stringResource(R.string.settings_draw_initial_example, letter.toString(), sample.label)
     ) {
-        Box(Modifier.size(DrawSampleSize).background(AlisioTokens.Fill, AlisioTokens.CardShape)) {
+        Row(Modifier.padding(horizontal = ExampleInset), verticalAlignment = Alignment.CenterVertically) {
             DrawTrail(points, Modifier.size(DrawSampleSize))
+            Spacer(Modifier.width(SampleGap))
+            AppIcon(sample.icon, SampleIconSize)
+            Spacer(Modifier.width(SampleGap))
+            Text(
+                sample.label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = AlisioTokens.Text,
+                maxLines = 1
+            )
         }
-        Spacer(Modifier.width(SampleGap))
-        AppIcon(sample.icon, SampleIconSize)
-        Spacer(Modifier.width(SampleGap))
-        Text(
-            sample.label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = AlisioTokens.TextSecondary,
-            maxLines = 1
-        )
     }
 }
 
@@ -460,7 +447,7 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
         title = AnnotatedString(stringResource(R.string.settings_day_accent)),
         leadingIcon = R.drawable.ic_twilight,
         subtitle = stringResource(R.string.settings_day_accent_hint),
-        subtitleLines = 2,
+        subtitleLines = Int.MAX_VALUE,
         checked = prefs.dayAccent,
         onClick = { context.settings.toggleDayAccent() }
     )
@@ -651,8 +638,8 @@ internal fun WallpaperRotationOptions(context: SettingsContext, wallpaper: Wallp
 }
 
 /**
- * Órdenes del teléfono en la barra: un interruptor y, debajo, la fila tal como saldría al escribir
- * «encender linterna», con su dibujo y su marca de Enter.
+ * Órdenes del teléfono en la barra: un interruptor y, debajo, el ejemplo con la fila tal como saldría
+ * al escribir «encender linterna», con su dibujo.
  */
 @Composable
 internal fun PhoneCommandsOption(context: SettingsContext) {
@@ -660,27 +647,26 @@ internal fun PhoneCommandsOption(context: SettingsContext) {
         title = AnnotatedString(stringResource(R.string.settings_phone_commands)),
         leadingIcon = R.drawable.ic_flashlight,
         subtitle = stringResource(R.string.settings_phone_commands_hint),
-        subtitleLines = 2,
+        subtitleLines = Int.MAX_VALUE,
         checked = context.prefs.phoneCommands,
         onClick = { context.settings.togglePhoneCommands() }
     )
-    if (!context.prefs.phoneCommands) return
     val sample = PhoneCommand.Torch(Switch.ON)
     val resources = LocalResources.current
-    Box(Modifier.clearAndSetSemantics {}) {
+    val title = resources.phoneTitle(sample)
+    SettingsExample(description = title) {
         ItemRow(
-            title = AnnotatedString(resources.phoneTitle(sample)),
+            title = AnnotatedString(title),
             leadingIcon = phoneIcon(sample),
             subtitle = resources.phoneHint(sample),
-            enterTarget = true,
             onClick = {}
         )
     }
 }
 
 /**
- * Eventos y alarmas con nombre en la barra: un interruptor y, debajo, la fila real de «mañana 9
- * dentista» leída un martes 8 de diciembre a las 10:00, para que la fecha de muestra no cambie.
+ * Eventos y alarmas con nombre en la barra: un interruptor y, debajo, el ejemplo con la fila real de
+ * «mañana 9 dentista». La muestra usa el día de hoy para que «mañana» sea verdad.
  */
 @Composable
 internal fun AgendaOption(context: SettingsContext) {
@@ -688,26 +674,29 @@ internal fun AgendaOption(context: SettingsContext) {
         title = AnnotatedString(stringResource(R.string.settings_natural_agenda)),
         leadingIcon = R.drawable.ic_event,
         subtitle = stringResource(R.string.settings_natural_agenda_hint),
-        subtitleLines = 2,
+        subtitleLines = Int.MAX_VALUE,
         checked = context.prefs.naturalAgenda,
         onClick = { context.settings.toggleNaturalAgenda() }
     )
-    if (!context.prefs.naturalAgenda) return
     val title = stringResource(R.string.settings_natural_agenda_sample)
+    val today = LocalDate.now()
+    val now = remember(today) { ZonedDateTime.now() }
     val sample =
-        remember(title) {
-            val now = ZonedDateTime.of(2026, 12, 8, 10, 0, 0, 0, ZoneId.systemDefault())
+        remember(title, now) {
             Quick.Agenda(AgendaCommand.Event(now.toLocalDate().plusDays(1), LocalTime.of(9, 0), title, false), now)
         }
-    Box(Modifier.clearAndSetSemantics {}) {
-        AgendaRow(sample, enter = true, onClick = {})
+    val android = LocalContext.current
+    val description =
+        "${android.agendaTitle(sample.command)}, ${android.agendaSubtitle(sample.command, sample.now)}"
+    SettingsExample(description = description) {
+        AgendaRow(sample, enter = false, onClick = {})
     }
 }
 
 /**
- * Respuestas al momento en la barra: un interruptor con, debajo, la fila real de «10 km en millas».
- * Encendidas, el interruptor de divisas, que es el único de la barra que usa la red y dice a quién
- * pregunta. Sin vista previa de divisas: enseñaría un tipo inventado con fecha del BCE.
+ * Respuestas al momento en la barra: un interruptor con, debajo, el ejemplo con la fila real de «10 km
+ * en millas». Encendidas, el interruptor de divisas, que es el único de la barra que usa la red y dice
+ * a quién pregunta. Sin ejemplo de divisas: enseñaría un tipo inventado con fecha del BCE.
  */
 @Composable
 internal fun InlineAnswersOption(context: SettingsContext) {
@@ -716,32 +705,35 @@ internal fun InlineAnswersOption(context: SettingsContext) {
         title = AnnotatedString(stringResource(R.string.settings_inline_answers)),
         leadingIcon = R.drawable.ic_swap_horiz,
         subtitle = stringResource(R.string.settings_inline_answers_hint),
-        subtitleLines = 2,
+        subtitleLines = Int.MAX_VALUE,
         checked = prefs.inlineAnswers,
         onClick = { context.settings.toggleInlineAnswers() }
     )
-    if (!prefs.inlineAnswers) return
     val query = stringResource(R.string.settings_inline_answers_sample)
     val sample = remember(query) { convertUnits(query)?.let { Quick.Answer(InlineAnswer.Units(it), query) } }
     if (sample != null) {
-        Box(Modifier.clearAndSetSemantics {}) {
-            AnswerRow(sample, onClick = {})
+        SettingsExample(description = query) {
+            AnswerRow(sample, onClick = {}, enter = false)
         }
     }
+    if (!prefs.inlineAnswers) return
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_currency_rates)),
         leadingIcon = R.drawable.ic_swap_horiz,
         subtitle = stringResource(R.string.settings_currency_rates_hint),
-        // Es el aviso de privacidad y no se puede cortar: unas 4 líneas a escala 1,0 y 6 a 1,3.
-        subtitleLines = 6,
+        // Es el aviso de privacidad y no se puede cortar.
+        subtitleLines = Int.MAX_VALUE,
         checked = prefs.currencyRates,
         onClick = { context.settings.toggleCurrencyRates() }
     )
 }
 
+// Destinos que enseña el ejemplo de la música: con más, el título se queda sin sitio y se corta.
+private const val MUSIC_SAMPLE_DESTINATIONS = 2
+
 /**
- * «pon Godsmack» desde la barra. La vista previa es la fila tal como saldría, con la app de música por
- * defecto delante y los botones de las demás; sin ninguna instalada no hay fila que enseñar.
+ * «pon Muse» desde la barra. El ejemplo es la fila tal como saldría, con la app de música por defecto
+ * delante y el botón de otra; sin ninguna instalada no hay fila que enseñar.
  */
 @Composable
 internal fun MusicSearchOption(context: SettingsContext) {
@@ -750,11 +742,10 @@ internal fun MusicSearchOption(context: SettingsContext) {
         title = AnnotatedString(stringResource(R.string.settings_music_search)),
         leadingIcon = R.drawable.ic_music_note,
         subtitle = stringResource(R.string.settings_music_search_hint),
-        subtitleLines = 3,
+        subtitleLines = Int.MAX_VALUE,
         checked = prefs.musicSearch,
         onClick = { context.settings.toggleMusicSearch() }
     )
-    if (!prefs.musicSearch) return
     val query = stringResource(R.string.settings_music_search_sample)
     val sample =
         remember(context.apps, prefs.musicApp, prefs.lastMusicApp, query) {
@@ -763,12 +754,14 @@ internal fun MusicSearchOption(context: SettingsContext) {
             val apps = context.apps.filter { it.user == Process.myUserHandle() }
             val installed = apps.map { it.component.packageName }.toSet()
             musicDestinations(apps, musicAppFor(prefs.musicApp, prefs.lastMusicApp, installed))
+                .take(MUSIC_SAMPLE_DESTINATIONS)
                 .takeIf { it.isNotEmpty() }
                 ?.let { Quick.MusicSearch(query, it, wins = true) }
         }
     if (sample != null) {
-        Box(Modifier.clearAndSetSemantics {}) {
-            MusicSearchRow(sample, enter = true, onPlay = {}, onSearchIn = {})
+        val first = sample.destinations.first().app.label
+        SettingsExample(description = stringResource(R.string.search_music_play, query, first)) {
+            MusicSearchRow(sample, enter = false, onPlay = {}, onSearchIn = {})
         }
     }
 }

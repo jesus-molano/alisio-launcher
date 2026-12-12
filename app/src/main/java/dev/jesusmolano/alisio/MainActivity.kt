@@ -54,9 +54,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import dev.jesusmolano.alisio.core.ai.GeminiTask
 import dev.jesusmolano.alisio.core.icons.CustomIcon
 import dev.jesusmolano.alisio.core.lock.LockAction
 import dev.jesusmolano.alisio.core.scene.SceneKind
+import dev.jesusmolano.alisio.core.settings.GeminiSection
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.calmAccent
@@ -73,6 +75,7 @@ import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.feature.onboarding.WelcomeScreen
 import dev.jesusmolano.alisio.feature.pause.PauseScreen
 import dev.jesusmolano.alisio.feature.search.LocalNanoQuotaUntil
+import dev.jesusmolano.alisio.feature.search.LocalOpenGeminiSettings
 import dev.jesusmolano.alisio.feature.search.SearchScreen
 import dev.jesusmolano.alisio.feature.search.SearchViewModel
 import dev.jesusmolano.alisio.feature.settings.AccessibilityNotice
@@ -138,6 +141,11 @@ class MainActivity : ComponentActivity() {
     // Sube en cada apertura de la barra: así empieza siempre de cero, aunque se reabra antes de que
     // termine su animación de salida y su contenido siga montado.
     private var searchSession by mutableIntStateOf(0)
+
+    // La placa de lo copiado de Ahora abre la barra con lo copiado y, si se tocó un chip, su tarea.
+    // Se fijan en cada apertura: abrir la barra de otra forma las vuelve a poner a cero.
+    private var searchFromClip by mutableStateOf(false)
+    private var searchClipTask by mutableStateOf<GeminiTask?>(null)
     private var contactsAskedAt = 0L
     private var contactsRequestPending = false
     private var bluetoothAskedAt = 0L
@@ -147,6 +155,14 @@ class MainActivity : ComponentActivity() {
     // La página de los ajustes que se enseña. Vive aquí para que el gesto atrás vuelva de una
     // subpágina a la portada y para que la barra abra una sección concreta.
     private var settingsPage by mutableStateOf(SettingsDestination.COVER)
+
+    // Al abrir el panel de Gemini desde el enlace de otra página: la sección que se deja arriba. El
+    // camino de vuelta guarda las páginas de las que se salió por un enlace o por un requisito del
+    // panel: Atrás vuelve a la última, no a la portada. `settingsReturning` dice si la página actual
+    // se alcanzó volviendo, para que SettingsScreen la deje donde estaba.
+    private var settingsSection by mutableStateOf<GeminiSection?>(null)
+    private var settingsTrail by mutableStateOf(emptyList<SettingsDestination>())
+    private var settingsReturning by mutableStateOf(false)
     private var zonesOpen by mutableStateOf(false)
     private var accessibilityNoticeOpen by mutableStateOf(false)
 
@@ -483,7 +499,8 @@ class MainActivity : ComponentActivity() {
                     LocalPickImage provides ::pickImage,
                     LocalHomePlate provides AlisioTokens.homePlate(prefs.plateOpacity),
                     LocalCalm provides calm,
-                    LocalNanoQuotaUntil provides nanoQuotaUntil
+                    LocalNanoQuotaUntil provides nanoQuotaUntil,
+                    LocalOpenGeminiSettings provides openGeminiSettings
                 ) {
                     // Atrás cierra lo que haya encima del Inicio; en el Inicio no hace nada.
                     val container = (application as AlisioApp).container
@@ -496,7 +513,7 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(prefs.welcomeDone) {
                         if (!prefs.welcomeDone) {
                             settingsOpen = false
-                            settingsPage = SettingsDestination.COVER
+                            navigateSettings(SettingsDestination.COVER)
                             searchOpen = false
                             zonesOpen = false
                         }
@@ -530,7 +547,7 @@ class MainActivity : ComponentActivity() {
                             when (layer) {
                                 Layer.PAUSE -> container.launchPause.cancel()
                                 Layer.NOTICE -> accessibilityNoticeOpen = false
-                                is SettingsDestination -> settingsPage = SettingsDestination.COVER
+                                is SettingsDestination -> backSettings()
                                 Layer.SETTINGS -> settingsOpen = false
                                 Layer.SEARCH -> searchOpen = false
                                 Layer.ZONES -> zonesOpen = false
@@ -570,6 +587,14 @@ class MainActivity : ComponentActivity() {
                                         null
                                     },
                                 onOpenSearch = {
+                                    searchFromClip = false
+                                    searchClipTask = null
+                                    searchSession++
+                                    searchOpen = true
+                                },
+                                onOpenClip = { task ->
+                                    searchFromClip = true
+                                    searchClipTask = task
                                     searchSession++
                                     searchOpen = true
                                 },
@@ -609,6 +634,8 @@ class MainActivity : ComponentActivity() {
                                             onClose = { searchOpen = false },
                                             onAppMenu = { menuRequest = it.key.toString() },
                                             prefs = prefs,
+                                            fromClip = searchFromClip,
+                                            clipTask = searchClipTask,
                                             onOpenSettings = { page ->
                                                 searchOpen = false
                                                 openSettings(page)
@@ -633,7 +660,16 @@ class MainActivity : ComponentActivity() {
                                     SettingsScreen(
                                         page = settingsPage,
                                         back = back,
-                                        onNavigate = { settingsPage = it },
+                                        onNavigate = ::navigateSettings,
+                                        onOpenGemini = { section ->
+                                            settingsSection = section
+                                            followSettings(SettingsDestination.GEMINI)
+                                        },
+                                        onOpenRequirement = ::followSettings,
+                                        onBack = ::backSettings,
+                                        geminiSection = settingsSection,
+                                        trail = settingsTrail,
+                                        returning = settingsReturning,
                                         onClose = { settingsOpen = false },
                                         home = homeViewModel,
                                         zones =
@@ -1018,10 +1054,47 @@ class MainActivity : ComponentActivity() {
     /** Las islas que la escena Noche oculta en Zonas; lo que no se puede ocultar lo descarta Zonas. */
     private fun nightHidden(prefs: Prefs): Set<ZoneId> = prefs.nightHiddenZones.mapNotNullTo(HashSet(), ZoneId::parse)
 
+    /**
+     * «Ajustes de Gemini» desde un fallo de Nano (barra, nota del Inicio o Zonas): cierra la barra, que
+     * tapa los ajustes, y abre la página de Gemini. Zonas sigue debajo: al cerrar los ajustes se ve.
+     */
+    private val openGeminiSettings: () -> Unit = {
+        searchOpen = false
+        openSettings(SettingsDestination.GEMINI)
+    }
+
     /** Abre los ajustes de Alisio en su portada o, desde un resultado de la barra, en una sección. */
     private fun openSettings(page: SettingsDestination = SettingsDestination.COVER) {
-        settingsPage = page
+        navigateSettings(page)
         settingsOpen = true
+    }
+
+    /** Cambia de página de los ajustes sin enlace de por medio: Atrás vuelve a la portada. */
+    private fun navigateSettings(page: SettingsDestination) {
+        settingsPage = page
+        settingsSection = null
+        settingsTrail = emptyList()
+        settingsReturning = false
+    }
+
+    /**
+     * Sigue un enlace al panel de Gemini o un requisito del panel: la página actual entra en el
+     * camino de vuelta. Si [page] ya estaba en él, se corta ahí para no dar vueltas en círculo.
+     */
+    private fun followSettings(page: SettingsDestination) {
+        val trail = settingsTrail + settingsPage
+        settingsTrail = trail.indexOf(page).let { if (it >= 0) trail.take(it) else trail }
+        settingsPage = page
+        settingsReturning = false
+    }
+
+    /** Atrás desde una subpágina: a la última página del camino de vuelta o, sin camino, a la portada. */
+    private fun backSettings() {
+        val to = settingsTrail.lastOrNull() ?: SettingsDestination.COVER
+        if (to == SettingsDestination.COVER) settingsSection = null
+        settingsTrail = settingsTrail.dropLast(1)
+        settingsPage = to
+        settingsReturning = true
     }
 
     /**

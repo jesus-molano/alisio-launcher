@@ -1,6 +1,7 @@
 package dev.jesusmolano.alisio.feature.home
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +23,7 @@ import dev.jesusmolano.alisio.core.notes.noteDisplay
 import dev.jesusmolano.alisio.data.db.HomeNote
 import dev.jesusmolano.alisio.feature.search.GeminiFailure
 import dev.jesusmolano.alisio.feature.search.GeminiThinking
+import dev.jesusmolano.alisio.feature.search.LocalOpenGeminiSettings
 import dev.jesusmolano.alisio.feature.search.agendaIcon
 import dev.jesusmolano.alisio.feature.search.agendaSubtitle
 import dev.jesusmolano.alisio.feature.search.timeText
@@ -37,7 +39,8 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
  * La hoja de «Entender con Gemini» de una nota del Inicio: mientras piensa, la rueda; con algo
  * entendido, qué y cuándo antes de tocar, y «Crear evento» o «Poner alarma», que abren el editor del
  * calendario o el reloj ([onRun]), donde el dueño confirma; sin nada, lo dice; si falla, el motivo y
- * «Reintentar» ([onRetry]). TalkBack anuncia el cambio porque llega sin tocar nada.
+ * «Reintentar» ([onRetry]). Esos dos finales llevan «Vale» para cerrar. TalkBack anuncia el cambio
+ * porque llega sin tocar nada.
  */
 @Composable
 internal fun NoteAgendaSheet(
@@ -58,13 +61,29 @@ internal fun NoteAgendaSheet(
             when (state) {
                 is NoteGemini.Loading -> Column(Modifier.padding(horizontal = 12.dp)) { GeminiThinking() }
 
-                is NoteGemini.Failed ->
-                    Column(Modifier.padding(horizontal = 12.dp)) { GeminiFailure(state.reason) { onRetry(note) } }
+                is NoteGemini.Failed -> {
+                    // La hoja se cierra antes de abrir los ajustes: si no, quedaría encima de ellos.
+                    val openSettings = LocalOpenGeminiSettings.current
+                    Column(Modifier.padding(horizontal = 12.dp)) {
+                        GeminiFailure(
+                            reason = state.reason,
+                            onRetry = { onRetry(note) },
+                            onOpenSettings = openSettings?.let { open ->
+                                {
+                                    onDismiss()
+                                    open()
+                                }
+                            }
+                        )
+                    }
+                    CloseAction(onDismiss)
+                }
 
                 is NoteGemini.Done -> {
                     val command = state.command
                     if (command == null) {
                         Note(stringResource(R.string.note_gemini_none))
+                        CloseAction(onDismiss)
                     } else {
                         Understood(command, state)
                         Spacer(Modifier.height(16.dp))
@@ -91,6 +110,19 @@ internal fun NoteAgendaSheet(
         }
         Spacer(Modifier.height(16.dp))
     }
+}
+
+/**
+ * «Vale», abajo a la derecha, como en la hoja de Zonas (`ZoneSortSheet`): sin nada que crear, la hoja
+ * se cierra con un toque y no solo deslizándola.
+ */
+@Composable
+private fun ColumnScope.CloseAction(onClose: () -> Unit) {
+    TextAction(
+        text = stringResource(R.string.zones_gemini_close),
+        onClick = onClose,
+        modifier = Modifier.align(Alignment.End).padding(top = 8.dp)
+    )
 }
 
 /**

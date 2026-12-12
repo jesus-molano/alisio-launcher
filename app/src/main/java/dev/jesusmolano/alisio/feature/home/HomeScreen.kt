@@ -134,6 +134,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.TouchTrace
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
+import dev.jesusmolano.alisio.core.ai.GeminiTask
 import dev.jesusmolano.alisio.core.ai.NanoAvailability
 import dev.jesusmolano.alisio.core.ai.NanoFailure
 import dev.jesusmolano.alisio.core.apps.Removal
@@ -183,7 +184,10 @@ import dev.jesusmolano.alisio.feature.appmenu.DockPlacement
 import dev.jesusmolano.alisio.feature.appmenu.SlotActions
 import dev.jesusmolano.alisio.feature.people.contact
 import dev.jesusmolano.alisio.feature.people.openContact
+import dev.jesusmolano.alisio.feature.search.LocalNanoQuotaUntil
 import dev.jesusmolano.alisio.feature.search.appLabel
+import dev.jesusmolano.alisio.feature.search.clipboardCopiedAt
+import dev.jesusmolano.alisio.feature.search.clipboardImage
 import dev.jesusmolano.alisio.feature.search.clipboardText
 import dev.jesusmolano.alisio.feature.search.clipboardTextKey
 import dev.jesusmolano.alisio.feature.search.insertEvent
@@ -199,6 +203,7 @@ import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPicker
 import dev.jesusmolano.alisio.ui.components.Avatar
 import dev.jesusmolano.alisio.ui.components.Chip
+import dev.jesusmolano.alisio.ui.components.ChipLine
 import dev.jesusmolano.alisio.ui.components.ClockText
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.DrawTrail
@@ -234,6 +239,7 @@ import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Date
 import kotlin.math.abs
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -307,7 +313,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     menuRequest: String? = null,
     onMenuRequestTaken: () -> Unit = {},
-    onOpenSceneSettings: () -> Unit = {}
+    onOpenSceneSettings: () -> Unit = {},
+    onOpenClip: (GeminiTask?) -> Unit = { onOpenSearch() }
 ) {
     val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
     val swipeTargets by viewModel.swipeTargets.collectAsStateWithLifecycle()
@@ -365,7 +372,10 @@ fun HomeScreen(
     val slotDrawn = remember { mutableStateOf(false) }
     val nextSlot = focusSlot(availableSlots, scene?.kind)
     val held = heldSlot.value
-    val heldValid = held == null || (held in availableSlots && focusSlot(setOf(held), scene?.kind) == held)
+    // Sin placa a la vista, la que llega ocupa un hueco vacío y no aparta nada: el pie no se mueve. Así
+    // lo copiado, que se lee al recibir el foco (después del primer dibujo), sale en esta vuelta y no en
+    // la siguiente.
+    val heldValid = held != null && held in availableSlots && focusSlot(setOf(held), scene?.kind) == held
     val slot = if (slotDrawn.value && nowFresh.value && heldValid) held else nextSlot
     SideEffect {
         heldSlot.value = slot
@@ -391,11 +401,19 @@ fun HomeScreen(
     // Lo copiado en Ahora: Android solo deja leer el portapapeles con el foco. Cada vez que el Inicio lo
     // recupera se mira la descripción, que no avisa; el texto solo se lee con una copia nueva.
     val windowInfo = LocalWindowInfo.current
-    val clipWatched = prefs.nowEnabled && prefs.nowClip
+    // Con «Lo copiado en el Inicio» también se mira si hay una imagen, solo por su descripción.
+    val clipWatched = prefs.nowEnabled && (prefs.nowClip || prefs.nowClipToolsOn())
     LaunchedEffect(clipWatched) {
         if (!clipWatched) return@LaunchedEffect
         snapshotFlow { windowInfo.isWindowFocused }.collect { focused ->
-            if (focused) viewModel.onClipboard(context.clipboardTextKey()) { context.clipboardText() }
+            if (focused) {
+                viewModel.onClipboard(
+                    textKey = context.clipboardTextKey(),
+                    imageKey = context.clipboardImage()?.key,
+                    copiedAt = context.clipboardCopiedAt(),
+                    clockNow = System.currentTimeMillis()
+                ) { context.clipboardText() }
+            }
         }
     }
     // Ignorando si se ven: con «Ocultar la barra de estado» (MainActivity) el margen de arriba valdría
@@ -859,7 +877,8 @@ fun HomeScreen(
                         suggestion = plate.suggestion.takeIf { plate.replies.isEmpty() },
                         onSuggest = { viewModel.suggestReplies(pending) },
                         // Lo pendiente en una sola placa: el resumen viaja aquí y calla bajo la hora.
-                        also = pendingAlso?.let { stringResource(R.string.now_pending_also, it) }
+                        also = pendingAlso?.let { stringResource(R.string.now_pending_also, it) },
+                        fromGemini = plate.fromGemini
                     )
                     Spacer(Modifier.height(AlisioTokens.PlateGap))
                 } else if (slot == NowSlot.ROUTE && route != null) {
@@ -891,35 +910,51 @@ fun HomeScreen(
                     val hideClip = {
                         undo.show(resources.getString(R.string.undo_clip_hidden), viewModel.closeClip(offer))
                     }
-                    ClipCard(
-                        offer = offer,
-                        clockFormat = prefs.clockFormat,
-                        onOpen = {
-                            val opened =
-                                when (offer) {
-                                    is ClipOffer.Place -> context.openClip(ClipContent.Address(offer.address), "")
-                                    is ClipOffer.Event -> context.insertEvent(offer.event, ZoneId.systemDefault())
+                    // Un texto o una imagen se trabajan en la barra: la placa la abre con lo copiado y,
+                    // desde un chip, con su tarea. Abrirla cuenta como usarla: no vuelve a salir.
+                    val openInBar = { task: GeminiTask? ->
+                        viewModel.closeClip(offer)
+                        onOpenClip(task)
+                    }
+                    NowFade(fresh = nowFresh) { fresh ->
+                        ClipCard(
+                            offer = offer,
+                            clockFormat = prefs.clockFormat,
+                            enabled = fresh,
+                            onOpen = {
+                                val opened =
+                                    when (offer) {
+                                        is ClipOffer.Place -> context.openClip(ClipContent.Address(offer.address), "")
+
+                                        is ClipOffer.Event -> context.insertEvent(offer.event, ZoneId.systemDefault())
+
+                                        is ClipOffer.Text, is ClipOffer.Image -> {
+                                            openInBar(null)
+                                            false
+                                        }
+                                    }
+                                // Usada, ya no se ofrece; si no hay quien la abra, se queda para otro intento.
+                                if (opened) {
+                                    viewModel.closeClip(offer)
+                                } else if (offer is ClipOffer.Place || offer is ClipOffer.Event) {
+                                    launchFailed(resources.getString(R.string.now_clip))
                                 }
-                            // Usada, ya no se ofrece; si no hay quien la abra, se queda para otro intento.
-                            if (opened) {
-                                viewModel.closeClip(
-                                    offer
-                                )
-                            } else {
-                                launchFailed(resources.getString(R.string.now_clip))
-                            }
-                        },
-                        onDismiss = hideClip,
-                        onExplain = {
-                            val title =
-                                when (offer) {
-                                    is ClipOffer.Place -> offer.address
-                                    is ClipOffer.Event -> offer.event.title
-                                }
-                            explain(WhySubject.Clip(offer), title, hideClip)
-                        },
-                        modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                    )
+                            },
+                            onTask = { task -> openInBar(task) },
+                            onDismiss = hideClip,
+                            onExplain = {
+                                val title =
+                                    when (offer) {
+                                        is ClipOffer.Place -> offer.address
+                                        is ClipOffer.Event -> offer.event.title
+                                        is ClipOffer.Text -> offer.preview
+                                        is ClipOffer.Image -> resources.getString(R.string.search_clip_image)
+                                    }
+                                explain(WhySubject.Clip(offer), title, hideClip)
+                            },
+                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                        )
+                    }
                     Spacer(Modifier.height(AlisioTokens.PlateGap))
                 } else if (slot == NowSlot.DAY && briefParts != null) {
                     val hideBrief = {
@@ -2778,6 +2813,7 @@ internal fun LiveCard(
  * @param onSuggest pide respuestas a Gemini (también «Reintentar»).
  * @param also con «Lo pendiente en una placa», el resumen de los demás avisos bajo los chips (el
  *   renglón bajo la hora se calla mientras tanto); `null` sin él.
+ * @param fromGemini [replies] las ha escrito Gemini, no la app ni Android.
  */
 @Composable
 internal fun MessageCard(
@@ -2793,7 +2829,8 @@ internal fun MessageCard(
     modifier: Modifier = Modifier,
     suggestion: ReplySuggestion? = null,
     onSuggest: () -> Unit = {},
-    also: String? = null
+    also: String? = null,
+    fromGemini: Boolean = false
 ) {
     val reason = listOfNotNull(appLabel, text).joinToString(stringResource(R.string.list_separator))
     NowPlate(
@@ -2810,25 +2847,28 @@ internal fun MessageCard(
         onOpen = onOpen,
         modifier = modifier,
         below = {
-            Row(
+            // Mínimo y no fijo: con la letra grande un chip pasa de 48 dp y no se recorta. El alto sigue
+            // estable entre estados porque todos usan el mismo Chip.
+            val chipRow =
                 Modifier
                     .fillMaxWidth()
-                    // Mínimo y no fijo: con la letra grande un chip pasa de 48 dp y no se recorta. El alto
-                    // sigue estable entre estados porque los tres usan el mismo Chip.
                     .heightIn(min = AlisioTokens.MinTouch)
-                    .padding(start = 8.dp, end = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (replies.isEmpty()) {
-                    SuggestChip(suggestion, onSuggest)
-                } else {
-                    replies.forEach { reply ->
+                    .padding(start = 8.dp, end = 8.dp)
+            if (replies.isEmpty()) {
+                Row(chipRow, verticalAlignment = Alignment.CenterVertically) { SuggestChip(suggestion, onSuggest) }
+            } else {
+                val replyDescription =
+                    if (fromGemini) R.string.reply_chip_gemini_description else R.string.reply_chip_description
+                // Una respuesta a medias no dice qué se enviará: la que no cabe entera se queda fuera.
+                ChipLine(chipRow) {
+                    replies.forEachIndexed { index, reply ->
+                        // Las de Gemini se distinguen de las de la app: ✦ en la primera y TalkBack lo dice
+                        // en todas, porque las ha escrito una IA y conviene leerlas antes de enviarlas.
                         Chip(
                             label = reply,
-                            contentDescription = stringResource(R.string.reply_chip_description, title, reply),
-                            onClick = { onReply(reply) },
-                            modifier = Modifier.weight(1f, fill = false)
+                            icon = R.drawable.ic_auto_awesome.takeIf { fromGemini && index == 0 },
+                            contentDescription = stringResource(replyDescription, title, reply),
+                            onClick = { onReply(reply) }
                         )
                     }
                 }
@@ -2864,40 +2904,70 @@ internal fun MessageCard(
 }
 
 /**
- * El chip de Gemini en la fila de [MessageCard]: «Sugerir respuestas» sin pedir, «pensando» mientras
- * tanto, «Reintentar» tras un fallo que se arregla esperando un poco y un aviso apagado si Gemini no ha
- * dado nada que valga o Android lo ha parado por batería (no tiene sentido repetir). TalkBack lee los
- * cambios sin mover el foco.
+ * La fila de Gemini en [MessageCard]: «Sugerir respuestas» sin pedir; mientras piensa, el mismo chip
+ * con la rueda y sin toque; «Reintentar» tras un fallo que se arregla esperando un poco. Si Gemini no
+ * ha dado nada que valga o Android lo ha parado por batería, no hay chip (repetir no serviría): un
+ * renglón dice por qué, con la hora de la cuota si se sabe ([LocalNanoQuotaUntil]). Ningún estado se
+ * atenúa, porque ninguno está desactivado. TalkBack lee los cambios sin mover el foco.
  */
 @Composable
 private fun RowScope.SuggestChip(suggestion: ReplySuggestion?, onSuggest: () -> Unit) {
+    val live = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    val quotaUntil = LocalNanoQuotaUntil.current
+    val context = LocalContext.current
+    // Sin chip: el motivo en un renglón de la misma fila de 48 dp, así la placa no cambia de alto.
+    val notice =
+        when {
+            suggestion is ReplySuggestion.Done -> stringResource(R.string.reply_suggest_none)
+
+            (suggestion as? ReplySuggestion.Failed)?.reason == NanoFailure.QUOTA ->
+                if (quotaUntil > System.currentTimeMillis()) {
+                    stringResource(
+                        R.string.reply_suggest_paused_until,
+                        DateFormat.getTimeFormat(context).format(Date(quotaUntil))
+                    )
+                } else {
+                    stringResource(R.string.reply_suggest_paused)
+                }
+
+            else -> null
+        }
+    if (notice != null) {
+        Text(
+            text = notice,
+            style = MaterialTheme.typography.bodyMedium,
+            color = LocalHomePlate.current.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = live.weight(1f, fill = false).padding(horizontal = 8.dp)
+        )
+        return
+    }
     val failed = stringResource(R.string.search_gemini_failed)
     val retry = stringResource(R.string.search_gemini_retry)
-    val (label, enabled, description) =
-        when {
-            suggestion == null -> Triple(stringResource(R.string.reply_suggest), true, null)
+    when (suggestion) {
+        null -> Chip(
+            label = stringResource(R.string.reply_suggest),
+            icon = R.drawable.ic_auto_awesome,
+            onClick = onSuggest,
+            modifier = live.weight(1f, fill = false)
+        )
 
-            suggestion == ReplySuggestion.Loading ->
-                Triple(stringResource(R.string.search_gemini_thinking), false, null)
+        ReplySuggestion.Loading -> Chip(
+            label = stringResource(R.string.search_gemini_thinking),
+            busy = true,
+            onClick = {},
+            modifier = live.weight(1f, fill = false)
+        )
 
-            suggestion is ReplySuggestion.Done -> Triple(stringResource(R.string.reply_suggest_none), false, null)
-
-            (suggestion as ReplySuggestion.Failed).reason == NanoFailure.QUOTA ->
-                Triple(stringResource(R.string.reply_suggest_paused), false, null)
-
-            else -> Triple(retry, true, "$failed. $retry")
-        }
-    Chip(
-        label = label,
-        icon = R.drawable.ic_auto_awesome,
-        contentDescription = description,
-        enabled = enabled,
-        onClick = onSuggest,
-        modifier =
-            Modifier
-                .weight(1f, fill = false)
-                .semantics { liveRegion = LiveRegionMode.Polite }
-    )
+        else -> Chip(
+            label = retry,
+            icon = R.drawable.ic_auto_awesome,
+            contentDescription = "$failed. $retry",
+            onClick = onSuggest,
+            modifier = live.weight(1f, fill = false)
+        )
+    }
 }
 
 /**

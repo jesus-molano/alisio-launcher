@@ -253,31 +253,28 @@ private fun gradient(vararg stops: Hsv): Brush = Brush.horizontalGradient(stops.
  * La muestra: las piezas reales que llevan el acento (el botón principal, un interruptor encendido y
  * una opción elegida), a su tamaño, y debajo el código y el contraste. Un color se lee mejor en grande
  * que en un botón de 14 sp: por eso se enseña donde de verdad va. El tema ya pinta el color del dedo
- * mientras se elige; son un dibujo y no responden a los toques.
+ * mientras se elige. Va en la tesela de ejemplo ([SettingsExample]): el interruptor encendido y la
+ * opción elegida son lo que lleva el acento, no un estado que se pueda cambiar.
  */
 @Composable
 private fun AccentSample(argb: Int, contrast: Double) {
     val description = stringResource(R.string.accent_code, hexOf(argb), contrast)
-    Box(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description }) {
-        Column {
-            ItemRow(
-                title = AnnotatedString(stringResource(R.string.accent_sample_switch)),
-                checked = true,
-                onClick = {}
-            )
-            Row(
-                Modifier.padding(horizontal = AlisioTokens.Outset),
-                horizontalArrangement = Arrangement.spacedBy(AlisioTokens.IconGap),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PrimaryButton(text = stringResource(R.string.accent_sample), onClick = {})
-                Chip(label = stringResource(R.string.accent_sample_chip), selected = true, onClick = {})
-            }
-            Note(description)
+    SettingsExample(description = description) {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.accent_sample_switch)),
+            checked = true,
+            onClick = {}
+        )
+        Row(
+            Modifier.padding(horizontal = ExampleInset),
+            horizontalArrangement = Arrangement.spacedBy(AlisioTokens.IconGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PrimaryButton(text = stringResource(R.string.accent_sample), onClick = {})
+            Chip(label = stringResource(R.string.accent_sample_chip), selected = true, onClick = {})
         }
-        // Encima de todo: las piezas son una muestra, no controles.
-        Box(Modifier.matchParentSize().pointerInput(Unit) {})
     }
+    Note(description)
 }
 
 /**

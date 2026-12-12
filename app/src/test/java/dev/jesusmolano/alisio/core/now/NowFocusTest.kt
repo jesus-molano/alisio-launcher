@@ -149,6 +149,95 @@ class NowFocusTest {
         assertNull(clipOffer("dentista hoy a las 9:00", "k", now))
     }
 
+    // Lo copiado para los chips de Nano: con su opción y copiado hace un minuto (reloj de elapsedRealtime).
+    private fun textOffer(
+        text: String,
+        copiedAgo: Long = 60_000L,
+        places: Boolean = false,
+        sensitive: Boolean = false
+    ) = clipOffer(
+        text,
+        "k",
+        at(10),
+        places = places,
+        tools = true,
+        copiedAt = 1_000_000L - copiedAgo,
+        clockNow = 1_000_000L,
+        sensitive = sensitive
+    )
+
+    @Test
+    fun `una frase da Text`() {
+        val offer = textOffer("q tal mñn voy a las diez") as ClipOffer.Text
+        assertEquals(ClipTextKind.SENTENCE, offer.kind)
+        assertEquals("q tal mñn voy a las diez", offer.preview)
+        assertTrue(offer.fits)
+        assertEquals("k", offer.key)
+    }
+
+    @Test
+    fun `un texto largo da Text con el principio en un renglón`() {
+        val long = "Hola a todos,\nos escribo para contaros que la reunión del lunes se pasa al martes por la tarde."
+        val offer = textOffer(long) as ClipOffer.Text
+        assertEquals(ClipTextKind.LONG, offer.kind)
+        assertEquals(CLIP_PREVIEW_CHARS + 1, offer.preview.length)
+        assertFalse('\n' in offer.preview)
+        assertTrue(offer.preview.endsWith("…"))
+    }
+
+    @Test
+    fun `un texto que no cabe en las tareas de arreglar solo sirve para resumir`() {
+        val huge = "Una frase larga con muchas palabras para resumir. ".repeat(80)
+        assertFalse((textOffer(huge) as ClipOffer.Text).fits)
+    }
+
+    @Test
+    fun `un codigo de un solo uso no da nada`() {
+        assertNull(textOffer("482913"))
+        assertNull(textOffer("Tu código es 482913"))
+        assertNull(textOffer("clave aB3xY9kLm2 para entrar"))
+    }
+
+    @Test
+    fun `un enlace no da Text`() {
+        assertNull(textOffer("mira esto https://example.com/articulo"))
+        assertNull(textOffer("+34 600 123 456"))
+    }
+
+    @Test
+    fun `lo sensible no da nada`() {
+        assertNull(textOffer("q tal mñn voy a las diez", sensitive = true))
+        assertNull(textOffer("Calle Mayor 5, Madrid", places = true, sensitive = true))
+        assertNull(imageClipOffer("img", images = true, copiedAt = 0L, clockNow = 1L, sensitive = true))
+    }
+
+    @Test
+    fun `una copia de hace mas de 10 minutos no da nada`() {
+        assertNull(textOffer("q tal mñn voy a las diez", copiedAgo = 10 * 60_000L + 1))
+        assertNull(clipOffer("q tal mñn voy a las diez", "k", at(10), places = false, tools = true, copiedAt = null))
+        assertNull(imageClipOffer("img", images = true, copiedAt = 0L, clockNow = 10 * 60_000L + 1))
+    }
+
+    @Test
+    fun `una direccion gana a Text`() {
+        assertTrue(textOffer("Calle Mayor 5, Madrid", places = true) is ClipOffer.Place)
+        assertTrue(textOffer("cena con Ana mañana a las 21:00", places = true) is ClipOffer.Event)
+        // Sin «Lo copiado», la fecha es una frase más y la dirección no da nada.
+        assertTrue(textOffer("cena con Ana mañana a las 21:00") is ClipOffer.Text)
+        assertNull(textOffer("Calle Mayor 5, Madrid"))
+    }
+
+    @Test
+    fun `sin los chips de Nano lo copiado solo da dirección o fecha`() {
+        assertNull(clipOffer("q tal mñn voy a las diez", "k", at(10), copiedAt = 0L, clockNow = 1L))
+    }
+
+    @Test
+    fun `una imagen copiada hace poco da Image con su opción`() {
+        assertEquals(ClipOffer.Image("img"), imageClipOffer("img", images = true, copiedAt = 0L, clockNow = 60_000L))
+        assertNull(imageClipOffer("img", images = false, copiedAt = 0L, clockNow = 60_000L))
+    }
+
     @Test
     fun `lo copiado caduca, y usado o descartado no vuelve`() {
         val offer = ClipOffer.Place("Calle Mayor 5", "k")

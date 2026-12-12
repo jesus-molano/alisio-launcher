@@ -33,6 +33,8 @@ import dev.jesusmolano.alisio.core.search.FallbackTarget
 import dev.jesusmolano.alisio.core.search.SearchOutputs
 import dev.jesusmolano.alisio.core.search.SearchRecents
 import dev.jesusmolano.alisio.core.search.visibleOutputs
+import dev.jesusmolano.alisio.core.settings.GeminiFeature
+import dev.jesusmolano.alisio.core.settings.GeminiSection
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
@@ -72,14 +74,17 @@ internal val KNOWN_ASSISTANTS =
  *
  * @param contacts la agenda: de ella sale la foto real de la tesela «Foto».
  * @param home las personas de la agenda y sus fotos, para las caras de la barra.
- * @param gemini Gemini Nano: si está en el teléfono y su descarga.
+ * @param gemini Gemini Nano, para el estado de los enlaces al panel de Gemini.
+ * @param onOpenGemini abre el panel de Gemini en una sección: lo de Gemini de la barra y de lo
+ *   copiado está allí, y aquí solo su enlace.
  */
 @Composable
 internal fun SearchPage(
     context: SettingsContext,
     contacts: ContactsRepository,
     home: HomeViewModel,
-    gemini: GeminiNano
+    gemini: GeminiNano,
+    onOpenGemini: (GeminiSection) -> Unit
 ) {
     val android = LocalContext.current
     val prefs = context.prefs
@@ -103,7 +108,7 @@ internal fun SearchPage(
             title = AnnotatedString(stringResource(R.string.settings_recents_skip_dock)),
             leadingIcon = R.drawable.ic_home,
             subtitle = stringResource(R.string.settings_recents_skip_dock_hint),
-            subtitleLines = 2,
+            subtitleLines = Int.MAX_VALUE,
             checked = prefs.recentsSkipDock,
             // Sin apps en Recientes no hay nada que saltar.
             enabled = prefs.searchRecents.showsApps,
@@ -118,7 +123,7 @@ internal fun SearchPage(
             icon = iconByPackage[prefs.assistantPackage],
             leadingIcon = R.drawable.ic_help,
             subtitle = assistantName ?: stringResource(R.string.settings_assistant_missing),
-            subtitleLines = 2,
+            subtitleLines = Int.MAX_VALUE,
             trailing = stringResource(R.string.settings_change),
             onClick = { picking = SearchChoice.ASSISTANT }
         )
@@ -147,16 +152,22 @@ internal fun SearchPage(
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_clipboard)),
             leadingIcon = R.drawable.ic_paste,
-            // Encendido, lo que importa saber es el aviso del sistema, que es por lo que se apagaría.
-            subtitle =
-                stringResource(
-                    if (prefs.clipboardActions) R.string.settings_clipboard_on else R.string.settings_clipboard_hint
-                ),
-            subtitleLines = 2,
+            subtitle = stringResource(R.string.settings_clipboard_hint),
+            subtitleLines = Int.MAX_VALUE,
             checked = prefs.clipboardActions,
             onClick = { settings.toggleClipboardActions() }
         )
         ClipboardPreview()
+        // Encendido, el aviso del sistema, que es por lo que se apagaría; el secundario sigue diciendo para qué es.
+        if (prefs.clipboardActions) Note(stringResource(R.string.settings_clipboard_on))
+        GeminiLink(
+            R.string.settings_gemini_link_clip,
+            GeminiSection.CLIP,
+            listOf(GeminiFeature.CLIP_TOOLS, GeminiFeature.CLIP_IMAGES, GeminiFeature.NOW_CLIP_TOOLS),
+            prefs,
+            gemini,
+            onOpenGemini
+        )
     }
 
     SettingsGroup(stringResource(R.string.settings_section_people)) {
@@ -166,7 +177,7 @@ internal fun SearchPage(
                 title = AnnotatedString(stringResource(R.string.settings_contacts)),
                 leadingIcon = R.drawable.ic_contacts,
                 subtitle = stringResource(R.string.people_allow_hint),
-                subtitleLines = 2,
+                subtitleLines = Int.MAX_VALUE,
                 trailing = stringResource(R.string.settings_allow),
                 onClick = access.onContacts
             )
@@ -189,11 +200,14 @@ internal fun SearchPage(
 
     SettingsGroup(stringResource(R.string.settings_section_answers)) {
         InlineAnswersOption(context)
-    }
-
-    // Al final: responde y resume en el propio teléfono.
-    SettingsGroup(stringResource(R.string.settings_section_gemini)) {
-        GeminiOption(context, gemini)
+        GeminiLink(
+            R.string.settings_gemini_link_bar,
+            GeminiSection.BAR,
+            listOf(GeminiFeature.WEB, GeminiFeature.COMMANDS, GeminiFeature.FIND_APPS),
+            prefs,
+            gemini,
+            onOpenGemini
+        )
     }
 
     when (picking) {
@@ -507,33 +521,31 @@ private fun ContactPhotoChoices(photos: Boolean, enabled: Boolean, contacts: Con
 }
 
 /**
- * Tres filas de ejemplo de lo que la barra ofrece al copiar algo, tal como salen en ella. Están
- * atenuadas y no hacen nada: enseñan el resultado del interruptor, no son acciones.
+ * El ejemplo de lo que la barra ofrece al copiar algo: tres filas tal como salen en ella (un enlace,
+ * un envío y un teléfono).
  */
 @Composable
 private fun ClipboardPreview() {
-    Note(stringResource(R.string.settings_clipboard_preview_label))
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.search_clip_url, "example.com")),
-        leadingIcon = R.drawable.ic_link,
-        subtitle = "https://example.com/",
-        enabled = false,
-        onClick = {}
-    )
-    ItemRow(
-        title =
-            AnnotatedString(
-                stringResource(R.string.search_clip_tracking, stringResource(R.string.carrier_ups))
-            ),
-        leadingIcon = R.drawable.ic_package,
-        subtitle = stringResource(R.string.search_clip_tracking_sub, "1Z999AA10123456784"),
-        enabled = false,
-        onClick = {}
-    )
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.search_clip_phone, "600 12 34 56")),
-        leadingIcon = R.drawable.ic_channel_call,
-        enabled = false,
-        onClick = {}
-    )
+    SettingsExample(description = stringResource(R.string.settings_clipboard_preview_label)) {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.search_clip_url, "example.com")),
+            leadingIcon = R.drawable.ic_link,
+            subtitle = "https://example.com/",
+            onClick = {}
+        )
+        ItemRow(
+            title =
+                AnnotatedString(
+                    stringResource(R.string.search_clip_tracking, stringResource(R.string.carrier_ups))
+                ),
+            leadingIcon = R.drawable.ic_package,
+            subtitle = stringResource(R.string.search_clip_tracking_sub, "1Z999AA10123456784"),
+            onClick = {}
+        )
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.search_clip_phone, "600 12 34 56")),
+            leadingIcon = R.drawable.ic_channel_call,
+            onClick = {}
+        )
+    }
 }

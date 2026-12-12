@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -16,22 +17,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.ai.NanoAvailability
 import dev.jesusmolano.alisio.core.glance.GlanceItem
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.settings.Access
 import dev.jesusmolano.alisio.core.settings.AccessUse
 import dev.jesusmolano.alisio.core.settings.CoverGroup
+import dev.jesusmolano.alisio.core.settings.GeminiSummary
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.settings.blockingAccess
 import dev.jesusmolano.alisio.core.settings.coverSections
+import dev.jesusmolano.alisio.core.settings.geminiSummary
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
+import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.apps.installedIconPacks
 import dev.jesusmolano.alisio.feature.home.openNoteLink
-import dev.jesusmolano.alisio.feature.search.GEMINI_PACKAGE
 import dev.jesusmolano.alisio.feature.search.appLabel
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
@@ -63,6 +68,7 @@ internal fun CoverPage(
     context: SettingsContext,
     zones: ZoneSettings,
     backup: BackupActions,
+    gemini: GeminiNano,
     onNavigate: (SettingsDestination) -> Unit
 ) {
     val blocked = context.blockingAccess().isNotEmpty()
@@ -72,7 +78,7 @@ internal fun CoverPage(
                 ItemRow(
                     title = AnnotatedString(stringResource(page.title())),
                     leadingIcon = page.icon(),
-                    subtitle = summary(page, context, zones),
+                    subtitle = summary(page, context, zones, gemini),
                     onClick = { onNavigate(page) }
                 )
             }
@@ -173,6 +179,7 @@ internal fun SettingsDestination.icon(): Int = when (this) {
     SettingsDestination.HOME -> R.drawable.ic_home
     SettingsDestination.DOCK -> R.drawable.ic_dock
     SettingsDestination.GESTURES -> R.drawable.ic_gesture
+    SettingsDestination.GEMINI -> R.drawable.ic_auto_awesome
     SettingsDestination.SEARCH -> R.drawable.ic_search
     SettingsDestination.ZONES -> R.drawable.ic_zones
     SettingsDestination.PAUSE -> R.drawable.ic_hourglass
@@ -182,7 +189,12 @@ internal fun SettingsDestination.icon(): Int = when (this) {
 
 /** Lo elegido en una sección, en una línea: se sabe cómo está sin entrar. */
 @Composable
-private fun summary(page: SettingsDestination, context: SettingsContext, zones: ZoneSettings): String {
+private fun summary(
+    page: SettingsDestination,
+    context: SettingsContext,
+    zones: ZoneSettings,
+    gemini: GeminiNano
+): String {
     val prefs = context.prefs
     val android = LocalContext.current
     val separator = stringResource(R.string.list_separator)
@@ -279,14 +291,21 @@ private fun summary(page: SettingsDestination, context: SettingsContext, zones: 
                 .joinToString(separator)
         }
 
+        SettingsDestination.GEMINI -> {
+            val status by gemini.status.collectAsStateWithLifecycle()
+            val ready = status.availability == NanoAvailability.AVAILABLE
+            when (val shown = geminiSummary(prefs.geminiAnswers, ready, prefs.geminiFeatures())) {
+                GeminiSummary.Off -> stringResource(R.string.settings_gemini_summary_off)
+                GeminiSummary.NotReady -> geminiShortStatus(status)
+                is GeminiSummary.Ready -> pluralStringResource(R.plurals.settings_gemini_summary, shown.on, shown.on)
+            }
+        }
+
+        // Gemini tiene su propia fila: aquí solo lo de la barra que no es Gemini.
         SettingsDestination.SEARCH -> {
             val assistant = remember(prefs.assistantPackage, context.apps) { android.appLabel(prefs.assistantPackage) }
             listOfNotNull(
                 assistant,
-                stringResource(R.string.gemini_name).takeIf {
-                    prefs.geminiAnswers &&
-                        prefs.assistantPackage != GEMINI_PACKAGE
-                },
                 stringResource(R.string.settings_clipboard).takeIf { prefs.clipboardActions },
                 stringResource(R.string.settings_section_people).takeIf { context.access.contacts },
                 stringResource(R.string.settings_section_commands).takeIf { prefs.phoneCommands }

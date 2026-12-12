@@ -292,8 +292,10 @@ internal fun Context.clipboardTextKey(): String? = try {
 }
 
 /**
- * Cuándo se copió lo que hay en el portapapeles (`ClipDescription.getTimestamp`, en el reloj de
- * `SystemClock.elapsedRealtime`), mirando solo la descripción. `null` si no se puede saber.
+ * Cuándo se copió lo que hay en el portapapeles (`ClipDescription.getTimestamp`), mirando solo la
+ * descripción. Va en el reloj de pared: compararla con `System.currentTimeMillis`, no con
+ * `SystemClock.elapsedRealtime` (en el S26 da una hora de 2026, no el tiempo desde el arranque).
+ * `null` si no se puede saber.
  */
 internal fun Context.clipboardCopiedAt(): Long? = try {
     getSystemService(ClipboardManager::class.java).primaryClipDescription?.timestamp

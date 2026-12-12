@@ -232,7 +232,9 @@ fun ZonesScreen(
     // El estado del modelo sigue en UNKNOWN hasta que alguien lo mira: sin esto el botón no saldría
     // hasta abrir la barra o los ajustes. Es una consulta barata a AICore y no baja nada.
     LaunchedEffect(prefs.zonesSort()) { if (prefs.zonesSort()) viewModel.refreshNano() }
-    val startSort: () -> Unit = { viewModel.startSort(devName, prefs.zonesGeminiManual, language) }
+    val startSort: () -> Unit = {
+        viewModel.startSort(devName, prefs.zonesGeminiManual, prefs.zonesGeminiNew, language)
+    }
     val onSort = startSort.takeIf { prefs.zonesSort() && nano.availability == NanoAvailability.AVAILABLE }
 
     fun launch(app: AppEntry) {
@@ -493,10 +495,22 @@ fun ZonesScreen(
         onClose = viewModel::closeSort,
         onDiscard = viewModel::discardSort,
         onRetry = startSort,
+        // «Ordenar también las colocadas» solo amplía esta vez: el alcance guardado no cambia.
+        onWiden = { viewModel.startSort(devName, true, prefs.zonesGeminiNew, language) },
         onApply = { plan ->
             val restore = viewModel.applySort(plan)
             val count = plan.moves.size
-            undo.show(resources.getQuantityString(R.plurals.zones_gemini_applied, count, count), restore)
+            val created = plan.newZones.size
+            val moved = resources.getQuantityString(R.plurals.zones_gemini_applied, count, count)
+            // «2 islas creadas · 9 apps colocadas»: crear islas también se deshace desde aquí.
+            val message =
+                if (created == 0) {
+                    moved
+                } else {
+                    resources.getQuantityString(R.plurals.zones_gemini_applied_islands, created, created) +
+                        " · " + moved
+                }
+            undo.show(message, restore)
         }
     )
 }
@@ -554,9 +568,19 @@ private fun Modifier.islandSurface(
     val blocked = drag != null && zone != drag.from && !drag.accepts(zone)
     return this
         .alpha(if (blocked) AlisioTokens.DISABLED_ALPHA else 1f)
-        .background(AlisioTokens.Plate, shape)
+        .islandPlate(shape)
         .ring(hovered)
 }
+
+/**
+ * La placa de una isla: la de Zonas y la de una isla nueva en la revisión de «Ordenar con Gemini»
+ * (`NewIslandCard`), para que se reconozca como isla.
+ *
+ * @param fill el relleno: [AlisioTokens.Plate] sobre el fondo de pantalla; dentro de una hoja, que ya
+ *   es opaca, [AlisioTokens.Fill] (docs/DISENO.md §2.4).
+ */
+internal fun Modifier.islandPlate(shape: Shape = IslandShape, fill: Color = AlisioTokens.Plate): Modifier =
+    background(fill, shape)
 
 /** Una isla que no es Resto: su nombre y sus apps en tantas columnas como ocupa de ancho. */
 @Composable

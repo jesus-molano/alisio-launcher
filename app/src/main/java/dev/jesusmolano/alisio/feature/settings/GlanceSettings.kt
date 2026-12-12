@@ -280,7 +280,7 @@ internal fun GlanceChoices(context: SettingsContext, home: HomeViewModel, askNot
             title = AnnotatedString(title),
             leadingIcon = info.icon,
             subtitle = glanceStatus(item, on, live[item]?.fullText, access.calendar, data.battery?.percent),
-            subtitleLines = 2,
+            subtitleLines = Int.MAX_VALUE,
             checked = on,
             onClick = { context.settings.toggleGlance(item) },
             actions =

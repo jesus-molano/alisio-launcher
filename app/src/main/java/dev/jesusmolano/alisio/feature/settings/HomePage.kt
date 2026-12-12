@@ -5,11 +5,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -18,6 +25,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.glance.GlanceItem
 import dev.jesusmolano.alisio.core.now.NowSlot
+import dev.jesusmolano.alisio.core.settings.GeminiFeature
+import dev.jesusmolano.alisio.core.settings.GeminiSection
+import dev.jesusmolano.alisio.core.settings.HomeAnchor
 import dev.jesusmolano.alisio.core.trace.TraceRail
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.apps.AppEntry
@@ -37,17 +47,50 @@ private const val TRACE_SAMPLE_APPS = 3
 private val TraceSampleIcon = 28.dp
 private val TraceSampleGap = 8.dp
 
+// Más alto que cualquier pantalla: pide que el grupo quede arriba y no solo asomando por abajo.
+private const val ANCHOR_REVEAL_HEIGHT = 100_000f
+
+/** Un grupo de Inicio al que puede llevar una fila «Necesita…» del panel de Gemini ([HomeAnchor]). */
+@Composable
+private fun AnchoredGroup(
+    anchor: HomeAnchor,
+    requesters: Map<HomeAnchor, BringIntoViewRequester>,
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Column(Modifier.bringIntoViewRequester(requesters.getValue(anchor))) {
+        SettingsGroup(title, content = content)
+    }
+}
+
 /**
  * Inicio: lo que se ve en la pantalla de inicio (Ahora, la hora, la línea bajo ella, las notas y el
  * reproductor). Todo se ve aparecer y desaparecer en la miniatura de arriba. El dock tiene su página
  * ([DockPage]) y los gestos la suya ([GesturesPage]).
  *
  * @param home de dónde salen las sugerencias silenciadas, el tiempo y la app de música.
- * @param gemini si Gemini Nano está, para la opción de las notas que lo usa.
- * @param onOpenGemini lleva a Búsqueda, donde están el general de Gemini Nano y «Bajar».
+ * @param gemini si Gemini Nano está, para el estado de los enlaces al panel de Gemini.
+ * @param onOpenGemini abre el panel de Gemini en una sección: las opciones de Gemini de cada grupo
+ *   están allí, y aquí solo su enlace al final del grupo.
+ * @param anchor el grupo que se deja arriba al entrar desde una fila «Necesita…» del panel de Gemini;
+ *   `null` empieza arriba del todo.
  */
 @Composable
-internal fun HomePage(context: SettingsContext, home: HomeViewModel, gemini: GeminiNano, onOpenGemini: () -> Unit) {
+internal fun HomePage(
+    context: SettingsContext,
+    home: HomeViewModel,
+    gemini: GeminiNano,
+    onOpenGemini: (GeminiSection) -> Unit,
+    anchor: HomeAnchor? = null
+) {
+    val requesters = remember { HomeAnchor.entries.associateWith { BringIntoViewRequester() } }
+    // Una sola vez al entrar, como GeminiPage con su sección: después manda el dedo.
+    LaunchedEffect(Unit) {
+        val target = anchor ?: return@LaunchedEffect
+        // Tras el primer fotograma, cuando la página ya está medida.
+        withFrameNanos {}
+        requesters.getValue(target).bringIntoView(Rect(Offset.Zero, Size(1f, ANCHOR_REVEAL_HEIGHT)))
+    }
     val prefs = context.prefs
     val settings = context.settings
     val access = context.access
@@ -91,7 +134,7 @@ internal fun HomePage(context: SettingsContext, home: HomeViewModel, gemini: Gem
 
     // Va tras Ahora porque la respuesta rápida sale en su sitio; grupo propio para no pasar de unas
     // seis filas por grupo (DISENO §4.2).
-    SettingsGroup(stringResource(R.string.settings_section_messages_ai)) {
+    AnchoredGroup(HomeAnchor.MESSAGES, requesters, stringResource(R.string.settings_section_messages_ai)) {
         MessagesOptions(context, askNotifications = askInMessages, gemini = gemini, onOpenGemini = onOpenGemini)
     }
 
@@ -112,7 +155,7 @@ internal fun HomePage(context: SettingsContext, home: HomeViewModel, gemini: Gem
 
                     else -> stringResource(R.string.settings_bluetooth_none)
                 },
-            subtitleLines = 2,
+            subtitleLines = Int.MAX_VALUE,
             trailing = if (access.bluetooth) null else stringResource(R.string.settings_allow),
             onClick = access.onBluetooth
         )
@@ -123,7 +166,15 @@ internal fun HomePage(context: SettingsContext, home: HomeViewModel, gemini: Gem
 
     // Lo que Ahora puede enseñar además de la sugerencia, siempre de una en una (docs/PLAN.md §8, N17).
     SettingsGroup(stringResource(R.string.settings_section_now_more)) {
-        NowMoreOptions(context, gemini, onOpenGemini)
+        NowMoreOptions(context)
+        GeminiLink(
+            R.string.settings_gemini_link_now,
+            GeminiSection.NOW,
+            listOf(GeminiFeature.NOW_WHY),
+            prefs,
+            gemini,
+            onOpenGemini
+        )
     }
 
     // Una sugerencia descartada tres veces no vuelve sola: aquí se le da otra oportunidad.
@@ -144,19 +195,43 @@ internal fun HomePage(context: SettingsContext, home: HomeViewModel, gemini: Gem
     }
 
     // Tras la línea bajo la hora, porque cuenta lo mismo (eventos, tiempo, alarma) de todo el día.
-    SettingsGroup(stringResource(R.string.settings_day_brief)) {
-        DayBriefOption(context, gemini, onOpenGemini)
+    AnchoredGroup(HomeAnchor.DAY_BRIEF, requesters, stringResource(R.string.settings_day_brief)) {
+        DayBriefOption(context)
+        GeminiLink(
+            R.string.settings_gemini_link_day,
+            GeminiSection.NOW,
+            listOf(GeminiFeature.DAY_BRIEF),
+            prefs,
+            gemini,
+            onOpenGemini
+        )
     }
 
     // Tras Tu día: también sale bajo la hora y lee datos del teléfono con su interruptor.
-    SettingsGroup(stringResource(R.string.settings_digest)) {
-        DigestOption(context, gemini, onOpenGemini)
+    AnchoredGroup(HomeAnchor.DIGEST, requesters, stringResource(R.string.settings_digest)) {
+        DigestOption(context)
+        GeminiLink(
+            R.string.settings_gemini_link_digest,
+            GeminiSection.NOW,
+            listOf(GeminiFeature.DIGEST),
+            prefs,
+            gemini,
+            onOpenGemini
+        )
     }
 
-    SettingsGroup(stringResource(R.string.settings_section_notes)) {
+    AnchoredGroup(HomeAnchor.NOTES, requesters, stringResource(R.string.settings_section_notes)) {
         NotesOption(context)
         NoteActionsOption(context)
-        NoteGeminiOptions(context, gemini, onOpenGemini)
+        NoteStrikeOption(context)
+        GeminiLink(
+            R.string.settings_gemini_link_notes,
+            GeminiSection.NOTES,
+            listOf(GeminiFeature.NOTES),
+            prefs,
+            gemini,
+            onOpenGemini
+        )
     }
 
     SettingsGroup(stringResource(R.string.settings_music)) {
@@ -243,7 +318,9 @@ private fun TraceChoices(context: SettingsContext) {
                     ),
                 selected = context.prefs.traceRail == mode,
                 onClick = { context.settings.setTraceRail(mode) },
-                modifier = tile
+                modifier = tile,
+                // El índice vive sobre el fondo de pantalla: la tesela lleva el fondo de muestra del Inicio.
+                backdrop = Modifier.exampleHomeBackdrop(context.prefs.wallpaperDim)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TraceSampleGap)) {
@@ -272,7 +349,7 @@ private fun NowPlaceOption(context: SettingsContext) {
             stringResource(
                 if (access.placeLocation) R.string.settings_now_place_hint else R.string.settings_now_place_permission
             ),
-        subtitleLines = 3,
+        subtitleLines = Int.MAX_VALUE,
         checked = on.takeIf { context.prefs.nowEnabled },
         enabled = context.prefs.nowEnabled,
         onClick = {
@@ -304,7 +381,7 @@ private fun NowNearbyOption(context: SettingsContext) {
                     R.string.settings_now_nearby_hint
                 }
             ),
-        subtitleLines = 4,
+        subtitleLines = Int.MAX_VALUE,
         checked = on.takeIf { context.prefs.nowEnabled },
         enabled = context.prefs.nowEnabled,
         onClick = {
@@ -330,7 +407,7 @@ private fun NowCallBackOption(context: SettingsContext) {
             stringResource(
                 if (access.callLog) R.string.settings_now_call_back_hint else R.string.settings_now_call_back_permission
             ),
-        subtitleLines = 3,
+        subtitleLines = Int.MAX_VALUE,
         checked = on.takeIf { context.prefs.nowEnabled },
         enabled = context.prefs.nowEnabled,
         onClick = {
@@ -347,11 +424,10 @@ private fun NowCallBackOption(context: SettingsContext) {
  * Las ideas de Ahora con más vida, cada una con su interruptor y apagada de serie. Se ven en la
  * miniatura de arriba: la placa de muestra cambia con cada una (`HomePreview`). La ruta lee el lugar
  * de los eventos (pide el calendario) y necesita el coche elegido en Escenas; lo copiado lee el
- * portapapeles una vez por copia; el porqué con Gemini cuelga del general de Gemini y, si falta el
- * modelo, el enlace a Búsqueda dice por qué ([GeminiModelRow]).
+ * portapapeles una vez por copia. El porqué con Gemini está en el panel de Gemini.
  */
 @Composable
-private fun NowMoreOptions(context: SettingsContext, gemini: GeminiNano, onOpenGemini: () -> Unit) {
+private fun NowMoreOptions(context: SettingsContext) {
     val prefs = context.prefs
     val settings = context.settings
     val access = context.access
@@ -391,7 +467,7 @@ private fun NowMoreOptions(context: SettingsContext, gemini: GeminiNano, onOpenG
                     else -> R.string.settings_now_route_hint
                 }
             ),
-        subtitleLines = 3,
+        subtitleLines = Int.MAX_VALUE,
         checked = routeOn.takeIf { prefs.nowEnabled },
         enabled = prefs.nowEnabled,
         onClick = {
@@ -415,26 +491,15 @@ private fun NowMoreOptions(context: SettingsContext, gemini: GeminiNano, onOpenG
         },
         subtitle = stringResource(R.string.settings_now_clip_hint)
     )
-    DependentSwitch(
-        title = R.string.settings_now_why_gemini,
-        icon = R.drawable.ic_auto_awesome,
-        on = prefs.nowWhyGemini,
-        met = prefs.nowEnabled && prefs.geminiAnswers,
-        onToggle = { settings.toggleNowWhyGemini() },
-        subtitle = stringResource(R.string.settings_now_why_gemini_hint)
-    )
-    if (prefs.nowWhyNano()) GeminiModelRow(gemini, onOpen = onOpenGemini)
 }
 
 /**
  * «Tu día»: encenderlo pide el calendario si falta. Sin él también funciona, solo con el tiempo y la
  * alarma, así que se enciende aunque se niegue y la fila de arriba lo vuelve a pedir. La placa se ve
- * en la miniatura con datos de muestra. «Frase de Gemini» cuelga de Tu día y del general de Gemini
- * (Búsqueda); si falta el modelo, el enlace a Búsqueda dice por qué ([GeminiModelRow]). Con ella
- * encendida, la miniatura enseña una frase de muestra en lugar de la plantilla.
+ * en la miniatura con datos de muestra. Tu día en una frase de Gemini está en el panel de Gemini.
  */
 @Composable
-private fun DayBriefOption(context: SettingsContext, gemini: GeminiNano, onOpenGemini: () -> Unit) {
+private fun DayBriefOption(context: SettingsContext) {
     val access = context.access
     val on = context.prefs.dayBrief
     if (on && !access.calendar) PermissionRow(R.string.settings_needs_calendar, access.onCalendar)
@@ -442,7 +507,7 @@ private fun DayBriefOption(context: SettingsContext, gemini: GeminiNano, onOpenG
         title = AnnotatedString(stringResource(R.string.settings_day_brief)),
         leadingIcon = R.drawable.ic_event,
         subtitle = stringResource(R.string.settings_day_brief_hint),
-        subtitleLines = 3,
+        subtitleLines = Int.MAX_VALUE,
         checked = on,
         onClick = {
             context.focusNow(NowSlot.DAY)
@@ -450,28 +515,15 @@ private fun DayBriefOption(context: SettingsContext, gemini: GeminiNano, onOpenG
             if (!on && !access.calendar) access.onCalendar()
         }
     )
-    DependentSwitch(
-        title = R.string.settings_day_brief_gemini,
-        icon = R.drawable.ic_auto_awesome,
-        on = context.prefs.dayBriefGemini,
-        met = on && context.prefs.geminiAnswers,
-        onToggle = {
-            context.focusNow(NowSlot.DAY)
-            context.settings.toggleDayBriefGemini()
-        },
-        subtitle = stringResource(R.string.settings_day_brief_gemini_hint)
-    )
-    if (context.prefs.dayBriefNano()) GeminiModelRow(gemini, onOpen = onOpenGemini)
 }
 
 /**
  * «Resumen de avisos»: un renglón bajo la hora con lo pendiente. Lee las notificaciones, así que sin
- * ese acceso queda apagado (lo pide Ahora o Mensajes, más arriba). Funciona sin Gemini; «Resumir
- * con Gemini» cuelga del resumen y del general de Gemini (Búsqueda), y si falta el modelo el enlace a
- * Búsqueda dice por qué ([GeminiModelRow]). La miniatura enseña una muestra de cada versión.
+ * ese acceso queda apagado (lo pide Ahora o Mensajes, más arriba). Funciona sin Gemini; resumirlo con
+ * Gemini está en el panel de Gemini. La miniatura enseña la muestra.
  */
 @Composable
-private fun DigestOption(context: SettingsContext, gemini: GeminiNano, onOpenGemini: () -> Unit) {
+private fun DigestOption(context: SettingsContext) {
     val prefs = context.prefs
     val met = context.access.notifications
     DependentSwitch(
@@ -482,15 +534,6 @@ private fun DigestOption(context: SettingsContext, gemini: GeminiNano, onOpenGem
         onToggle = { context.settings.toggleNotificationDigest() },
         subtitle = stringResource(R.string.settings_digest_hint)
     )
-    DependentSwitch(
-        title = R.string.settings_digest_gemini,
-        icon = R.drawable.ic_auto_awesome,
-        on = prefs.notificationDigestGemini,
-        met = met && prefs.notificationDigest && prefs.geminiAnswers,
-        onToggle = { context.settings.toggleNotificationDigestGemini() },
-        subtitle = stringResource(R.string.settings_digest_gemini_hint)
-    )
-    if (prefs.digestNano()) GeminiModelRow(gemini, onOpen = onOpenGemini)
 }
 
 /** Las apps que Ahora ya no sugiere: un toque en una la devuelve. */

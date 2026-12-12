@@ -1048,17 +1048,13 @@ class SearchViewModel(
                         "bluetooth", "apps de cada sitio", "apps for this place", "sitios cercanos",
                         "places nearby", "devolver llamadas", "return calls",
                         "respuestas rápidas", "quick replies", "responder", "reply", "mensajes", "messages",
-                        "sugerir respuestas", "suggest replies",
-                        "tu día", "your day", "resumen del día", "day summary", "frase de gemini",
-                        "gemini sentence",
+                        "tu día", "your day", "resumen del día", "day summary",
                         "resumen de avisos", "notification summary", "avisos pendientes", "pending notifications",
-                        "resumir con gemini", "summarize with gemini",
                         // Sin «ruta» ni «mañana» sueltas, que son búsquedas de mapas y de agenda, ni
                         // «portapapeles», que lleva a Búsqueda.
                         "más en ahora", "more in now", "lo pendiente", "pending in one card",
                         "ruta en el coche", "directions in the car", "lo copiado", "what you copied",
-                        "por qué sale", "why it shows", "por qué, con gemini",
-                        "why, with gemini", "tu día a lo largo del día", "your day through the day",
+                        "por qué sale", "why it shows", "tu día a lo largo del día", "your day through the day",
                         // Sin «música» suelta: esta página saldría al buscar una canción o una app de música.
                         "app de música", "music app"
                     )
@@ -1095,12 +1091,28 @@ class SearchViewModel(
                         "natural language", "alarma con nombre", "alarm label", "respuestas rápidas",
                         "quick answers", "unidades", "units", "divisas", "currency", "cambio de moneda",
                         // Sin nombres de apps ni «canción»: esta página saldría al buscar Spotify.
-                        "exchange rate", "poner música", "play music", "buscar música", "music search",
-                        "gemini", "inteligencia artificial", "artificial intelligence", "clave de la api", "api key",
+                        "exchange rate", "poner música", "play music", "buscar música", "music search"
+                    )
+                ),
+                // Todo lo de Gemini Nano: el panel tiene su propia página (sus funciones ya no salen
+                // en Búsqueda, Inicio ni Zonas).
+                AlisioPage(
+                    SettingsDestination.GEMINI,
+                    R.string.settings_gemini_page,
+                    listOf(
+                        "gemini", "nano", "gemini nano", "ia", "ai", "inteligencia artificial",
+                        "artificial intelligence", "assistant on the phone", "clave de la api", "api key",
                         "resumir", "summarize", "responder aquí", "answer here", "entender con gemini",
-                        "understand with gemini", "corregir", "fix text", "traducir", "translate", "reescribir",
-                        "rewrite", "traducir a", "translate to", "imagen copiada", "copied image",
-                        "describir imagen", "describe image", "sacar el texto", "get the text"
+                        "understand with gemini", "buscar antes en internet", "search the internet first",
+                        "buscar apps por lo que hacen", "find apps by what they do",
+                        "corregir", "fix text", "traducir", "translate", "reescribir", "rewrite", "traducir a",
+                        "translate to", "imagen copiada", "copied image", "describir imagen", "describe image",
+                        "sacar el texto", "get the text", "sugerir respuestas", "suggest replies",
+                        "frase de gemini", "gemini sentence", "tu día en una frase", "your day in one sentence",
+                        "resumir con gemini", "summarize with gemini", "resumir los avisos",
+                        "summarize notifications", "por qué, con gemini", "why, with gemini",
+                        "ordenar con gemini", "sort with gemini", "apps que gemini no lee",
+                        "apps gemini doesn't read"
                     )
                 ),
                 AlisioPage(

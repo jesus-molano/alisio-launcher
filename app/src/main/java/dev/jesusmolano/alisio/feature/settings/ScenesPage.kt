@@ -108,6 +108,7 @@ internal fun ScenesPage(
             title = AnnotatedString(stringResource(R.string.settings_scene_car)),
             leadingIcon = R.drawable.ic_car,
             subtitle = stringResource(R.string.settings_scene_car_hint),
+            subtitleLines = Int.MAX_VALUE,
             checked = prefs.sceneCar,
             onClick = {
                 // Al encenderla, la miniatura la enseña: se ve lo que se acaba de pedir.
@@ -126,6 +127,7 @@ internal fun ScenesPage(
             title = AnnotatedString(stringResource(R.string.settings_scene_night)),
             leadingIcon = R.drawable.ic_bedtime,
             subtitle = stringResource(R.string.settings_scene_night_hint),
+            subtitleLines = Int.MAX_VALUE,
             checked = prefs.sceneNight,
             onClick = {
                 if (!prefs.sceneNight) onPreview(SceneKind.NIGHT)
@@ -145,7 +147,7 @@ internal fun ScenesPage(
             title = AnnotatedString(stringResource(R.string.settings_scene_headphones)),
             leadingIcon = R.drawable.ic_headphones,
             subtitle = stringResource(R.string.settings_scene_headphones_hint),
-            subtitleLines = 2,
+            subtitleLines = Int.MAX_VALUE,
             checked = prefs.sceneHeadphones,
             onClick = {
                 if (!prefs.sceneHeadphones) onPreview(SceneKind.HEADPHONES)
@@ -158,7 +160,7 @@ internal fun ScenesPage(
                 title = AnnotatedString(stringResource(R.string.settings_bluetooth)),
                 leadingIcon = R.drawable.ic_bluetooth,
                 subtitle = stringResource(R.string.settings_headphones_permission),
-                subtitleLines = 2,
+                subtitleLines = Int.MAX_VALUE,
                 trailing = stringResource(R.string.settings_allow),
                 onClick = context.access.onBluetooth
             )
@@ -288,7 +290,7 @@ private fun CarDeviceRow(context: SettingsContext, home: HomeViewModel) {
 
                 else -> chosenName
             },
-        subtitleLines = 2,
+        subtitleLines = Int.MAX_VALUE,
         trailing = if (access.bluetooth) null else stringResource(R.string.settings_allow),
         onClick = { if (access.bluetooth) choosing = true else access.onBluetooth() }
     )

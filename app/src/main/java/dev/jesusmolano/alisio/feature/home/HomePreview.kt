@@ -331,7 +331,7 @@ fun HomePreview(
                                 if (prefs.nowEnabled && prefs.liveNow && notificationsGranted) add(NowSlot.LIVE)
                                 if (prefs.quickRepliesOn() && notificationsGranted) add(NowSlot.REPLY)
                                 if (prefs.nowEnabled && prefs.nowRoute) add(NowSlot.ROUTE)
-                                if (prefs.nowEnabled && prefs.nowClip) add(NowSlot.CLIP)
+                                if (prefs.nowEnabled && (prefs.nowClip || prefs.nowClipToolsOn())) add(NowSlot.CLIP)
                                 if (prefs.dayBrief) add(NowSlot.DAY)
                                 if (prefs.nowEnabled && sampleApp != null) add(NowSlot.HABIT)
                             }
@@ -383,6 +383,8 @@ fun HomePreview(
                                 onReply = {},
                                 onDismiss = {},
                                 modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
+                                // Con Gemini, las respuestas de muestra son suyas y llevan su ✦.
+                                fromGemini = prefs.quickRepliesNano(),
                                 // Con «Lo pendiente en una placa», el resumen de muestra va aquí dentro.
                                 also =
                                     if (prefs.pendingOn()) {
@@ -416,11 +418,17 @@ fun HomePreview(
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
                         } else if (sampleSlot == NowSlot.CLIP) {
+                            // Sin «Lo copiado» la muestra es la frase con los chips de Nano.
                             ClipCard(
-                                offer = ClipOffer.Place(
-                                    stringResource(R.string.settings_preview_clip_address),
-                                    key = ""
-                                ),
+                                offer =
+                                    if (prefs.nowClip) {
+                                        ClipOffer.Place(
+                                            stringResource(R.string.settings_preview_clip_address),
+                                            key = ""
+                                        )
+                                    } else {
+                                        sampleClipText()
+                                    },
                                 clockFormat = prefs.clockFormat,
                                 onOpen = {},
                                 onDismiss = {},
@@ -524,7 +532,7 @@ fun HomePreview(
  * tiempo solo si su pieza está encendida, como en el Inicio.
  */
 @Composable
-private fun sampleDayBrief(prefs: Prefs, nowMillis: Long): DayBriefParts {
+internal fun sampleDayBrief(prefs: Prefs, nowMillis: Long): DayBriefParts {
     val title = stringResource(R.string.settings_preview_day_brief_event)
     val zone = ZoneId.systemDefault()
     val firstAt = nowMillis + SAMPLE_DAY_EVENT_MILLIS
@@ -547,7 +555,7 @@ private fun sampleDayBrief(prefs: Prefs, nowMillis: Long): DayBriefParts {
  * cómo se lee la placa sin la plantilla. Es un texto fijo, no se pide a Nano.
  */
 @Composable
-private fun sampleDayLine(sample: DayBriefParts, clockFormat: ClockFormat): String? {
+internal fun sampleDayLine(sample: DayBriefParts, clockFormat: ClockFormat): String? {
     val first = sample.first ?: return null
     val alarm = sample.alarmAt ?: return null
     return stringResource(

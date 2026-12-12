@@ -1,7 +1,10 @@
 package dev.jesusmolano.alisio.core.now
 
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
+import dev.jesusmolano.alisio.core.ai.GeminiTask
+import dev.jesusmolano.alisio.core.ai.rewriteFits
 import dev.jesusmolano.alisio.core.clip.ClipContent
+import dev.jesusmolano.alisio.core.clip.copiedRecently
 import dev.jesusmolano.alisio.core.clip.detectClip
 import dev.jesusmolano.alisio.core.day.DAY_BRIEF_FROM_HOUR
 import dev.jesusmolano.alisio.core.day.DayEvent
@@ -134,7 +137,22 @@ sealed interface ClipOffer {
 
     /** Una fecha con algo que hacer: «Crear evento» abre el editor del calendario ya relleno. */
     data class Event(val event: AgendaCommand.Event, override val key: String) : ClipOffer
+
+    /**
+     * Una frase o un texto copiados, para los chips de Gemini Nano: cada uno abre la barra con su tarea.
+     * Solo guarda el principio ([preview]): la barra vuelve a leer lo copiado al abrirse.
+     *
+     * @param fits si cabe en las tareas de arreglar (`rewriteFits`); si no, solo queda «Resumir».
+     */
+    data class Text(val kind: ClipTextKind, val preview: String, val fits: Boolean, override val key: String) :
+        ClipOffer
+
+    /** Una imagen copiada, conocida solo por su descripción: «Describir» y «Sacar texto» la leen en la barra. */
+    data class Image(override val key: String) : ClipOffer
 }
+
+/** Qué clase de texto es [ClipOffer.Text]: una frase corta (`ClipContent.Sentence`) o un texto largo. */
+enum class ClipTextKind { SENTENCE, LONG }
 
 /** Más largo que esto no es una dirección ni una cita: es un texto para la barra. */
 const val CLIP_OFFER_MAX_CHARS = 200
@@ -142,18 +160,61 @@ const val CLIP_OFFER_MAX_CHARS = 200
 /** Lo copiado se ofrece durante este rato desde que el Inicio lo ve: después ya no es «lo de ahora». */
 const val CLIP_OFFER_MILLIS = 30 * 60_000L
 
+/** Lo que enseña la placa de un texto copiado: el principio, en un renglón. */
+const val CLIP_PREVIEW_CHARS = 40
+
+private val CLIP_WHITESPACE = Regex("""\s+""")
+
 /**
  * Lo que Ahora ofrece por [text], lo copiado con la clave [key], o `null`. Una dirección se reconoce
  * con las reglas de la barra ([detectClip]); una fecha, con las de las notas ([noteAgenda]): hace
  * falta un día, una hora y un qué, y lo que ya pasó no se ofrece. Solo eventos: una alarma copiada
- * es rara y el reloj no la quiere con fecha.
+ * es rara y el reloj no la quiere con fecha. La dirección y la fecha ganan al texto.
+ *
+ * @param places si se ofrecen la dirección y la fecha («Lo copiado»).
+ * @param tools si se ofrece una frase o un texto para los chips de Nano («Lo copiado en el Inicio»):
+ *   solo lo que [detectClip] da por frase o texto largo, así un enlace, un teléfono o un código de un
+ *   solo uso nunca salen; y solo si se copió hace poco ([copiedRecently] con [copiedAt] y [clockNow],
+ *   los dos en el reloj de `ClipDescription.getTimestamp`, que es `System.currentTimeMillis`).
+ * @param sensitive Android lo marca como sensible (una contraseña): nunca da nada.
  */
-fun clipOffer(text: String, key: String, now: ZonedDateTime): ClipOffer? {
+fun clipOffer(
+    text: String,
+    key: String,
+    now: ZonedDateTime,
+    places: Boolean = true,
+    tools: Boolean = false,
+    copiedAt: Long? = null,
+    clockNow: Long = 0L,
+    sensitive: Boolean = false
+): ClipOffer? {
     val trimmed = text.trim()
-    if (trimmed.isEmpty() || trimmed.length > CLIP_OFFER_MAX_CHARS) return null
-    (detectClip(trimmed) as? ClipContent.Address)?.let { return ClipOffer.Place(it.text, key) }
-    val event = noteAgenda(trimmed, now, now) as? AgendaCommand.Event ?: return null
-    return ClipOffer.Event(event, key)
+    if (sensitive || trimmed.isEmpty()) return null
+    if (places && trimmed.length <= CLIP_OFFER_MAX_CHARS) {
+        (detectClip(trimmed) as? ClipContent.Address)?.let { return ClipOffer.Place(it.text, key) }
+        (noteAgenda(trimmed, now, now) as? AgendaCommand.Event)?.let { return ClipOffer.Event(it, key) }
+    }
+    if (!tools || !copiedRecently(copiedAt, clockNow)) return null
+    val kind =
+        when (detectClip(trimmed, sentences = true)) {
+            is ClipContent.Sentence -> ClipTextKind.SENTENCE
+            is ClipContent.LongText -> ClipTextKind.LONG
+            else -> return null
+        }
+    return ClipOffer.Text(kind, clipPreview(trimmed), rewriteFits(GeminiTask.FIX, trimmed), key)
+}
+
+/**
+ * La oferta de una imagen copiada con la clave [key], o `null`: con «Imágenes copiadas» ([images]),
+ * sin la marca de sensible y copiada hace poco, como el texto de [clipOffer].
+ */
+fun imageClipOffer(key: String, images: Boolean, copiedAt: Long?, clockNow: Long, sensitive: Boolean = false) =
+    ClipOffer.Image(key).takeIf { images && !sensitive && copiedRecently(copiedAt, clockNow) }
+
+/** El principio de [text] en un renglón, cortado en [CLIP_PREVIEW_CHARS] con puntos suspensivos. */
+fun clipPreview(text: String): String {
+    val line = text.replace(CLIP_WHITESPACE, " ").trim()
+    return if (line.length <= CLIP_PREVIEW_CHARS) line else line.take(CLIP_PREVIEW_CHARS).trimEnd() + "…"
 }
 
 /**

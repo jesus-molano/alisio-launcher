@@ -45,7 +45,17 @@ fun whyFacts(subject: WhySubject, now: Long, zone: ZoneId): List<String> = when 
 
     is WhySubject.Clip -> when (val offer = subject.offer) {
         is ClipOffer.Place -> listOf("The owner just copied an address: ${short(offer.address)}.")
+
         is ClipOffer.Event -> listOf("The owner just copied text with a date: \"${short(offer.event.title)}\".")
+
+        // Sin lo copiado: para decir por qué sale basta saber que es un texto, y así no viaja al prompt.
+        is ClipOffer.Text -> listOf(
+            "The owner just copied some text. Gemini on the phone can fix, translate or shorten it."
+        )
+
+        is ClipOffer.Image -> listOf(
+            "The owner just copied an image. Gemini on the phone can describe it or read its text."
+        )
     }
 
     is WhySubject.Day -> {

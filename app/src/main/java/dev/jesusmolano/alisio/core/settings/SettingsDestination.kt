@@ -29,6 +29,10 @@ enum class SettingsDestination(
     // Iconos y Gestos. Anclada abajo como Iconos: plegada, el dock sigue a la vista.
     DOCK("dock", hasPreview = true, previewAnchor = PreviewAnchor.BOTTOM),
     GESTURES("gestures", hasPreview = false),
+
+    // Todo lo de Gemini Nano en un solo panel, por secciones según la parte de Alisio que usa cada
+    // función: las páginas de origen solo llevan un enlace a su sección (GeminiSection).
+    GEMINI("gemini", hasPreview = false),
     SEARCH("search", hasPreview = false),
     ZONES("zones", hasPreview = false),
     PAUSE("pause", hasPreview = false),
@@ -36,6 +40,67 @@ enum class SettingsDestination(
 
     // Las escenas cambian el Inicio: sus teselas eligen qué escena enseña la miniatura.
     SCENES("scenes", hasPreview = true)
+}
+
+/**
+ * Las secciones del panel de Gemini, cada una por la parte de Alisio con la que tiene relación. Los
+ * enlaces de las otras páginas abren el panel en la suya.
+ */
+enum class GeminiSection { TOP, BAR, CLIP, NOW, MESSAGES, NOTES, ZONES, PRIVACY }
+
+/**
+ * Los grupos de la página Inicio a los que lleva una fila «Necesita…» del panel de Gemini: la página
+ * abre con ese grupo a la vista, porque la opción que falta suele quedar bajo la miniatura.
+ */
+enum class HomeAnchor { MESSAGES, DAY_BRIEF, DIGEST, NOTES }
+
+/** Cada función de Gemini Nano con interruptor propio, en la sección del panel donde va. */
+enum class GeminiFeature(val section: GeminiSection) {
+    WEB(GeminiSection.BAR),
+    COMMANDS(GeminiSection.BAR),
+    FIND_APPS(GeminiSection.BAR),
+    CLIP_TOOLS(GeminiSection.CLIP),
+    CLIP_IMAGES(GeminiSection.CLIP),
+    NOW_CLIP_TOOLS(GeminiSection.CLIP),
+    NOW_WHY(GeminiSection.NOW),
+    DAY_BRIEF(GeminiSection.NOW),
+    DIGEST(GeminiSection.NOW),
+    QUICK_REPLIES(GeminiSection.MESSAGES),
+    QUICK_REPLIES_AUTO(GeminiSection.MESSAGES),
+    NOTES(GeminiSection.NOTES),
+    ZONES(GeminiSection.ZONES)
+}
+
+/** Cuántas de unas funciones están encendidas ([on]) de las que son ([total]). */
+data class GeminiCount(val on: Int, val total: Int)
+
+/**
+ * Cuenta [features] y cuántas de ellas están en [on]: el secundario «N de M encendidas» de los
+ * enlaces al panel y el resumen de la portada.
+ */
+fun geminiCount(on: Set<GeminiFeature>, features: Collection<GeminiFeature> = GeminiFeature.entries): GeminiCount =
+    GeminiCount(on = features.distinct().count { it in on }, total = features.distinct().size)
+
+/** Lo que dice la fila «Gemini» de la portada. */
+sealed interface GeminiSummary {
+    /** El interruptor general está apagado: nada más importa. */
+    data object Off : GeminiSummary
+
+    /** Encendido, pero el modelo no está listo en el teléfono: se dice por qué. */
+    data object NotReady : GeminiSummary
+
+    /** Encendido y con el modelo listo: cuántas funciones están encendidas. */
+    data class Ready(val on: Int) : GeminiSummary
+}
+
+/**
+ * El resumen de la fila «Gemini» de la portada. El general apagado gana a todo, porque sin él no
+ * trabaja ninguna función; después, el modelo sin preparar.
+ */
+fun geminiSummary(enabled: Boolean, ready: Boolean, on: Set<GeminiFeature>): GeminiSummary = when {
+    !enabled -> GeminiSummary.Off
+    !ready -> GeminiSummary.NotReady
+    else -> GeminiSummary.Ready(geminiCount(on).on)
 }
 
 /** Lo que Alisio necesita que el sistema le conceda, sea un permiso, un rol o un servicio. */
@@ -147,7 +212,12 @@ fun coverSections(blocked: Boolean): List<CoverSection> = listOfNotNull(
     ),
     CoverSection(
         CoverGroup.FEATURES,
-        listOf(SettingsDestination.SEARCH, SettingsDestination.GESTURES, SettingsDestination.SCENES)
+        listOf(
+            SettingsDestination.GEMINI,
+            SettingsDestination.SEARCH,
+            SettingsDestination.GESTURES,
+            SettingsDestination.SCENES
+        )
     ),
     CoverSection(CoverGroup.APPS, listOf(SettingsDestination.ZONES, SettingsDestination.PAUSE)),
     CoverSection(CoverGroup.ALISIO, if (blocked) emptyList() else listOf(SettingsDestination.PERMISSIONS))

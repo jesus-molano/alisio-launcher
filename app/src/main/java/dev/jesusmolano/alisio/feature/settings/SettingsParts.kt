@@ -2,7 +2,11 @@ package dev.jesusmolano.alisio.feature.settings
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
@@ -13,23 +17,40 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.ai.NanoAvailability
+import dev.jesusmolano.alisio.core.settings.GeminiFeature
+import dev.jesusmolano.alisio.core.settings.GeminiSection
+import dev.jesusmolano.alisio.core.settings.geminiCount
+import dev.jesusmolano.alisio.data.ai.GeminiNano
+import dev.jesusmolano.alisio.data.settings.Prefs
+import dev.jesusmolano.alisio.data.settings.WallpaperDim
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.SectionLabel
+import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
+import dev.jesusmolano.alisio.ui.components.wallpaperVeil
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.onWallpaper
 
 // Las teselas de nombres (en el dock y en Zonas) enseñan tres iconos a este tamaño, para que quepan
 // dos teselas por fila.
@@ -65,6 +86,7 @@ internal fun SettingsGroup(title: String?, first: Boolean = false, content: @Com
  * sería mentir. Lo que falta lo dice la fila de [RequirementRow] que va antes en su grupo.
  *
  * @param met el acceso del que depende está concedido.
+ * @param subtitleLines en Ajustes el secundario dice para qué sirve la opción y no se corta nunca.
  */
 @Composable
 internal fun DependentSwitch(
@@ -73,13 +95,16 @@ internal fun DependentSwitch(
     on: Boolean,
     met: Boolean,
     onToggle: () -> Unit,
-    subtitle: String? = null
+    subtitle: String? = null,
+    subtitleLines: Int = Int.MAX_VALUE
 ) {
     ItemRow(
         title = AnnotatedString(stringResource(title)),
         leadingIcon = icon,
         subtitle = subtitle,
-        subtitleLines = 2,
+        // Un título largo («Con Gemini cuando no se entiende») cortado ya no dice qué cambia.
+        titleLines = 2,
+        subtitleLines = subtitleLines,
         checked = on.takeIf { met },
         enabled = met,
         onClick = onToggle
@@ -87,17 +112,145 @@ internal fun DependentSwitch(
 }
 
 /**
- * El acceso que le falta a un grupo de opciones, como primera fila del grupo, con la acción de
- * concederlo. Lleva la marca de que se sale a una pantalla del sistema.
+ * Lo que le falta a un grupo de opciones, como primera fila del grupo, con la acción que lo arregla.
+ * Lleva la marca de que se sale a otra pantalla.
+ *
+ * @param action el verbo de la acción: «Permitir» para un acceso del sistema, «Abrir» para una
+ *   opción que está en otra página de los ajustes.
  */
 @Composable
-internal fun RequirementRow(@StringRes title: Int, onGrant: () -> Unit) {
+internal fun RequirementRow(
+    @StringRes title: Int,
+    onGrant: () -> Unit,
+    @StringRes action: Int = R.string.settings_allow
+) {
     ItemRow(
         title = AnnotatedString(stringResource(title)),
         leadingIcon = R.drawable.ic_info,
+        // El título nombra la opción que falta; cortado no se sabe cuál es.
+        titleLines = 2,
         titleMark = R.drawable.ic_open_in_new,
-        trailing = stringResource(R.string.settings_allow),
+        trailing = stringResource(action),
         onClick = onGrant
+    )
+}
+
+/** El fondo de un [SettingsExample]: el relleno de las teselas o una muestra del fondo de pantalla. */
+internal enum class ExampleBackdrop { BAR, HOME }
+
+/**
+ * El fondo de muestra de lo que vive sobre el fondo de pantalla: el mismo gris con el velo del Inicio
+ * que las teselas del velo en Aspecto. El fondo real no se puede leer sin un permiso que Alisio no tiene.
+ */
+@Composable
+internal fun Modifier.exampleHomeBackdrop(dim: WallpaperDim): Modifier {
+    val light = rememberLightWallpaper()
+    return background(AlisioTokens.TextSecondary).wallpaperVeil(dim.factor, light)
+}
+
+/**
+ * Ni toques ni ripple para un ejemplo: una capa encima de las piezas de dentro, que son las reales y
+ * responderían. Compose entrega el dedo solo al hermano de más arriba que lo recibe, así que las de
+ * debajo no lo ven; la capa no consume nada, y el desplazamiento de la página (un antecesor) sigue
+ * recibiendo el arrastre y el levantar, también para el lanzamiento.
+ */
+internal fun Modifier.exampleShield(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent() }
+}
+
+/**
+ * El ejemplo de una opción de Ajustes (docs/DISENO.md §4.5): las piezas reales, a escala 1 y sin
+ * atenuar, en una tesela con la etiqueta «Ejemplo». Todos los ejemplos son así, para que ninguno
+ * parezca una opción apagada. Se ve siempre, con la opción encendida o no: el estado lo dice el
+ * interruptor. No se toca; TalkBack lee «Ejemplo:» y [description].
+ *
+ * @param backdrop [ExampleBackdrop.HOME] para lo que en el Inicio va sobre el fondo de pantalla.
+ * @param dim el velo elegido, para [ExampleBackdrop.HOME].
+ */
+@Composable
+internal fun SettingsExample(
+    description: String,
+    modifier: Modifier = Modifier,
+    backdrop: ExampleBackdrop = ExampleBackdrop.BAR,
+    dim: WallpaperDim = WallpaperDim.MEDIUM,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = AlisioTokens.CardShape
+    val home = backdrop == ExampleBackdrop.HOME
+    val spoken = stringResource(R.string.settings_example_description, description)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = AlisioTokens.Outset, vertical = 4.dp)
+            .clip(shape)
+            .then(if (home) Modifier.exampleHomeBackdrop(dim) else Modifier.background(AlisioTokens.Fill, shape))
+            .clearAndSetSemantics { contentDescription = spoken }
+    ) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+            val label = MaterialTheme.typography.labelMedium
+            Text(
+                text = stringResource(R.string.settings_example),
+                // Sobre el fondo de muestra el gris no se leería: va en claro con la sombra del Inicio.
+                style = if (home) label.onWallpaper() else label.copy(color = AlisioTokens.TextSecondary),
+                modifier = Modifier.padding(start = ExampleInset, end = ExampleInset, top = 12.dp, bottom = 8.dp)
+            )
+            content()
+        }
+        // Va después del contenido para quedar encima.
+        Spacer(Modifier.matchParentSize().exampleShield())
+    }
+}
+
+// El margen de la etiqueta «Ejemplo», el mismo que llevan dentro las filas: todo queda alineado.
+internal val ExampleInset = 12.dp
+
+/**
+ * La fila-enlace discreta de una página de origen al panel de Gemini, al final de su grupo. Dice el
+ * estado en el secundario: el general apagado, el modelo sin preparar o cuántas de esas funciones
+ * están encendidas.
+ *
+ * @param features las funciones de Gemini de ese grupo: se cuentan las que trabajan
+ *   (`Prefs.geminiFeatures`).
+ * @param onOpen abre el panel de Gemini en [section].
+ */
+@Composable
+internal fun GeminiLink(
+    @StringRes title: Int,
+    section: GeminiSection,
+    features: List<GeminiFeature>,
+    prefs: Prefs,
+    gemini: GeminiNano,
+    onOpen: (GeminiSection) -> Unit
+) {
+    val status by gemini.status.collectAsStateWithLifecycle()
+    val count = geminiCount(prefs.geminiFeatures(), features)
+    val subtitle =
+        when {
+            !prefs.geminiAnswers -> stringResource(R.string.settings_gemini_link_off)
+
+            status.availability != NanoAvailability.AVAILABLE -> geminiShortStatus(status)
+
+            // Con una sola función, «1 de 1» se lee raro: basta su estado.
+            count.total == 1 ->
+                stringResource(
+                    if (count.on ==
+                        1
+                    ) {
+                        R.string.settings_gemini_link_single_on
+                    } else {
+                        R.string.settings_gemini_link_single_off
+                    }
+                )
+
+            else -> pluralStringResource(R.plurals.settings_gemini_link_count, count.on, count.on, count.total)
+        }
+    ItemRow(
+        title = AnnotatedString(stringResource(title)),
+        leadingIcon = R.drawable.ic_auto_awesome,
+        subtitle = subtitle,
+        subtitleLines = Int.MAX_VALUE,
+        onClickLabel = stringResource(R.string.settings_gemini_link_open),
+        onClick = { onOpen(section) }
     )
 }
 

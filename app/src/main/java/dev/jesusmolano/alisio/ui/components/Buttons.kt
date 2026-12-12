@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -42,6 +45,7 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 private val PrimaryHeight = 56.dp
 private val ChipHeight = 40.dp
 private val ButtonIconSize = 20.dp
+private val BusySize = 16.dp
 
 /**
  * La acción principal de una pantalla: relleno de acento. Como mucho una por pantalla.
@@ -94,16 +98,27 @@ fun PrimaryButton(
     }
 }
 
-/** Una acción secundaria con forma de botón: relleno discreto, icono y texto en el color del texto. */
+/**
+ * Una acción secundaria con forma de botón: relleno discreto, icono y texto en el color del texto.
+ *
+ * @param enabled sin lo que necesita (un nombre, algo marcado) se atenúa y no responde.
+ */
 @Composable
-fun TonalButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null) {
+fun TonalButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null,
+    enabled: Boolean = true
+) {
     val shape = AlisioTokens.PillShape
     Row(
         modifier
             .heightIn(min = AlisioTokens.MinTouch)
+            .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
             .clip(shape)
             .background(AlisioTokens.Fill, shape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
@@ -195,6 +210,38 @@ fun RoundIconButton(
 }
 
 /**
+ * Una sola línea de chips que no salta de línea ni corta textos: cada chip va a su ancho y los que no
+ * caben entero se quedan fuera (sin colocar, así TalkBack tampoco los lee). El primero siempre sale,
+ * encogido si hace falta. Sirve donde la altura debe ser fija, como las placas de Ahora, y un chip a
+ * medias («Tra…», «Can't t…») no dice qué hará o qué se enviará.
+ */
+@Composable
+fun ChipLine(modifier: Modifier = Modifier, spacing: Dp = 8.dp, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val gap = spacing.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val placed = mutableListOf<Placeable>()
+        var used = 0
+        for (measurable in measurables) {
+            val start = if (placed.isEmpty()) 0 else used + gap
+            val room = constraints.maxWidth - start
+            if (placed.isNotEmpty() && measurable.maxIntrinsicWidth(loose.maxHeight) > room) break
+            val placeable = measurable.measure(loose.copy(maxWidth = room.coerceAtLeast(0)))
+            placed += placeable
+            used = start + placeable.width
+        }
+        val height = maxOf(placed.maxOfOrNull { it.height } ?: 0, constraints.minHeight)
+        layout(constraints.maxWidth, height) {
+            var x = 0
+            placed.forEach {
+                it.placeRelative(x, (height - it.height) / 2)
+                x += it.width + gap
+            }
+        }
+    }
+}
+
+/**
  * Píldora pequeña: 40 dp a la vista dentro de 48 dp de toque.
  *
  * @param selected `null` es una salida (una acción, como «Web»); con valor, la píldora es una opción
@@ -204,6 +251,8 @@ fun RoundIconButton(
  * @param contentDescription lo que dice TalkBack en lugar de [label], cuando el texto corto no
  *   basta para saber qué hará («Web» no dice que busca lo escrito).
  * @param enabled sin su requisito cumplido se atenúa, no responde y TalkBack la anuncia desactivada.
+ * @param busy trabajando: una rueda en el sitio del icono y sin toque, pero sin atenuar, porque no
+ *   está desactivada sino esperando (p. ej. «Gemini está pensando…»).
  */
 @Composable
 fun Chip(
@@ -214,6 +263,7 @@ fun Chip(
     selected: Boolean? = null,
     contentDescription: String? = null,
     enabled: Boolean = true,
+    busy: Boolean = false,
     onClick: () -> Unit
 ) {
     val shape = AlisioTokens.PillShape
@@ -224,7 +274,7 @@ fun Chip(
             Modifier.clickable(
                 interactions,
                 indication = null,
-                enabled = enabled,
+                enabled = enabled && !busy,
                 role = Role.Button,
                 onClick = onClick
             )
@@ -233,7 +283,7 @@ fun Chip(
                 selected,
                 interactions,
                 indication = null,
-                enabled = enabled,
+                enabled = enabled && !busy,
                 role = Role.RadioButton,
                 onClick = onClick
             )
@@ -255,10 +305,22 @@ fun Chip(
                 .clip(shape)
                 .background(if (selected == true) AlisioTokens.AccentSoft else AlisioTokens.Fill, shape)
                 .indication(interactions, ripple())
-                .padding(start = if (icon != null || appIcon != null) 12.dp else 16.dp, end = 16.dp),
+                .padding(start = if (busy || icon != null || appIcon != null) 12.dp else 16.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             when {
+                busy -> {
+                    // La rueda ocupa la caja del icono (20 dp) para que la píldora no cambie de ancho.
+                    Box(Modifier.size(ButtonIconSize), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(BusySize),
+                            color = AlisioTokens.Accent,
+                            strokeWidth = 2.dp
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+
                 appIcon != null -> {
                     AppIcon(appIcon, ButtonIconSize)
                     Spacer(Modifier.width(8.dp))

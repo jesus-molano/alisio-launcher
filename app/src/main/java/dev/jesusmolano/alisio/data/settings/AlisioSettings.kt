@@ -42,6 +42,7 @@ import dev.jesusmolano.alisio.core.scene.parseCarApps
 import dev.jesusmolano.alisio.core.scene.toggleCarApp as toggledCarApps
 import dev.jesusmolano.alisio.core.search.SearchOutputs
 import dev.jesusmolano.alisio.core.search.SearchRecents
+import dev.jesusmolano.alisio.core.settings.GeminiFeature
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.DEFAULT_NIGHT_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
@@ -86,6 +87,8 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   porque cambia dónde están las apps, aunque solo con un toque y sin salir del teléfono.
  * @param zonesGeminiManual si «Ordenar con Gemini» manda también las apps que el dueño colocó a mano;
  *   entran en la revisión sin marcar.
+ * @param zonesGeminiNew si «Ordenar con Gemini» busca además islas nuevas para las apps que no encajan
+ *   en ninguna; cada una se acepta o no en la revisión. Encendido de serie: nada se crea sin aceptarlo.
  * @param clipboardActions si la barra mira el portapapeles al abrirse para ofrecer su acción.
  * @param lockDoubleTap si dos toques en una zona vacía del Inicio bloquean la pantalla. Solo tiene
  *   efecto con el servicio de accesibilidad activado.
@@ -224,6 +227,9 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   evento». Lee el portapapeles al volver al Inicio, una vez por copia (Android lo avisa).
  * @param nowWhyGemini si, al mantener la placa, Gemini Nano dice en una frase por qué la propone.
  *   Cuelga del general [geminiAnswers]; sin el modelo, el motivo de la regla.
+ * @param nowClipTools «Lo copiado en el Inicio»: una frase, un texto o una imagen copiados hace poco
+ *   salen en Ahora con los chips de Nano, que abren la barra con la tarea. Cuelga de Ahora y de
+ *   [geminiClipTools] ([nowClipToolsOn]); lee el portapapeles al volver al Inicio, una vez por copia.
  */
 data class Prefs(
     val iconStyle: IconStyle = IconStyle.Color,
@@ -243,6 +249,7 @@ data class Prefs(
     val zonesLabels: Boolean = true,
     val zonesGemini: Boolean = false,
     val zonesGeminiManual: Boolean = false,
+    val zonesGeminiNew: Boolean = true,
     val clipboardActions: Boolean = true,
     val lockDoubleTap: Boolean = true,
     val notificationsSwipe: Boolean = true,
@@ -329,7 +336,8 @@ data class Prefs(
     val nowDayPhases: Boolean = false,
     val nowRoute: Boolean = false,
     val nowClip: Boolean = false,
-    val nowWhyGemini: Boolean = false
+    val nowWhyGemini: Boolean = false,
+    val nowClipTools: Boolean = false
 ) {
     /** Si el dock enseña los nombres bajo los iconos ([dockLabelsShown]). */
     val dockLabels: Boolean get() = dockLabelsShown(dockLabelsChoice, dockSlots)
@@ -348,9 +356,11 @@ data class Prefs(
      * volver (solo con un toque), pero necesitan saber si está para enseñar «Entender con Gemini»; las
      * respuestas rápidas, para ofrecer «Sugerir respuestas» y, con su opción, pedirlas al volver; Tu
      * día y el resumen de avisos, para pedir su frase al volver; el porqué de Ahora, para saber si
-     * puede pedirlo al mantener la placa (nunca al volver).
+     * puede pedirlo al mantener la placa (nunca al volver); lo copiado en el Inicio, para ofrecer sus
+     * chips solo con el modelo listo.
      */
-    fun usesNanoOnHome(): Boolean = noteGemini() || quickRepliesNano() || dayBriefNano() || digestNano() || nowWhyNano()
+    fun usesNanoOnHome(): Boolean =
+        noteGemini() || quickRepliesNano() || dayBriefNano() || digestNano() || nowWhyNano() || nowClipToolsOn()
 
     /**
      * Si el resumen de avisos pide su frase a Gemini Nano al volver al Inicio: cuelga del resumen y del
@@ -385,6 +395,9 @@ data class Prefs(
     /** Si lo copiado lleva los chips de Nano: cuelgan del general. Falta, además, que el modelo esté. */
     fun clipTools(): Boolean = geminiAnswers && geminiClipTools
 
+    /** Si Ahora ofrece lo copiado con los chips de Nano: cuelga de Ahora y de [clipTools]. */
+    fun nowClipToolsOn(): Boolean = nowEnabled && clipTools() && nowClipTools
+
     /** Si la barra ofrece «Buscar apps que sirvan»: cuelga del general. Falta, además, que el modelo esté. */
     fun findApps(): Boolean = geminiAnswers && geminiFindApps
 
@@ -411,6 +424,27 @@ data class Prefs(
 
     /** Si las pide solo al volver al Inicio (D1), sin esperar al toque. */
     fun quickRepliesNanoAuto(): Boolean = quickRepliesNano() && quickRepliesGeminiAuto
+
+    /**
+     * Las funciones de Gemini Nano que trabajan con lo elegido ahora: su interruptor y todo aquello de
+     * lo que cuelga. Una encendida a la que le falta un requisito (Ahora, Tu día…) no cuenta, porque
+     * no hace nada. Las cuentan la portada y los enlaces al panel (`geminiCount`).
+     */
+    fun geminiFeatures(): Set<GeminiFeature> = buildSet {
+        if (geminiAnswers && geminiWeb) add(GeminiFeature.WEB)
+        if (geminiAnswers && geminiCommands) add(GeminiFeature.COMMANDS)
+        if (findApps()) add(GeminiFeature.FIND_APPS)
+        if (clipTools()) add(GeminiFeature.CLIP_TOOLS)
+        if (clipImages()) add(GeminiFeature.CLIP_IMAGES)
+        if (nowClipToolsOn()) add(GeminiFeature.NOW_CLIP_TOOLS)
+        if (nowWhyNano()) add(GeminiFeature.NOW_WHY)
+        if (dayBriefNano()) add(GeminiFeature.DAY_BRIEF)
+        if (digestNano()) add(GeminiFeature.DIGEST)
+        if (quickRepliesNano()) add(GeminiFeature.QUICK_REPLIES)
+        if (quickRepliesNanoAuto()) add(GeminiFeature.QUICK_REPLIES_AUTO)
+        if (noteGemini()) add(GeminiFeature.NOTES)
+        if (zonesSort()) add(GeminiFeature.ZONES)
+    }
 }
 
 /** X y YouTube llevan pausa de entrada (§3 «Opcional»); si no están instaladas, no pintan nada. */
@@ -477,6 +511,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         zonesLabels = stored[ZONES_LABELS] ?: true,
         zonesGemini = stored[ZONES_GEMINI] ?: false,
         zonesGeminiManual = stored[ZONES_GEMINI_MANUAL] ?: false,
+        zonesGeminiNew = stored[ZONES_GEMINI_NEW] ?: true,
         clipboardActions = stored[CLIPBOARD_ACTIONS] ?: true,
         lockDoubleTap = stored[LOCK_DOUBLE_TAP] ?: true,
         notificationsSwipe = stored[NOTIFICATIONS_SWIPE] ?: true,
@@ -556,7 +591,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         nowDayPhases = stored[NOW_DAY_PHASES] ?: false,
         nowRoute = stored[NOW_ROUTE] ?: false,
         nowClip = stored[NOW_CLIP] ?: false,
-        nowWhyGemini = stored[NOW_WHY_GEMINI] ?: false
+        nowWhyGemini = stored[NOW_WHY_GEMINI] ?: false,
+        nowClipTools = stored[NOW_CLIP_TOOLS] ?: false
     )
 
     /** Borra las claves guardadas con un tipo distinto del que Alisio espera para ellas. */
@@ -714,6 +750,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun setZonesGeminiManual(on: Boolean) = write { it[ZONES_GEMINI_MANUAL] = on }
 
+    fun setZonesGeminiNew(on: Boolean) = write { it[ZONES_GEMINI_NEW] = on }
+
     fun toggleClipboardActions() = write { it[CLIPBOARD_ACTIONS] = !(it[CLIPBOARD_ACTIONS] ?: true) }
 
     fun setWallpaperDim(dim: WallpaperDim) = write { it[WALLPAPER_DIM] = dim.ordinal }
@@ -790,6 +828,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     fun toggleNowClip() = write { it[NOW_CLIP] = !(it[NOW_CLIP] ?: false) }
 
     fun toggleNowWhyGemini() = write { it[NOW_WHY_GEMINI] = !(it[NOW_WHY_GEMINI] ?: false) }
+
+    fun toggleNowClipTools() = write { it[NOW_CLIP_TOOLS] = !(it[NOW_CLIP_TOOLS] ?: false) }
 
     fun toggleNotificationDigest() = write { it[NOTIFICATION_DIGEST] = !(it[NOTIFICATION_DIGEST] ?: false) }
 
@@ -1076,6 +1116,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val ZONES_LABELS = bool("zones_labels")
         val ZONES_GEMINI = bool("zones_gemini")
         val ZONES_GEMINI_MANUAL = bool("zones_gemini_manual")
+        val ZONES_GEMINI_NEW = bool("zones_gemini_new")
         val CLIPBOARD_ACTIONS = bool("clipboard_actions")
         val LOCK_DOUBLE_TAP = bool("lock_double_tap")
         val NOTIFICATIONS_SWIPE = bool("notifications_swipe")
@@ -1169,6 +1210,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val NOW_ROUTE = bool("now_route")
         val NOW_CLIP = bool("now_clip")
         val NOW_WHY_GEMINI = bool("now_why_gemini")
+        val NOW_CLIP_TOOLS = bool("now_clip_tools")
 
         // Estado del teléfono, no configuración: ni viaja en la copia ni la copia lo pisa. Va tras las
         // claves que nombra (se inicializan en orden).
@@ -1195,6 +1237,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
                 NOW_DAY_PHASES.name,
                 NOW_ROUTE.name,
                 NOW_CLIP.name,
+                NOW_CLIP_TOOLS.name,
                 NOW_WHY_GEMINI.name,
                 QUICK_REPLIES.name,
                 QUICK_REPLIES_GROUPS.name,

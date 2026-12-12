@@ -51,7 +51,7 @@ internal fun BackupRows(actions: BackupActions) {
         title = AnnotatedString(stringResource(R.string.backup_load)),
         leadingIcon = R.drawable.ic_upload,
         subtitle = stringResource(R.string.backup_load_hint),
-        subtitleLines = 2,
+        subtitleLines = Int.MAX_VALUE,
         onClick = actions.load
     )
 }

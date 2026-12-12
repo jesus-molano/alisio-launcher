@@ -16,6 +16,7 @@ import dev.jesusmolano.alisio.core.ai.NanoFailure
 import dev.jesusmolano.alisio.core.ai.NanoResult
 import dev.jesusmolano.alisio.core.ai.intentPrompt
 import dev.jesusmolano.alisio.core.ai.specOf
+import dev.jesusmolano.alisio.core.clip.copiedRecently
 import dev.jesusmolano.alisio.core.day.DayBrief
 import dev.jesusmolano.alisio.core.day.dayBriefPrompt
 import dev.jesusmolano.alisio.core.day.dayBriefVisible
@@ -64,6 +65,7 @@ import dev.jesusmolano.alisio.core.now.clipOfferShown
 import dev.jesusmolano.alisio.core.now.dayLater
 import dev.jesusmolano.alisio.core.now.dayPhase
 import dev.jesusmolano.alisio.core.now.homeCell
+import dev.jesusmolano.alisio.core.now.imageClipOffer
 import dev.jesusmolano.alisio.core.now.latestSeen
 import dev.jesusmolano.alisio.core.now.nearbyKind
 import dev.jesusmolano.alisio.core.now.nextDismissals
@@ -230,7 +232,10 @@ sealed interface NoteGemini {
  * @param suggestion sin respuestas de la app ni de Android, en qué está la petición a Gemini; `null`
  *   si aún no se ha pedido («Sugerir respuestas») o si no hace falta.
  */
-class MessagePlate(val message: PendingMessage, val replies: List<String>, val suggestion: ReplySuggestion?)
+class MessagePlate(val message: PendingMessage, val replies: List<String>, val suggestion: ReplySuggestion?) {
+    /** [replies] son las de Gemini: la placa las marca con ✦ y TalkBack lo dice. */
+    val fromGemini: Boolean get() = replies.isNotEmpty() && suggestion is ReplySuggestion.Done
+}
 
 /** La frase de Gemini en la hoja del porqué de Ahora ([HomeViewModel.explain]). */
 sealed interface WhyLine {
@@ -1311,22 +1316,48 @@ class HomeViewModel(
      * plazo y sin usar ni descartar. Nunca abre nada solo: hace falta tocar la placa.
      */
     val clipOffer: StateFlow<ClipOffer?> =
-        combine(clipSeen, closedClips, clipCheck, settings.prefs) { seen, closed, at, prefs ->
+        combine(
+            clipSeen,
+            closedClips,
+            clipCheck,
+            settings.prefs,
+            combine(gemini.status, gemini.imageInput, ::Pair)
+        ) { seen, closed, at, prefs, (nano, images) ->
             seen?.offer?.takeIf {
                 // La copia vista tras la última vuelta (el foco llega después de onResume) cuenta desde que se vio.
-                prefs?.nowEnabled == true && prefs.nowClip &&
+                prefs != null && clipOfferAllowed(it, prefs, nano.availability == NanoAvailability.AVAILABLE, images) &&
                     clipOfferShown(it, seen.seenAt, maxOf(at, seen.seenAt), closed)
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    // Cada clase de oferta con su opción: la dirección y la fecha con «Lo copiado»; el texto y la imagen
+    // con «Lo copiado en el Inicio» (la imagen, además, con «Imágenes copiadas»). Sus chips los hace
+    // Nano en la barra, que no lanza nada sin el modelo listo (SearchScreen, `clipToolsOn`): sin él, o
+    // con un Nano que rechaza imágenes, la placa abriría una barra vacía y gastaría la copia.
+    private fun clipOfferAllowed(offer: ClipOffer, prefs: Prefs, nanoReady: Boolean, images: Boolean?): Boolean =
+        when (offer) {
+            is ClipOffer.Place, is ClipOffer.Event -> prefs.nowEnabled && prefs.nowClip
+            is ClipOffer.Text -> prefs.nowClipToolsOn() && nanoReady
+            is ClipOffer.Image -> prefs.nowClipToolsOn() && prefs.clipImages() && nanoReady && images != false
+        }
+
     /**
-     * El Inicio tiene el foco y el portapapeles guarda la copia [key] (su hora; `null` sin nada que
-     * leer). Si es una copia nueva y la opción está encendida, lee el texto con [read] en este hilo,
-     * que es donde lo pide Android, y lo entiende fuera de él. La misma copia no se vuelve a leer.
+     * El Inicio tiene el foco y el portapapeles guarda la copia de texto [textKey] o la imagen
+     * [imageKey] (su hora; las dos `null` sin nada que mirar, y ninguna si Android la marca como
+     * sensible). Si es una copia nueva y su opción está encendida, lee el texto con [read] en este
+     * hilo, que es donde lo pide Android, y lo entiende fuera de él. La imagen no se lee: basta su
+     * descripción. La misma copia no se vuelve a mirar.
+     *
+     * @param copiedAt y [clockNow] cuándo se copió y la hora, en el reloj de pared
+     *   (`System.currentTimeMillis`), que es el de `ClipDescription.getTimestamp`: el texto y la imagen
+     *   para Nano solo cuentan si se copiaron hace poco (`copiedRecently`).
      */
-    fun onClipboard(key: String?, read: () -> String?) {
+    fun onClipboard(textKey: String?, imageKey: String?, copiedAt: Long?, clockNow: Long, read: () -> String?) {
         val prefs = settings.prefs.value ?: return
-        if (!prefs.nowEnabled || !prefs.nowClip) return
+        val places = prefs.nowEnabled && prefs.nowClip
+        val tools = prefs.nowClipToolsOn()
+        if (!places && !tools) return
+        val key = textKey ?: imageKey
         if (key == null) {
             clipSeen.value = null
             lastClipKey = null
@@ -1334,10 +1365,24 @@ class HomeViewModel(
         }
         if (key == lastClipKey) return
         lastClipKey = key
-        val text = read() ?: return
+        val fresh = copiedRecently(copiedAt, clockNow)
         val seenAt = clock.now()
+        if (textKey == null) {
+            clipSeen.value = ClipSeen(imageClipOffer(key, tools && prefs.clipImages(), copiedAt, clockNow), seenAt)
+            return
+        }
+        // Sin «Lo copiado», una copia vieja no da nada: ni se lee, porque Android avisa de cada lectura.
+        // La oferta de la copia anterior tampoco sigue: el portapapeles ya guarda otra.
+        if (!places && !fresh) {
+            clipSeen.value = null
+            return
+        }
+        val text = read() ?: return
         viewModelScope.launch {
-            val offer = withContext(Dispatchers.Default) { clipOffer(text, key, zonedNow()) }
+            val offer =
+                withContext(Dispatchers.Default) {
+                    clipOffer(text, key, zonedNow(), places, tools, copiedAt, clockNow)
+                }
             clipSeen.value = ClipSeen(offer, seenAt)
         }
     }

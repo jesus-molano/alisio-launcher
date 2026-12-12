@@ -154,7 +154,7 @@ private fun AccessItem(access: SettingsAccess, item: Access) {
         leadingIcon = row.icon,
         titleMark = R.drawable.ic_open_in_new.takeIf { row.leavesAlisio && !held },
         subtitle = stringResource(if (held) row.granted else row.pending),
-        subtitleLines = 2,
+        subtitleLines = Int.MAX_VALUE,
         trailing = if (held) null else stringResource(R.string.settings_allow),
         onClick = access.request(item),
         actions =
