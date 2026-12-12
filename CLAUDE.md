@@ -53,6 +53,12 @@ También desde la app («Hacer predeterminado») o en Ajustes → Aplicaciones �
 
 Útiles: `adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME` (simula «inicio») y `adb logcat --pid=$(adb shell pidof dev.jesusmolano.alisio)`.
 
+## Commits y PR
+
+- Prohibido añadir atribución: ni `Co-Authored-By`, ni `Claude-Session` u otros enlaces de sesión, ni líneas «Generated with/by» en commits, PR o comentarios. Vale para toda sesión, también las de la nube (claude.ai/code), que no ven la configuración del PC del dueño; por eso `.claude/settings.json` del repo apaga la atribución.
+- Los commits van con la identidad del dueño, no como `Claude <noreply@anthropic.com>`: `git config user.name "jesus-molano"` y `git config user.email "67583763+jesus-molano@users.noreply.github.com"` en el repo antes del primer commit, si no están ya.
+- Conventional Commits en español: `tipo(ámbito): resumen`.
+
 ## Convenciones
 
 - Un módulo `:app`; paquetes `core/` (lógica pura, sin Android, con tests), `data/`, `feature/`, `ui/` según §4 del plan.
