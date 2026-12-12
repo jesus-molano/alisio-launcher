@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.ai.NanoAvailability
+import dev.jesusmolano.alisio.core.gesture.HomeAction
+import dev.jesusmolano.alisio.core.gesture.HomeGesture
 import dev.jesusmolano.alisio.core.glance.GlanceItem
 import dev.jesusmolano.alisio.core.icons.IconScale
 import dev.jesusmolano.alisio.core.icons.IconShape
@@ -158,8 +160,8 @@ internal fun SettingsContext.blockingAccess(): Set<Access> = blockingAccess(
     AccessUse(
         player = prefs.playerEnabled,
         unreadDots = prefs.unreadDots,
-        lockDoubleTap = prefs.lockDoubleTap,
-        notificationsSwipe = prefs.notificationsSwipe,
+        lockGesture = prefs.gestureActions.uses(HomeAction.LOCK),
+        notificationsGesture = prefs.gestureActions.uses(HomeAction.NOTIFICATIONS),
         contactPhotos = prefs.contactPhotos,
         nextEvent = GlanceItem.EVENT in prefs.glance,
         deviceLocation = prefs.usesDeviceLocation(),
@@ -298,13 +300,18 @@ private fun summary(
             }
 
         SettingsDestination.GESTURES -> {
-            // Los dos gestos del servicio no hacen nada sin él: no se cuentan.
+            // Un gesto sin acción, o con una del servicio sin él, no hace nada: no se cuenta. Mantener
+            // tampoco, como antes: no era un gesto de más.
             val served = context.access.accessibility
+            val actions = prefs.gestureActions
+            fun counts(gesture: HomeGesture) = actions[gesture].let {
+                it.action != HomeAction.NONE && (served || !it.action.needsService)
+            }
             listOfNotNull(
                 stringResource(R.string.settings_draw_initial).takeIf { prefs.drawInitial },
-                stringResource(R.string.settings_summary_pinch).takeIf { prefs.zonesPinch },
-                stringResource(R.string.settings_summary_double_tap).takeIf { prefs.lockDoubleTap && served },
-                stringResource(R.string.settings_notifications_swipe).takeIf { prefs.notificationsSwipe && served }
+                stringResource(R.string.settings_summary_pinch).takeIf { counts(HomeGesture.PINCH) },
+                stringResource(R.string.settings_summary_double_tap).takeIf { counts(HomeGesture.DOUBLE_TAP) },
+                stringResource(R.string.settings_summary_swipe_down).takeIf { counts(HomeGesture.SWIPE_DOWN) }
             ).take(SUMMARY_ITEMS)
                 .ifEmpty { listOf(stringResource(R.string.settings_summary_gestures_none)) }
                 .joinToString(separator)

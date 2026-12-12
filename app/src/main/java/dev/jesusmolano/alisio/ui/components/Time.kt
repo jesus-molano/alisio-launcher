@@ -78,9 +78,17 @@ private const val INK_REFERENCE_PX = 1000f
  * La corrección es fija por familia y tamaño y se mide con un «0» de referencia: medir la cifra de
  * cada minuto movería la hora a los lados al pasar de 9:59 a 10:00. Se aplica al colocar el texto,
  * con el tamaño que haya elegido [autoSize], sin recomponer.
+ *
+ * @param inkToEdge con la hora centrada no hay filo que alcanzar: va sin corrección, como cualquier texto.
  */
 @Composable
-fun ClockText(text: String, style: TextStyle, modifier: Modifier = Modifier, autoSize: TextAutoSize? = null) {
+fun ClockText(
+    text: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    autoSize: TextAutoSize? = null,
+    inkToEdge: Boolean = true
+) {
     val resolver = LocalFontFamilyResolver.current
     // Compose no da la tinta de un glifo (getBoundingBox es la caja de avance): se mide con Paint.
     val inkStart =
@@ -96,7 +104,7 @@ fun ClockText(text: String, style: TextStyle, modifier: Modifier = Modifier, aut
         maxLines = 1,
         autoSize = autoSize,
         onTextLayout = { layout -> fontSizePx = with(density) { layout.layoutInput.style.fontSize.toPx() } },
-        modifier = modifier.offset { IntOffset(-(inkStart * fontSizePx).roundToInt(), 0) }
+        modifier = modifier.offset { IntOffset(if (inkToEdge) -(inkStart * fontSizePx).roundToInt() else 0, 0) }
     )
 }
 

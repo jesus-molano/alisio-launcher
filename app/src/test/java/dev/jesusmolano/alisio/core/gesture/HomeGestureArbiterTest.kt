@@ -17,7 +17,7 @@ private val THRESHOLDS = GestureThresholds.of(
     longPressMillis = 400,
     doubleTapMillis = 300
 )
-private val ALL = GestureOptions(drawInitial = true, notifications = true, lock = true, pinch = true)
+private val ALL = GestureOptions(drawInitial = true, swipeDown = true, doubleTap = true, pinch = true)
 private val NO_INITIAL = ALL.copy(drawInitial = false)
 
 /** Lo que ha pasado en un gesto: todos los veredictos y el del final. */
@@ -224,7 +224,7 @@ class HomeGestureArbiterTest {
 
     @Test
     fun `sin el gesto de notificaciones, deslizar hacia abajo no hace nada`() {
-        val run = arbiter(NO_INITIAL.copy(notifications = false)).stroke(540f to 1200f, 540f to 1500f)
+        val run = arbiter(NO_INITIAL.copy(swipeDown = false)).stroke(540f to 1200f, 540f to 1500f)
         assertNull(run.fire)
         assertEquals(0, run.commits)
     }
@@ -298,9 +298,18 @@ class HomeGestureArbiterTest {
 
     @Test
     fun `sin el gesto de bloquear, dos toques no hacen nada`() {
-        val gestures = arbiter(ALL.copy(lock = false))
+        val gestures = arbiter(ALL.copy(doubleTap = false))
         gestures.tap(540f, 1400f, at = 0)
         assertNull(gestures.tap(540f, 1400f, at = 200).fire)
+    }
+
+    @Test
+    fun `sin acción al mantener, quedarse quieto no hace nada ni lo insinúa`() {
+        val gestures = arbiter(ALL.copy(hold = false))
+        gestures.down(GesturePoint(540f, 1400f, 0), StartArea.DRAW)
+        assertNull(gestures.holdDeadline)
+        assertEquals(GestureVerdict.IDLE, gestures.tick(450))
+        assertNull(gestures.up(GesturePoint(540f, 1400f, 600)).fire)
     }
 
     @Test

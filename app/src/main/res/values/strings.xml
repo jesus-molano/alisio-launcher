@@ -161,6 +161,15 @@
     <string name="home_role_back">Make it home again</string>
 
     <string name="dock_unread">%1$s, unread notifications</string>
+    <plurals name="dock_unread_count">
+        <item quantity="one">%1$s, %2$d unread notification</item>
+        <item quantity="other">%1$s, %2$d unread notifications</item>
+    </plurals>
+    <string name="settings_unread_style_dot">Dot</string>
+    <string name="settings_unread_style_count">Number</string>
+    <string name="settings_dock_plate">Background</string>
+    <string name="settings_dock_plate_off">No plate</string>
+    <string name="settings_dock_plate_on">With plate</string>
     <string name="player_open">Open %1$s</string>
     <string name="player_play">Play</string>
     <string name="player_pause">Pause</string>
@@ -256,7 +265,6 @@
     <string name="settings_section_now_inputs">What it takes into account</string>
     <string name="settings_section_silenced">Silenced suggestions</string>
     <string name="settings_section_on_home">On Home</string>
-    <string name="settings_section_accessibility_gestures">With the accessibility service</string>
     <string name="settings_section_on_open">On open</string>
     <string name="settings_section_search_out">Search elsewhere</string>
     <string name="settings_section_answers">Answers</string>
@@ -485,7 +493,6 @@
     <string name="appmenu_move">Move to another island</string>
     <string name="settings_zones">Zones</string>
     <string name="settings_zones_open">See Zones</string>
-    <string name="settings_zones_pinch">Pinch to open Zones</string>
     <string name="settings_zones_labels">Names in Zones</string>
     <string name="settings_islands">Your islands</string>
     <string name="settings_island_edit">Edit island</string>
@@ -594,10 +601,20 @@
     <string name="settings_accessibility">Accessibility service</string>
     <string name="settings_accessibility_hint">Needed to lock the screen and pull down the notifications</string>
     <string name="settings_accessibility_on">It only locks and opens the notifications; it never reads the screen</string>
-    <string name="settings_lock_double_tap">Double tap to lock</string>
-    <string name="settings_lock_double_tap_hint">Tap an empty area of the home screen twice</string>
-    <string name="settings_notifications_swipe">Pull down notifications</string>
-    <string name="settings_notifications_swipe_hint">Swipe down on an empty area of the home screen</string>
+    <string name="settings_gesture_double_tap">Double tap</string>
+    <string name="settings_gesture_swipe_down">Swipe down</string>
+    <string name="settings_gesture_long_press">Touch and hold</string>
+    <string name="settings_gesture_pinch">Pinch</string>
+    <string name="settings_gesture_where">On an empty area of the home screen</string>
+    <string name="settings_gesture_action_none">Nothing</string>
+    <string name="settings_gesture_action_lock">Lock the screen</string>
+    <string name="settings_gesture_action_notifications">Pull down notifications</string>
+    <string name="settings_gesture_action_search">Open the bar</string>
+    <string name="settings_gesture_action_zones">Open Zones</string>
+    <string name="settings_gesture_action_settings">Open Alisio settings</string>
+    <string name="settings_gesture_needs_service">%1$s · Needs the accessibility service</string>
+    <string name="settings_gesture_app_missing">The app is no longer available</string>
+    <string name="settings_summary_swipe_down">Swipe down</string>
     <string name="gesture_service_silent">The accessibility service didn\'t respond</string>
 
     <string name="pause_title">A pause before %1$s</string>
@@ -676,6 +693,22 @@
     <string name="settings_clock_system">System</string>
     <string name="settings_clock_12" translatable="false">12 h</string>
     <string name="settings_clock_24" translatable="false">24 h</string>
+    <string name="settings_clock_align">Position</string>
+    <string name="settings_clock_align_start">Left</string>
+    <string name="settings_clock_align_center">Center</string>
+    <string name="settings_date_style">Date</string>
+    <string name="settings_date_long">Long</string>
+    <string name="settings_date_short">Short</string>
+    <string name="settings_date_hidden">Hidden</string>
+    <string name="settings_clock_apps">On tap</string>
+    <string name="settings_clock_app">The time opens</string>
+    <string name="settings_calendar_app">The date opens</string>
+    <string name="settings_app_system">System default</string>
+    <string name="settings_clock_app_title">Clock app</string>
+    <string name="settings_calendar_app_title">Calendar app</string>
+    <string name="settings_plate_density">Density</string>
+    <string name="settings_plate_density_normal">Normal</string>
+    <string name="settings_plate_density_compact">Compact</string>
     <string name="settings_glance">Next to the time</string>
     <string name="settings_glance_alarm">Next alarm</string>
     <string name="settings_glance_event">Next event</string>
@@ -870,6 +903,13 @@
     <string name="now_why_live">%1$s is showing something in progress, and that goes before any suggestion.</string>
     <string name="now_why_live_hide_hint">The same as its ✕: it stays away while this lasts.</string>
     <string name="now_why_live_silence">Don\'t show ongoing items from this app</string>
+    <string name="undo_message_hidden">Message hidden</string>
+    <string name="undo_message_app_excluded">%1$s won\'t get quick replies</string>
+    <string name="now_why_message">A message from %1$s you haven\'t answered. You can reply from here, so it goes before routes and suggestions.</string>
+    <string name="now_why_message_hide_hint">The same as its ✕: it comes back if a newer message arrives.</string>
+    <string name="now_why_message_silence">Don\'t offer replies from %1$s</string>
+    <string name="now_why_message_silence_hint">It joins Apps Gemini doesn\'t read, in Settings → Gemini Nano.</string>
+    <string name="undo_scene_left">Left “%1$s” until next time</string>
     <string name="undo_player_hidden">Player hidden</string>
     <string name="undo_player_paused_hidden">Paused and hidden</string>
     <!-- Respuestas rápidas (G4j). -->

@@ -50,6 +50,16 @@ fun toggleGlance(items: List<GlanceItem>, item: GlanceItem): List<GlanceItem> =
 fun setGlance(items: List<GlanceItem>, targets: List<GlanceItem>, on: Boolean): List<GlanceItem> =
     if (on) items + targets.filter { it !in items }.distinct() else items - targets.toSet()
 
+/**
+ * Cuántos renglones de piezas, de [row] de alto cada uno, caben en [room], hasta [max]. 0 si no cabe
+ * ni uno: la línea no se pinta antes que salirse de su sitio y pisar las placas del pie. Las medidas
+ * van en la misma unidad, cualquiera.
+ */
+fun glanceLinesThatFit(room: Float, row: Float, max: Int): Int {
+    if (row <= 0f) return max
+    return (room / row).toInt().coerceIn(0, max)
+}
+
 /** Sube [item] un puesto; el primero se queda donde está. */
 fun raiseGlance(items: List<GlanceItem>, item: GlanceItem): List<GlanceItem> {
     val index = items.indexOf(item)

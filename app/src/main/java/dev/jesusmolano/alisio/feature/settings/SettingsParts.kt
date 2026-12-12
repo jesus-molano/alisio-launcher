@@ -285,12 +285,14 @@ internal fun AppTile(
     interaction: Modifier,
     dimmed: Boolean = false,
     unread: Boolean = false,
+    unreadCount: Int? = null,
     icon: @Composable () -> Unit
 ) {
     DockIcon(
         label = label,
         showLabel = true,
         unread = unread,
+        unreadCount = unreadCount,
         modifier =
             Modifier
                 .width(AppTileWidth)

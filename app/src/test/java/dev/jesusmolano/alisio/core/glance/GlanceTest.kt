@@ -103,4 +103,13 @@ class GlanceTest {
         assertNull(screenTimeToShow(null))
         assertEquals(60_000L, screenTimeToShow(60_000))
     }
+
+    @Test
+    fun `los renglones de piezas se ajustan al sitio`() {
+        assertEquals(2, glanceLinesThatFit(room = 1000f, row = 32f, max = 2))
+        assertEquals(1, glanceLinesThatFit(room = 63f, row = 32f, max = 2))
+        assertEquals(2, glanceLinesThatFit(room = 64f, row = 32f, max = 2))
+        // Sin sitio para uno, ninguno: antes eso que salirse de su caja.
+        assertEquals(0, glanceLinesThatFit(room = 31f, row = 32f, max = 2))
+    }
 }

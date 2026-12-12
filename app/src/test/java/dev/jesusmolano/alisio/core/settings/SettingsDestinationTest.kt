@@ -8,8 +8,8 @@ class SettingsDestinationTest {
         AccessUse(
             player = false,
             unreadDots = false,
-            lockDoubleTap = false,
-            notificationsSwipe = false,
+            lockGesture = false,
+            notificationsGesture = false,
             contactPhotos = false
         )
 
@@ -33,8 +33,8 @@ class SettingsDestinationTest {
     @Test
     fun `cualquiera de los dos gestos pide el servicio de accesibilidad`() {
         val granted = setOf(Access.HOME_ROLE)
-        assertEquals(setOf(Access.ACCESSIBILITY), blockingAccess(granted, nothingOn.copy(lockDoubleTap = true)))
-        assertEquals(setOf(Access.ACCESSIBILITY), blockingAccess(granted, nothingOn.copy(notificationsSwipe = true)))
+        assertEquals(setOf(Access.ACCESSIBILITY), blockingAccess(granted, nothingOn.copy(lockGesture = true)))
+        assertEquals(setOf(Access.ACCESSIBILITY), blockingAccess(granted, nothingOn.copy(notificationsGesture = true)))
     }
 
     @Test
@@ -74,8 +74,8 @@ class SettingsDestinationTest {
             AccessUse(
                 player = true,
                 unreadDots = true,
-                lockDoubleTap = true,
-                notificationsSwipe = true,
+                lockGesture = true,
+                notificationsGesture = true,
                 contactPhotos = true
             )
         assertEquals(emptySet<Access>(), blockingAccess(Access.entries.toSet(), everythingOn))

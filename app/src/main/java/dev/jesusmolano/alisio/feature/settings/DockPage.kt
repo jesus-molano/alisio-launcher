@@ -19,15 +19,18 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.notify.UnreadStyle
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.home.SwipeTarget
 import dev.jesusmolano.alisio.feature.appmenu.SwipeTargetSheet
 import dev.jesusmolano.alisio.feature.home.DockSlot
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
+import dev.jesusmolano.alisio.feature.home.SAMPLE_UNREAD_COUNT
 import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
+import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
@@ -36,7 +39,7 @@ private val TargetBadgeSize = 24.dp
 private val TargetBadgeOffset = 6.dp
 
 /**
- * Dock: todo lo del dock en un sitio (cuántos huecos, cómo se ordenan, sus nombres, sus puntos y
+ * Dock: todo lo del dock en un sitio (cuántos huecos y su placa, cómo se ordenan, sus nombres, sus puntos y
  * deslizar sobre él). Antes estaba repartido entre Inicio, Iconos y Gestos. La miniatura va anclada
  * abajo: plegada, el dock sigue a la vista y enseña cada cambio. El dock del coche sigue en Escenas.
  *
@@ -53,7 +56,12 @@ internal fun DockPage(context: SettingsContext, home: HomeViewModel) {
     val noDock = prefs.dockSlots == 0
     SettingsGroup(stringResource(R.string.settings_dock_group_slots), first = true) {
         DockSlotChoices(context, allSlots.orEmpty())
-        if (noDock) Note(stringResource(R.string.settings_dock_off_note))
+        if (noDock) {
+            Note(stringResource(R.string.settings_dock_off_note))
+        } else {
+            SubLabel(stringResource(R.string.settings_dock_plate))
+            DockPlateChoices(context)
+        }
     }
     if (noDock) return
 
@@ -77,7 +85,13 @@ internal fun DockPage(context: SettingsContext, home: HomeViewModel) {
             onToggle = { settings.toggleUnreadDots() }
         )
         if (prefs.unreadDots && access.notifications) {
-            UnreadApps(context.dock.dockApps(), prefs.unreadMuted, settings::toggleUnreadFor)
+            UnreadStyleChoices(context)
+            UnreadApps(
+                context.dock.dockApps(),
+                prefs.unreadMuted,
+                SAMPLE_UNREAD_COUNT.takeIf { prefs.unreadStyle == UnreadStyle.COUNT },
+                settings::toggleUnreadFor
+            )
         }
     }
 
@@ -96,9 +110,11 @@ internal fun DockPage(context: SettingsContext, home: HomeViewModel) {
  * Las apps del dock tal como se ven en él: con su punto si está encendido y atenuadas sin él si está
  * apagado. Tocar una lo cambia. Se enseñan con el punto puesto aunque ahora no tengan nada sin leer:
  * aquí se elige cómo quedará, no se mira el estado.
+ *
+ * @param sampleCount con el estilo de número, el que enseña cada una en lugar del punto.
  */
 @Composable
-private fun UnreadApps(apps: List<AppEntry>, muted: Set<String>, onToggle: (String) -> Unit) {
+private fun UnreadApps(apps: List<AppEntry>, muted: Set<String>, sampleCount: Int?, onToggle: (String) -> Unit) {
     Note(
         stringResource(if (apps.isEmpty()) R.string.settings_unread_apps_empty else R.string.settings_unread_apps)
     )
@@ -116,7 +132,8 @@ private fun UnreadApps(apps: List<AppEntry>, muted: Set<String>, onToggle: (Stri
                         onToggle(packageName)
                     }),
                 dimmed = !on,
-                unread = on
+                unread = on,
+                unreadCount = sampleCount
             ) { AppIcon(app.icon, AlisioTokens.DockIconSize) }
         }
     }

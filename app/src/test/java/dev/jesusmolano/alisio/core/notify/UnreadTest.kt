@@ -69,4 +69,39 @@ class UnreadTest {
     fun `un recuento a cero no ensena punto`() {
         assertEquals(emptySet<String>(), packagesWithDot(mapOf(chat to 0), muted = emptySet()))
     }
+
+    @Test
+    fun `lo que se ensena quita los apagados y los ceros`() {
+        assertEquals(mapOf(chat to 3), unreadShown(mapOf(chat to 3, mail to 0, x to 9), muted = setOf(x)))
+    }
+
+    @Test
+    fun `una pila suma los avisos de sus apps`() {
+        assertEquals(5, unreadCountFor(listOf(chat, mail, x), mapOf(chat to 3, mail to 2)))
+    }
+
+    @Test
+    fun `un paquete repetido en la pila cuenta una vez`() {
+        assertEquals(3, unreadCountFor(listOf(chat, chat), mapOf(chat to 3)))
+    }
+
+    @Test
+    fun `un hueco sin nada sin leer da cero`() {
+        assertEquals(0, unreadCountFor(listOf(mail), mapOf(chat to 3)))
+    }
+
+    @Test
+    fun `el contador escribe hasta nueve y despues nueve mas`() {
+        assertEquals("1", unreadBadgeText(1))
+        assertEquals("9", unreadBadgeText(9))
+        assertEquals("9+", unreadBadgeText(10))
+        assertEquals("9+", unreadBadgeText(240))
+    }
+
+    @Test
+    fun `el estilo guardado se lee y lo desconocido es el punto`() {
+        assertEquals(UnreadStyle.COUNT, UnreadStyle.parse("count"))
+        assertEquals(UnreadStyle.DOT, UnreadStyle.parse(null))
+        assertEquals(UnreadStyle.DOT, UnreadStyle.parse("raro"))
+    }
 }

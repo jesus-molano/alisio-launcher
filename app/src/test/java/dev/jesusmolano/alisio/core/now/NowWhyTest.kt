@@ -38,6 +38,13 @@ class NowWhyTest {
     }
 
     @Test
+    fun `los hechos del mensaje solo llevan la app, ni quien escribe ni el texto`() {
+        val facts = whyFacts(WhySubject.Message("WhatsApp"), now, zone)
+        assertTrue(facts.first().contains("\"WhatsApp\""))
+        assertTrue(facts.none { Regex("""\d""").containsMatchIn(it) })
+    }
+
+    @Test
     fun `el prompt lleva el idioma y los hechos`() {
         val prompt = whyPrompt(listOf("Fact one.", "Fact two."), "es")
         assertTrue("'es'" in prompt)

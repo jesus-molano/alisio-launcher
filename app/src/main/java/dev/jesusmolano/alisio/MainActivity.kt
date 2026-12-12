@@ -464,11 +464,11 @@ class MainActivity : ComponentActivity() {
                 val undo = rememberUndoState()
                 val nanoQuotaUntil by (application as AlisioApp).container.gemini.quotaUntil
                     .collectAsStateWithLifecycle()
-                // Las placas del Inicio y de su miniatura en los ajustes, con la opacidad elegida.
+                // Las placas del Inicio y de su miniatura en los ajustes, con la opacidad y la densidad elegidas.
                 CompositionLocalProvider(
                     LocalUndo provides undo,
                     LocalPickImage provides ::pickImage,
-                    LocalHomePlate provides AlisioTokens.homePlate(prefs.plateOpacity),
+                    LocalHomePlate provides AlisioTokens.homePlate(prefs.plateOpacity, prefs.plateDensity),
                     LocalCalm provides calm,
                     LocalNanoQuotaUntil provides nanoQuotaUntil,
                     LocalOpenGeminiSettings provides openGeminiSettings
@@ -544,15 +544,16 @@ class MainActivity : ComponentActivity() {
                                 onOpenSettings = { openSettings() },
                                 onGrantUsage = ::openUsageAccess,
                                 onGrantHomeRole = if (isDefaultHome) null else ({ requestHomeRole() }),
-                                // Sin el servicio activado no hay orden que dar: el gesto ni se escucha.
+                                // Sin el servicio activado no hay orden que dar: el gesto que la tenga
+                                // asignada ni se escucha (HomeScreen, con gestureOptionsFor).
                                 onLockScreen =
-                                    if (accessibilityEnabled && prefs.lockDoubleTap) {
+                                    if (accessibilityEnabled) {
                                         { if (!container.globalActions.lockScreen()) onGestureIgnored() }
                                     } else {
                                         null
                                     },
                                 onShowNotifications =
-                                    if (accessibilityEnabled && prefs.notificationsSwipe) {
+                                    if (accessibilityEnabled) {
                                         { if (!container.globalActions.showNotifications()) onGestureIgnored() }
                                     } else {
                                         null

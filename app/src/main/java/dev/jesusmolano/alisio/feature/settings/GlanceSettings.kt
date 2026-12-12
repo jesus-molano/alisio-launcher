@@ -3,6 +3,7 @@ package dev.jesusmolano.alisio.feature.settings
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,14 +40,17 @@ import dev.jesusmolano.alisio.core.glance.GlanceItem
 import dev.jesusmolano.alisio.core.glance.LOW_BATTERY_PERCENT
 import dev.jesusmolano.alisio.core.glance.Place
 import dev.jesusmolano.alisio.core.media.musicAppsFirst
+import dev.jesusmolano.alisio.core.time.ClockAlign
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.core.time.ClockSize
 import dev.jesusmolano.alisio.core.time.ClockWeight
+import dev.jesusmolano.alisio.core.time.DateStyle
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.feature.home.DockSlot
 import dev.jesusmolano.alisio.feature.home.DockSlotIcon
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.MusicGlance
+import dev.jesusmolano.alisio.feature.home.formatHomeDate
 import dev.jesusmolano.alisio.feature.home.glancePieces
 import dev.jesusmolano.alisio.feature.home.scaled
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
@@ -73,6 +77,9 @@ private const val FORMAT_SAMPLE_MINUTE = 30
 // La tesela de cada tamaño enseña la hora a esta fracción de la del Inicio: cabe entera en 104 dp.
 private const val SIZE_TILE_RATIO = 0.42f
 
+// Las teselas de posición y de fecha llevan la hora más pequeña: junto a ella va la fecha.
+private const val ALIGN_TILE_RATIO = 0.25f
+
 // Lo que se espera tras la última tecla antes de buscar la ciudad: no se pide un resultado por letra.
 private const val SEARCH_DEBOUNCE_MILLIS = 400L
 
@@ -85,8 +92,9 @@ private val SlotTileMaxIcon = 18.dp
 private val GlanceOrder = GlanceItem.entries
 
 /**
- * La hora del Inicio: su grosor, su tamaño y su formato, cada uno con tres teselas que la dibujan así.
- * Todas llevan el grosor elegido. La miniatura de arriba la enseña en su sitio.
+ * La hora del Inicio: su grosor, su tamaño y su formato, cada uno con tres teselas que la dibujan así;
+ * después, su posición, cómo va la fecha y qué apps abren las dos. Todas las teselas llevan el grosor
+ * elegido. La miniatura de arriba la enseña en su sitio.
  */
 @Composable
 internal fun ClockChoices(context: SettingsContext) {
@@ -160,6 +168,177 @@ internal fun ClockChoices(context: SettingsContext) {
             }
         }
     }
+    ClockAlignChoices(context, now)
+    DateStyleChoices(context, now)
+    ClockAppOptions(context)
+}
+
+/**
+ * Dónde va la seña del Inicio: cada tesela dibuja la hora y la fecha de ahora en el filo o en el
+ * centro. La miniatura de arriba mueve con ellas la línea de piezas y las notas.
+ */
+@Composable
+private fun ClockAlignChoices(context: SettingsContext, now: ZonedDateTime) {
+    val prefs = context.prefs
+    val clock = AlisioTokens.Clock.copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
+    // La fecha corta: la larga no cabe en una tesela y lo que se elige aquí es la posición.
+    val date = formatHomeDate(now, DateStyle.SHORT).orEmpty()
+    SubLabel(stringResource(R.string.settings_clock_align))
+    ChoiceRow(ClockAlign.entries.size) { tile ->
+        ClockAlign.entries.forEach { align ->
+            PreviewChoice(
+                label = stringResource(align.label()),
+                selected = prefs.clockAlign == align,
+                onClick = { context.settings.setClockAlign(align) },
+                modifier = tile
+            ) {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    horizontalAlignment =
+                        if (align == ClockAlign.CENTER) Alignment.CenterHorizontally else Alignment.Start
+                ) {
+                    Text(
+                        text = formatClock(now, prefs.clockFormat),
+                        style = clock.scaled(ALIGN_TILE_RATIO),
+                        color = AlisioTokens.Text,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = date,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AlisioTokens.Text,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Cómo se escribe la fecha bajo la hora: cada tesela la escribe así, con la de hoy; oculta, solo la hora. */
+@Composable
+private fun DateStyleChoices(context: SettingsContext, now: ZonedDateTime) {
+    val prefs = context.prefs
+    val clock = AlisioTokens.Clock.copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
+    SubLabel(stringResource(R.string.settings_date_style))
+    ChoiceRow(DateStyle.entries.size) { tile ->
+        DateStyle.entries.forEach { style ->
+            PreviewChoice(
+                label = stringResource(style.label()),
+                selected = prefs.dateStyle == style,
+                onClick = { context.settings.setDateStyle(style) },
+                modifier = tile
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(
+                        text = formatClock(now, prefs.clockFormat),
+                        style = clock.scaled(ALIGN_TILE_RATIO),
+                        color = AlisioTokens.Text,
+                        maxLines = 1
+                    )
+                    formatHomeDate(now, style)?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AlisioTokens.Text,
+                            maxLines = 2
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Qué app abre tocar la hora y cuál tocar la fecha; sin elegir, las del sistema. */
+@Composable
+private fun ClockAppOptions(context: SettingsContext) {
+    val prefs = context.prefs
+    val system = stringResource(R.string.settings_app_system)
+    SubLabel(stringResource(R.string.settings_clock_apps))
+    ChosenAppRow(
+        context = context,
+        title = stringResource(R.string.settings_clock_app),
+        chosenPackage = prefs.clockApp,
+        fallbackIcon = R.drawable.ic_alarm,
+        fallbackLabel = system,
+        pickerTitle = stringResource(R.string.settings_clock_app_title),
+        onSet = context.settings::setClockApp
+    )
+    ChosenAppRow(
+        context = context,
+        title = stringResource(R.string.settings_calendar_app),
+        chosenPackage = prefs.calendarApp,
+        fallbackIcon = R.drawable.ic_event,
+        fallbackLabel = system,
+        pickerTitle = stringResource(R.string.settings_calendar_app_title),
+        onSet = context.settings::setCalendarApp
+    )
+}
+
+/**
+ * Qué app abre algo del Inicio (la hora, la fecha, el tiempo) y su selector. Sin app elegida vale la
+ * opción de serie ([fallbackLabel]), que guarda `null`. Las ocultas no se listan ni cuentan como
+ * elegidas: el Inicio no las abre (`HomeAppOpener`) y el selector no las delata.
+ */
+@Composable
+private fun ChosenAppRow(
+    context: SettingsContext,
+    title: String,
+    chosenPackage: String?,
+    @DrawableRes fallbackIcon: Int,
+    fallbackLabel: String,
+    pickerTitle: String,
+    onSet: (String?) -> Unit
+) {
+    var picking by remember { mutableStateOf(false) }
+    val apps = remember(context.apps) { context.apps.filter { !it.hidden } }
+    val chosen = remember(chosenPackage, apps) { apps.firstOrNull { it.component.packageName == chosenPackage } }
+    ItemRow(
+        title = AnnotatedString(title),
+        icon = chosen?.icon,
+        leadingIcon = fallbackIcon.takeIf { chosen == null },
+        subtitle = chosen?.label ?: fallbackLabel,
+        trailing = stringResource(R.string.settings_change),
+        onClick = { picking = true }
+    )
+    if (!picking) return
+    AppPickerSheet(
+        title = pickerTitle,
+        items = apps,
+        key = { it.key.toString() },
+        label = AppEntry::label,
+        icon = { it.icon },
+        chosen = { it.component.packageName == chosenPackage },
+        onPick = {
+            onSet(it.component.packageName)
+            picking = false
+        },
+        onDismiss = { picking = false }
+    ) {
+        ItemRow(
+            title = AnnotatedString(fallbackLabel),
+            leadingIcon = fallbackIcon,
+            selected = chosen == null,
+            onClick = {
+                onSet(null)
+                picking = false
+            }
+        )
+    }
+}
+
+@StringRes
+private fun ClockAlign.label(): Int = when (this) {
+    ClockAlign.START -> R.string.settings_clock_align_start
+    ClockAlign.CENTER -> R.string.settings_clock_align_center
+}
+
+@StringRes
+private fun DateStyle.label(): Int = when (this) {
+    DateStyle.LONG -> R.string.settings_date_long
+    DateStyle.SHORT -> R.string.settings_date_short
+    DateStyle.HIDDEN -> R.string.settings_date_hidden
 }
 
 @StringRes
@@ -469,69 +648,36 @@ private fun BatteryChoices(context: SettingsContext) {
 @Composable
 private fun WeatherOptions(context: SettingsContext, home: HomeViewModel) {
     val prefs = context.prefs
-    var choosing by remember { mutableStateOf<WeatherChoice?>(null) }
+    var choosingPlace by remember { mutableStateOf(false) }
     val place = prefs.weatherPlace
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_weather_place)),
         leadingIcon = R.drawable.ic_place,
         subtitle = place?.name ?: stringResource(R.string.settings_weather_location),
         trailing = stringResource(R.string.settings_change),
-        onClick = { choosing = WeatherChoice.PLACE }
+        onClick = { choosingPlace = true }
     )
-    val app = remember(prefs.weatherApp, context.apps) {
-        context.apps.firstOrNull { it.component.packageName == prefs.weatherApp }
-    }
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_weather_open)),
-        icon = app?.icon,
-        leadingIcon = R.drawable.ic_search.takeIf { app == null },
-        subtitle = app?.label ?: stringResource(R.string.settings_weather_web),
-        trailing = stringResource(R.string.settings_change),
-        onClick = { choosing = WeatherChoice.APP }
+    ChosenAppRow(
+        context = context,
+        title = stringResource(R.string.settings_weather_open),
+        chosenPackage = prefs.weatherApp,
+        fallbackIcon = R.drawable.ic_search,
+        fallbackLabel = stringResource(R.string.settings_weather_web),
+        pickerTitle = stringResource(R.string.settings_weather_app_title),
+        onSet = context.settings::setWeatherApp
     )
-
-    when (choosing) {
-        WeatherChoice.PLACE ->
-            PlaceSheet(
-                current = place,
-                search = home::searchPlaces,
-                onPick = {
-                    context.settings.setWeatherPlace(it)
-                    choosing = null
-                },
-                onDismiss = { choosing = null }
-            )
-
-        WeatherChoice.APP ->
-            AppPickerSheet(
-                title = stringResource(R.string.settings_weather_app_title),
-                items = context.apps,
-                key = { it.key.toString() },
-                label = AppEntry::label,
-                icon = { it.icon },
-                chosen = { it.component.packageName == prefs.weatherApp },
-                onPick = {
-                    context.settings.setWeatherApp(it.component.packageName)
-                    choosing = null
-                },
-                onDismiss = { choosing = null }
-            ) {
-                ItemRow(
-                    title = AnnotatedString(stringResource(R.string.settings_weather_web)),
-                    leadingIcon = R.drawable.ic_search,
-                    selected = prefs.weatherApp == null,
-                    onClick = {
-                        context.settings.setWeatherApp(null)
-                        choosing = null
-                    }
-                )
-            }
-
-        null -> Unit
+    if (choosingPlace) {
+        PlaceSheet(
+            current = place,
+            search = home::searchPlaces,
+            onPick = {
+                context.settings.setWeatherPlace(it)
+                choosingPlace = false
+            },
+            onDismiss = { choosingPlace = false }
+        )
     }
 }
-
-private enum class WeatherChoice { PLACE, APP }
 
 /** Lo que dice la búsqueda de una ciudad mientras se escribe. */
 private sealed interface PlaceSearch {

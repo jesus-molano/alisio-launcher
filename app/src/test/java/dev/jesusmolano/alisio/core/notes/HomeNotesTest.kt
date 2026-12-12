@@ -1,7 +1,9 @@
 package dev.jesusmolano.alisio.core.notes
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HomeNotesTest {
@@ -77,5 +79,34 @@ class HomeNotesTest {
         assertEquals(listOf("a", "b"), notes.shown)
         assertEquals(2, notes.more)
         assertEquals(0, visibleNotes(listOf("a")).more)
+    }
+
+    @Test
+    fun `con sitio de sobra salen las pedidas`() {
+        assertEquals(2, notesThatFit(total = 5, wanted = 2, room = 1000f, row = 32f, moreRow = 36f))
+        assertEquals(3, notesThatFit(total = 3, wanted = 6, room = 1000f, row = 32f, moreRow = 36f))
+    }
+
+    @Test
+    fun `con poco sitio salen menos y el mas cuenta`() {
+        // Tres notas sin «+N» miden 96: caben justas.
+        assertEquals(3, notesThatFit(total = 3, wanted = 6, room = 96f, row = 32f, moreRow = 36f))
+        // Con seis notas, tres más «+N» serían 132: salen dos (64 + 36).
+        assertEquals(2, notesThatFit(total = 6, wanted = 6, room = 100f, row = 32f, moreRow = 36f))
+        // Sin sitio ni para una con su «+N».
+        assertEquals(0, notesThatFit(total = 4, wanted = 2, room = 40f, row = 32f, moreRow = 36f))
+        assertEquals(0, notesThatFit(total = 0, wanted = 2, room = 0f, row = 32f, moreRow = 36f))
+    }
+
+    @Test
+    fun `el mas solo abre si caben mas notas`() {
+        // Con sitio de sobra, abrir pasa de dos a seis.
+        assertTrue(notesCanGrow(total = 8, fitting = 2, expanded = 6, room = 1000f, row = 32f, moreRow = 36f))
+        // Con 100 solo caben dos más «+N»: abrir no sacaría ninguna más.
+        assertFalse(notesCanGrow(total = 8, fitting = 2, expanded = 6, room = 100f, row = 32f, moreRow = 36f))
+        // Sin sitio ni para una, tampoco.
+        assertFalse(notesCanGrow(total = 4, fitting = 0, expanded = 6, room = 40f, row = 32f, moreRow = 36f))
+        // Con 140 caben tres más «+N» (132): abrir saca una más.
+        assertTrue(notesCanGrow(total = 8, fitting = 2, expanded = 6, room = 140f, row = 32f, moreRow = 36f))
     }
 }

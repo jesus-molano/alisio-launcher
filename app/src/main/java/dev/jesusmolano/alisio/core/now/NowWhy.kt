@@ -26,6 +26,9 @@ sealed interface WhySubject {
 
     /** Lo que está en curso; [name] es la app que lo publica (o «App oculta» con el candado). */
     data class Live(val name: String) : WhySubject
+
+    /** Un mensaje sin contestar con sus respuestas; [name] es la app por la que llegó. */
+    data class Message(val name: String) : WhySubject
 }
 
 private val FactTime: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
@@ -85,6 +88,12 @@ fun whyFacts(subject: WhySubject, now: Long, zone: ZoneId): List<String> = when 
     is WhySubject.Live -> listOf(
         "\"${short(subject.name)}\" shows a notification of something in progress right now.",
         "Something in progress goes before any suggestion."
+    )
+
+    // Ni quién escribe ni qué dice: el mensaje no viaja al prompt, basta la app y la regla.
+    is WhySubject.Message -> listOf(
+        "A message from \"${short(subject.name)}\" has not been answered yet.",
+        "A message that can be answered goes before routes and suggestions."
     )
 }
 

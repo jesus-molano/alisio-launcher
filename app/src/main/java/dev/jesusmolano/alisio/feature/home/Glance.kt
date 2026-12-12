@@ -13,6 +13,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -31,11 +32,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +49,7 @@ import dev.jesusmolano.alisio.core.glance.LOW_BATTERY_PERCENT
 import dev.jesusmolano.alisio.core.glance.SunEventKind
 import dev.jesusmolano.alisio.core.glance.WeatherKind
 import dev.jesusmolano.alisio.core.glance.alarmToShow
+import dev.jesusmolano.alisio.core.glance.glanceLinesThatFit
 import dev.jesusmolano.alisio.core.glance.nextEvent
 import dev.jesusmolano.alisio.core.glance.nextSunEvent
 import dev.jesusmolano.alisio.core.glance.screenTimeToShow
@@ -55,7 +59,6 @@ import dev.jesusmolano.alisio.data.glance.GlanceData
 import dev.jesusmolano.alisio.data.glance.NextAlarm
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.appmenu.usageText
-import dev.jesusmolano.alisio.feature.search.openCalendar
 import dev.jesusmolano.alisio.feature.search.searchWeb
 import dev.jesusmolano.alisio.ui.components.formatShortTime
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
@@ -116,6 +119,7 @@ internal class MusicGlance(val appLabel: String, val onPlay: () -> Unit)
  * @param sample para la miniatura de los ajustes: una pieza encendida sin nada que decir se enseña
  *   con un valor de muestra, para ver dónde y cómo queda.
  * @param music la app de música, solo cuando no suena nada; `null` deja la pieza fuera.
+ * @param opener abre la app elegida para la alarma, el evento y el tiempo; en las miniaturas, ninguna.
  */
 @Composable
 internal fun glancePieces(
@@ -123,16 +127,17 @@ internal fun glancePieces(
     data: GlanceData,
     now: Long,
     sample: Boolean = false,
-    music: MusicGlance? = null
+    music: MusicGlance? = null,
+    opener: HomeAppOpener = HomeAppOpener.None
 ): List<GlancePiece> {
     val context = LocalContext.current
     return prefs.glance.mapNotNull { item ->
         when (item) {
-            GlanceItem.ALARM -> alarmPiece(prefs, data.alarm, now, sample, context)
-            GlanceItem.EVENT -> eventPiece(prefs, data.events, now, sample, context)
-            GlanceItem.WEATHER -> weatherPiece(prefs, data, sample, context)
+            GlanceItem.ALARM -> alarmPiece(prefs, data.alarm, now, sample, context, opener)
+            GlanceItem.EVENT -> eventPiece(prefs, data.events, now, sample, context, opener)
+            GlanceItem.WEATHER -> weatherPiece(prefs, data, sample, context, opener)
             GlanceItem.BATTERY -> batteryPiece(prefs, data, sample, context)
-            GlanceItem.SUN -> sunPiece(prefs, data, now, sample, context)
+            GlanceItem.SUN -> sunPiece(prefs, data, now, sample, context, opener)
             GlanceItem.SCREEN_TIME -> screenPiece(data, sample, context)
             GlanceItem.MUSIC -> musicPiece(music, sample)
         }
@@ -156,7 +161,14 @@ private fun musicPiece(music: MusicGlance?, sample: Boolean): GlancePiece? {
 }
 
 @Composable
-private fun alarmPiece(prefs: Prefs, alarm: NextAlarm?, now: Long, sample: Boolean, context: Context): GlancePiece? {
+private fun alarmPiece(
+    prefs: Prefs,
+    alarm: NextAlarm?,
+    now: Long,
+    sample: Boolean,
+    context: Context,
+    opener: HomeAppOpener
+): GlancePiece? {
     val at = alarmToShow(alarm?.at, now) ?: (now + SAMPLE_ALARM_HOURS * HOUR_MILLIS).takeIf { sample } ?: return null
     val time = formatShortTime(at, prefs.clockFormat)
     return GlancePiece(
@@ -165,7 +177,7 @@ private fun alarmPiece(prefs: Prefs, alarm: NextAlarm?, now: Long, sample: Boole
         text = time,
         spoken = stringResource(R.string.glance_alarm_spoken, time),
         action = stringResource(R.string.glance_alarm_action)
-    ) { context.openAlarm(alarm) }
+    ) { context.openAlarm(alarm, opener, prefs.clockApp) }
 }
 
 @Composable
@@ -174,7 +186,8 @@ private fun eventPiece(
     events: List<CalendarEvent>,
     now: Long,
     sample: Boolean,
-    context: Context
+    context: Context,
+    opener: HomeAppOpener
 ): GlancePiece? {
     val event =
         nextEvent(events, now)
@@ -196,11 +209,17 @@ private fun eventPiece(
         spoken = stringResource(R.string.glance_event_spoken, title, time),
         action = stringResource(R.string.glance_event_action),
         detail = stringResource(R.string.glance_event_time, time)
-    ) { context.openEvent(event) }
+    ) { context.openEvent(event, opener, prefs.calendarApp) }
 }
 
 @Composable
-private fun weatherPiece(prefs: Prefs, data: GlanceData, sample: Boolean, context: Context): GlancePiece? {
+private fun weatherPiece(
+    prefs: Prefs,
+    data: GlanceData,
+    sample: Boolean,
+    context: Context,
+    opener: HomeAppOpener
+): GlancePiece? {
     val reading = data.weather
     if (reading == null && !sample) return null
     val temperature = reading?.temperature?.roundToInt() ?: SAMPLE_TEMPERATURE
@@ -220,7 +239,7 @@ private fun weatherPiece(prefs: Prefs, data: GlanceData, sample: Boolean, contex
         text = stringResource(R.string.glance_temperature, temperature),
         spoken = stringResource(R.string.glance_weather_spoken, temperature, condition, range).trim(),
         action = stringResource(R.string.glance_weather_action)
-    ) { context.openWeather(prefs, query) }
+    ) { context.openWeather(prefs, opener, query) }
 }
 
 @Composable
@@ -261,7 +280,14 @@ private fun batteryPiece(prefs: Prefs, data: GlanceData, sample: Boolean, contex
 }
 
 @Composable
-private fun sunPiece(prefs: Prefs, data: GlanceData, now: Long, sample: Boolean, context: Context): GlancePiece? {
+private fun sunPiece(
+    prefs: Prefs,
+    data: GlanceData,
+    now: Long,
+    sample: Boolean,
+    context: Context,
+    opener: HomeAppOpener
+): GlancePiece? {
     val place = prefs.weatherPlace?.let { Coordinates(it.latitude, it.longitude) } ?: data.location
     val event =
         remember(place, now) { place?.let { nextSunEvent(now, it.latitude, it.longitude, ZoneId.systemDefault()) } }
@@ -281,7 +307,7 @@ private fun sunPiece(prefs: Prefs, data: GlanceData, now: Long, sample: Boolean,
         text = spoken,
         spoken = spoken,
         action = stringResource(R.string.glance_weather_action)
-    ) { context.openWeather(prefs, query) }
+    ) { context.openWeather(prefs, opener, query) }
 }
 
 @Composable
@@ -303,18 +329,51 @@ private fun screenPiece(data: GlanceData, sample: Boolean, context: Context): Gl
  * al renglón siguiente si no cabe, hasta dos; lo que no cabe se queda fuera, nunca se encoge.
  *
  * @param interactive en la miniatura de los ajustes es un dibujo: ni toques ni nada que leer.
+ * @param centered con la seña centrada (`Prefs.clockAlign`) cada renglón va centrado.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun GlanceLine(pieces: List<GlancePiece>, modifier: Modifier = Modifier, interactive: Boolean = true) {
+internal fun GlanceLine(
+    pieces: List<GlancePiece>,
+    modifier: Modifier = Modifier,
+    interactive: Boolean = true,
+    centered: Boolean = false
+) {
     val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium).onWallpaper()
     val noRipple = remember { MutableInteractionSource() }
+    val density = LocalDensity.current
+    // Con un tope de alto (en el Inicio, el sitio que dejan la hora y la fecha sobre el pie) salen los
+    // renglones que caben: FlowRow no recorta y un segundo renglón sin sitio pisaría las placas. Cada
+    // renglón mide InfoRow o, con la letra grande, su interlineado.
+    BoxWithConstraints(modifier) {
+        val line = if (style.lineHeight.isSp) with(density) { style.lineHeight.toDp() } else 0.dp
+        val row = maxOf(AlisioTokens.InfoRow, line, AlisioTokens.GlancePieceIconSize)
+        val lines =
+            if (constraints.hasBoundedHeight) {
+                glanceLinesThatFit(maxHeight.value, row.value, GLANCE_MAX_LINES)
+            } else {
+                GLANCE_MAX_LINES
+            }
+        if (lines > 0) GlanceRows(pieces, lines, style, noRipple, interactive, centered)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GlanceRows(
+    pieces: List<GlancePiece>,
+    lines: Int,
+    style: TextStyle,
+    noRipple: MutableInteractionSource,
+    interactive: Boolean,
+    centered: Boolean
+) {
     // Cada pieza lleva su media separación delante: la línea se adelanta eso para que la tinta de la
-    // primera caiga en el filo, como la de la hora (ClockText).
+    // primera caiga en el filo, como la de la hora (ClockText). Centrada, cada pieza lleva más aire
+    // detrás que delante: la línea se mueve la mitad de la diferencia para que la tinta quede en medio.
     FlowRow(
-        modifier.offset(x = -PieceStart),
-        horizontalArrangement = Arrangement.Start,
-        maxLines = GLANCE_MAX_LINES
+        Modifier.offset(x = if (centered) (PieceEnd - PieceStart) / 2 else -PieceStart),
+        horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
+        maxLines = lines
     ) {
         pieces.forEach { piece ->
             Row(
@@ -394,9 +453,9 @@ internal fun WeatherKind.icon(day: Boolean): Int = when (this) {
 /**
  * Abre la pantalla del reloj que enseña la alarma. Desde Android 14 quien manda un `PendingIntent`
  * tiene que ceder su permiso de abrir actividades: Alisio está a la vista y lo cede. Si el reloj no
- * lo acepta, se abre la app de reloj sin más.
+ * lo acepta, se abre la app de reloj sin más: la elegida en los ajustes ([clockApp]) o la del sistema.
  */
-private fun Context.openAlarm(alarm: NextAlarm?) {
+private fun Context.openAlarm(alarm: NextAlarm?, opener: HomeAppOpener, clockApp: String?) {
     val show = alarm?.show
     if (show != null) {
         try {
@@ -406,7 +465,7 @@ private fun Context.openAlarm(alarm: NextAlarm?) {
             Log.w(TAG, "La pantalla de la alarma ya no existe", e)
         }
     }
-    openClockApp()
+    openClockApp(opener, clockApp)
 }
 
 @Suppress("DEPRECATION")
@@ -420,21 +479,26 @@ internal fun pendingIntentOptions() = if (Build.VERSION.SDK_INT >= Build.VERSION
     null
 }
 
-/** El evento en el calendario, en su repetición de hoy. Uno de muestra solo abre el calendario. */
-private fun Context.openEvent(event: CalendarEvent) {
+/**
+ * El evento en el calendario, en su repetición de hoy. Uno de muestra solo abre el calendario: el
+ * elegido en los ajustes ([calendarApp]) o el del sistema.
+ */
+private fun Context.openEvent(event: CalendarEvent, opener: HomeAppOpener, calendarApp: String?) {
     val view =
         Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id))
             .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.begin)
             .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end)
     // Sin una app que abra el evento suelto (un calendario que solo sincroniza), al menos el calendario.
     if (event.id >= 0 && open(view)) return
-    openCalendar()
+    openCalendarApp(opener, calendarApp)
 }
 
-/** La app del tiempo elegida o, sin ella, la búsqueda web de siempre con «tiempo» y la ciudad. */
-private fun Context.openWeather(prefs: Prefs, query: String) {
-    val app = prefs.weatherApp?.let { packageManager.getLaunchIntentForPackage(it) }
-    if (app != null && open(app)) return
+/**
+ * La app del tiempo elegida (por [opener], que no abre una oculta) o, sin ella, la búsqueda web de
+ * siempre con «tiempo» y la ciudad.
+ */
+private fun Context.openWeather(prefs: Prefs, opener: HomeAppOpener, query: String) {
+    if (opener.openChosen(prefs.weatherApp)) return
     searchWeb(prefs.webSearchPackage, query)
 }
 

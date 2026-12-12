@@ -334,20 +334,35 @@ internal fun NowWhySheet(
             // Lo en curso no vuelve «la próxima vez que toque», sino cuando su aviso acaba; y callarlo es
             // por app, no por sugerencia.
             val live = subject is WhySubject.Live
+            // Un mensaje vuelve si llega otro más nuevo de la misma conversación (NotificationAccess.hideMessage),
+            // y callarlo lleva la app a la lista de Ajustes → Gemini, no a la de Ahora.
+            val message = subject as? WhySubject.Message
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.now_why_hide)),
                 leadingIcon = R.drawable.ic_visibility_off,
-                subtitle = stringResource(if (live) R.string.now_why_live_hide_hint else R.string.now_why_hide_hint),
+                subtitle = stringResource(
+                    when {
+                        live -> R.string.now_why_live_hide_hint
+                        message != null -> R.string.now_why_message_hide_hint
+                        else -> R.string.now_why_hide_hint
+                    }
+                ),
                 subtitleLines = 2,
                 onClick = onHide
             )
             if (onSilence != null) {
                 ItemRow(
                     title = AnnotatedString(
-                        stringResource(if (live) R.string.now_why_live_silence else R.string.now_why_silence)
+                        when {
+                            live -> stringResource(R.string.now_why_live_silence)
+                            message != null -> stringResource(R.string.now_why_message_silence, message.name)
+                            else -> stringResource(R.string.now_why_silence)
+                        }
                     ),
                     leadingIcon = R.drawable.ic_do_not_disturb,
-                    subtitle = stringResource(R.string.now_why_silence_hint),
+                    subtitle = stringResource(
+                        if (message != null) R.string.now_why_message_silence_hint else R.string.now_why_silence_hint
+                    ),
                     subtitleLines = 2,
                     onClick = onSilence
                 )
@@ -408,6 +423,8 @@ private fun whyReason(subject: WhySubject, clockFormat: ClockFormat): String = w
     )
 
     is WhySubject.Live -> stringResource(R.string.now_why_live, subject.name)
+
+    is WhySubject.Message -> stringResource(R.string.now_why_message, subject.name)
 }
 
 @Composable

@@ -5,7 +5,11 @@ import dev.jesusmolano.alisio.core.zones.PINCH_IN_RATIO
 import kotlin.math.abs
 import kotlin.math.hypot
 
-/** Los gestos del Inicio que comparten la pantalla y que el árbitro reparte. */
+/**
+ * Los gestos del Inicio que comparten la pantalla y que el árbitro reparte. Se llaman por su acción
+ * de serie, pero cada uno es un gesto: [LOCK] es dos toques, [NOTIFICATIONS] deslizar abajo,
+ * [SETTINGS] mantener y [ZONES] pellizcar. Lo que hacen al ganar lo dice [HomeGesture].
+ */
 enum class Candidate { SEARCH, NOTIFICATIONS, LETTER, SETTINGS, LOCK, ZONES }
 
 /**
@@ -23,8 +27,17 @@ enum class StartArea { DRAW, FREE, TAPPED, LEFT_EDGE, SYSTEM }
 /** Qué vibración pide el veredicto: [COMMIT] al comprometerse un gesto y [RELEASE] al deshacerlo. */
 enum class Haptic { NONE, COMMIT, RELEASE }
 
-/** Qué gestos del Inicio existen ahora, según las preferencias y el servicio de accesibilidad. */
-data class GestureOptions(val drawInitial: Boolean, val notifications: Boolean, val lock: Boolean, val pinch: Boolean)
+/**
+ * Qué gestos del Inicio se escuchan ahora: los que tienen una acción que puede hacer algo (lo calcula
+ * [gestureOptionsFor]). Deslizar arriba se escucha siempre.
+ */
+data class GestureOptions(
+    val drawInitial: Boolean,
+    val swipeDown: Boolean,
+    val doubleTap: Boolean,
+    val pinch: Boolean,
+    val hold: Boolean = true
+)
 
 /**
  * Umbrales del árbitro, ya en píxeles y milisegundos. [of] los saca de dp con la densidad de la
@@ -174,13 +187,13 @@ class HomeGestureArbiter(
         letterBeforeHold = false
         if (area != StartArea.SYSTEM) {
             alive += Candidate.SEARCH
-            if (options.notifications) alive += Candidate.NOTIFICATIONS
+            if (options.swipeDown) alive += Candidate.NOTIFICATIONS
             if (options.pinch) alive += Candidate.ZONES
             if (options.drawInitial && area == StartArea.DRAW) alive += Candidate.LETTER
             // Sobre un hijo, su toque y su pulsación larga son suyos.
             if (area != StartArea.TAPPED) {
-                alive += Candidate.SETTINGS
-                if (options.lock) alive += Candidate.LOCK
+                if (options.hold) alive += Candidate.SETTINGS
+                if (options.doubleTap) alive += Candidate.LOCK
             }
         }
         val previous = lastTap

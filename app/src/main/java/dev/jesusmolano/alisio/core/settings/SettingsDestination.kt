@@ -124,7 +124,8 @@ enum class Access {
  * Las opciones encendidas que no hacen nada sin un acceso.
  *
  * @param player el reproductor del Inicio; [unreadDots] los puntos de no leído.
- * @param lockDoubleTap y [notificationsSwipe] los dos gestos que ejecuta el servicio de accesibilidad.
+ * @param lockGesture y [notificationsGesture] algún gesto del Inicio bloquea o baja las notificaciones:
+ *   lo ejecuta el servicio de accesibilidad.
  * @param contactPhotos las fotos de la agenda en los avatares.
  * @param nextEvent el próximo evento en la línea bajo la hora.
  * @param deviceLocation el tiempo o la salida del sol sin una ciudad fijada: van por la ubicación.
@@ -140,8 +141,8 @@ enum class Access {
 data class AccessUse(
     val player: Boolean,
     val unreadDots: Boolean,
-    val lockDoubleTap: Boolean,
-    val notificationsSwipe: Boolean,
+    val lockGesture: Boolean,
+    val notificationsGesture: Boolean,
     val contactPhotos: Boolean,
     val nextEvent: Boolean = false,
     val deviceLocation: Boolean = false,
@@ -164,7 +165,7 @@ fun blockingAccess(granted: Set<Access>, use: AccessUse): Set<Access> {
     val needed = HashSet<Access>()
     needed += Access.HOME_ROLE
     if (use.player || use.unreadDots) needed += Access.NOTIFICATIONS
-    if (use.lockDoubleTap || use.notificationsSwipe) needed += Access.ACCESSIBILITY
+    if (use.lockGesture || use.notificationsGesture) needed += Access.ACCESSIBILITY
     if (use.contactPhotos || use.favoritePeople) needed += Access.CONTACTS
     if (use.nextEvent || use.dayBrief || use.nowRoute) needed += Access.CALENDAR
     if (use.deviceLocation) needed += Access.LOCATION

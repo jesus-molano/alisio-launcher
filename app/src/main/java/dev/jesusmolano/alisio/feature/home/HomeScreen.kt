@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Process
 import android.provider.AlarmClock
 import android.text.format.DateFormat
 import android.util.Log
@@ -70,6 +71,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -128,6 +130,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -148,13 +151,17 @@ import dev.jesusmolano.alisio.core.draw.StrokePoint
 import dev.jesusmolano.alisio.core.draw.pickByInitial
 import dev.jesusmolano.alisio.core.draw.recognizeLetter
 import dev.jesusmolano.alisio.core.gesture.Candidate
-import dev.jesusmolano.alisio.core.gesture.GestureOptions
 import dev.jesusmolano.alisio.core.gesture.GestureThresholds
 import dev.jesusmolano.alisio.core.gesture.Haptic
+import dev.jesusmolano.alisio.core.gesture.HomeAction
+import dev.jesusmolano.alisio.core.gesture.HomeGesture
 import dev.jesusmolano.alisio.core.gesture.HomeGestureArbiter
 import dev.jesusmolano.alisio.core.gesture.StartArea
+import dev.jesusmolano.alisio.core.gesture.gestureOptionsFor
 import dev.jesusmolano.alisio.core.media.nowRepeatsMusicPiece
-import dev.jesusmolano.alisio.core.notify.packagesWithDot
+import dev.jesusmolano.alisio.core.notify.UnreadStyle
+import dev.jesusmolano.alisio.core.notify.unreadCountFor
+import dev.jesusmolano.alisio.core.notify.unreadShown
 import dev.jesusmolano.alisio.core.now.ClipOffer
 import dev.jesusmolano.alisio.core.now.NearbyKind
 import dev.jesusmolano.alisio.core.now.NowRule
@@ -167,6 +174,9 @@ import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.search.filterByName
 import dev.jesusmolano.alisio.core.search.moved
 import dev.jesusmolano.alisio.core.text.takeGraphemes
+import dev.jesusmolano.alisio.core.time.ClockAlign
+import dev.jesusmolano.alisio.core.time.DateStyle
+import dev.jesusmolano.alisio.core.time.dateSkeleton
 import dev.jesusmolano.alisio.data.ai.ReplySuggestion
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
@@ -294,14 +304,14 @@ data class AppMenuRequest(val key: String, val toZone: Boolean = false)
 /**
  * Inicio de §6: reloj y fecha arriba; abajo, el dock y la píldora de la barra. Cada hueco del dock
  * es una app o una pila con nombre; mantenerlo pulsado lo configura. Deslizar hacia arriba en una
- * zona vacía o tocar la píldora abre la barra; mantener pulsada una zona vacía abre los ajustes de
- * Alisio; pellizcar abre Zonas. Trazo va en el borde derecho. Con el servicio de accesibilidad
- * activado, dos toques en una zona vacía bloquean la pantalla y deslizar hacia abajo baja las
- * notificaciones.
+ * zona vacía o tocar la píldora abre la barra. Trazo va en el borde derecho. Dos toques, deslizar
+ * hacia abajo, mantener una zona vacía y pellizcar hacen lo elegido en `Prefs.gestureActions`; de
+ * serie, bloquear y bajar las notificaciones (con el servicio de accesibilidad), los ajustes de
+ * Alisio y Zonas.
  *
  * @param onGrantHomeRole pide ser la app de inicio; `null` si Alisio ya lo es.
- * @param onLockScreen bloquea la pantalla; `null` si el gesto está apagado o no hay servicio.
- * @param onShowNotifications baja las notificaciones; `null` en los mismos casos.
+ * @param onLockScreen bloquea la pantalla; `null` si no está el servicio de accesibilidad.
+ * @param onShowNotifications baja las notificaciones; `null` en el mismo caso.
  * @param zones de dónde sale en qué isla está cada app, para «Mover a otra isla» del Interior de app.
  * @param homePresses sube cada vez que se pulsa «inicio» estando ya en Alisio; cierra las hojas abiertas.
  * @param menuRequest app cuyo Interior pide abrir otra pantalla (la barra o Zonas, al mantener una
@@ -410,11 +420,16 @@ fun HomeScreen(
     // hoja dice por qué y deja salir.
     val carDock by viewModel.carDock.collectAsStateWithLifecycle()
     var sceneShown by remember { mutableStateOf(false) }
+    // El alto que guarda el sitio de Ahora bajo el reproductor (ver el pie); se suelta al salir del Inicio.
+    var reservedNow by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { reservedNow = 0 }
     val unread by viewModel.unread.collectAsStateWithLifecycle()
-    val dotted =
+    // Lo sin leer de cada paquete que el dock enseña, con su punto o su número (prefs.unreadStyle).
+    val dockUnread =
         remember(unread, prefs.unreadDots, prefs.unreadMuted) {
-            if (prefs.unreadDots) packagesWithDot(unread, prefs.unreadMuted) else emptySet()
+            if (prefs.unreadDots) unreadShown(unread, prefs.unreadMuted) else emptyMap()
         }
+    val unreadNumber = prefs.unreadStyle == UnreadStyle.COUNT
     val context = LocalContext.current
     val resources = LocalResources.current
     // Lo copiado en Ahora: Android solo deja leer el portapapeles con el foco. Cada vez que el Inicio lo
@@ -672,25 +687,43 @@ fun HomeScreen(
         }
     }
 
-    // Lo que hace cada gesto al ganar. El detector vive lo que vive la pantalla: lee siempre la orden
-    // de ahora.
+    // Una app oculta no se abre con un gesto: se saltaría el candado de las ocultas.
+    val gestureApps = remember(apps) { apps.orEmpty().filterNot { it.hidden }.associateBy { it.key.toString() } }
+    val gestureActions = prefs.gestureActions
+
+    // Lo que hace cada gesto al ganar: deslizar arriba y la letra son fijos; el resto, lo que el dueño
+    // eligió en Gestos. El detector vive lo que vive la pantalla: lee siempre la orden de ahora.
     val fire by rememberUpdatedState<(Candidate, List<Offset>) -> Unit> { candidate, stroke ->
         when (candidate) {
             Candidate.SEARCH -> onOpenSearch()
-            Candidate.NOTIFICATIONS -> showNotifications?.invoke()
+
             Candidate.LETTER -> onStroke(stroke)
-            Candidate.SETTINGS -> onOpenSettings()
-            Candidate.LOCK -> lockScreen?.invoke()
-            Candidate.ZONES -> onOpenZones()
+
+            else -> {
+                val chosen = HomeGesture.of(candidate)?.let { gestureActions[it] }
+                when (chosen?.action) {
+                    HomeAction.LOCK -> lockScreen?.invoke()
+                    HomeAction.NOTIFICATIONS -> showNotifications?.invoke()
+                    HomeAction.SEARCH -> onOpenSearch()
+                    HomeAction.ZONES -> onOpenZones()
+                    HomeAction.SETTINGS -> onOpenSettings()
+                    HomeAction.APP -> chosen.app?.let(gestureApps::get)?.let(::launch)
+                    HomeAction.NONE, null -> Unit
+                }
+            }
         }
     }
     val gestureOptions =
-        GestureOptions(
+        gestureOptionsFor(
+            gestureActions,
             drawInitial = prefs.drawInitial,
-            notifications = onShowNotifications != null,
-            lock = canLock,
-            pinch = prefs.zonesPinch
+            canLock = canLock,
+            canNotify = onShowNotifications != null,
+            installed = gestureApps::containsKey
         )
+    // La persiana propia solo asoma si deslizar abajo baja las notificaciones de verdad; con otra
+    // acción, la hora sigue bajando como insinuación, pero no se finge una persiana.
+    val swipeShowsShade = gestureActions.swipeDown.action == HomeAction.NOTIFICATIONS
     val viewConfiguration = LocalViewConfiguration.current
     val gestureThresholds =
         GestureThresholds.of(
@@ -779,9 +812,12 @@ fun HomeScreen(
                         musicApp?.component?.packageName
                     )
                 } == true
+        // Recordado por lo mismo: la app elegida para la hora, la fecha y el tiempo se abre como un icono.
+        val appOpener = remember(apps) { HomeAppOpener(apps.orEmpty()) { viewModel.launch(it) } }
         ClockAndDate(
             prefs = prefs,
             glance = glanceData,
+            opener = appOpener,
             scene = scene?.kind,
             onScene = { sceneShown = true },
             music = musicGlance?.takeIf { musicPieceShown && !nowOffersMusic },
@@ -790,6 +826,7 @@ fun HomeScreen(
                 undo.show(resources.getString(R.string.undo_note_struck), viewModel.removeNote(note))
             },
             onOpenLink = { if (!context.openNoteLink(it)) launchFailed(it) },
+            onOpenFailed = ::launchFailed,
             onNoteAgenda = if (prefs.noteActions) ::runNoteAgenda else null,
             // La estrella solo sale con el interruptor y el modelo en el teléfono; Nano, solo al tocarla.
             onNoteGemini =
@@ -802,6 +839,17 @@ fun HomeScreen(
                 Modifier
                     .align(Alignment.TopStart)
                     .onGloballyPositioned { clockBottom = it.boundsInParent().bottom }
+                    // La seña acaba donde empieza el pie, con el aire de una placa: las notas que no
+                    // caben pasan a «+N» (NotesLine) y nunca quedan debajo de las placas. Hasta medir
+                    // los dos no hay tope.
+                    .then(
+                        if (homeSize.height > 0 && footerHeight > 0.dp) {
+                            val free = with(density) { homeSize.height.toDp() } - footerHeight - AlisioTokens.PlateGap
+                            Modifier.heightIn(max = free.coerceAtLeast(0.dp))
+                        } else {
+                            Modifier
+                        }
+                    )
                     .graphicsLayer {
                         alpha = contentAlpha * feedback.homeAlpha()
                         // La hora baja un poco con la persiana: soltar ya baja las notificaciones.
@@ -809,7 +857,13 @@ fun HomeScreen(
                     }
                     .padding(
                         top = bars.calculateTopPadding() + AlisioTokens.ClockTop,
-                        start = AlisioTokens.Edge,
+                        // Centrada, el mismo margen a los dos lados: si no, el centro caería a la izquierda.
+                        start =
+                            if (prefs.clockAlign == ClockAlign.CENTER) {
+                                AlisioTokens.Edge + RailClearance
+                            } else {
+                                AlisioTokens.Edge
+                            },
                         // La línea bajo la hora no llega al índice de Trazo: sus toques serían de él.
                         end = AlisioTokens.Edge + RailClearance
                     )
@@ -846,69 +900,86 @@ fun HomeScreen(
                     val hideLive = {
                         undo.show(resources.getString(R.string.undo_live_hidden), viewModel.hideLive(live))
                     }
-                    LiveCard(
-                        live = live,
-                        appLabel = shownLabel,
-                        icon = liveApp?.icon?.takeUnless { concealed },
-                        onOpen = {
-                            val opened =
-                                viewModel.openLive(live, label, liveApp?.icon) {
-                                    context.sendLive(live) || (liveApp != null && viewModel.launch(liveApp))
+                    NowEnter {
+                        LiveCard(
+                            live = live,
+                            appLabel = shownLabel,
+                            icon = liveApp?.icon?.takeUnless { concealed },
+                            onOpen = {
+                                val opened =
+                                    viewModel.openLive(live, label, liveApp?.icon) {
+                                        context.sendLive(live) || (liveApp != null && viewModel.launch(liveApp))
+                                    }
+                                if (!opened) launchFailed(label)
+                            },
+                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
+                            onDismiss = hideLive,
+                            onExplain = {
+                                // Callarlo es por app y explícito, aquí: la X solo lo quita mientras dure.
+                                val mute = {
+                                    undo.show(
+                                        resources.getString(R.string.undo_live_muted, shownLabel),
+                                        viewModel.muteLive(live.packageName)
+                                    )
                                 }
-                            if (!opened) launchFailed(label)
-                        },
-                        modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
-                        onDismiss = hideLive,
-                        onExplain = {
-                            // Callarlo es por app y explícito, aquí: la X solo lo quita mientras dure.
-                            val mute = {
-                                undo.show(
-                                    resources.getString(R.string.undo_live_muted, shownLabel),
-                                    viewModel.muteLive(live.packageName)
-                                )
+                                explain(WhySubject.Live(shownLabel), live.title, hideLive, onSilence = mute)
                             }
-                            explain(WhySubject.Live(shownLabel), live.title, hideLive, onSilence = mute)
-                        }
-                    )
+                        )
+                    }
                     Spacer(Modifier.height(AlisioTokens.PlateGap))
                 } else if (slot == NowSlot.REPLY && plate != null && pending != null) {
                     // Un mensaje sin contestar va antes que la sugerencia: se puede actuar sobre él ya.
                     val messageApp = apps.orEmpty().firstOrNull { it.component.packageName == pending.packageName }
                     val label = messageApp?.label ?: pending.packageName
-                    MessageCard(
-                        title = pending.title,
-                        appLabel = label,
-                        text = pending.text,
-                        replies = plate.replies,
-                        avatar = pending.avatar,
-                        appIcon = messageApp?.icon,
-                        onOpen = {
-                            val opened =
-                                viewModel.openMessage(pending, label, messageApp?.icon) {
-                                    context.sendMessage(pending) ||
-                                        (messageApp != null && viewModel.launch(messageApp))
+                    val hideMessage = {
+                        undo.show(resources.getString(R.string.undo_message_hidden), viewModel.dismissMessage(pending))
+                    }
+                    NowEnter {
+                        MessageCard(
+                            title = pending.title,
+                            appLabel = label,
+                            text = pending.text,
+                            replies = plate.replies,
+                            avatar = pending.avatar,
+                            appIcon = messageApp?.icon,
+                            onOpen = {
+                                val opened =
+                                    viewModel.openMessage(pending, label, messageApp?.icon) {
+                                        context.sendMessage(pending) ||
+                                            (messageApp != null && viewModel.launch(messageApp))
+                                    }
+                                if (!opened) launchFailed(label)
+                            },
+                            onReply = { reply ->
+                                // El plazo de la barra, alargado si TalkBack lo pide: el envío espera lo mismo.
+                                viewModel.sendReply(pending, reply, undo.timeoutFor(REPLY_UNDO_MILLIS))
+                                undo.show(
+                                    resources.getString(R.string.reply_sending, pending.title, reply),
+                                    REPLY_UNDO_MILLIS,
+                                    viewModel::cancelReply,
+                                    // Si otra barra la quita, sin «Deshacer» a la vista el mensaje sale ya.
+                                    onReplaced = { viewModel.flushReply(pending) }
+                                )
+                            },
+                            onDismiss = hideMessage,
+                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
+                            // Sin respuestas de la app ni de Android: Gemini, solo con un toque (o al volver,
+                            // con su opción; eso lo lanza onResume).
+                            suggestion = plate.suggestion.takeIf { plate.replies.isEmpty() },
+                            onSuggest = { viewModel.suggestReplies(pending) },
+                            fromGemini = plate.fromGemini,
+                            onExplain = {
+                                // Callar la app es por paquete y explícito, aquí; la X solo quita este mensaje.
+                                val exclude = {
+                                    undo.show(
+                                        resources.getString(R.string.undo_message_app_excluded, label),
+                                        viewModel.excludeMessageApp(pending.packageName)
+                                    )
                                 }
-                            if (!opened) launchFailed(label)
-                        },
-                        onReply = { reply ->
-                            // El plazo de la barra, alargado si TalkBack lo pide: el envío espera lo mismo.
-                            viewModel.sendReply(pending, reply, undo.timeoutFor(REPLY_UNDO_MILLIS))
-                            undo.show(
-                                resources.getString(R.string.reply_sending, pending.title, reply),
-                                REPLY_UNDO_MILLIS,
-                                viewModel::cancelReply,
-                                // Si otra barra la quita, sin «Deshacer» a la vista el mensaje sale ya.
-                                onReplaced = { viewModel.flushReply(pending) }
-                            )
-                        },
-                        onDismiss = { viewModel.dismissMessage(pending) },
-                        modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
-                        // Sin respuestas de la app ni de Android: Gemini, solo con un toque (o al volver,
-                        // con su opción; eso lo lanza onResume).
-                        suggestion = plate.suggestion.takeIf { plate.replies.isEmpty() },
-                        onSuggest = { viewModel.suggestReplies(pending) },
-                        fromGemini = plate.fromGemini
-                    )
+                                explain(WhySubject.Message(label), pending.title, hideMessage, onSilence = exclude)
+                            }
+                        )
+                    }
                     Spacer(Modifier.height(AlisioTokens.PlateGap))
                 } else if (slot == NowSlot.ROUTE && route != null) {
                     val event = route
@@ -1205,9 +1276,24 @@ fun HomeScreen(
                     }
                 }
             }
-            if (scene?.kind.playerFirst()) {
+            val playerFirst = scene?.kind.playerFirst()
+            // Fuera de la rama: si la escena acaba con el Inicio delante, la rama deja de componerse y
+            // el alto guardado seguiría ahí cuando la escena vuelva sin pasar por ON_STOP.
+            LaunchedEffect(playerFirst) { if (!playerFirst) reservedNow = 0 }
+            if (playerFirst) {
                 playerBlock()
-                nowBlock()
+                // Con el reproductor encima, el sitio de Ahora queda entre él y el dock: si su placa se va
+                // (contestada, acabada, oculta) el reproductor bajaría bajo el pulgar. Mientras el Inicio
+                // está a la vista, el sitio guarda el alto mayor que ha tenido; al salir se suelta. En el
+                // orden de siempre no hace falta: Ahora va encima y al irse no mueve nada de lo de abajo.
+                val reserving = player != null
+                LaunchedEffect(reserving) { if (!reserving) reservedNow = 0 }
+                Column(
+                    Modifier
+                        .onSizeChanged { if (reserving) reservedNow = maxOf(reservedNow, it.height) }
+                        .heightIn(min = with(density) { (if (reserving) reservedNow else 0).toDp() }),
+                    verticalArrangement = Arrangement.Bottom
+                ) { nowBlock() }
             } else {
                 nowBlock()
                 playerBlock()
@@ -1221,7 +1307,9 @@ fun HomeScreen(
                     apps = sceneDock,
                     iconSize = iconSize,
                     showLabel = prefs.dockLabels,
-                    dotted = dotted,
+                    unread = dockUnread,
+                    unreadNumber = unreadNumber,
+                    plate = prefs.dockPlate,
                     onLaunch = ::launch,
                     // Sin posición: el Interior no ofrece las acciones de un hueco que no es del dock.
                     onMenu = { appMenu = MenuTarget(it.key.toString(), slot = null) },
@@ -1253,7 +1341,7 @@ fun HomeScreen(
                 val keys = dock.compositionKeys()
                 val moveLeft = stringResource(R.string.dock_move_left)
                 val moveRight = stringResource(R.string.dock_move_right)
-                DockRow {
+                DockRow(plate = prefs.dockPlate) {
                     dock.forEachIndexed { position, slot ->
                         key(keys[position]) {
                             val dragged = dockDrag.isDragged(position, settled)
@@ -1337,7 +1425,9 @@ fun HomeScreen(
                                         onLongClick = { appMenu = MenuTarget(slot.app.key.toString(), position) },
                                         longClickLabel = stringResource(R.string.dock_app_menu),
                                         showLabel = showLabel,
-                                        unread = slot.app.component.packageName in dotted,
+                                        unread = unreadCountFor(listOf(slot.app.component.packageName), dockUnread),
+                                        unreadNumber = unreadNumber,
+                                        onPlate = prefs.dockPlate,
                                         swipe = target?.let { DockSwipe(it.label) { launch(it) } },
                                         drag = handler,
                                         actions = actions,
@@ -1361,7 +1451,9 @@ fun HomeScreen(
                                         onLongClick = { editing = position },
                                         longClickLabel = stringResource(R.string.dock_slot_menu),
                                         showLabel = showLabel,
-                                        unread = slot.apps.any { it.component.packageName in dotted },
+                                        unread = unreadCountFor(slot.apps.map { it.component.packageName }, dockUnread),
+                                        unreadNumber = unreadNumber,
+                                        onPlate = prefs.dockPlate,
                                         drag = handler,
                                         actions = actions,
                                         layer = layer,
@@ -1422,7 +1514,7 @@ fun HomeScreen(
             }
         }
         // La persiana propia: la de verdad es del sistema y no se puede enseñar a medias.
-        NotificationsShade(progress = { feedback.of(Candidate.NOTIFICATIONS) })
+        NotificationsShade(progress = { if (swipeShowsShade) feedback.of(Candidate.NOTIFICATIONS) else 0f })
         // El rastro se ve según lo probable que sea letra: un deslizar recto no pinta nada.
         DrawTrail(trail, Modifier.graphicsLayer { alpha = feedback.trail })
         InitialChooser(
@@ -1505,7 +1597,13 @@ fun HomeScreen(
             prefs = prefs,
             onExit = {
                 sceneShown = false
-                viewModel.dismissScene()
+                // Salir vale hasta la próxima conexión o la próxima noche: un toque de más se deshace aquí.
+                viewModel.dismissScene()?.let { restore ->
+                    undo.show(
+                        resources.getString(R.string.undo_scene_left, resources.getString(shown.kind.reason())),
+                        restore
+                    )
+                }
             },
             onSettings = {
                 sceneShown = false
@@ -1765,6 +1863,7 @@ fun HomeScreen(
 private fun ClockAndDate(
     prefs: Prefs,
     glance: GlanceData,
+    opener: HomeAppOpener,
     scene: SceneKind?,
     onScene: () -> Unit,
     music: MusicGlance?,
@@ -1773,18 +1872,19 @@ private fun ClockAndDate(
     onOpenLink: (String) -> Unit,
     onNoteAgenda: ((HomeNote, AgendaCommand) -> Unit)?,
     onNoteGemini: ((HomeNote) -> Unit)?,
+    onOpenFailed: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val now = rememberNow()
     val time = formatClock(now, prefs.clockFormat)
-    val date = formatHomeDate(now)
+    val date = formatHomeDate(now, prefs.dateStyle)
     val noRipple = remember { MutableInteractionSource() }
     val clock =
         AlisioTokens.Clock
             .copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
             .scaled(AlisioTokens.clockScale(prefs.clockSize))
             .onWallpaper()
-    val pieces = glancePieces(prefs, glance, now.toInstant().toEpochMilli(), music = music)
+    val pieces = glancePieces(prefs, glance, now.toInstant().toEpochMilli(), music = music, opener = opener)
     // El motivo de la escena va como icono arriba a la derecha, a la altura de la hora: no gasta un
     // renglón de la línea de piezas, que tiene un máximo y dejaría fuera las últimas (la música).
     // El icono se pinta después: encima de la columna, que ocupa todo el ancho, recibe su toque.
@@ -1792,6 +1892,7 @@ private fun ClockAndDate(
     Box(modifier.fillMaxWidth()) {
         ClockDateColumn(
             prefs,
+            opener,
             clock,
             time,
             date,
@@ -1801,6 +1902,7 @@ private fun ClockAndDate(
             onOpenLink,
             onNoteAgenda,
             onNoteGemini,
+            onOpenFailed,
             noRipple
         )
         if (scene != null) SceneBadge(scene, onScene, Modifier.align(Alignment.TopEnd))
@@ -1811,23 +1913,31 @@ private fun ClockAndDate(
 @Composable
 private fun ClockDateColumn(
     prefs: Prefs,
+    opener: HomeAppOpener,
     clock: TextStyle,
     time: String,
-    date: String,
+    date: String?,
     pieces: List<GlancePiece>,
     notes: List<HomeNote>,
     onStrikeNote: (HomeNote) -> Unit,
     onOpenLink: (String) -> Unit,
     onNoteAgenda: ((HomeNote, AgendaCommand) -> Unit)?,
     onNoteGemini: ((HomeNote) -> Unit)?,
+    onOpenFailed: (String) -> Unit,
     noRipple: MutableInteractionSource
 ) {
     val context = LocalContext.current
-    Column {
+    val resources = LocalResources.current
+    val centered = prefs.clockAlign == ClockAlign.CENTER
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
+    ) {
         ClockText(
             text = time,
             style = clock,
             autoSize = clockAutoSize(clock),
+            inkToEdge = !centered,
             modifier =
                 Modifier.clickable(
                     interactionSource = noRipple,
@@ -1835,11 +1945,13 @@ private fun ClockDateColumn(
                     onClickLabel = stringResource(R.string.home_open_clock),
                     role = Role.Button
                 ) {
-                    context.openClockApp()
+                    if (!context.openClockApp(opener, prefs.clockApp)) {
+                        onOpenFailed(resources.getString(R.string.search_clock_app))
+                    }
                 }
         )
-        val openCalendar = stringResource(R.string.home_open_calendar)
-        val dateText: @Composable (Modifier) -> Unit = { layout ->
+        val below = pieces.isNotEmpty()
+        if (date != null) {
             Text(
                 text = date,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium).onWallpaper(),
@@ -1848,24 +1960,35 @@ private fun ClockDateColumn(
                         .clickable(
                             interactionSource = noRipple,
                             indication = null,
-                            onClickLabel = openCalendar,
+                            onClickLabel = stringResource(R.string.home_open_calendar),
                             role = Role.Button
                         ) {
-                            context.open(
-                                Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)
-                            )
+                            if (!context.openCalendarApp(opener, prefs.calendarApp)) {
+                                onOpenFailed(resources.getString(R.string.search_calendar_app))
+                            }
                         }
                         // Renglón junto, por debajo del toque mínimo a elección del dueño (AlisioTokens.InfoRow).
                         .heightIn(min = AlisioTokens.InfoRow)
                         .wrapContentHeight()
-                        .then(layout)
+                        // Sin aire delante: su tinta cae en el filo, como la de la hora. Centrada, el
+                        // mismo aire a los dos lados para que no se desplace.
+                        .padding(
+                            top = 4.dp,
+                            bottom = if (below) 0.dp else 8.dp,
+                            start = if (centered) 12.dp else 0.dp,
+                            end = 12.dp
+                        )
             )
         }
-        // Sin aire delante: su tinta cae en el filo, como la de la hora.
-        val below = pieces.isNotEmpty()
-        dateText(Modifier.padding(top = 4.dp, bottom = if (below) 0.dp else 8.dp, end = 12.dp))
         // Las piezas van en su renglón bajo la fecha, más pequeñas: datos de un vistazo, no una lista.
-        if (pieces.isNotEmpty()) GlanceLine(pieces, Modifier.padding(bottom = 4.dp))
+        // Sin fecha, suben bajo la hora con el aire que la fecha dejaba encima.
+        if (below) {
+            GlanceLine(
+                pieces,
+                Modifier.padding(top = if (date == null) 4.dp else 0.dp, bottom = 4.dp),
+                centered = centered
+            )
+        }
         // Las notas siguen a la línea, con su misma letra: son lo que el dueño se ha dejado dicho.
         if (notes.isNotEmpty()) {
             NotesLine(
@@ -1875,19 +1998,25 @@ private fun ClockDateColumn(
                 agenda = onNoteAgenda != null,
                 onAgenda = { note, command -> onNoteAgenda?.invoke(note, command) },
                 gemini = onNoteGemini != null,
-                onGemini = { onNoteGemini?.invoke(it) }
+                onGemini = { onNoteGemini?.invoke(it) },
+                centered = centered
             )
         }
     }
 }
 
-/** La fecha del Inicio («Lunes, 16 de noviembre»), igual en su miniatura. */
+/**
+ * La fecha del Inicio con el estilo elegido («Lunes, 16 de noviembre» o «Lun, 16 nov»), igual en su
+ * miniatura y en las teselas de los ajustes; `null` si va oculta.
+ */
 @Composable
-internal fun formatHomeDate(now: ZonedDateTime): String {
+internal fun formatHomeDate(now: ZonedDateTime, style: DateStyle = DateStyle.LONG): String? {
     val locale = LocalConfiguration.current.locales[0]
-    return remember(now.toLocalDate(), locale) {
-        val pattern = DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM")
-        now.format(DateTimeFormatter.ofPattern(pattern, locale)).replaceFirstChar { it.titlecase(locale) }
+    return remember(now.toLocalDate(), locale, style) {
+        dateSkeleton(style)?.let { skeleton ->
+            val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
+            now.format(DateTimeFormatter.ofPattern(pattern, locale)).replaceFirstChar { it.titlecase(locale) }
+        }
     }
 }
 
@@ -1896,26 +2025,64 @@ internal fun TextStyle.scaled(scale: Float): TextStyle =
     if (scale == 1f) this else copy(fontSize = fontSize * scale, lineHeight = lineHeight * scale)
 
 /**
- * Abre la app de Reloj. `ACTION_SHOW_ALARMS` exige el permiso `SET_ALARM` (en One UI falla sin él),
- * así que solo se usa para saber qué app es el reloj y se abre por su icono de inicio.
+ * Abre la app elegida en los ajustes para la hora, la fecha o el tiempo (`Prefs.clockApp`,
+ * `calendarApp`, `weatherApp`) por la lista de apps, con [launch] (`HomeViewModel.launch`): así pasa
+ * por el candado de las ocultas y por la pausa, como un icono. Una app oculta o que ya no está cuenta
+ * como no elegida, y quien llama cae en la del sistema. [None] no abre nada: para las miniaturas.
  */
-internal fun Context.openClockApp() {
+internal class HomeAppOpener(private val apps: List<AppEntry>, private val launch: (AppEntry) -> Boolean) {
+    /** `true` si se ha abierto, o si espera a su pausa o a la huella; `false` para caer en la de serie. */
+    fun openChosen(packageName: String?): Boolean {
+        if (packageName == null) return false
+        // Con perfil de trabajo, el mismo paquete sale dos veces: vale la del perfil principal, la que
+        // abría antes su icono de inicio.
+        val app =
+            apps
+                .filter { !it.hidden && it.component.packageName == packageName }
+                .minByOrNull { if (it.user == Process.myUserHandle()) 0 else 1 }
+                ?: return false
+        return launch(app)
+    }
+
+    companion object {
+        val None = HomeAppOpener(emptyList()) { false }
+    }
+}
+
+/**
+ * Abre la app de Reloj: la elegida en los ajustes ([chosen], `Prefs.clockApp`, por [opener]) o, sin
+ * ella, oculta o si ya no está, la del sistema. `ACTION_SHOW_ALARMS` exige el permiso `SET_ALARM` (en
+ * One UI falla sin él), así que solo se usa para saber qué app es el reloj y se abre por su icono de
+ * inicio. Devuelve `false` si no hay nada que abrir, para que quien llama lo diga.
+ */
+internal fun Context.openClockApp(opener: HomeAppOpener, chosen: String?): Boolean {
+    if (opener.openChosen(chosen)) return true
     // Con varias apps de reloj y ninguna predeterminada, `resolveActivity` devuelve el selector del
     // sistema (paquete «android»), que no tiene icono de inicio: se toma la primera app real.
     val clockPackage =
         packageManager.queryIntentActivities(Intent(AlarmClock.ACTION_SHOW_ALARMS), 0)
             .map { it.activityInfo.packageName }
             .firstOrNull { it != "android" }
-    val intent = clockPackage?.let(packageManager::getLaunchIntentForPackage)
-    if (intent == null) Log.w(TAG, "No hay app de reloj que abrir") else open(intent)
+    if (clockPackage == null) Log.w(TAG, "No hay app de reloj que abrir")
+    return clockPackage != null && openPackage(clockPackage)
 }
 
-private fun Context.open(intent: Intent) {
-    try {
+/**
+ * Abre el calendario: el elegido en los ajustes ([chosen], `Prefs.calendarApp`, por [opener]) o, sin
+ * él, oculto o si ya no está, el del sistema (`openCalendar`). Devuelve `false` si no hay nada que abrir.
+ */
+internal fun Context.openCalendarApp(opener: HomeAppOpener, chosen: String?): Boolean =
+    opener.openChosen(chosen) || openCalendar()
+
+/** Abre la app del sistema por su icono de inicio; `false` si ya no está instalada o no se deja abrir. */
+private fun Context.openPackage(packageName: String): Boolean {
+    val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
+    return try {
         startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
     } catch (e: RuntimeException) {
-        // Sin app de reloj o de calendario que lo atienda: no hay nada que abrir.
-        Log.w(TAG, "No se ha podido abrir $intent", e)
+        Log.w(TAG, "No se ha podido abrir $packageName", e)
+        false
     }
 }
 
@@ -1923,15 +2090,34 @@ private fun Context.open(intent: Intent) {
  * La fila del dock, igual en el Inicio y en su miniatura. Mientras carga guarda su sitio para que la
  * píldora no salte. Los huecos se reparten de filo a filo: el primer icono empieza donde empiezan el
  * reloj y la fecha.
+ *
+ * @param plate el dock va sobre la placa del Inicio (`LocalHomePlate`, `PillShape`), con `Outset` a
+ *   cada lado como la píldora. Los iconos no se mueven de lado: el relleno de dentro descuenta ese margen.
  */
 @Composable
-internal fun DockRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+internal fun DockRow(modifier: Modifier = Modifier, plate: Boolean = false, content: @Composable RowScope.() -> Unit) {
+    val inset = AlisioTokens.Edge - (DockItemWidth - DockIconSize) / 2
+    if (!plate) {
+        Row(
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = DockHeight)
+                .padding(horizontal = inset),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            content = content
+        )
+        return
+    }
+    // Sin borde ni sombra (DISENO §5). Centrados en alto: sin nombres, arriba dejarían la placa coja.
     Row(
         modifier
             .fillMaxWidth()
+            .padding(horizontal = AlisioTokens.Outset)
+            .background(LocalHomePlate.current.fill, AlisioTokens.PillShape)
             .heightIn(min = DockHeight)
-            .padding(horizontal = AlisioTokens.Edge - (DockItemWidth - DockIconSize) / 2),
+            .padding(horizontal = inset - AlisioTokens.Outset, vertical = AlisioTokens.TightGap),
         horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
         content = content
     )
 }
@@ -1962,6 +2148,8 @@ private class DockSwipe(val label: String, val open: () -> Unit)
  * @param actions acciones de TalkBack que se suman a la del destino secundario.
  * @param layer se aplica por dentro de los detectores, al icono y al nombre: el desplazamiento del
  *   arrastre. Por fuera movería también las coordenadas del dedo que lo provoca.
+ * @param unread avisos sin leer del hueco; con alguno lleva su punto o, con [unreadNumber], el número.
+ * @param onPlate el dock va sobre su placa: el nombre pierde la sombra (DISENO §3, sombra única).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1974,7 +2162,9 @@ private fun DockItem(
     modifier: Modifier = Modifier,
     clickLabel: String? = null,
     longClickLabel: String? = null,
-    unread: Boolean = false,
+    unread: Int = 0,
+    unreadNumber: Boolean = false,
+    onPlate: Boolean = false,
     swipe: DockSwipe? = null,
     drag: DockDragHandler? = null,
     actions: List<CustomAccessibilityAction> = emptyList(),
@@ -1983,8 +2173,13 @@ private fun DockItem(
     icon: @Composable () -> Unit
 ) {
     val name = description ?: label
-    // El punto no se lee solo: lo que significa va en la descripción del icono.
-    val spoken = if (unread) stringResource(R.string.dock_unread, name) else name
+    // El punto no se lee solo: lo que significa va en la descripción del icono, con el número si se ve.
+    val spoken =
+        when {
+            unread <= 0 -> name
+            unreadNumber -> pluralStringResource(R.plurals.dock_unread_count, unread, name, unread)
+            else -> stringResource(R.string.dock_unread, name)
+        }
     val swipeAction = swipe?.let { stringResource(R.string.dock_swipe_open, it.label) }
     // El detector vive lo que vive el icono; así abre siempre el destino de ahora, no el de cuando empezó.
     val currentSwipe by rememberUpdatedState(swipe)
@@ -2001,9 +2196,10 @@ private fun DockItem(
         label = label,
         showLabel = showLabel,
         size = iconSize,
-        unread = unread,
+        unread = unread > 0,
+        unreadCount = unread.takeIf { unreadNumber },
         swipeMark = swipe != null,
-        onWallpaper = true,
+        onWallpaper = !onPlate,
         iconModifier = Modifier.graphicsLayer { translationY = lift.value }.pressScale(interactions),
         modifier =
             modifier
@@ -2127,12 +2323,14 @@ private fun CarDockRow(
     apps: List<AppEntry>,
     iconSize: Dp,
     showLabel: Boolean,
-    dotted: Set<String>,
+    unread: Map<String, Int>,
+    unreadNumber: Boolean,
+    plate: Boolean,
     onLaunch: (AppEntry) -> Unit,
     onMenu: (AppEntry) -> Unit,
     appIcon: @Composable (AppEntry) -> Unit
 ) {
-    DockRow {
+    DockRow(plate = plate) {
         apps.forEach { app ->
             DockItem(
                 label = app.label,
@@ -2141,7 +2339,9 @@ private fun CarDockRow(
                 onLongClick = { onMenu(app) },
                 longClickLabel = stringResource(R.string.dock_app_menu),
                 showLabel = showLabel,
-                unread = app.component.packageName in dotted,
+                unread = unreadCountFor(listOf(app.component.packageName), unread),
+                unreadNumber = unreadNumber,
+                onPlate = plate,
                 iconSize = iconSize,
                 modifier = Modifier.width(iconSize + DOCK_ITEM_SPARE_DP.dp)
             ) { appIcon(app) }
@@ -2712,6 +2912,19 @@ private fun NowFade(fresh: State<Boolean>, content: @Composable (fresh: Boolean)
 }
 
 /**
+ * Entrada de En curso y de la respuesta rápida, que llegan por un aviso y no esperan a la vuelta como
+ * [NowFade]: aparecen con el mismo fundido `Standard`, solo alfa. El alto no se anima, porque un pie
+ * que crece poco a poco se seguiría moviendo bajo el pulgar (DISENO §6.1). No hay salida a juego:
+ * una placa que se fundiera al irse seguiría tocable con datos caducados (DISENO §6.1).
+ */
+@Composable
+private fun NowEnter(content: @Composable () -> Unit) {
+    val alpha = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { alpha.animateTo(1f, AlisioMotion.standard()) }
+    Box(Modifier.graphicsLayer { this.alpha = alpha.value }) { content() }
+}
+
+/**
  * Placa de Ahora: una sola sugerencia con su motivo. Tocarla abre la app; el aspa la oculta seis
  * horas (la app, con cualquier regla), y al tercer descarte no vuelve a salir. No lleva la palabra
  * «Ahora» a la vista: va en lo que lee TalkBack. Con [enabled] apagado no atiende toques.
@@ -2906,6 +3119,7 @@ internal fun LiveCard(
  * @param suggestion con [replies] vacía, en qué está la petición a Gemini; `null` sin pedir.
  * @param onSuggest pide respuestas a Gemini (también «Reintentar»).
  * @param fromGemini [replies] las ha escrito Gemini, no la app ni Android.
+ * @param onExplain mantenerla abre la hoja del porqué, como en las demás placas de Ahora.
  */
 @Composable
 internal fun MessageCard(
@@ -2921,7 +3135,8 @@ internal fun MessageCard(
     modifier: Modifier = Modifier,
     suggestion: ReplySuggestion? = null,
     onSuggest: () -> Unit = {},
-    fromGemini: Boolean = false
+    fromGemini: Boolean = false,
+    onExplain: (() -> Unit)? = null
 ) {
     val reason = listOfNotNull(appLabel, text).joinToString(stringResource(R.string.list_separator))
     NowPlate(
@@ -2937,6 +3152,7 @@ internal fun MessageCard(
         reason = reason,
         onOpen = onOpen,
         modifier = modifier,
+        onLongPress = onExplain,
         below = {
             // Mínimo y no fijo: con la letra grande un chip pasa de 48 dp y no se recorta. El alto sigue
             // estable entre estados porque todos usan el mismo Chip.
@@ -3149,7 +3365,7 @@ private fun NowPlateRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = AlisioTokens.PlateMinHeight)
+                .heightIn(min = LocalHomePlate.current.rowMinHeight)
                 .combinedClickable(
                     enabled = enabled,
                     role = Role.Button,
@@ -3158,7 +3374,7 @@ private fun NowPlateRow(
                     onLongClick = onLongPress,
                     onClick = onOpen
                 )
-                .padding(AlisioTokens.PlatePadding),
+                .padding(LocalHomePlate.current.rowPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
         icon()

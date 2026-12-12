@@ -106,4 +106,23 @@ class VisibleNotes<T>(val shown: List<T>, val more: Int)
 fun <T> visibleNotes(notes: List<T>, max: Int = VISIBLE_NOTES): VisibleNotes<T> =
     VisibleNotes(notes.take(max), (notes.size - max).coerceAtLeast(0))
 
+/**
+ * Cuántas de [total] notas caben en [room] sin pasar de [wanted]: cada nota mide [row] y, si alguna se
+ * queda fuera, el renglón «+N» mide [moreRow]. Así las notas nunca bajan hasta las placas del pie;
+ * con menos sitio, «+N» sale antes. Si no cabe ni una, el resultado es 0 y quien llama decide si
+ * cabe «+N» solo. Las medidas van en la misma unidad, cualquiera.
+ */
+fun notesThatFit(total: Int, wanted: Int, room: Float, row: Float, moreRow: Float): Int {
+    var shown = minOf(total, wanted).coerceAtLeast(0)
+    while (shown > 0 && shown * row + (if (shown < total) moreRow else 0f) > room) shown--
+    return shown
+}
+
+/**
+ * Si tocar «+N» enseñaría más notas: con [expanded] notas como tope ([notesThatFit]) caben más que las
+ * [fitting] que ya salen. Si no, «+N» es solo un recuento: tocarlo no cambiaría nada.
+ */
+fun notesCanGrow(total: Int, fitting: Int, expanded: Int, room: Float, row: Float, moreRow: Float): Boolean =
+    notesThatFit(total, expanded, room, row, moreRow) > fitting
+
 private fun tidy(text: String): String = SPACES.replace(text, " ").trim()

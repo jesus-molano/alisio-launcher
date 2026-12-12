@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -27,10 +28,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.dock.DOCK_ITEM_SPARE_DP
@@ -40,7 +44,9 @@ import dev.jesusmolano.alisio.core.icons.IconScale
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.icons.PackFallback
+import dev.jesusmolano.alisio.core.notify.UnreadStyle
 import dev.jesusmolano.alisio.core.theme.FontChoice
+import dev.jesusmolano.alisio.core.theme.PlateDensity
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.AppKey
@@ -50,6 +56,8 @@ import dev.jesusmolano.alisio.feature.appmenu.AppIconSheet
 import dev.jesusmolano.alisio.feature.home.DockSlot
 import dev.jesusmolano.alisio.feature.home.DockSlotIcon
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
+import dev.jesusmolano.alisio.feature.home.NowPlate
+import dev.jesusmolano.alisio.feature.home.SAMPLE_UNREAD_COUNT
 import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.feature.home.rememberAppLook
 import dev.jesusmolano.alisio.feature.home.rememberDockIconSize
@@ -62,18 +70,28 @@ import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.SubLabel
+import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.rememberWallpaperColors
 import dev.jesusmolano.alisio.ui.components.wallpaperVeil
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.fontsFor
 
 private val VeilPreviewHeight = 88.dp
 
 // La píldora de muestra de la opacidad de las placas: cabe en la tesela y deja ver el fondo alrededor.
 private val PlatePreviewHeight = 36.dp
+
+// La placa de muestra de cada densidad, a esta fracción de su tamaño: cabe entera en media fila.
+private const val DENSITY_TILE_SCALE = 0.5f
+
+// El dock de muestra con y sin placa: tres huecos y el aire de la placa caben en media fila.
+private val DockPlateSampleIcon = 32.dp
+private val DockPlateSampleCell = 44.dp
+private val DockPlateSampleInset = 8.dp
 
 // Una tesela de estilo de iconos: cuatro apps en 2 × 2 (docs/DISENO.md §6.9).
 private val StyleIconSize = 40.dp
@@ -127,6 +145,8 @@ internal fun LookPage(
     SettingsGroup(stringResource(R.string.settings_plate_opacity)) {
         Note(stringResource(R.string.settings_plate_opacity_hint))
         PlateChoices(prefs.plateOpacity, prefs.wallpaperDim, settings::setPlateOpacity)
+        SubLabel(stringResource(R.string.settings_plate_density))
+        PlateDensityChoices(prefs.plateDensity, prefs.plateOpacity, settings::setPlateDensity)
     }
 
     SettingsGroup(stringResource(R.string.settings_font)) {
@@ -227,6 +247,102 @@ internal fun ZonesLabelChoices(context: SettingsContext) {
                 size = LabelIconSize,
                 modifier = Modifier.width(LabelCellWidth)
             ) { AppIcon(app.icon, LabelIconSize) }
+        }
+    }
+}
+
+/**
+ * El dock sin placa y con ella: tres huecos reales sobre las franjas de muestra con el velo elegido,
+ * con la placa de la opacidad elegida (como la barra). Con placa los nombres pierden la sombra,
+ * como en el Inicio.
+ */
+@Composable
+internal fun DockPlateChoices(context: SettingsContext) {
+    val prefs = context.prefs
+    val lightWallpaper = rememberLightWallpaper()
+    val stripes = rememberSampleStripes()
+    val dockSample = remember(context.dock) { context.dock.filter { it != DockSlot.Empty }.take(LABEL_APPS) }
+    ChoiceRow(2) { tile ->
+        listOf(false, true).forEach { plate ->
+            PreviewChoice(
+                label = stringResource(
+                    if (plate) R.string.settings_dock_plate_on else R.string.settings_dock_plate_off
+                ),
+                selected = prefs.dockPlate == plate,
+                onClick = { context.settings.setDockPlate(plate) },
+                modifier = tile,
+                previewHeight = VeilPreviewHeight,
+                backdrop =
+                    Modifier
+                        .sampleStripes(stripes)
+                        .wallpaperVeil(prefs.wallpaperDim.factor, lightWallpaper)
+            ) {
+                Row(
+                    Modifier
+                        .then(
+                            if (plate) {
+                                Modifier.background(
+                                    AlisioTokens.homePlate(prefs.plateOpacity).fill,
+                                    AlisioTokens.PillShape
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                        // El mismo aire con y sin placa: los iconos no se mueven al cambiar de tesela.
+                        .padding(horizontal = DockPlateSampleInset, vertical = AlisioTokens.TightGap),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    dockSample.forEach { slot ->
+                        DockIcon(
+                            label = slot.name(),
+                            showLabel = prefs.dockLabels,
+                            size = DockPlateSampleIcon,
+                            onWallpaper = !plate,
+                            modifier = Modifier.width(DockPlateSampleCell).padding(vertical = AlisioTokens.TightGap)
+                        ) { DockSlotIcon(slot, DockPlateSampleIcon) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Cómo marca el dock lo sin leer: tres huecos reales del dock, el primero con su punto o con el
+ * número de muestra. Enseña cómo es, no cuántos avisos hay ahora.
+ */
+@Composable
+internal fun UnreadStyleChoices(context: SettingsContext) {
+    val prefs = context.prefs
+    val dockSample = remember(context.dock) { context.dock.filter { it != DockSlot.Empty }.take(LABEL_APPS) }
+    ChoiceRow(UnreadStyle.entries.size) { tile ->
+        UnreadStyle.entries.forEach { style ->
+            PreviewChoice(
+                label =
+                    stringResource(
+                        when (style) {
+                            UnreadStyle.DOT -> R.string.settings_unread_style_dot
+                            UnreadStyle.COUNT -> R.string.settings_unread_style_count
+                        }
+                    ),
+                selected = prefs.unreadStyle == style,
+                onClick = { context.settings.setUnreadStyle(style) },
+                modifier = tile
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    dockSample.forEachIndexed { index, slot ->
+                        DockIcon(
+                            label = slot.name(),
+                            showLabel = false,
+                            size = LabelIconSize,
+                            unread = index == 0,
+                            unreadCount = SAMPLE_UNREAD_COUNT.takeIf { style == UnreadStyle.COUNT },
+                            modifier = Modifier.width(LabelCellWidth)
+                        ) { DockSlotIcon(slot, LabelIconSize) }
+                    }
+                }
+            }
         }
     }
 }
@@ -333,12 +449,7 @@ private fun VeilChoices(current: WallpaperDim, onChoose: (WallpaperDim) -> Unit)
 @Composable
 private fun PlateChoices(current: PlateOpacity, dim: WallpaperDim, onChoose: (PlateOpacity) -> Unit) {
     val lightWallpaper = rememberLightWallpaper()
-    val wallpaperColors = rememberWallpaperColors()
-    val stripes =
-        remember(wallpaperColors) {
-            val colors = wallpaperColors.map { Color(it) }.ifEmpty { AlisioTokens.Accents }
-            colors.flatMap { listOf(it, AlisioTokens.TextSecondary) }
-        }
+    val stripes = rememberSampleStripes()
     ChoiceRow(PlateOpacity.entries.size) { tile ->
         PlateOpacity.entries.forEach { opacity ->
             PreviewChoice(
@@ -377,6 +488,59 @@ private fun PlateChoices(current: PlateOpacity, dim: WallpaperDim, onChoose: (Pl
                 }
             }
         }
+    }
+}
+
+/**
+ * Las densidades de las placas de Ahora: cada tesela dibuja una placa de verdad ([NowPlate]) a escala,
+ * con la opacidad elegida y esa densidad. Es un dibujo: sin toques propios ni nada que leer.
+ */
+@Composable
+private fun PlateDensityChoices(current: PlateDensity, opacity: PlateOpacity, onChoose: (PlateDensity) -> Unit) {
+    val density = LocalDensity.current
+    val miniature = remember(density) { Density(density.density * DENSITY_TILE_SCALE, density.fontScale) }
+    ChoiceRow(PlateDensity.entries.size) { tile ->
+        PlateDensity.entries.forEach { choice ->
+            PreviewChoice(
+                label =
+                    stringResource(
+                        when (choice) {
+                            PlateDensity.NORMAL -> R.string.settings_plate_density_normal
+                            PlateDensity.COMPACT -> R.string.settings_plate_density_compact
+                        }
+                    ),
+                selected = choice == current,
+                onClick = { onChoose(choice) },
+                modifier = tile
+            ) {
+                CompositionLocalProvider(
+                    LocalDensity provides miniature,
+                    LocalHomePlate provides AlisioTokens.homePlate(opacity, choice)
+                ) {
+                    NowPlate(
+                        icon = { VectorTileIcon(R.drawable.ic_event, size = AlisioTokens.IconSlot) },
+                        title = stringResource(R.string.glance_sample_event),
+                        reason = stringResource(R.string.now_reason_habit),
+                        onOpen = {},
+                        enabled = false,
+                        modifier = Modifier.clearAndSetSemantics {}
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Los colores de las franjas de muestra: los del fondo de pantalla (o los acentos, sin ellos)
+ * alternados con gris. Sobre un fondo liso no se vería cuánto tapa una placa.
+ */
+@Composable
+private fun rememberSampleStripes(): List<Color> {
+    val wallpaperColors = rememberWallpaperColors()
+    return remember(wallpaperColors) {
+        val colors = wallpaperColors.map { Color(it) }.ifEmpty { AlisioTokens.Accents }
+        colors.flatMap { listOf(it, AlisioTokens.TextSecondary) }
     }
 }
 

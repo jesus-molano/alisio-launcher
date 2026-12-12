@@ -158,6 +158,16 @@
     <string name="home_role_back">Volver a ser el inicio</string>
 
     <string name="dock_unread">%1$s, notificaciones sin leer</string>
+    <plurals name="dock_unread_count">
+        <item quantity="one">%1$s, %2$d notificación sin leer</item>
+        <item quantity="many">%1$s, %2$d notificaciones sin leer</item>
+        <item quantity="other">%1$s, %2$d notificaciones sin leer</item>
+    </plurals>
+    <string name="settings_unread_style_dot">Punto</string>
+    <string name="settings_unread_style_count">Número</string>
+    <string name="settings_dock_plate">Fondo</string>
+    <string name="settings_dock_plate_off">Sin placa</string>
+    <string name="settings_dock_plate_on">Con placa</string>
     <string name="player_open">Abrir %1$s</string>
     <string name="player_play">Reproducir</string>
     <string name="player_pause">Pausar</string>
@@ -253,7 +263,6 @@
     <string name="settings_section_now_inputs">Qué tiene en cuenta</string>
     <string name="settings_section_silenced">Sugerencias silenciadas</string>
     <string name="settings_section_on_home">En el Inicio</string>
-    <string name="settings_section_accessibility_gestures">Con el servicio de accesibilidad</string>
     <string name="settings_section_on_open">Al abrir</string>
     <string name="settings_section_search_out">Buscar fuera</string>
     <string name="settings_section_answers">Respuestas</string>
@@ -475,7 +484,6 @@
     <string name="appmenu_move">Mover a otra isla</string>
     <string name="settings_zones">Zonas</string>
     <string name="settings_zones_open">Ver Zonas</string>
-    <string name="settings_zones_pinch">Pellizcar para abrir Zonas</string>
     <string name="settings_zones_labels">Nombres en Zonas</string>
     <string name="settings_islands">Islas propias</string>
     <string name="settings_island_edit">Editar la isla</string>
@@ -590,10 +598,20 @@
     <string name="settings_accessibility">Servicio de accesibilidad</string>
     <string name="settings_accessibility_hint">Hace falta para bloquear la pantalla y bajar las notificaciones</string>
     <string name="settings_accessibility_on">Solo bloquea y baja las notificaciones; nunca lee la pantalla</string>
-    <string name="settings_lock_double_tap">Dos toques para bloquear</string>
-    <string name="settings_lock_double_tap_hint">Toca dos veces una zona vacía del Inicio</string>
-    <string name="settings_notifications_swipe">Bajar las notificaciones</string>
-    <string name="settings_notifications_swipe_hint">Desliza hacia abajo en una zona vacía del Inicio</string>
+    <string name="settings_gesture_double_tap">Dos toques</string>
+    <string name="settings_gesture_swipe_down">Deslizar hacia abajo</string>
+    <string name="settings_gesture_long_press">Mantener pulsado</string>
+    <string name="settings_gesture_pinch">Pellizcar</string>
+    <string name="settings_gesture_where">En una zona vacía del Inicio</string>
+    <string name="settings_gesture_action_none">Nada</string>
+    <string name="settings_gesture_action_lock">Bloquear la pantalla</string>
+    <string name="settings_gesture_action_notifications">Bajar las notificaciones</string>
+    <string name="settings_gesture_action_search">Abrir la barra</string>
+    <string name="settings_gesture_action_zones">Abrir Zonas</string>
+    <string name="settings_gesture_action_settings">Abrir los ajustes de Alisio</string>
+    <string name="settings_gesture_needs_service">%1$s · Necesita el servicio de accesibilidad</string>
+    <string name="settings_gesture_app_missing">La app ya no está disponible</string>
+    <string name="settings_summary_swipe_down">Deslizar abajo</string>
     <string name="gesture_service_silent">El servicio de accesibilidad no ha respondido</string>
 
     <string name="pause_title">Una pausa antes de %1$s</string>
@@ -669,6 +687,22 @@
     <string name="settings_clock_large">Grande</string>
     <string name="settings_clock_format">Formato</string>
     <string name="settings_clock_system">Del sistema</string>
+    <string name="settings_clock_align">Posición</string>
+    <string name="settings_clock_align_start">Izquierda</string>
+    <string name="settings_clock_align_center">Centro</string>
+    <string name="settings_date_style">Fecha</string>
+    <string name="settings_date_long">Larga</string>
+    <string name="settings_date_short">Corta</string>
+    <string name="settings_date_hidden">Oculta</string>
+    <string name="settings_clock_apps">Al tocar</string>
+    <string name="settings_clock_app">La hora abre</string>
+    <string name="settings_calendar_app">La fecha abre</string>
+    <string name="settings_app_system">La del sistema</string>
+    <string name="settings_clock_app_title">App de reloj</string>
+    <string name="settings_calendar_app_title">App de calendario</string>
+    <string name="settings_plate_density">Densidad</string>
+    <string name="settings_plate_density_normal">Normal</string>
+    <string name="settings_plate_density_compact">Compacta</string>
     <string name="settings_glance">Junto a la hora</string>
     <string name="settings_glance_alarm">Próxima alarma</string>
     <string name="settings_glance_event">Próximo evento</string>
@@ -870,6 +904,13 @@
     <string name="now_why_live">%1$s enseña algo en curso, y eso va antes que cualquier sugerencia.</string>
     <string name="now_why_live_hide_hint">Lo mismo que su ✕: no vuelve mientras dure esto.</string>
     <string name="now_why_live_silence">No enseñar lo que está en curso de esta app</string>
+    <string name="undo_message_hidden">Mensaje oculto</string>
+    <string name="undo_message_app_excluded">%1$s ya no recibe respuestas rápidas</string>
+    <string name="now_why_message">Un mensaje de %1$s sin contestar. Se puede responder desde aquí, así que va antes que la ruta y las sugerencias.</string>
+    <string name="now_why_message_hide_hint">Lo mismo que su ✕: vuelve si llega un mensaje más nuevo.</string>
+    <string name="now_why_message_silence">No ofrecer respuestas de %1$s</string>
+    <string name="now_why_message_silence_hint">Pasa a Apps que Gemini no lee, en Ajustes → Gemini Nano.</string>
+    <string name="undo_scene_left">Fuera de «%1$s» hasta la próxima vez</string>
     <string name="undo_player_hidden">Reproductor oculto</string>
     <string name="undo_player_paused_hidden">En pausa y oculto</string>
     <!-- Respuestas rápidas (G4j). -->

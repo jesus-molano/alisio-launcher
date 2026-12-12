@@ -1488,11 +1488,18 @@ class HomeViewModel(
         _scene.value = activeScene(input, dismissedScenes.value)
     }
 
-    /** «Salir hasta la próxima vez»: esta conexión o esta noche ya no vuelve; la siguiente que aplique, sí. */
-    fun dismissScene() {
-        val shown = _scene.value ?: return
+    /**
+     * «Salir hasta la próxima vez»: esta conexión o esta noche ya no vuelve; la siguiente que aplique, sí.
+     * Devuelve cómo deshacerlo, o `null` si no había escena.
+     */
+    fun dismissScene(): (() -> Unit)? {
+        val shown = _scene.value ?: return null
         dismissedScenes.update { it + shown.trigger }
         refreshScene()
+        return {
+            dismissedScenes.update { it - shown.trigger }
+            refreshScene()
+        }
     }
 
     /** Los dispositivos de audio enlazados, para elegir el coche en los ajustes. */
@@ -1621,8 +1628,24 @@ class HomeViewModel(
         replySender.cancel()?.let { notificationAccess.unhideMessage(it.key) }
     }
 
-    /** La X de la placa: ese mensaje no vuelve hasta que llegue otro de la misma conversación. */
-    fun dismissMessage(message: PendingMessage) = notificationAccess.hideMessage(message.key, message.postedAt)
+    /**
+     * La X de la placa: ese mensaje no vuelve hasta que llegue otro de la misma conversación. Devuelve
+     * cómo deshacerlo, como las demás placas de Ahora.
+     */
+    fun dismissMessage(message: PendingMessage): () -> Unit {
+        notificationAccess.hideMessage(message.key, message.postedAt)
+        return { notificationAccess.unhideMessage(message.key) }
+    }
+
+    /**
+     * «No ofrecer respuestas de esta app», desde la hoja del porqué: la añade a las apps cuyos avisos
+     * Alisio no lee (`Prefs.notificationAiExcluded`), la misma lista de Ajustes → Gemini. Devuelve cómo
+     * deshacerlo.
+     */
+    fun excludeMessageApp(packageName: String): () -> Unit {
+        settings.setNotificationAiExcluded(packageName, true)
+        return { settings.setNotificationAiExcluded(packageName, false) }
+    }
 
     /** Abre la conversación por la notificación, con el candado y la pausa de su app si la lleva. */
     fun openMessage(message: PendingMessage, label: String, icon: Bitmap?, send: () -> Boolean): Boolean =

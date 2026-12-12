@@ -85,6 +85,7 @@ private val SwipeMarkGap = 7.dp
  * nombre debajo. Solo dibuja; los toques y los gestos los pone quien lo usa en [modifier]. Lo usan
  * el dock del Inicio, su miniatura y las filas de apps de los ajustes.
  *
+ * @param unreadCount con [unread], el número que enseña el contador en lugar del punto; `null` es el punto.
  * @param swipeMark el icono tiene destino al deslizar hacia arriba.
  * @param onWallpaper el nombre va directo sobre el fondo de pantalla.
  * @param iconModifier se aplica solo al icono, no al nombre: el desplazamiento que sigue al dedo.
@@ -96,6 +97,7 @@ fun DockIcon(
     modifier: Modifier = Modifier,
     size: Dp = AlisioTokens.DockIconSize,
     unread: Boolean = false,
+    unreadCount: Int? = null,
     swipeMark: Boolean = false,
     onWallpaper: Boolean = false,
     iconModifier: Modifier = Modifier,
@@ -104,7 +106,7 @@ fun DockIcon(
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(iconModifier.size(size), contentAlignment = Alignment.Center) {
             icon()
-            if (unread) UnreadDot()
+            if (unread) UnreadDot(count = unreadCount)
             if (swipeMark) SwipeMark()
         }
         if (showLabel) {

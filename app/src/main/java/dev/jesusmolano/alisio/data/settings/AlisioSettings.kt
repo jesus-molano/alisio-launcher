@@ -20,6 +20,9 @@ import dev.jesusmolano.alisio.core.backup.mergeRestored
 import dev.jesusmolano.alisio.core.dock.DEFAULT_DOCK_SLOTS
 import dev.jesusmolano.alisio.core.dock.dockLabelsShown
 import dev.jesusmolano.alisio.core.dock.normalizeDockSlots
+import dev.jesusmolano.alisio.core.gesture.GestureAction
+import dev.jesusmolano.alisio.core.gesture.HomeGesture
+import dev.jesusmolano.alisio.core.gesture.HomeGestureActions
 import dev.jesusmolano.alisio.core.glance.BatteryShow
 import dev.jesusmolano.alisio.core.glance.DEFAULT_GLANCE
 import dev.jesusmolano.alisio.core.glance.GlanceItem
@@ -34,6 +37,7 @@ import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.icons.PackFallback
 import dev.jesusmolano.alisio.core.lock.HIDDEN_LOCK_KEY
+import dev.jesusmolano.alisio.core.notify.UnreadStyle
 import dev.jesusmolano.alisio.core.pause.DEFAULT_PAUSE_SECONDS
 import dev.jesusmolano.alisio.core.pause.normalizePauseSeconds
 import dev.jesusmolano.alisio.core.people.formatFavorites
@@ -49,10 +53,13 @@ import dev.jesusmolano.alisio.core.settings.GeminiFeature
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.DEFAULT_NIGHT_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
+import dev.jesusmolano.alisio.core.theme.PlateDensity
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
+import dev.jesusmolano.alisio.core.time.ClockAlign
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.core.time.ClockSize
 import dev.jesusmolano.alisio.core.time.ClockWeight
+import dev.jesusmolano.alisio.core.time.DateStyle
 import dev.jesusmolano.alisio.core.trace.TraceRail
 import java.io.IOException
 import kotlin.reflect.KClass
@@ -82,8 +89,12 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param playerEnabled si el Inicio enseña el reproductor cuando hay algo sonando o en pausa.
  * @param unreadDots si el dock marca con un punto las apps con notificaciones sin leer.
  * @param unreadMuted paquetes cuyo punto está apagado.
+ * @param unreadStyle si lo sin leer del dock es un punto o el número de avisos.
+ * @param dockPlate si el dock lleva detrás una placa como la de la barra, con su misma opacidad.
  * @param dockGestures si deslizar hacia arriba sobre un icono del dock abre su destino secundario.
- * @param zonesPinch si pellizcar el Inicio abre Zonas; apagado, se llega desde la barra.
+ * @param gestureActions qué hace cada gesto asignable del Inicio (dos toques, deslizar abajo,
+ *   mantener, pellizcar). De serie, lo de siempre: bloquear, notificaciones, ajustes y Zonas. Bloquear
+ *   y notificaciones solo tienen efecto con el servicio de accesibilidad activado.
  * @param zonesLabels si Zonas enseña el nombre debajo de cada icono.
  * @param zonesGemini si Zonas ofrece «Ordenar con Gemini»: Nano propone una isla para cada app de
  *   Resto y nada cambia hasta revisarlo y aplicarlo. Depende de [geminiAnswers]; apagado de serie
@@ -93,10 +104,6 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param zonesGeminiNew si «Ordenar con Gemini» busca además islas nuevas para las apps que no encajan
  *   en ninguna; cada una se acepta o no en la revisión. Encendido de serie: nada se crea sin aceptarlo.
  * @param clipboardActions si la barra mira el portapapeles al abrirse para ofrecer su acción.
- * @param lockDoubleTap si dos toques en una zona vacía del Inicio bloquean la pantalla. Solo tiene
- *   efecto con el servicio de accesibilidad activado.
- * @param notificationsSwipe si deslizar hacia abajo en una zona vacía del Inicio baja las
- *   notificaciones. Solo tiene efecto con el servicio de accesibilidad activado.
  * @param pausedApps paquetes que Alisio abre tras una pausa; vacío, la pausa está apagada.
  * @param pauseSeconds cuánto dura esa pausa.
  * @param contactPhotos si el avatar de una persona es su foto de la agenda; apagado, o si no tiene
@@ -109,6 +116,11 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   entonces [dockLabels] depende del número de huecos.
  * @param clockFormat 12 o 24 h, o lo que diga el sistema; [clockSize] el tamaño de la hora y
  *   [clockWeight] su grosor.
+ * @param clockAlign si la seña del Inicio va en el filo o centrada; [dateStyle] cómo se escribe la
+ *   fecha, o si no sale.
+ * @param clockApp app que abre tocar la hora; `null` es el reloj que diga el sistema.
+ * @param calendarApp app que abre tocar la fecha; `null` es el calendario que diga el sistema.
+ * @param plateDensity cuánto aire llevan dentro las placas de Ahora.
  * @param glance las piezas de la línea bajo la hora, en su orden.
  * @param batteryShow cuándo tiene algo que decir la batería de esa línea.
  * @param weatherPlace la ciudad elegida para el tiempo; `null` es la ubicación aproximada.
@@ -246,15 +258,15 @@ data class Prefs(
     val playerEnabled: Boolean = true,
     val unreadDots: Boolean = true,
     val unreadMuted: Set<String> = DEFAULT_UNREAD_MUTED,
+    val unreadStyle: UnreadStyle = UnreadStyle.DOT,
+    val dockPlate: Boolean = false,
     val dockGestures: Boolean = true,
-    val zonesPinch: Boolean = true,
+    val gestureActions: HomeGestureActions = HomeGestureActions(),
     val zonesLabels: Boolean = true,
     val zonesGemini: Boolean = false,
     val zonesGeminiManual: Boolean = false,
     val zonesGeminiNew: Boolean = true,
     val clipboardActions: Boolean = true,
-    val lockDoubleTap: Boolean = true,
-    val notificationsSwipe: Boolean = true,
     val pausedApps: Set<String> = DEFAULT_PAUSED_APPS,
     val pauseSeconds: Int = DEFAULT_PAUSE_SECONDS,
     val contactPhotos: Boolean = true,
@@ -265,6 +277,11 @@ data class Prefs(
     val clockFormat: ClockFormat = ClockFormat.SYSTEM,
     val clockSize: ClockSize = ClockSize.LARGE,
     val clockWeight: ClockWeight = ClockWeight.LIGHT,
+    val clockAlign: ClockAlign = ClockAlign.START,
+    val dateStyle: DateStyle = DateStyle.LONG,
+    val clockApp: String? = null,
+    val calendarApp: String? = null,
+    val plateDensity: PlateDensity = PlateDensity.NORMAL,
     val glance: List<GlanceItem> = DEFAULT_GLANCE,
     val batteryShow: BatteryShow = BatteryShow.LOW,
     val weatherPlace: Place? = null,
@@ -502,15 +519,15 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         playerEnabled = stored[PLAYER_ENABLED] ?: true,
         unreadDots = stored[UNREAD_DOTS] ?: true,
         unreadMuted = stored[UNREAD_MUTED] ?: DEFAULT_UNREAD_MUTED,
+        unreadStyle = UnreadStyle.parse(stored[UNREAD_STYLE]),
+        dockPlate = stored[DOCK_PLATE] ?: false,
         dockGestures = stored[DOCK_GESTURES] ?: true,
-        zonesPinch = stored[ZONES_PINCH] ?: true,
+        gestureActions = storedGestureActions(stored),
         zonesLabels = stored[ZONES_LABELS] ?: true,
         zonesGemini = stored[ZONES_GEMINI] ?: false,
         zonesGeminiManual = stored[ZONES_GEMINI_MANUAL] ?: false,
         zonesGeminiNew = stored[ZONES_GEMINI_NEW] ?: true,
         clipboardActions = stored[CLIPBOARD_ACTIONS] ?: true,
-        lockDoubleTap = stored[LOCK_DOUBLE_TAP] ?: true,
-        notificationsSwipe = stored[NOTIFICATIONS_SWIPE] ?: true,
         pausedApps = stored[PAUSED_APPS] ?: DEFAULT_PAUSED_APPS,
         pauseSeconds = normalizePauseSeconds(stored[PAUSE_SECONDS_KEY]),
         contactPhotos = stored[CONTACT_PHOTOS] ?: true,
@@ -520,6 +537,11 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         clockFormat = ClockFormat.parse(stored[CLOCK_FORMAT]),
         clockSize = ClockSize.parse(stored[CLOCK_SIZE]),
         clockWeight = ClockWeight.parse(stored[CLOCK_WEIGHT]),
+        clockAlign = ClockAlign.parse(stored[CLOCK_ALIGN]),
+        dateStyle = DateStyle.parse(stored[DATE_STYLE]),
+        clockApp = stored[CLOCK_APP],
+        calendarApp = stored[CALENDAR_APP],
+        plateDensity = PlateDensity.parse(stored[PLATE_DENSITY]),
         glance = parseGlance(stored[GLANCE]),
         batteryShow = BatteryShow.parse(stored[BATTERY_SHOW]),
         weatherPlace = storedPlace(stored),
@@ -710,11 +732,31 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun setDockSlots(count: Int) = write { it[DOCK_SLOTS] = normalizeDockSlots(count) }
 
+    fun setDockPlate(on: Boolean) = write { it[DOCK_PLATE] = on }
+
+    fun setUnreadStyle(style: UnreadStyle) = write { it[UNREAD_STYLE] = style.id }
+
     fun setClockFormat(format: ClockFormat) = write { it[CLOCK_FORMAT] = format.id }
 
     fun setClockSize(size: ClockSize) = write { it[CLOCK_SIZE] = size.id }
 
     fun setClockWeight(weight: ClockWeight) = write { it[CLOCK_WEIGHT] = weight.id }
+
+    fun setClockAlign(align: ClockAlign) = write { it[CLOCK_ALIGN] = align.id }
+
+    fun setDateStyle(style: DateStyle) = write { it[DATE_STYLE] = style.id }
+
+    /** `null` vuelve al reloj que diga el sistema. */
+    fun setClockApp(packageName: String?) = write {
+        if (packageName == null) it.remove(CLOCK_APP) else it[CLOCK_APP] = packageName
+    }
+
+    /** `null` vuelve al calendario que diga el sistema. */
+    fun setCalendarApp(packageName: String?) = write {
+        if (packageName == null) it.remove(CALENDAR_APP) else it[CALENDAR_APP] = packageName
+    }
+
+    fun setPlateDensity(density: PlateDensity) = write { it[PLATE_DENSITY] = density.id }
 
     /** El orden nuevo se decide dentro de la escritura: dos toques seguidos no pisan el mismo valor. */
     fun toggleGlance(item: GlanceItem) = write {
@@ -761,7 +803,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun toggleDockGestures() = write { it[DOCK_GESTURES] = !(it[DOCK_GESTURES] ?: true) }
 
-    fun toggleZonesPinch() = write { it[ZONES_PINCH] = !(it[ZONES_PINCH] ?: true) }
+    /** Elige lo que hace [gesture] en el Inicio. */
+    fun setGestureAction(gesture: HomeGesture, action: GestureAction) = write { it[gestureKey(gesture)] = action.id }
 
     fun toggleZonesLabels() = write { it[ZONES_LABELS] = !(it[ZONES_LABELS] ?: true) }
 
@@ -788,10 +831,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val muted = it[UNREAD_MUTED] ?: DEFAULT_UNREAD_MUTED
         it[UNREAD_MUTED] = if (packageName in muted) muted - packageName else muted + packageName
     }
-
-    fun toggleLockDoubleTap() = write { it[LOCK_DOUBLE_TAP] = !(it[LOCK_DOUBLE_TAP] ?: true) }
-
-    fun toggleNotificationsSwipe() = write { it[NOTIFICATIONS_SWIPE] = !(it[NOTIFICATIONS_SWIPE] ?: true) }
 
     /** Pone o quita la pausa de una app. Mientras no se toque ninguna valen las de por defecto. */
     fun togglePauseFor(packageName: String) = write {
@@ -825,6 +864,12 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     fun toggleNotificationAiExcluded(packageName: String) = write {
         val excluded = it[NOTIFICATION_AI_EXCLUDED] ?: emptySet()
         it[NOTIFICATION_AI_EXCLUDED] = if (packageName in excluded) excluded - packageName else excluded + packageName
+    }
+
+    /** Lo mismo con el valor explícito: el deshacer de la hoja del porqué no puede depender del estado. */
+    fun setNotificationAiExcluded(packageName: String, excluded: Boolean) = write {
+        val current = it[NOTIFICATION_AI_EXCLUDED] ?: emptySet()
+        it[NOTIFICATION_AI_EXCLUDED] = if (excluded) current + packageName else current - packageName
     }
 
     fun toggleHideStatusBar() = write { it[HIDE_STATUS_BAR] = !(it[HIDE_STATUS_BAR] ?: false) }
@@ -1101,6 +1146,28 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
             return Place(name, stored[WEATHER_REGION], latitude, longitude)
         }
 
+        fun gestureKey(gesture: HomeGesture) = when (gesture) {
+            HomeGesture.DOUBLE_TAP -> GESTURE_DOUBLE_TAP
+            HomeGesture.SWIPE_DOWN -> GESTURE_SWIPE_DOWN
+            HomeGesture.LONG_PRESS -> GESTURE_LONG_PRESS
+            HomeGesture.PINCH -> GESTURE_PINCH
+        }
+
+        /**
+         * Lo que hace cada gesto. Mientras no se elija, vale el interruptor antiguo de ese gesto
+         * (apagado es «nada»), para que nadie pierda lo que tenía; mantener nunca lo tuvo.
+         */
+        fun storedGestureActions(stored: Preferences): HomeGestureActions {
+            fun read(gesture: HomeGesture, legacyOn: Boolean?) =
+                GestureAction.parse(stored[gestureKey(gesture)], GestureAction.legacy(gesture, legacyOn))
+            return HomeGestureActions(
+                doubleTap = read(HomeGesture.DOUBLE_TAP, stored[LOCK_DOUBLE_TAP]),
+                swipeDown = read(HomeGesture.SWIPE_DOWN, stored[NOTIFICATIONS_SWIPE]),
+                longPress = read(HomeGesture.LONG_PRESS, null),
+                pinch = read(HomeGesture.PINCH, stored[ZONES_PINCH])
+            )
+        }
+
         // El tipo que Alisio lee en cada clave. `Preferences.Key` no lo guarda (compara solo el
         // nombre), así que cada clave lo apunta aquí al declararse: no hay lista aparte que olvidar.
         private val expected = HashMap<String, KClass<out PrefValue>>()
@@ -1166,6 +1233,20 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val CLOCK_FORMAT = text("clock_format")
         val CLOCK_SIZE = text("clock_size")
         val CLOCK_WEIGHT = text("clock_weight")
+        val CLOCK_ALIGN = text("clock_align")
+        val DATE_STYLE = text("date_style")
+        val CLOCK_APP = text("clock_app")
+        val CALENDAR_APP = text("calendar_app")
+        val PLATE_DENSITY = text("plate_density")
+        val UNREAD_STYLE = text("unread_style")
+        val DOCK_PLATE = bool("dock_plate")
+
+        // Gestos asignables. Viajan en la copia, como los interruptores que sustituyen; esos
+        // (ZONES_PINCH, LOCK_DOUBLE_TAP, NOTIFICATIONS_SWIPE) se siguen leyendo mientras no se elija.
+        val GESTURE_DOUBLE_TAP = text("gesture_double_tap")
+        val GESTURE_SWIPE_DOWN = text("gesture_swipe_down")
+        val GESTURE_LONG_PRESS = text("gesture_long_press")
+        val GESTURE_PINCH = text("gesture_pinch")
         val GLANCE = text("glance")
         val BATTERY_SHOW = text("battery_show")
         val WEATHER_CITY = text("weather_city")

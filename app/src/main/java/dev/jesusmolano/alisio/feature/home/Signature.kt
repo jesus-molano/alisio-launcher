@@ -16,6 +16,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,6 +62,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.media.timerRemaining
@@ -70,6 +73,8 @@ import dev.jesusmolano.alisio.core.notes.needsGemini
 import dev.jesusmolano.alisio.core.notes.noteAgenda
 import dev.jesusmolano.alisio.core.notes.noteDisplay
 import dev.jesusmolano.alisio.core.notes.noteLink
+import dev.jesusmolano.alisio.core.notes.notesCanGrow
+import dev.jesusmolano.alisio.core.notes.notesThatFit
 import dev.jesusmolano.alisio.core.notes.visibleNotes
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.personKey
@@ -142,6 +147,7 @@ private val FavoritesInset = AlisioTokens.Edge - (FavoriteCellWidth - FavoriteSi
  * @param interactive en la miniatura de los ajustes solo se dibuja.
  * @param gemini si una nota que el lector no entiende pero parece llevar fecha ([needsGemini]) lleva
  *   la estrella de «Entender con Gemini» ([onGemini]). Quien llama ya ha mirado el interruptor y el modelo.
+ * @param centered con la seña centrada (`Prefs.clockAlign`) cada nota va centrada en su renglón.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -154,11 +160,14 @@ internal fun NotesLine(
     agenda: Boolean = false,
     onAgenda: (HomeNote, AgendaCommand) -> Unit = { _, _ -> },
     gemini: Boolean = false,
-    onGemini: (HomeNote) -> Unit = {}
+    onGemini: (HomeNote) -> Unit = {},
+    centered: Boolean = false
 ) {
     // Al minuto: una nota cuyo evento acaba de empezar pierde su icono sin esperar a otra vuelta.
     val now = rememberNow()
     var expanded by remember { mutableStateOf(false) }
+    // Abiertas, vuelven a ser dos al salir del Inicio: si no, seguirían abiertas mientras viva la pantalla.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { expanded = false }
     var striking by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(striking) {
         val id = striking ?: return@LaunchedEffect
@@ -166,116 +175,139 @@ internal fun NotesLine(
         notes.firstOrNull { it.id == id }?.let(onStrike)
         striking = null
     }
-    val visible = visibleNotes(notes, if (expanded) EXPANDED_NOTES else VISIBLE_NOTES)
     val style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium).onWallpaper()
     val strikeLabel = stringResource(R.string.note_strike)
     val openLabel = stringResource(R.string.note_open_link)
     val noRipple = remember { MutableInteractionSource() }
-    Column(modifier) {
-        visible.shown.forEach { note ->
-            val link = remember(note.text) { noteLink(note.text) }
-            val text = remember(note.text) { noteDisplay(note.text) }
-            val command =
-                remember(note.text, note.createdAt, now, agenda) {
-                    if (!agenda) {
-                        null
-                    } else {
-                        val written = Instant.ofEpochMilli(note.createdAt).atZone(now.zone)
-                        noteAgenda(note.text, written, now)
-                    }
-                }
-            // Solo decide si sale la estrella: Nano no corre hasta que se toca.
-            val asksGemini =
-                remember(note.text, note.createdAt, gemini) {
-                    val written = Instant.ofEpochMilli(note.createdAt).atZone(now.zone)
-                    gemini && needsGemini(note.text, written)
-                }
-            val struck = striking == note.id
-            Row(
-                Modifier
-                    // Renglón junto, por debajo del toque mínimo a elección del dueño (AlisioTokens.InfoRow).
-                    .heightIn(min = AlisioTokens.InfoRow)
-                    .then(
-                        if (!interactive) {
-                            Modifier
-                        } else if (link == null) {
-                            Modifier.clickable(noRipple, null, onClickLabel = strikeLabel, role = Role.Button) {
-                                striking = note.id
-                            }
+    val density = LocalDensity.current
+    // El alto que queda bajo la hora lo pone quien llama (en el Inicio, hasta las placas del pie): las
+    // notas que no caben pasan a «+N». Cada renglón mide InfoRow o, con la letra grande, su interlineado.
+    BoxWithConstraints(modifier) {
+        val wanted = if (expanded) EXPANDED_NOTES else VISIBLE_NOTES
+        val line = if (style.lineHeight.isSp) with(density) { style.lineHeight.toDp() } else 0.dp
+        val row = maxOf(AlisioTokens.InfoRow, line)
+        val moreRow = maxOf(AlisioTokens.InfoRow, line + MoreTopGap)
+        val bounded = constraints.hasBoundedHeight
+        val fitting =
+            if (bounded) notesThatFit(notes.size, wanted, maxHeight.value, row.value, moreRow.value) else wanted
+        val visible = visibleNotes(notes, fitting)
+        val moreFits = !bounded || row * visible.shown.size + moreRow <= maxHeight
+        // «+N» solo se toca si abrirlas sacaría más; con poco sitio bajo la hora queda como recuento.
+        val canGrow =
+            !expanded &&
+                (
+                    !bounded ||
+                        notesCanGrow(notes.size, fitting, EXPANDED_NOTES, maxHeight.value, row.value, moreRow.value)
+                    )
+        Column(horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
+            visible.shown.forEach { note ->
+                val link = remember(note.text) { noteLink(note.text) }
+                val text = remember(note.text) { noteDisplay(note.text) }
+                val command =
+                    remember(note.text, note.createdAt, now, agenda) {
+                        if (!agenda) {
+                            null
                         } else {
-                            Modifier
-                                .combinedClickable(
-                                    interactionSource = noRipple,
-                                    indication = null,
-                                    onClickLabel = openLabel,
-                                    onClick = { onOpenLink(link) },
-                                    onLongClickLabel = strikeLabel,
-                                    onLongClick = { striking = note.id }
-                                )
-                                .semantics {
-                                    customActions = listOf(
-                                        CustomAccessibilityAction(strikeLabel) {
-                                            striking = note.id
-                                            true
-                                        }
-                                    )
-                                }
+                            val written = Instant.ofEpochMilli(note.createdAt).atZone(now.zone)
+                            noteAgenda(note.text, written, now)
                         }
-                    ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(if (link == null) R.drawable.ic_note else R.drawable.ic_link),
-                    contentDescription = null,
-                    tint = AlisioTokens.Text,
-                    modifier = Modifier.size(AlisioTokens.GlanceIconSize)
-                )
-                Spacer(Modifier.width(NoteIconGap))
-                Text(
-                    text = text,
-                    style = style.copy(textDecoration = if (struck) TextDecoration.LineThrough else null),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    // Sin llenar: el icono de la agenda va pegado al texto y un texto largo se corta antes que él.
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (command != null) {
-                    NoteAgendaIcon(command, now, interactive, noRipple) { onAgenda(note, command) }
-                } else if (asksGemini) {
-                    // Con el texto de la nota: TalkBack diría lo mismo en cada estrella.
-                    val understand = stringResource(R.string.note_understand, text)
-                    NoteTrailingIcon(R.drawable.ic_auto_awesome, understand, interactive, noRipple) {
-                        onGemini(note)
+                    }
+                // Solo decide si sale la estrella: Nano no corre hasta que se toca.
+                val asksGemini =
+                    remember(note.text, note.createdAt, gemini) {
+                        val written = Instant.ofEpochMilli(note.createdAt).atZone(now.zone)
+                        gemini && needsGemini(note.text, written)
+                    }
+                val struck = striking == note.id
+                Row(
+                    Modifier
+                        // Renglón junto, por debajo del toque mínimo a elección del dueño (AlisioTokens.InfoRow).
+                        .heightIn(min = AlisioTokens.InfoRow)
+                        .then(
+                            if (!interactive) {
+                                Modifier
+                            } else if (link == null) {
+                                Modifier.clickable(noRipple, null, onClickLabel = strikeLabel, role = Role.Button) {
+                                    striking = note.id
+                                }
+                            } else {
+                                Modifier
+                                    .combinedClickable(
+                                        interactionSource = noRipple,
+                                        indication = null,
+                                        onClickLabel = openLabel,
+                                        onClick = { onOpenLink(link) },
+                                        onLongClickLabel = strikeLabel,
+                                        onLongClick = { striking = note.id }
+                                    )
+                                    .semantics {
+                                        customActions = listOf(
+                                            CustomAccessibilityAction(strikeLabel) {
+                                                striking = note.id
+                                                true
+                                            }
+                                        )
+                                    }
+                            }
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(if (link == null) R.drawable.ic_note else R.drawable.ic_link),
+                        contentDescription = null,
+                        tint = AlisioTokens.Text,
+                        modifier = Modifier.size(AlisioTokens.GlanceIconSize)
+                    )
+                    Spacer(Modifier.width(NoteIconGap))
+                    Text(
+                        text = text,
+                        style = style.copy(textDecoration = if (struck) TextDecoration.LineThrough else null),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        // Sin llenar: el icono de la agenda va pegado al texto y un texto largo se corta antes que él.
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (command != null) {
+                        NoteAgendaIcon(command, now, interactive, noRipple) { onAgenda(note, command) }
+                    } else if (asksGemini) {
+                        // Con el texto de la nota: TalkBack diría lo mismo en cada estrella.
+                        val understand = stringResource(R.string.note_understand, text)
+                        NoteTrailingIcon(R.drawable.ic_auto_awesome, understand, interactive, noRipple) {
+                            onGemini(note)
+                        }
                     }
                 }
             }
-        }
-        if (visible.more > 0) {
-            Text(
-                text = stringResource(R.string.note_more, visible.more),
-                style = style,
-                modifier =
-                    Modifier
-                        .heightIn(min = AlisioTokens.InfoRow)
-                        .then(
-                            if (interactive) {
-                                Modifier.clickable(
-                                    noRipple,
-                                    null,
-                                    onClickLabel = stringResource(R.string.note_show_all),
-                                    role = Role.Button
-                                ) { expanded = true }
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .padding(top = 4.dp)
-                        // Centrado en su renglón, como las notas.
-                        .wrapContentHeight()
-            )
+            if (visible.more > 0 && moreFits) {
+                Text(
+                    text = stringResource(R.string.note_more, visible.more),
+                    style = style,
+                    modifier =
+                        Modifier
+                            .heightIn(min = AlisioTokens.InfoRow)
+                            .then(
+                                if (interactive && canGrow) {
+                                    Modifier.clickable(
+                                        noRipple,
+                                        null,
+                                        onClickLabel = stringResource(R.string.note_show_all),
+                                        role = Role.Button
+                                    ) { expanded = true }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .padding(top = MoreTopGap)
+                            // Centrado en su renglón, como las notas.
+                            .wrapContentHeight()
+                )
+            }
         }
     }
 }
+
+// El aire sobre «+N»: cuenta en el alto que gasta al decidir cuántas notas caben.
+private val MoreTopGap = 4.dp
 
 /**
  * El icono tras una nota con fecha: el del evento o el de la alarma, a la medida de las piezas de la

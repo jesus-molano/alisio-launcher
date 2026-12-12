@@ -46,6 +46,7 @@ import dev.jesusmolano.alisio.core.dock.DOCK_ITEM_SPARE_DP
 import dev.jesusmolano.alisio.core.glance.CalendarEvent
 import dev.jesusmolano.alisio.core.glance.GlanceItem
 import dev.jesusmolano.alisio.core.glance.WeatherKind
+import dev.jesusmolano.alisio.core.notify.UnreadStyle
 import dev.jesusmolano.alisio.core.now.ClipOffer
 import dev.jesusmolano.alisio.core.now.DayLater
 import dev.jesusmolano.alisio.core.now.DayPhase
@@ -56,6 +57,7 @@ import dev.jesusmolano.alisio.core.now.NowSpot
 import dev.jesusmolano.alisio.core.now.NowSuggestion
 import dev.jesusmolano.alisio.core.now.focusSlot
 import dev.jesusmolano.alisio.core.scene.SceneKind
+import dev.jesusmolano.alisio.core.time.ClockAlign
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
@@ -78,6 +80,7 @@ import dev.jesusmolano.alisio.ui.components.stableStatusBars
 import dev.jesusmolano.alisio.ui.components.wallpaperVeil
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalCalm
+import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import java.time.Instant
 import java.time.ZoneId
@@ -85,6 +88,9 @@ import java.time.ZoneId
 // Cuánto se reduce el Inicio: con esto caben a la vez la hora, Ahora, el reproductor, el dock y la
 // píldora en el alto de la ventana de los ajustes.
 private const val PREVIEW_SCALE = 0.66f
+
+/** Los avisos de muestra del contador de no leídos, en la miniatura y en las teselas de los ajustes. */
+internal const val SAMPLE_UNREAD_COUNT = 3
 
 // La hora de la miniatura, como fracción de AlisioTokens.Clock en sus unidades ya reducidas: con
 // 112 sp sale a 64, unos 42 sp reales (la guía pedía 48, que ya pisaba la sugerencia). A su tamaño
@@ -206,26 +212,52 @@ fun HomePreview(
                 .fillMaxHeight()
         ) {
             // De noche, la calma: los iconos en grises, como en el Inicio (los ajustes la apagan).
-            CompositionLocalProvider(LocalDensity provides miniature, LocalCalm provides (scene == SceneKind.NIGHT)) {
+            // Las placas con la opacidad y la densidad de estas Prefs, que pueden ser las de una tesela.
+            CompositionLocalProvider(
+                LocalDensity provides miniature,
+                LocalCalm provides (scene == SceneKind.NIGHT),
+                LocalHomePlate provides AlisioTokens.homePlate(prefs.plateOpacity, prefs.plateDensity)
+            ) {
                 val clock = AlisioTokens.Clock.copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
                 val clockSize = clock.fontSize * PREVIEW_CLOCK_RATIO * AlisioTokens.clockScale(prefs.clockSize)
                 val now = rememberNow()
+                val centered = prefs.clockAlign == ClockAlign.CENTER
                 // Cada columna se mide entera aunque no quepa (`unbounded`): la ventana crece con ella y
                 // nunca se pisan, sea cual sea el tamaño de la hora, de la letra o de cada pieza.
                 Column(
                     Modifier
                         .align(Alignment.TopStart)
+                        .fillMaxWidth()
                         .wrapContentHeight(Alignment.Top, unbounded = true)
                         .onSizeChanged { topPx = it.height }
-                        .padding(horizontal = AlisioTokens.Edge)
+                        .padding(horizontal = AlisioTokens.Edge),
+                    horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
                 ) {
                     // La hora y, con una escena, su icono arriba a la derecha, como en el Inicio (ClockAndDate).
                     Box(Modifier.fillMaxWidth()) {
                         ClockText(
                             text = formatClock(now, prefs.clockFormat),
-                            style = clock.copy(fontSize = clockSize, lineHeight = clockSize).onWallpaper()
+                            style = clock.copy(fontSize = clockSize, lineHeight = clockSize).onWallpaper(),
+                            inkToEdge = !centered,
+                            modifier = Modifier.align(if (centered) Alignment.TopCenter else Alignment.TopStart)
                         )
                         if (scene != null) SceneBadge(scene, onClick = null, Modifier.align(Alignment.TopEnd))
+                    }
+                    // La fecha con el estilo elegido, como en el Inicio (ClockAndDate).
+                    val date = formatHomeDate(now, prefs.dateStyle)
+                    if (date != null) {
+                        Text(
+                            text = date,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontWeight = FontWeight.Medium
+                            ).onWallpaper(),
+                            // Los mismos márgenes que en el Inicio (ClockAndDate).
+                            modifier =
+                                Modifier
+                                    .padding(top = 4.dp, start = if (centered) 12.dp else 0.dp, end = 12.dp)
+                                    .heightIn(min = AlisioTokens.InfoRow)
+                                    .wrapContentHeight()
+                        )
                     }
                     // La línea bajo la hora, con muestras para lo encendido que hoy no tiene nada que
                     // decir: se ve dónde y cómo queda cada pieza al elegirla.
@@ -238,25 +270,12 @@ fun HomePreview(
                                 sample = true,
                                 music = musicLabel?.let { MusicGlance(it) {} }
                             )
-                        val date = formatHomeDate(now)
-                        val style = MaterialTheme.typography.bodyLarge.copy(
-                            fontWeight = FontWeight.Medium
-                        ).onWallpaper()
-                        Text(
-                            text = date,
-                            style = style,
-                            // Los mismos márgenes que en el Inicio (ClockAndDate).
-                            modifier =
-                                Modifier
-                                    .padding(top = 4.dp, end = 12.dp)
-                                    .heightIn(min = AlisioTokens.InfoRow)
-                                    .wrapContentHeight()
-                        )
                         if (pieces.isNotEmpty()) {
                             GlanceLine(
                                 pieces,
-                                Modifier.padding(bottom = 4.dp),
-                                interactive = false
+                                Modifier.padding(top = if (date == null) 4.dp else 0.dp, bottom = 4.dp),
+                                interactive = false,
+                                centered = centered
                             )
                         }
                     }
@@ -287,7 +306,8 @@ fun HomePreview(
                             onOpenLink = {},
                             interactive = false,
                             agenda = prefs.noteActions,
-                            gemini = prefs.noteGemini()
+                            gemini = prefs.noteGemini(),
+                            centered = centered
                         )
                     }
                 }
@@ -462,28 +482,29 @@ fun HomePreview(
                     val sceneDock = carDock.takeIf { scene == SceneKind.CAR && it.isNotEmpty() }
                     val iconSize = rememberDockIconSize(sceneDock?.size ?: dock.size)
                     if (sceneDock != null) {
-                        DockRow {
+                        DockRow(plate = prefs.dockPlate) {
                             sceneDock.forEach { app ->
                                 DockIcon(
                                     label = app.label,
                                     showLabel = prefs.dockLabels,
                                     size = iconSize,
-                                    onWallpaper = true,
+                                    onWallpaper = !prefs.dockPlate,
                                     modifier = Modifier.width(iconSize + DOCK_ITEM_SPARE_DP.dp).padding(vertical = 4.dp)
                                 ) { AppIcon(app.icon, iconSize) }
                             }
                         }
                         Spacer(Modifier.height(AlisioTokens.PlateGap))
                     } else if (dock.isNotEmpty()) {
-                        DockRow {
+                        DockRow(plate = prefs.dockPlate) {
                             dock.forEachIndexed { position, slot ->
                                 DockIcon(
                                     label = slot.label(),
                                     showLabel = prefs.dockLabels && slot != DockSlot.Empty,
                                     size = iconSize,
                                     unread = position == dotted,
+                                    unreadCount = SAMPLE_UNREAD_COUNT.takeIf { prefs.unreadStyle == UnreadStyle.COUNT },
                                     swipeMark = prefs.dockGestures && slot.hasTarget(swipeOwners),
-                                    onWallpaper = true,
+                                    onWallpaper = !prefs.dockPlate,
                                     modifier = Modifier.width(iconSize + DOCK_ITEM_SPARE_DP.dp).padding(vertical = 4.dp)
                                 ) { DockSlotIcon(slot, iconSize) }
                             }

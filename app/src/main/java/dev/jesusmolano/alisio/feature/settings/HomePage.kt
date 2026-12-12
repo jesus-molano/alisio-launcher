@@ -30,6 +30,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.gesture.GestureAction
+import dev.jesusmolano.alisio.core.gesture.HomeAction
+import dev.jesusmolano.alisio.core.gesture.HomeGesture
 import dev.jesusmolano.alisio.core.glance.GlanceItem
 import dev.jesusmolano.alisio.core.now.CALL_BACK_WINDOW_MILLIS
 import dev.jesusmolano.alisio.core.now.NowSlot
@@ -258,44 +261,121 @@ internal fun HomePage(
 @Composable
 internal fun GesturesPage(context: SettingsContext) {
     val prefs = context.prefs
-    val settings = context.settings
     val access = context.access
 
     SettingsGroup(stringResource(R.string.settings_section_on_home), first = true) {
         DrawInitialOption(context)
-        ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_zones_pinch)),
-            leadingIcon = R.drawable.ic_pinch,
-            checked = prefs.zonesPinch,
-            onClick = { settings.toggleZonesPinch() }
-        )
-    }
-
-    // Los dos gestos que ejecuta el servicio de accesibilidad, con la fila que lo pide al principio.
-    SettingsGroup(stringResource(R.string.settings_section_accessibility_gestures)) {
-        if (!access.accessibility) RequirementRow(R.string.settings_needs_accessibility, access.onAccessibility)
-        DependentSwitch(
-            title = R.string.settings_lock_double_tap,
-            icon = R.drawable.ic_lock,
-            on = prefs.lockDoubleTap,
-            met = access.accessibility,
-            onToggle = { settings.toggleLockDoubleTap() },
-            subtitle = stringResource(R.string.settings_lock_double_tap_hint)
-        )
-        DependentSwitch(
-            title = R.string.settings_notifications_swipe,
-            icon = R.drawable.ic_swipe_down,
-            on = prefs.notificationsSwipe,
-            met = access.accessibility,
-            onToggle = { settings.toggleNotificationsSwipe() },
-            subtitle = stringResource(R.string.settings_notifications_swipe_hint)
-        )
+        // Bloquear y bajar las notificaciones los ejecuta el servicio: su fila solo sale si algún
+        // gesto los tiene y falta.
+        val needsService =
+            prefs.gestureActions.uses(HomeAction.LOCK) || prefs.gestureActions.uses(HomeAction.NOTIFICATIONS)
+        if (needsService && !access.accessibility) {
+            RequirementRow(R.string.settings_needs_accessibility, access.onAccessibility)
+        }
+        GestureActionRows(context)
     }
 
     SettingsGroup(stringResource(R.string.settings_trace)) {
         TraceChoices(context)
         TraceHoldChoices(context)
     }
+}
+
+/**
+ * Una fila por gesto asignable con lo que hace ahora (su icono, o el de la app elegida, y su nombre);
+ * tocarla abre una hoja con las acciones de Alisio fijadas arriba y debajo todas las apps. Las ocultas
+ * no salen: abrirlas con un gesto se saltaría su candado.
+ */
+@Composable
+private fun GestureActionRows(context: SettingsContext) {
+    val actions = context.prefs.gestureActions
+    val service = context.access.accessibility
+    val apps = remember(context.apps) { context.apps.filter { !it.hidden } }
+    val byKey = remember(apps) { apps.associateBy { it.key.toString() } }
+    var choosing by remember { mutableStateOf<HomeGesture?>(null) }
+
+    Note(stringResource(R.string.settings_gesture_where))
+    HomeGesture.entries.forEach { gesture ->
+        val chosen = actions[gesture]
+        val app = chosen.app?.takeIf { chosen.action == HomeAction.APP }?.let(byKey::get)
+        val label =
+            when {
+                chosen.action != HomeAction.APP -> stringResource(chosen.action.labelRes())
+                app != null -> app.label
+                else -> stringResource(R.string.settings_gesture_app_missing)
+            }
+        ItemRow(
+            title = AnnotatedString(stringResource(gesture.titleRes())),
+            icon = app?.icon,
+            leadingIcon = chosen.action.iconRes().takeIf { app == null },
+            subtitle =
+                if (chosen.action.needsService && !service) {
+                    stringResource(R.string.settings_gesture_needs_service, label)
+                } else {
+                    label
+                },
+            subtitleLines = 2,
+            trailing = stringResource(R.string.settings_change),
+            onClick = { choosing = gesture }
+        )
+    }
+
+    val gesture = choosing ?: return
+    val current = actions[gesture]
+    fun choose(action: GestureAction) {
+        context.settings.setGestureAction(gesture, action)
+        choosing = null
+    }
+    AppPickerSheet(
+        title = stringResource(gesture.titleRes()),
+        items = apps,
+        key = { it.key.toString() },
+        label = AppEntry::label,
+        icon = { it.icon },
+        chosen = { current.action == HomeAction.APP && current.app == it.key.toString() },
+        onPick = { choose(GestureAction(HomeAction.APP, it.key.toString())) },
+        onDismiss = { choosing = null }
+    ) {
+        HomeAction.entries.filter { it != HomeAction.APP }.forEach { action ->
+            ItemRow(
+                title = AnnotatedString(stringResource(action.labelRes())),
+                leadingIcon = action.iconRes(),
+                subtitle = stringResource(R.string.settings_needs_accessibility).takeIf {
+                    action.needsService &&
+                        !service
+                },
+                selected = current.action == action,
+                onClick = { choose(GestureAction(action)) }
+            )
+        }
+    }
+}
+
+private fun HomeGesture.titleRes(): Int = when (this) {
+    HomeGesture.DOUBLE_TAP -> R.string.settings_gesture_double_tap
+    HomeGesture.SWIPE_DOWN -> R.string.settings_gesture_swipe_down
+    HomeGesture.LONG_PRESS -> R.string.settings_gesture_long_press
+    HomeGesture.PINCH -> R.string.settings_gesture_pinch
+}
+
+private fun HomeAction.labelRes(): Int = when (this) {
+    HomeAction.NONE -> R.string.settings_gesture_action_none
+    HomeAction.LOCK -> R.string.settings_gesture_action_lock
+    HomeAction.NOTIFICATIONS -> R.string.settings_gesture_action_notifications
+    HomeAction.SEARCH -> R.string.settings_gesture_action_search
+    HomeAction.ZONES -> R.string.settings_gesture_action_zones
+    HomeAction.SETTINGS -> R.string.settings_gesture_action_settings
+    HomeAction.APP -> R.string.settings_gesture_app_missing
+}
+
+private fun HomeAction.iconRes(): Int = when (this) {
+    HomeAction.NONE -> R.drawable.ic_close
+    HomeAction.LOCK -> R.drawable.ic_lock
+    HomeAction.NOTIFICATIONS -> R.drawable.ic_notifications
+    HomeAction.SEARCH -> R.drawable.ic_search
+    HomeAction.ZONES -> R.drawable.ic_zones
+    HomeAction.SETTINGS -> R.drawable.ic_settings
+    HomeAction.APP -> R.drawable.ic_apps
 }
 
 /**

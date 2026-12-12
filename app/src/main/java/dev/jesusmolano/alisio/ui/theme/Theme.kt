@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -35,6 +36,7 @@ import dev.jesusmolano.alisio.core.icons.IconScale
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
+import dev.jesusmolano.alisio.core.theme.PlateDensity
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
 import dev.jesusmolano.alisio.core.theme.dayAccent
 import dev.jesusmolano.alisio.core.theme.daylight
@@ -54,8 +56,14 @@ val LocalHomePlate = staticCompositionLocalOf { HomePlate(AlisioTokens.Plate, Al
 /**
  * El relleno de una placa del Inicio y el color de su texto secundario (motivo, artista, pista y
  * botones grises). Con la placa translúcida el gris de siempre no se lee sobre un fondo claro.
+ * [rowMinHeight] y [rowPadding] son la fila de las placas de Ahora con la densidad elegida.
  */
-data class HomePlate(val fill: Color, val secondary: Color)
+data class HomePlate(
+    val fill: Color,
+    val secondary: Color,
+    val rowMinHeight: Dp = AlisioTokens.PlateMinHeight,
+    val rowPadding: PaddingValues = AlisioTokens.PlatePadding
+)
 
 /**
  * La calma de la escena Noche (`core/scene`): los iconos de app se pintan sin color (`AppIcon`).
@@ -105,10 +113,17 @@ object AlisioTokens {
      * en [Text] al 80 %: sobre una zona blanca del fondo con el velo «Poco», el gris quedaría cerca de
      * 2,5:1 y este pasa de 4,5:1. Por debajo de [PlateOpacity.LOW] ni el texto principal se leería.
      */
-    fun homePlate(opacity: PlateOpacity): HomePlate = when (opacity) {
-        PlateOpacity.SOLID -> HomePlate(Plate, TextSecondary)
-        PlateOpacity.MEDIUM -> HomePlate(Surface.copy(alpha = 0.62f), Text.copy(alpha = 0.8f))
-        PlateOpacity.LOW -> HomePlate(Surface.copy(alpha = 0.40f), Text.copy(alpha = 0.8f))
+    fun homePlate(opacity: PlateOpacity, density: PlateDensity = PlateDensity.NORMAL): HomePlate {
+        val plate =
+            when (opacity) {
+                PlateOpacity.SOLID -> HomePlate(Plate, TextSecondary)
+                PlateOpacity.MEDIUM -> HomePlate(Surface.copy(alpha = 0.62f), Text.copy(alpha = 0.8f))
+                PlateOpacity.LOW -> HomePlate(Surface.copy(alpha = 0.40f), Text.copy(alpha = 0.8f))
+            }
+        return when (density) {
+            PlateDensity.NORMAL -> plate
+            PlateDensity.COMPACT -> plate.copy(rowMinHeight = RowMinHeight, rowPadding = PlatePaddingCompact)
+        }
     }
 
     /**
@@ -222,6 +237,13 @@ object AlisioTokens {
 
     /** Relleno de la fila de una placa. Al final solo [TightGap]: su botón ya trae 48 dp de toque. */
     val PlatePadding = PaddingValues(start = Outset, top = Outset, end = TightGap, bottom = Outset)
+
+    /**
+     * [PlatePadding] con la densidad compacta: el mismo filo a los lados y [ControlPadding] arriba y
+     * abajo. Con [RowMinHeight] de alto mínimo, la fila de título y motivo queda en unos 60 dp.
+     */
+    val PlatePaddingCompact =
+        PaddingValues(start = Outset, top = ControlPadding, end = TightGap, bottom = ControlPadding)
 
     /** Dibujo del botón de cerrar de una placa. */
     val PlateIconSize = 20.dp
