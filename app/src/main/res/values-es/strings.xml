@@ -382,6 +382,38 @@
     <string name="settings_islands">Islas propias</string>
     <string name="settings_island_edit">Editar la isla</string>
 
+    <string name="zones_gemini_sort">Ordenar con Gemini</string>
+    <string name="zones_gemini_progress">Gemini está ordenando… lote %1$d de %2$d</string>
+    <string name="zones_gemini_cancel">Cancelar</string>
+    <string name="zones_gemini_review">Propuesta de Gemini</string>
+    <string name="zones_gemini_new">Isla nueva</string>
+    <string name="zones_gemini_new_name">Nombre de la isla nueva</string>
+    <string name="zones_gemini_move">%1$s → %2$s</string>
+    <string name="zones_gemini_from">Desde %1$s</string>
+    <string name="zones_gemini_change">Cambiar la isla de %1$s</string>
+    <plurals name="zones_gemini_apply">
+        <item quantity="one">Aplicar (%1$d)</item>
+        <item quantity="other">Aplicar (%1$d)</item>
+    </plurals>
+    <string name="zones_gemini_discard">Descartar</string>
+    <plurals name="zones_gemini_applied">
+        <item quantity="one">%1$d app colocada</item>
+        <item quantity="other">%1$d apps colocadas</item>
+    </plurals>
+    <string name="zones_gemini_nothing">Gemini no ha visto una isla mejor para estas apps</string>
+    <string name="zones_gemini_none">No hay apps en Resto que ordenar</string>
+    <string name="zones_gemini_close">Vale</string>
+    <string name="zones_gemini_partial">Android ha frenado a Gemini para cuidar la batería. Esto es lo que ha ordenado</string>
+    <string name="zones_gemini_stopped">Gemini se ha parado antes de acabar. Esto es lo que ha ordenado</string>
+    <string name="undo_zones_sort_last">Deshacer el último orden</string>
+    <string name="settings_zones_gemini">Ordenar con Gemini</string>
+    <string name="settings_zones_gemini_hint">Propone una isla para cada app con Gemini Nano en el teléfono. Nada sale del móvil y nada cambia hasta que lo apliques</string>
+    <string name="settings_zones_gemini_scope">Qué apps ordena</string>
+    <string name="settings_zones_gemini_scope_rest">Solo lo de Resto</string>
+    <string name="settings_zones_gemini_scope_manual">También las que coloqué</string>
+    <string name="settings_zones_gemini_preview_money">Dinero</string>
+    <string name="settings_zones_gemini_preview_travel">Viajes</string>
+
     <string name="accessibility_service_summary">Bloquear la pantalla y bajar las notificaciones desde el Inicio</string>
     <string name="accessibility_service_description">Alisio usa este servicio solo para dos cosas: bloquear la pantalla cuando tocas dos veces su Inicio y bajar las notificaciones cuando deslizas hacia abajo en él. No lee lo que hay en la pantalla, no recibe eventos y no envía nada a ningún sitio.</string>
     <string name="accessibility_notice_title">Antes de activarlo</string>
@@ -430,6 +462,26 @@
     <string name="glance_event_untitled">Evento sin título</string>
     <string name="glance_event_spoken">%1$s a las %2$s</string>
     <string name="glance_event_action">Abrir el evento</string>
+    <!-- Tu día: la placa de la primera vuelta del día. Las partes se unen con list_separator. -->
+    <string name="day_brief_spoken">Tu día: %1$s</string>
+    <string name="day_brief_dismiss">Ocultar hasta mañana</string>
+    <string name="day_brief_one">%1$s a las %2$s</string>
+    <plurals name="day_brief_events">
+        <item quantity="one">%1$d evento: %2$s a las %3$s</item>
+        <item quantity="many">%1$d eventos; el primero, %2$s a las %3$s</item>
+        <item quantity="other">%1$d eventos; el primero, %2$s a las %3$s</item>
+    </plurals>
+    <string name="day_brief_all_day">%1$s todo el día</string>
+    <string name="day_brief_weather">%1$s, %2$d–%3$d°</string>
+    <string name="day_brief_alarm">Alarma %1$s</string>
+    <string name="day_brief_alarm_tomorrow">Alarma mañana %1$s</string>
+    <string name="day_brief_empty_day">Nada en el calendario</string>
+    <string name="undo_day_brief_hidden">Tu día oculto hasta mañana</string>
+    <!-- Resumen de avisos: el renglón bajo la hora con lo pendiente. -->
+    <string name="digest_spoken">Pendiente: %1$s</string>
+    <string name="digest_open">Ver notificaciones</string>
+    <string name="digest_hide">Ocultar hasta que llegue algo nuevo</string>
+    <string name="undo_digest_hidden">Resumen oculto hasta que llegue algo nuevo</string>
     <string name="glance_weather_range">Máxima %1$d°, mínima %2$d°.</string>
     <string name="glance_weather_spoken">Temperatura %1$d°, %2$s. %3$s</string>
     <string name="glance_weather_query">tiempo %1$s</string>
@@ -584,6 +636,63 @@
     <string name="now_forget_habit">Olvidar esta costumbre</string>
     <string name="now_forget_bluetooth">Olvidar lo de este dispositivo</string>
     <string name="now_forget_hint">No borra nada: se vuelve a aprender si la repites.</string>
+
+    <!-- Ahora con más vida (docs/PLAN.md §8, N17). -->
+    <string name="now_why_new_version">La has instalado o actualizado hace poco y aún no la has abierto.</string>
+    <string name="now_why_headphones">Acabas de conectar «%1$s».</string>
+    <string name="now_why_nearby_food">Es hora de comer y Ahora busca sitios cerca.</string>
+    <string name="now_why_nearby_fuel">Vas en coche y Ahora busca una gasolinera cerca.</string>
+    <string name="now_why_call_back">Tienes una llamada perdida sin devolver.</string>
+    <string name="now_why_route">Tienes «%1$s» a las %2$s en %3$s y el coche está conectado.</string>
+    <string name="now_why_clip_place">Acabas de copiar una dirección.</string>
+    <string name="now_why_clip_event">Acabas de copiar una fecha.</string>
+    <string name="now_why_day_morning">Por la mañana, Tu día resume el calendario, el tiempo y la alarma de hoy.</string>
+    <string name="now_why_day_afternoon">Por la tarde, Tu día enseña lo que te queda hoy.</string>
+    <string name="now_why_day_evening">Por la noche, Tu día enseña lo de mañana.</string>
+    <string name="now_why_gemini_thinking">Gemini lo está pensando…</string>
+    <string name="now_why_hide">Ocultarla por ahora</string>
+    <string name="now_why_hide_hint">Lo mismo que su ✕: vuelve cuando tenga sentido otra vez.</string>
+    <string name="now_route_title">%1$s a las %2$s</string>
+    <string name="now_route_reason">Abrir ruta · %1$s</string>
+    <string name="now_route_dismiss">Ocultar la ruta</string>
+    <string name="undo_route_hidden">Ruta oculta</string>
+    <string name="now_clip">Lo copiado</string>
+    <string name="now_clip_place_title">Ir a %1$s</string>
+    <string name="now_clip_place_reason">Lo has copiado · Abrir en el mapa</string>
+    <string name="now_clip_event_title">Crear evento: %1$s</string>
+    <string name="now_clip_event_reason">%1$s · Lo has copiado</string>
+    <string name="now_clip_dismiss">Ocultar lo copiado</string>
+    <string name="undo_clip_hidden">Lo copiado, oculto</string>
+    <string name="now_pending_also">También: %1$s</string>
+    <string name="now_pending_also_spoken">También pendiente: %1$s</string>
+    <string name="day_later_event">%1$s a las %2$s</string>
+    <string name="day_later_left">Lo que queda hoy</string>
+    <plurals name="day_later_soon">
+        <item quantity="one">En %d min</item>
+        <item quantity="many">En %d min</item>
+        <item quantity="other">En %d min</item>
+    </plurals>
+    <plurals name="day_later_more">
+        <item quantity="one">%d más hoy</item>
+        <item quantity="many">%d más hoy</item>
+        <item quantity="other">%d más hoy</item>
+    </plurals>
+    <plurals name="day_later_more_tomorrow">
+        <item quantity="one">%d más</item>
+        <item quantity="many">%d más</item>
+        <item quantity="other">%d más</item>
+    </plurals>
+    <string name="day_later_alarm">Mañana, alarma a las %1$s</string>
+    <string name="day_later_first">Primero: %1$s</string>
+    <string name="day_later_tomorrow">Tu día de mañana</string>
+    <string name="day_later_tomorrow_event">Mañana: %1$s</string>
+    <plurals name="day_later_tomorrow_count">
+        <item quantity="one">%d evento mañana</item>
+        <item quantity="many">%d eventos mañana</item>
+        <item quantity="other">%d eventos mañana</item>
+    </plurals>
+    <string name="day_later_dismiss_tonight">Ocultar hasta la noche</string>
+    <string name="undo_day_later_hidden">Tu día, oculto por ahora</string>
     <string name="undo_now_forgotten">Olvidada la costumbre de %1$s</string>
 
     <!-- Ahora en vivo (docs/IDEAS.md §2.7). -->
@@ -595,6 +704,35 @@
     </plurals>
     <string name="settings_live_now">En curso</string>
     <string name="settings_live_now_hint">Un viaje o un temporizador en el sitio de la sugerencia. En prueba.</string>
+    <!-- Respuestas rápidas (G4j). -->
+    <string name="settings_section_messages_ai">Mensajes con Gemini</string>
+    <string name="settings_quick_replies">Respuestas rápidas</string>
+    <string name="settings_quick_replies_hint">Contesta tu último mensaje desde Ahora con las respuestas que dan la app o Android. Se lee solo con Alisio a la vista; nada sale del teléfono.</string>
+    <string name="settings_quick_replies_groups">También en grupos</string>
+    <string name="settings_quick_replies_groups_hint">Apagado, un toque sin querer no contesta a todo un grupo.</string>
+    <string name="settings_quick_replies_gemini">Sugerir con Gemini</string>
+    <string name="settings_quick_replies_gemini_hint">Si la app y Android no dan respuestas, «Sugerir respuestas» le pide tres a Gemini Nano con un toque. Lee los últimos mensajes en el teléfono; nada sale de él.</string>
+    <string name="settings_quick_replies_gemini_auto">Al volver al Inicio</string>
+    <string name="settings_quick_replies_gemini_auto_hint">Las pide sin toque al volver al Inicio, una vez por mensaje. Gasta algo de batería y de la cuota de Gemini que pone Android.</string>
+    <string name="settings_ai_excluded">Apps que Gemini no lee</string>
+    <string name="settings_ai_excluded_hint">Sus avisos no se leen nunca, ni con el candado abierto. Va por app: también su copia del perfil de trabajo.</string>
+    <string name="settings_preview_reply_sender">Sam</string>
+    <string name="settings_preview_reply_group">Familia</string>
+    <string name="settings_preview_reply_app">Mensajes</string>
+    <string name="settings_preview_reply_text">¿Quedamos esta noche?</string>
+    <string name="settings_preview_reply_1">Vale</string>
+    <string name="settings_preview_reply_2">Hoy no puedo</string>
+    <string name="settings_preview_reply_3">¿A qué hora?</string>
+    <string name="settings_preview_digest">Sam · Banco (2) · Gmail (3)</string>
+    <string name="settings_preview_digest_gemini">Sam quiere quedar esta noche. 2 avisos del banco y 3 correos</string>
+    <string name="reply_sending">Enviando a %1$s: «%2$s»</string>
+    <string name="reply_failed">No se ha podido enviar</string>
+    <string name="reply_open">Abrir</string>
+    <string name="reply_chip_description">Responder a %1$s: %2$s</string>
+    <string name="reply_dismiss">Ocultar este mensaje</string>
+    <string name="reply_suggest">Sugerir respuestas</string>
+    <string name="reply_suggest_none">Gemini no ha dado respuestas</string>
+    <string name="reply_suggest_paused">Gemini, en pausa por batería</string>
     <string name="settings_hide_status_bar">Ocultar la barra de estado</string>
     <string name="settings_hide_status_bar_hint">Desliza desde arriba para verla un momento</string>
 
@@ -635,6 +773,21 @@
     <string name="settings_notes">Notas en el Inicio</string>
     <string name="settings_notes_hint">Escribe «+ algo» en la barra o comparte un texto con Alisio</string>
     <string name="settings_preview_note">Comprar pan</string>
+    <string name="settings_preview_note_agenda">Dentista mañana 10</string>
+    <string name="note_make_event">Crear evento: %1$s, %2$s</string>
+    <string name="note_understand">Entender con Gemini: %1$s</string>
+    <string name="note_make_alarm">Poner alarma: %1$s, %2$s</string>
+    <string name="settings_note_actions">Evento o alarma desde una nota</string>
+    <string name="settings_note_actions_hint">Una nota con fecha, como «dentista viernes 10», lleva un icono que la crea. Nada sale del teléfono</string>
+    <string name="settings_preview_note_gemini">Dentista el viernes por la mañana</string>
+    <string name="settings_note_actions_gemini">Con Gemini si no la entiende</string>
+    <string name="settings_note_actions_gemini_hint">Solo al tocar la estrella de la nota, en el teléfono. Necesita Gemini Nano encendido en Búsqueda</string>
+    <string name="settings_note_strike_on_convert">Tachar la nota al convertirla</string>
+    <string name="settings_note_strike_on_convert_hint">Tras abrir su evento o su alarma, con deshacer</string>
+    <string name="note_gemini_none">Gemini no ha visto una fecha en esta nota</string>
+    <string name="note_gemini_create_event">Crear evento</string>
+    <string name="note_gemini_set_alarm">Poner alarma</string>
+    <string name="note_gemini_not_now">Ahora no</string>
 
     <!-- Órdenes del teléfono -->
     <string name="phone_failed">No se ha podido: %1$s</string>
@@ -719,6 +872,19 @@
     <string name="settings_favorites_pick">Personas favoritas</string>
     <string name="picker_search_people">Buscar personas</string>
     <string name="settings_section_notes">Notas</string>
+    <string name="settings_day_brief">Tu día</string>
+    <string name="settings_day_brief_hint">La primera vez que vuelves al Inicio desde las 6:00, una placa con los eventos de hoy, el tiempo y tu alarma, hasta mediodía. Lee el calendario solo en el teléfono</string>
+    <string name="settings_preview_day_brief_event">Dentista</string>
+    <string name="settings_preview_route_place">Calle Mayor 12</string>
+    <string name="settings_preview_clip_address">Gran Vía 28, Madrid</string>
+    <string name="settings_preview_day_later_event">Gimnasio</string>
+    <string name="settings_preview_day_brief_line">Dentista a las %1$s y otro plan más tarde; la alarma suena mañana a las %2$s</string>
+    <string name="settings_day_brief_gemini">Frase de Gemini</string>
+    <string name="settings_day_brief_gemini_hint">Al volver al Inicio, Gemini Nano escribe la placa en una frase, en el teléfono y una vez al día. Sale desde la vuelta siguiente. Si la frase lleva una hora o una cifra que no está en tu día, se queda la placa de siempre</string>
+    <string name="settings_digest">Resumen de avisos</string>
+    <string name="settings_digest_hint">Una o dos líneas bajo la hora con lo pendiente. Lee el título y el texto de tus notificaciones en el teléfono, solo mientras ves el Inicio. Tócalo para abrirlas; mantenlo para ocultarlo hasta que llegue algo nuevo</string>
+    <string name="settings_digest_gemini">Resumir con Gemini</string>
+    <string name="settings_digest_gemini_hint">Al volver al Inicio con avisos nuevos, Gemini Nano lo dice en una o dos frases, en el teléfono y como mucho cada dos minutos. Si la frase lleva una cifra que no está en tus avisos o no nombra a nadie de ellos, se queda el resumen sencillo</string>
     <string name="settings_favorites_count">%1$d de %2$d</string>
     <string name="settings_favorite_remove">Quitar a %1$s</string>
     <string name="undo_favorite_removed">Quitada de la barra</string>
@@ -880,16 +1046,34 @@
     <string name="now_call_back_hours">hace %1$d h</string>
     <string name="settings_now_call_back">Devolver llamadas</string>
     <string name="settings_now_call_back_hint">Lee el registro de llamadas al abrir Alisio y propone llamar a un contacto que te ha llamado sin respuesta en las últimas 2 horas. Nunca sale del teléfono.</string>
+    <string name="settings_section_now_more">Más en Ahora</string>
+    <string name="settings_now_pending">Lo pendiente en una placa</string>
+    <string name="settings_now_pending_hint">Con un mensaje que contestar, el resumen de avisos va dentro de su placa en lugar de bajo la hora. Necesita Respuestas rápidas y el resumen de avisos</string>
+    <string name="settings_now_day_phases">Tu día a lo largo del día</string>
+    <string name="settings_now_day_phases_hint">Pasada la mañana, Tu día enseña lo que queda hoy («Gimnasio a las 19:00 · En 20 min») y, desde las 20:00, lo de mañana («Mañana, alarma a las 7:20»). Lee el calendario al volver al Inicio</string>
+    <string name="settings_now_route">Ruta en el coche</string>
+    <string name="settings_now_route_hint">Con el coche conectado y un evento con lugar en las próximas 3 horas, Ahora ofrece abrir la ruta. Solo al tocar. Lee el lugar del evento en el teléfono</string>
+    <string name="settings_now_route_no_car">Elige antes el coche en Ajustes → Escenas</string>
+    <string name="settings_now_route_permission">Falta el permiso del calendario: toca para darlo</string>
+    <string name="settings_now_clip">Lo copiado</string>
+    <string name="settings_now_clip_hint">Una dirección o una fecha copiadas salen en Ahora como «Ir a…» o «Crear evento», sin abrir la barra. Android avisa una vez por copia de que Alisio ha leído el portapapeles; no se guarda nada</string>
+    <string name="settings_now_why_gemini">Por qué, con Gemini</string>
+    <string name="settings_now_why_gemini_hint">Mantén una placa de Ahora y Gemini Nano te dice en una frase por qué sale, en el teléfono. Solo al mantenerla; sin el modelo, el motivo de la regla</string>
     <string name="settings_now_call_back_permission">Necesita el acceso al registro de llamadas.</string>
     <string name="settings_preview_caller">Laura</string>
 
     <!-- Gemini Nano en la barra (fase 7, G1–G2). -->
     <string name="search_gemini_ask">Responder aquí con Gemini</string>
     <string name="search_gemini_ask_sub">Gemini Nano, en el teléfono</string>
+    <string name="search_gemini_offers">Gemini Nano, en el teléfono, puede…</string>
+    <string name="search_gemini_chip_understand">Entender</string>
+    <string name="search_gemini_chip_find_apps">Buscar apps</string>
+    <string name="search_gemini_chip_ask">Responder</string>
     <string name="search_gemini_thinking">Gemini está pensando…</string>
     <string name="search_gemini_failed">Gemini no ha respondido</string>
     <string name="search_gemini_busy">Está ocupado con otra app. Prueba en un momento.</string>
     <string name="search_gemini_quota">Android limita cuánto lo usa cada app para cuidar la batería. Prueba más tarde.</string>
+    <string name="search_gemini_quota_until">Android limita cuánto lo usa cada app para cuidar la batería. Prueba después de las %1$s.</string>
     <string name="search_gemini_not_ready">Gemini Nano no está listo en este teléfono. Míralo en Ajustes.</string>
     <string name="search_gemini_too_large">Es demasiado largo para Gemini Nano.</string>
     <string name="search_gemini_no_answer">No ha sabido responder a eso.</string>
@@ -900,6 +1084,48 @@
     <string name="search_gemini_sources">Ha leído: %1$s</string>
     <string name="search_gemini_summarize">Resumir con Gemini</string>
     <string name="search_gemini_summary_of">Resumen de lo copiado</string>
+    <string name="search_gemini_understand">Entender con Gemini</string>
+    <string name="search_gemini_understand_sub">Lo convierte en una acción. Tú confirmas.</string>
+    <string name="search_gemini_understood">Entendido por Gemini · revísalo</string>
+    <string name="search_gemini_not_understood">Gemini no ve aquí ninguna acción</string>
+    <string name="search_gemini_contacts">Concede Contactos para llamar o escribir desde aquí</string>
+    <string name="search_gemini_call">Llamar a %s</string>
+    <string name="search_gemini_call_whatsapp">Llamar a %s por WhatsApp</string>
+    <string name="search_gemini_sms">SMS a %s</string>
+    <string name="search_gemini_whatsapp">WhatsApp a %s</string>
+    <string name="search_gemini_message_text">«%s»</string>
+    <string name="search_gemini_message_text_dropped">«%s» · WhatsApp abre el chat sin el texto</string>
+    <string name="search_gemini_open_app">Abrir %s</string>
+    <string name="search_gemini_no_person">No encuentro a «%s» en tus contactos</string>
+    <string name="search_gemini_no_app">No encuentro la app «%s»</string>
+    <!-- Buscar apps por lo que hacen con Gemini Nano (fase 7, G4h). -->
+    <string name="search_gemini_find_apps">Buscar apps que sirvan</string>
+    <string name="search_gemini_find_apps_sub">Gemini Nano elige entre tus apps. En el teléfono.</string>
+    <string name="search_section_gemini_apps">Apps que sirven</string>
+    <string name="search_gemini_by_gemini">Según Gemini</string>
+    <string name="search_gemini_no_apps">Ninguna de tus apps parece servir</string>
+    <string name="settings_gemini_find_apps">Buscar apps por lo que hacen</string>
+    <string name="settings_gemini_find_apps_hint">Si no hay resultados, «editar fotos» encuentra las apps que sirven. Solo ve tus apps visibles y solo pregunta al tocar</string>
+    <string name="settings_gemini_find_apps_preview">algo para editar fotos</string>
+    <!-- Arreglar lo copiado con Gemini Nano (fase 7, G4g). -->
+    <string name="search_clip_sentence">Lo copiado</string>
+    <string name="search_gemini_summary_chip">Resumir</string>
+    <string name="search_gemini_fix">Corregir</string>
+    <string name="search_gemini_translate">Traducir</string>
+    <string name="search_gemini_formal">Formal</string>
+    <string name="search_gemini_shorter">Más corto</string>
+    <string name="search_gemini_fix_description">Corregir lo copiado con Gemini</string>
+    <string name="search_gemini_translate_description">Traducir lo copiado con Gemini</string>
+    <string name="search_gemini_formal_description">Reescribir lo copiado en tono formal con Gemini</string>
+    <string name="search_gemini_shorter_description">Acortar lo copiado con Gemini</string>
+    <string name="search_gemini_fixed_title">Corregido</string>
+    <string name="search_gemini_translated_title">Traducido · %1$s ↔ %2$s</string>
+    <string name="search_gemini_formal_title">Versión formal</string>
+    <string name="search_gemini_shorter_title">Versión más corta</string>
+    <string name="search_gemini_no_changes">Gemini lo deja igual: no hay nada que cambiar.</string>
+    <string name="search_gemini_check_numbers">Revísalo: ha cambiado o falta una cifra, un enlace o un correo.</string>
+    <string name="search_gemini_rewrite_rejected">Gemini no ha dado un texto que valga. Prueba otra vez.</string>
+    <string name="undo_clip_replaced">Texto nuevo copiado</string>
     <string name="settings_section_gemini">Gemini</string>
     <string name="settings_gemini">Gemini Nano</string>
     <string name="settings_gemini_hint">Responde y resume en la barra con la IA que lleva el teléfono. Gratis, y nada sale del móvil. Solo al tocar, nunca con Enter.</string>
@@ -909,10 +1135,48 @@
     <string name="settings_gemini_downloadable">Falta bajar el modelo. Lo baja Android, una vez para todas las apps.</string>
     <string name="settings_gemini_downloading">Bajando el modelo…</string>
     <string name="settings_gemini_downloading_progress">Bajando el modelo… %1$d%%</string>
-    <string name="settings_gemini_unavailable">Este teléfono no puede usar Gemini Nano ahora. Necesita AICore al día y el bootloader bloqueado.</string>
+    <string name="settings_gemini_unavailable">Android dice que ahora no está, sin decir por qué. Si AICore se acaba de actualizar, puede que aún se esté preparando: vuelve en un rato.</string>
+    <string name="settings_gemini_reason_no_aicore">Falta AICore o está desactivado. Actualízalo desde Google Play y vuelve.</string>
+    <string name="settings_gemini_reason_update">Hay que actualizar AICore o Android para usar Gemini Nano.</string>
+    <string name="settings_gemini_reason_not_supported">Este teléfono no admite Gemini Nano, o tiene el bootloader desbloqueado.</string>
+    <string name="settings_gemini_reason_no_space">No hay sitio libre para el modelo.</string>
+    <string name="settings_gemini_reason_quota">Android ha limitado cuánto lo usa Alisio, para cuidar la batería.</string>
+    <string name="settings_gemini_reason_busy">Está ocupado con otra app. Toca para volver a mirar en un momento.</string>
+    <string name="settings_gemini_reason_background">Android solo lo deja trabajar con Alisio en pantalla.</string>
+    <string name="settings_gemini_reason_other">AICore no ha dicho por qué. Toca para volver a mirar.</string>
+    <string name="settings_gemini_code">(código de ML Kit %1$d)</string>
+    <string name="settings_gemini_download_failed">La última descarga no ha terminado: %1$s</string>
+    <string name="settings_gemini_quota_until">Listo, pero Android lo ha parado para Alisio hasta las %1$s para cuidar la batería.</string>
+    <string name="settings_gemini_open">Abrir los ajustes de Gemini Nano</string>
     <string name="settings_gemini_download">Bajar</string>
     <string name="settings_gemini_web">Buscar antes en internet</string>
     <string name="settings_gemini_web_hint">Para lo que pasa hoy: antes de responder busca lo escrito en Google Noticias y en Wikipedia y se lo pasa a Gemini Nano con la fecha. Solo sale lo escrito, y solo en las preguntas.</string>
     <string name="settings_gemini_preview_question">cuánto mide la torre eiffel</string>
     <string name="settings_gemini_preview_answer">330 m hasta la punta de la antena. Se construyó para la Exposición Universal de 1889.</string>
+    <string name="settings_gemini_commands">Entender órdenes</string>
+    <string name="settings_gemini_commands_hint">Convierte «despiértame a las 7» o «escribe a Laura que llego tarde» en una acción que revisas antes de tocar</string>
+    <string name="settings_gemini_commands_preview">Llamar a mamá</string>
+    <string name="settings_gemini_clip_tools">Arreglar lo copiado</string>
+    <string name="settings_gemini_clip_tools_hint">Corrige, traduce, reescribe o resume lo copiado, también una frase corta. En el teléfono, solo al tocar</string>
+    <string name="settings_gemini_clip_tools_preview">q tal, mñn voy a las 10 y te llevo el libro</string>
+    <string name="settings_gemini_translate_to">Traducir a</string>
+    <string name="settings_gemini_translate_auto">Automático</string>
+    <!-- Imagen copiada con Gemini Nano (fase 7, G4o). -->
+    <string name="search_clip_image">Imagen copiada</string>
+    <string name="search_clip_image_sub">Gemini la mira en el teléfono, solo al tocar</string>
+    <string name="search_gemini_describe">Describir</string>
+    <string name="search_gemini_read_text">Sacar el texto</string>
+    <string name="search_gemini_read_text_description">Sacar el texto de la imagen copiada con Gemini</string>
+    <string name="search_gemini_image_title">La imagen copiada</string>
+    <string name="search_gemini_image_text_title">Texto de la imagen</string>
+    <string name="search_gemini_no_text">Gemini no ve texto en la imagen.</string>
+    <string name="search_gemini_in_image">En la imagen</string>
+    <string name="search_gemini_misread">Revísalo: Gemini puede leer mal una cifra.</string>
+    <string name="search_gemini_no_image">El Gemini Nano de este teléfono solo lee texto por ahora.</string>
+    <string name="search_copy_item">Copiar %1$s</string>
+    <string name="search_clip_image_not_restored">No se ha podido devolver la imagen</string>
+    <string name="settings_gemini_clip_images">Imágenes copiadas</string>
+    <string name="settings_gemini_clip_images_hint">Una captura o una foto copiada da «Describir» y «Sacar el texto», con sus teléfonos, correos y enlaces. Gemini la mira en el teléfono, solo al tocar; no se guarda</string>
+    <string name="settings_gemini_clip_images_preview">Un recibo del Café Sol: 23,40 € pagados con tarjeta el 12 de mayo.</string>
+    <string name="settings_gemini_clip_images_preview_phone">600 123 456</string>
 </resources>

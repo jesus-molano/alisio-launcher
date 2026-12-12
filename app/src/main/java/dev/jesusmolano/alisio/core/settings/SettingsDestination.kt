@@ -68,6 +68,10 @@ enum class Access {
  * @param favoritePeople hay caras favoritas elegidas: sin la agenda no se pueden pintar ni abrir.
  * @param bluetoothScene una escena que depende del audio conectado (Coche o Auriculares) está
  *   encendida: sin el permiso de Bluetooth no se entera de nada y no actúa nunca.
+ * @param dayBrief Tu día: sin el calendario solo cuenta el tiempo y la alarma, que no es lo que el
+ *   dueño encendió, así que el permiso cuenta como necesario.
+ * @param nowRoute la ruta de Ahora con el coche: sin el calendario no ve el lugar del evento y sin el
+ *   Bluetooth no sabe que el coche está conectado; sin cualquiera de los dos no sale nunca.
  */
 data class AccessUse(
     val player: Boolean,
@@ -79,7 +83,9 @@ data class AccessUse(
     val deviceLocation: Boolean = false,
     val screenTime: Boolean = false,
     val favoritePeople: Boolean = false,
-    val bluetoothScene: Boolean = false
+    val bluetoothScene: Boolean = false,
+    val dayBrief: Boolean = false,
+    val nowRoute: Boolean = false
 )
 
 /**
@@ -96,10 +102,10 @@ fun blockingAccess(granted: Set<Access>, use: AccessUse): Set<Access> {
     if (use.player || use.unreadDots) needed += Access.NOTIFICATIONS
     if (use.lockDoubleTap || use.notificationsSwipe) needed += Access.ACCESSIBILITY
     if (use.contactPhotos || use.favoritePeople) needed += Access.CONTACTS
-    if (use.nextEvent) needed += Access.CALENDAR
+    if (use.nextEvent || use.dayBrief || use.nowRoute) needed += Access.CALENDAR
     if (use.deviceLocation) needed += Access.LOCATION
     if (use.screenTime) needed += Access.USAGE
-    if (use.bluetoothScene) needed += Access.BLUETOOTH
+    if (use.bluetoothScene || use.nowRoute) needed += Access.BLUETOOTH
     return needed - granted
 }
 

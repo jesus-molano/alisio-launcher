@@ -17,7 +17,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.glance.GlanceItem
+import dev.jesusmolano.alisio.core.now.NowSlot
 import dev.jesusmolano.alisio.core.trace.TraceRail
+import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.toSections
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
@@ -41,21 +43,24 @@ private val TraceSampleGap = 8.dp
  * ([DockPage]) y los gestos la suya ([GesturesPage]).
  *
  * @param home de dónde salen las sugerencias silenciadas, el tiempo y la app de música.
+ * @param gemini si Gemini Nano está, para la opción de las notas que lo usa.
+ * @param onOpenGemini lleva a Búsqueda, donde están el general de Gemini Nano y «Bajar».
  */
 @Composable
-internal fun HomePage(context: SettingsContext, home: HomeViewModel) {
+internal fun HomePage(context: SettingsContext, home: HomeViewModel, gemini: GeminiNano, onOpenGemini: () -> Unit) {
     val prefs = context.prefs
     val settings = context.settings
     val access = context.access
     val silenced by home.silencedSuggestions.collectAsStateWithLifecycle()
     val musicApp by home.musicApp.collectAsStateWithLifecycle()
-    // En Curso, la pieza de música y el reproductor leen las notificaciones. Sin ese acceso, la fila
+    // En Curso, las respuestas rápidas, la pieza de música y el reproductor leen las notificaciones. Sin ese acceso, la fila
     // que lo pide sale una sola vez en la página, en el primer grupo que lo necesita: tres filas
     // iguales serían ruido.
     val missingNotifications = !access.notifications
     val askInNow = missingNotifications && prefs.nowEnabled
-    val askInGlance = missingNotifications && !askInNow && GlanceItem.MUSIC in prefs.glance
-    val askInMusic = missingNotifications && !askInNow && !askInGlance
+    val askInMessages = missingNotifications && !askInNow
+    val askInGlance = missingNotifications && !askInNow && !askInMessages && GlanceItem.MUSIC in prefs.glance
+    val askInMusic = missingNotifications && !askInNow && !askInMessages && !askInGlance
 
     SettingsGroup(stringResource(R.string.settings_section_now), first = true) {
         if (askInNow) RequirementRow(R.string.settings_needs_notifications, access.onNotifications)
@@ -63,7 +68,10 @@ internal fun HomePage(context: SettingsContext, home: HomeViewModel) {
             title = AnnotatedString(stringResource(R.string.settings_now)),
             leadingIcon = R.drawable.ic_auto_awesome,
             checked = prefs.nowEnabled,
-            onClick = { settings.toggleNow() }
+            onClick = {
+                context.focusNow(NowSlot.HABIT)
+                settings.toggleNow()
+            }
         )
         // Va junto a la sugerencia porque ocupa su sitio: sin ella no tiene dónde salir. Lee las
         // notificaciones, así que sin ese acceso queda apagado (lo pide la fila de arriba).
@@ -73,9 +81,18 @@ internal fun HomePage(context: SettingsContext, home: HomeViewModel) {
             icon = R.drawable.ic_timer,
             on = prefs.liveNow,
             met = access.notifications && prefs.nowEnabled,
-            onToggle = { settings.toggleLiveNow() },
+            onToggle = {
+                context.focusNow(NowSlot.LIVE)
+                settings.toggleLiveNow()
+            },
             subtitle = stringResource(R.string.settings_live_now_hint)
         )
+    }
+
+    // Va tras Ahora porque la respuesta rápida sale en su sitio; grupo propio para no pasar de unas
+    // seis filas por grupo (DISENO §4.2).
+    SettingsGroup(stringResource(R.string.settings_section_messages_ai)) {
+        MessagesOptions(context, askNotifications = askInMessages, gemini = gemini, onOpenGemini = onOpenGemini)
     }
 
     // Lo que Ahora mira para elegir la sugerencia: cada regla se puede apagar por separado.
@@ -104,6 +121,11 @@ internal fun HomePage(context: SettingsContext, home: HomeViewModel) {
         NowCallBackOption(context)
     }
 
+    // Lo que Ahora puede enseñar además de la sugerencia, siempre de una en una (docs/PLAN.md §8, N17).
+    SettingsGroup(stringResource(R.string.settings_section_now_more)) {
+        NowMoreOptions(context, gemini, onOpenGemini)
+    }
+
     // Una sugerencia descartada tres veces no vuelve sola: aquí se le da otra oportunidad.
     if (silenced.isNotEmpty()) {
         SettingsGroup(stringResource(R.string.settings_section_silenced)) {
@@ -121,9 +143,20 @@ internal fun HomePage(context: SettingsContext, home: HomeViewModel) {
         GlanceChoices(context, home, askNotifications = askInGlance)
     }
 
-    // Una sola fila: sin etiqueta (docs/DISENO.md §4.2).
-    SettingsGroup(null) {
+    // Tras la línea bajo la hora, porque cuenta lo mismo (eventos, tiempo, alarma) de todo el día.
+    SettingsGroup(stringResource(R.string.settings_day_brief)) {
+        DayBriefOption(context, gemini, onOpenGemini)
+    }
+
+    // Tras Tu día: también sale bajo la hora y lee datos del teléfono con su interruptor.
+    SettingsGroup(stringResource(R.string.settings_digest)) {
+        DigestOption(context, gemini, onOpenGemini)
+    }
+
+    SettingsGroup(stringResource(R.string.settings_section_notes)) {
         NotesOption(context)
+        NoteActionsOption(context)
+        NoteGeminiOptions(context, gemini, onOpenGemini)
     }
 
     SettingsGroup(stringResource(R.string.settings_music)) {
@@ -308,6 +341,156 @@ private fun NowCallBackOption(context: SettingsContext) {
             }
         }
     )
+}
+
+/**
+ * Las ideas de Ahora con más vida, cada una con su interruptor y apagada de serie. Se ven en la
+ * miniatura de arriba: la placa de muestra cambia con cada una (`HomePreview`). La ruta lee el lugar
+ * de los eventos (pide el calendario) y necesita el coche elegido en Escenas; lo copiado lee el
+ * portapapeles una vez por copia; el porqué con Gemini cuelga del general de Gemini y, si falta el
+ * modelo, el enlace a Búsqueda dice por qué ([GeminiModelRow]).
+ */
+@Composable
+private fun NowMoreOptions(context: SettingsContext, gemini: GeminiNano, onOpenGemini: () -> Unit) {
+    val prefs = context.prefs
+    val settings = context.settings
+    val access = context.access
+    DependentSwitch(
+        title = R.string.settings_now_pending,
+        icon = R.drawable.ic_notifications,
+        on = prefs.nowPending,
+        met = access.notifications && prefs.quickRepliesOn() && prefs.notificationDigest,
+        onToggle = {
+            context.focusNow(NowSlot.REPLY)
+            settings.toggleNowPending()
+        },
+        subtitle = stringResource(R.string.settings_now_pending_hint)
+    )
+    DependentSwitch(
+        title = R.string.settings_now_day_phases,
+        icon = R.drawable.ic_schedule,
+        on = prefs.nowDayPhases,
+        met = prefs.dayBrief,
+        onToggle = {
+            context.focusNow(NowSlot.DAY)
+            settings.toggleNowDayPhases()
+        },
+        subtitle = stringResource(R.string.settings_now_day_phases_hint)
+    )
+    // Como «Devolver llamadas»: sin el calendario se ve apagada y tocarla lo pide. Sin coche elegido
+    // no hace nada, y la fila lo dice en lugar de explicarse.
+    val routeOn = prefs.nowRoute && access.calendar
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_now_route)),
+        leadingIcon = R.drawable.ic_car,
+        subtitle =
+            stringResource(
+                when {
+                    prefs.carDevice == null -> R.string.settings_now_route_no_car
+                    !access.calendar -> R.string.settings_now_route_permission
+                    else -> R.string.settings_now_route_hint
+                }
+            ),
+        subtitleLines = 3,
+        checked = routeOn.takeIf { prefs.nowEnabled },
+        enabled = prefs.nowEnabled,
+        onClick = {
+            context.focusNow(NowSlot.ROUTE)
+            if (routeOn) {
+                settings.setNowRoute(false)
+            } else {
+                settings.setNowRoute(true)
+                if (!access.calendar) access.onCalendar()
+            }
+        }
+    )
+    DependentSwitch(
+        title = R.string.settings_now_clip,
+        icon = R.drawable.ic_paste,
+        on = prefs.nowClip,
+        met = prefs.nowEnabled,
+        onToggle = {
+            context.focusNow(NowSlot.CLIP)
+            settings.toggleNowClip()
+        },
+        subtitle = stringResource(R.string.settings_now_clip_hint)
+    )
+    DependentSwitch(
+        title = R.string.settings_now_why_gemini,
+        icon = R.drawable.ic_auto_awesome,
+        on = prefs.nowWhyGemini,
+        met = prefs.nowEnabled && prefs.geminiAnswers,
+        onToggle = { settings.toggleNowWhyGemini() },
+        subtitle = stringResource(R.string.settings_now_why_gemini_hint)
+    )
+    if (prefs.nowWhyNano()) GeminiModelRow(gemini, onOpen = onOpenGemini)
+}
+
+/**
+ * «Tu día»: encenderlo pide el calendario si falta. Sin él también funciona, solo con el tiempo y la
+ * alarma, así que se enciende aunque se niegue y la fila de arriba lo vuelve a pedir. La placa se ve
+ * en la miniatura con datos de muestra. «Frase de Gemini» cuelga de Tu día y del general de Gemini
+ * (Búsqueda); si falta el modelo, el enlace a Búsqueda dice por qué ([GeminiModelRow]). Con ella
+ * encendida, la miniatura enseña una frase de muestra en lugar de la plantilla.
+ */
+@Composable
+private fun DayBriefOption(context: SettingsContext, gemini: GeminiNano, onOpenGemini: () -> Unit) {
+    val access = context.access
+    val on = context.prefs.dayBrief
+    if (on && !access.calendar) PermissionRow(R.string.settings_needs_calendar, access.onCalendar)
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_day_brief)),
+        leadingIcon = R.drawable.ic_event,
+        subtitle = stringResource(R.string.settings_day_brief_hint),
+        subtitleLines = 3,
+        checked = on,
+        onClick = {
+            context.focusNow(NowSlot.DAY)
+            context.settings.setDayBrief(!on)
+            if (!on && !access.calendar) access.onCalendar()
+        }
+    )
+    DependentSwitch(
+        title = R.string.settings_day_brief_gemini,
+        icon = R.drawable.ic_auto_awesome,
+        on = context.prefs.dayBriefGemini,
+        met = on && context.prefs.geminiAnswers,
+        onToggle = {
+            context.focusNow(NowSlot.DAY)
+            context.settings.toggleDayBriefGemini()
+        },
+        subtitle = stringResource(R.string.settings_day_brief_gemini_hint)
+    )
+    if (context.prefs.dayBriefNano()) GeminiModelRow(gemini, onOpen = onOpenGemini)
+}
+
+/**
+ * «Resumen de avisos»: un renglón bajo la hora con lo pendiente. Lee las notificaciones, así que sin
+ * ese acceso queda apagado (lo pide Ahora o Mensajes, más arriba). Funciona sin Gemini; «Resumir
+ * con Gemini» cuelga del resumen y del general de Gemini (Búsqueda), y si falta el modelo el enlace a
+ * Búsqueda dice por qué ([GeminiModelRow]). La miniatura enseña una muestra de cada versión.
+ */
+@Composable
+private fun DigestOption(context: SettingsContext, gemini: GeminiNano, onOpenGemini: () -> Unit) {
+    val prefs = context.prefs
+    val met = context.access.notifications
+    DependentSwitch(
+        title = R.string.settings_digest,
+        icon = R.drawable.ic_notifications,
+        on = prefs.notificationDigest,
+        met = met,
+        onToggle = { context.settings.toggleNotificationDigest() },
+        subtitle = stringResource(R.string.settings_digest_hint)
+    )
+    DependentSwitch(
+        title = R.string.settings_digest_gemini,
+        icon = R.drawable.ic_auto_awesome,
+        on = prefs.notificationDigestGemini,
+        met = met && prefs.notificationDigest && prefs.geminiAnswers,
+        onToggle = { context.settings.toggleNotificationDigestGemini() },
+        subtitle = stringResource(R.string.settings_digest_gemini_hint)
+    )
+    if (prefs.digestNano()) GeminiModelRow(gemini, onOpen = onOpenGemini)
 }
 
 /** Las apps que Ahora ya no sugiere: un toque en una la devuelve. */

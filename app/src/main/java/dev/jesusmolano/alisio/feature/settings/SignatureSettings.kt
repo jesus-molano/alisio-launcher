@@ -66,6 +66,7 @@ import dev.jesusmolano.alisio.core.theme.accentsDiffer
 import dev.jesusmolano.alisio.core.theme.dayStrip
 import dev.jesusmolano.alisio.core.theme.nightAccentIndex
 import dev.jesusmolano.alisio.core.theme.sunMinutes
+import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.contacts.Person
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.data.wallpaper.FolderImage
@@ -152,6 +153,50 @@ internal fun NotesOption(context: SettingsContext) {
         subtitleLines = 2,
         checked = context.prefs.homeNotes,
         onClick = { context.settings.toggleHomeNotes() }
+    )
+}
+
+/**
+ * El icono de evento o alarma tras una nota con fecha. Depende de las notas: sin ellas no hay dónde
+ * ponerlo. La miniatura del Inicio, arriba, cambia su nota de muestra por una con fecha y su icono.
+ */
+@Composable
+internal fun NoteActionsOption(context: SettingsContext) {
+    DependentSwitch(
+        title = R.string.settings_note_actions,
+        icon = R.drawable.ic_event,
+        on = context.prefs.noteActions,
+        met = context.prefs.homeNotes,
+        onToggle = { context.settings.toggleNoteActions() },
+        subtitle = stringResource(R.string.settings_note_actions_hint)
+    )
+}
+
+/**
+ * Las notas con Gemini Nano: «Entender con Gemini» en una nota que el lector no entiende y tachar la
+ * nota al convertirla. Cuelga de las notas, de su icono y del general de Gemini (Búsqueda); si falta
+ * el modelo, el enlace a Búsqueda dice por qué ([GeminiModelRow]). La miniatura del Inicio, arriba,
+ * añade una nota de muestra con la estrella.
+ */
+@Composable
+internal fun NoteGeminiOptions(context: SettingsContext, gemini: GeminiNano, onOpenGemini: () -> Unit) {
+    val prefs = context.prefs
+    DependentSwitch(
+        title = R.string.settings_note_actions_gemini,
+        icon = R.drawable.ic_auto_awesome,
+        on = prefs.noteActionsGemini,
+        met = prefs.homeNotes && prefs.noteActions && prefs.geminiAnswers,
+        onToggle = { context.settings.toggleNoteActionsGemini() },
+        subtitle = stringResource(R.string.settings_note_actions_gemini_hint)
+    )
+    if (prefs.noteGemini()) GeminiModelRow(gemini, onOpen = onOpenGemini)
+    DependentSwitch(
+        title = R.string.settings_note_strike_on_convert,
+        icon = R.drawable.ic_note,
+        on = prefs.noteStrikeOnConvert,
+        met = prefs.homeNotes && prefs.noteActions,
+        onToggle = { context.settings.toggleNoteStrikeOnConvert() },
+        subtitle = stringResource(R.string.settings_note_strike_on_convert_hint)
     )
 }
 

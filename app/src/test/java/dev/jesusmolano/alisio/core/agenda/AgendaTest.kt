@@ -222,6 +222,53 @@ class AgendaTest {
         assertTrue(Event(date(12, 7), null, "Ayer", strong = true).isPast(now))
     }
 
+    private fun time(hour: Int, minute: Int = 0) = TimeOfDay(hour, minute, strong = true)
+
+    @Test
+    fun `agendaFor pasa a evento un recordatorio para otro día`() {
+        assertEquals(
+            Event(date(12, 11), at(9), "Dentista", strong = true),
+            agendaFor(AgendaKind.Reminder, date(12, 11), time(9), "Dentista", now)
+        )
+        // Mañana a las 9 es la próxima vez que llegan las 9: el reloj sí puede cumplirlo.
+        assertEquals(
+            Alarm(9, 0, "Dentista", date(12, 9)),
+            agendaFor(AgendaKind.Reminder, date(12, 9), time(9), "Dentista", now)
+        )
+        assertEquals(Alarm(18, 0, "Pan", null), agendaFor(AgendaKind.Reminder, null, time(18), "Pan", now))
+        assertEquals(
+            Event(date(12, 11), null, "Pan", strong = true),
+            agendaFor(AgendaKind.Reminder, date(12, 11), null, "Pan", now)
+        )
+        assertNull(agendaFor(AgendaKind.Reminder, date(12, 11), time(9), null, now))
+    }
+
+    @Test
+    fun `agendaFor no da alarma para un día lejano`() {
+        assertNull(agendaFor(AgendaKind.Alarm, date(12, 15), time(7), "Gimnasio", now))
+        assertNull(agendaFor(AgendaKind.Alarm, date(12, 9), null, "Gimnasio", now))
+        assertEquals(
+            Alarm(7, 0, "Gimnasio", date(12, 9)),
+            agendaFor(AgendaKind.Alarm, date(12, 9), time(7), "Gimnasio", now)
+        )
+        // Por otra vía que la barra (Nano), una alarma sin etiqueta ni día sí vale.
+        assertEquals(Alarm(7, 0, "", null), agendaFor(AgendaKind.Alarm, null, time(7), null, now))
+    }
+
+    @Test
+    fun `agendaFor con evento`() {
+        assertEquals(
+            Event(date(12, 9), at(9), "Cena", strong = true),
+            agendaFor(AgendaKind.Event, null, time(9), "Cena", now)
+        )
+        assertEquals(
+            Event(date(12, 8), at(21), "Cena", strong = true),
+            agendaFor(AgendaKind.Event, null, time(21), "Cena", now)
+        )
+        assertNull(agendaFor(AgendaKind.Event, null, null, "Cena", now))
+        assertNull(agendaFor(AgendaKind.Event, date(12, 9), time(9), null, now))
+    }
+
     @Test
     fun `evento futuro no ha pasado`() {
         assertFalse(Event(date(12, 8), at(11), "Luego", strong = true).isPast(now))

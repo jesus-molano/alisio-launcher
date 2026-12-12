@@ -4,8 +4,283 @@ import dev.jesusmolano.alisio.core.json.JsonException
 import dev.jesusmolano.alisio.core.json.parseJson
 import java.net.URLEncoder
 
-/** Lo que se pide a Gemini Nano: una pregunta de la barra o un resumen de lo copiado. */
-enum class GeminiTask { ANSWER, SUMMARY }
+/**
+ * Lo que se pide a Gemini Nano. Cada tarea tiene su [TaskSpec] ([specOf]). [geminiPrompt] solo
+ * escribe el texto de las de la barra que ya existen (ANSWER y SUMMARY); el resto lleva su propio texto
+ * en su módulo y llega a `GeminiNano.generate` ya escrito.
+ */
+enum class GeminiTask {
+    /** Una pregunta escrita en la barra. */
+    ANSWER,
+
+    /** Un resumen de lo copiado. */
+    SUMMARY,
+
+    /** Una orden de la barra o de una nota convertida en JSON (cita, alarma, llamada…). */
+    INTENT,
+
+    /** Corregir lo copiado. */
+    FIX,
+
+    /** Traducir lo copiado. */
+    TRANSLATE,
+
+    /** Reescribir lo copiado en tono formal. */
+    REWRITE_FORMAL,
+
+    /** Reescribir lo copiado más corto. */
+    REWRITE_SHORT,
+
+    /** Elegir apps instaladas por lo que hacen. */
+    FIND_APPS,
+
+    /** Describir una imagen copiada. */
+    IMAGE_DESCRIBE,
+
+    /** Copiar el texto de una imagen. */
+    IMAGE_TEXT,
+
+    /** Sugerir respuestas a un mensaje. */
+    REPLY,
+
+    /** Resumir los avisos pendientes. */
+    DIGEST,
+
+    /** La frase de Tu día. */
+    DAY_BRIEF,
+
+    /** Repartir apps en Zonas. */
+    ZONES,
+
+    /** Por qué Ahora propone su placa, en una frase (al mantenerla). */
+    NOW_WHY
+}
+
+/** Cómo se limpia la salida de Nano antes de dársela a quien la pidió ([nanoOutput]). */
+enum class Output {
+    /** Texto para leer: sin markdown, con viñetas «• » ([plainText]). */
+    PLAIN,
+
+    /** Texto del dueño reescrito: se deja tal cual salvo las vallas de código, porque un «- » suyo vale. */
+    VERBATIM,
+
+    /** JSON para un lector: sin vallas; `plainText` lo estropearía (cambia «- » y quita comillas invertidas). */
+    JSON
+}
+
+/**
+ * Cómo se pide cada [GeminiTask].
+ *
+ * @param maxInputChars lo que cabe de lo escrito o lo copiado; entrada y salida comparten unos 4.000 tokens.
+ * @param yields si una petición de la barra la cancela: es trabajo del Inicio o de Zonas, que se puede
+ *   repetir, y el dueño espera a la barra con el dedo puesto.
+ * @param busyRetries cuántas veces se repite sola con BUSY tras su espera ([nanoBackoff]).
+ */
+data class TaskSpec(
+    val temperature: Float,
+    val maxOutputTokens: Int,
+    val maxInputChars: Int,
+    val output: Output,
+    val yields: Boolean = false,
+    val busyRetries: Int = 0
+)
+
+// Los topes de cada tarea salen de los diseños de G4: lo justo para la respuesta que se pinta.
+private const val BAR_TEMPERATURE = 0.2f
+private const val REPLY_TEMPERATURE = 0.4f
+private const val REWRITE_MAX_INPUT = 1_500
+private const val REWRITE_MAX_OUTPUT = 700
+private const val SHORT_MAX_OUTPUT = 400
+private const val INTENT_MAX_INPUT = 500
+
+// Deja sitio al texto de un mensaje dentro del JSON: cortado, el JSON queda sin cerrar y no se lee.
+private const val INTENT_MAX_OUTPUT = 200
+private const val FIND_APPS_MAX_OUTPUT = 60
+private const val IMAGE_DESCRIBE_MAX_OUTPUT = 120
+private const val IMAGE_TEXT_MAX_OUTPUT = 600
+private const val REPLY_MAX_INPUT = 1_000
+private const val REPLY_MAX_OUTPUT = 60
+private const val DIGEST_MAX_INPUT = 3_000
+private const val BRIEF_MAX_INPUT = 2_000
+private const val BRIEF_MAX_OUTPUT = 80
+private const val ZONES_MAX_OUTPUT = 512
+
+// La barra repite una vez con BUSY; Zonas, que es largo y pedido, hasta cinco (docs de ML Kit: de 5 a 10).
+private const val BAR_BUSY_RETRIES = 1
+private const val ZONES_BUSY_RETRIES = 5
+
+/**
+ * La [TaskSpec] de [task]. Lo que lee un programa (JSON) y lo que debe copiar sin inventar va con
+ * temperatura 0; las respuestas sugeridas, con algo más, para que no salgan tres iguales.
+ */
+fun specOf(task: GeminiTask): TaskSpec = when (task) {
+    GeminiTask.ANSWER, GeminiTask.SUMMARY ->
+        TaskSpec(
+            BAR_TEMPERATURE,
+            GEMINI_MAX_OUTPUT_TOKENS,
+            GEMINI_MAX_INPUT,
+            Output.PLAIN,
+            busyRetries = BAR_BUSY_RETRIES
+        )
+
+    GeminiTask.INTENT ->
+        TaskSpec(0f, INTENT_MAX_OUTPUT, INTENT_MAX_INPUT, Output.JSON, busyRetries = BAR_BUSY_RETRIES)
+
+    GeminiTask.FIX, GeminiTask.TRANSLATE, GeminiTask.REWRITE_FORMAL ->
+        TaskSpec(
+            BAR_TEMPERATURE,
+            REWRITE_MAX_OUTPUT,
+            REWRITE_MAX_INPUT,
+            Output.VERBATIM,
+            busyRetries = BAR_BUSY_RETRIES
+        )
+
+    GeminiTask.REWRITE_SHORT ->
+        TaskSpec(BAR_TEMPERATURE, SHORT_MAX_OUTPUT, REWRITE_MAX_INPUT, Output.VERBATIM, busyRetries = BAR_BUSY_RETRIES)
+
+    GeminiTask.FIND_APPS ->
+        TaskSpec(0f, FIND_APPS_MAX_OUTPUT, GEMINI_MAX_INPUT, Output.JSON, busyRetries = BAR_BUSY_RETRIES)
+
+    GeminiTask.IMAGE_DESCRIBE ->
+        TaskSpec(
+            BAR_TEMPERATURE,
+            IMAGE_DESCRIBE_MAX_OUTPUT,
+            GEMINI_MAX_INPUT,
+            Output.PLAIN,
+            busyRetries = BAR_BUSY_RETRIES
+        )
+
+    GeminiTask.IMAGE_TEXT ->
+        TaskSpec(0f, IMAGE_TEXT_MAX_OUTPUT, GEMINI_MAX_INPUT, Output.VERBATIM, busyRetries = BAR_BUSY_RETRIES)
+
+    GeminiTask.REPLY ->
+        TaskSpec(REPLY_TEMPERATURE, REPLY_MAX_OUTPUT, REPLY_MAX_INPUT, Output.PLAIN, yields = true)
+
+    GeminiTask.DIGEST ->
+        TaskSpec(BAR_TEMPERATURE, BRIEF_MAX_OUTPUT, DIGEST_MAX_INPUT, Output.PLAIN, yields = true)
+
+    GeminiTask.DAY_BRIEF ->
+        TaskSpec(BAR_TEMPERATURE, BRIEF_MAX_OUTPUT, BRIEF_MAX_INPUT, Output.PLAIN, yields = true)
+
+    GeminiTask.ZONES ->
+        TaskSpec(0f, ZONES_MAX_OUTPUT, GEMINI_MAX_INPUT, Output.JSON, yields = true, busyRetries = ZONES_BUSY_RETRIES)
+
+    // Se pide al mantener la placa, pero es trabajo del Inicio: la barra lo corta y la hoja se queda
+    // con el motivo de la regla.
+    GeminiTask.NOW_WHY ->
+        TaskSpec(BAR_TEMPERATURE, BRIEF_MAX_OUTPUT, BRIEF_MAX_INPUT, Output.PLAIN, yields = true)
+}
+
+/** Lo que devuelve `GeminiNano.generate`. */
+sealed interface NanoResult {
+    /**
+     * La salida ya limpia según su [Output]. Nunca en blanco, salvo al copiar el texto de una imagen
+     * ([GeminiTask.IMAGE_TEXT]): ahí vacía es «no hay texto» (`cleanTranscript`).
+     */
+    data class Ok(val text: String) : NanoResult
+
+    data class Failed(val reason: NanoFailure) : NanoResult
+
+    /** Una petición de la barra ha cancelado esta ([TaskSpec.yields]): se puede pedir otra vez luego. */
+    data object Yielded : NanoResult
+}
+
+// Con BUSY sin plazo, la espera empieza en 1 s y se dobla en cada intento, hasta 32 s.
+private const val BUSY_BASE_MILLIS = 1_000L
+private const val BUSY_MAX_SHIFT = 5
+
+// Con la cuota agotada y sin plazo, ML Kit pide esperar una hora.
+private const val QUOTA_DEFAULT_MILLIS = 60 * 60_000L
+
+/**
+ * Cuándo se puede volver a pedir a Nano tras [failure], según ML Kit: con BUSY, tras [retryDelayMillis]
+ * o, sin él, con espera exponencial por [attempt]; con QUOTA, tras [retryDelayMillis] o una hora. Con
+ * cualquier otro fallo no sirve repetir y da `null`. La cuota es por app: quien la recibe la guarda para
+ * todas las peticiones (`GeminiNano.quotaUntil`).
+ */
+fun nanoBackoff(failure: NanoFailure, retryDelayMillis: Long, now: Long, attempt: Int = 0): Long? = when (failure) {
+    NanoFailure.BUSY ->
+        now + if (retryDelayMillis > 0) retryDelayMillis else BUSY_BASE_MILLIS shl attempt.coerceIn(0, BUSY_MAX_SHIFT)
+
+    NanoFailure.QUOTA -> now + if (retryDelayMillis > 0) retryDelayMillis else QUOTA_DEFAULT_MILLIS
+
+    else -> null
+}
+
+private val Fence = Regex("""^\s*```[\w-]*\s*\n?|\n?\s*```\s*$""")
+
+/**
+ * Limpia la salida cruda de Nano según [output]. Nano envuelve a veces el JSON o el texto en vallas de
+ * markdown aunque se le pida que no; solo [Output.PLAIN] pasa por [plainText].
+ */
+fun nanoOutput(raw: String, output: Output): String = when (output) {
+    Output.PLAIN -> plainText(raw)
+    Output.VERBATIM, Output.JSON -> raw.replace(Fence, "").trim()
+}
+
+/**
+ * Por qué el modelo no está o no se puede usar, para decirlo en Ajustes → Búsqueda → Gemini Nano.
+ * Sale del código de `GenAiException` de AICore ([nanoReason]).
+ */
+enum class NanoReason {
+    /** AICore falta o está desactivado. */
+    NO_AICORE,
+
+    /** Hay que actualizar AICore o Android. */
+    UPDATE_NEEDED,
+
+    /** El teléfono no lo admite (o tiene el bootloader abierto). */
+    NOT_SUPPORTED,
+
+    /** AICore dice que no está sin dar un código: puede estar preparándose tras una actualización. */
+    NOT_NOW,
+
+    /** No cabe el modelo. */
+    NO_SPACE,
+
+    /** Android ha limitado el uso de Alisio por batería. */
+    QUOTA,
+
+    /** Ocupado con otra app. */
+    BUSY,
+
+    /** Solo funciona con Alisio a la vista. */
+    BACKGROUND,
+
+    /** Un código que no se conoce. */
+    OTHER
+}
+
+/**
+ * Traduce el código de `GenAiException.ErrorCode` (ML Kit GenAI 1.0.0) a [NanoReason]; `null`, cuando
+ * `checkStatus` dice UNAVAILABLE sin excepción, es [NanoReason.NOT_NOW].
+ */
+fun nanoReason(errorCode: Int?): NanoReason = when (errorCode) {
+    null -> NanoReason.NOT_NOW
+
+    // NOT_AVAILABLE
+    8 -> NanoReason.NO_AICORE
+
+    // NEEDS_SYSTEM_UPDATE, AICORE_INCOMPATIBLE
+    604, -101 -> NanoReason.UPDATE_NEEDED
+
+    // NOT_SUPPORTED, FEATURE_NOT_FOUND
+    16, 606 -> NanoReason.NOT_SUPPORTED
+
+    // NOT_ENOUGH_DISK_SPACE
+    501 -> NanoReason.NO_SPACE
+
+    // PER_APP_BATTERY_USE_QUOTA_EXCEEDED
+    27 -> NanoReason.QUOTA
+
+    // BUSY
+    9 -> NanoReason.BUSY
+
+    // BACKGROUND_USE_BLOCKED
+    30 -> NanoReason.BACKGROUND
+
+    else -> NanoReason.OTHER
+}
 
 /**
  * La respuesta ya lista para pintar: texto plano, sin markdown.
@@ -63,13 +338,14 @@ fun offersGemini(query: String, fallback: Boolean): Boolean {
 }
 
 /**
- * El texto que se manda a Nano: las instrucciones y, detrás, lo escrito o lo copiado (recortado a
- * [GEMINI_MAX_INPUT]). Van en el mismo texto porque no todas las versiones de Nano admiten
+ * El texto que se manda a Nano: las instrucciones y, detrás, lo escrito o lo copiado (recortado al
+ * [TaskSpec.maxInputChars] de [task]). Solo ANSWER y SUMMARY; otra tarea lanza
+ * `IllegalArgumentException`. Van en el mismo texto porque no todas las versiones de Nano admiten
  * instrucciones de sistema. Están en inglés, que Nano sigue mejor, y piden contestar en el idioma de
  * [language] (el del sistema, como «es»): la pregunta puede ser una palabra suelta.
  */
 fun geminiPrompt(task: GeminiTask, input: String, language: String, context: WebContext? = null): String {
-    val text = input.trim().take(GEMINI_MAX_INPUT)
+    val text = input.trim().take(specOf(task).maxInputChars)
     return when (task) {
         GeminiTask.ANSWER -> {
             val excerpt = context?.let(::contextText).orEmpty()
@@ -85,6 +361,9 @@ fun geminiPrompt(task: GeminiTask, input: String, language: String, context: Web
                 "code '$language' unless the text is clearly in another language. At most 3 short lines, each " +
                 "starting with '• ', the most important point first. Plain text only, no markdown, no preamble." +
                 "\n\nText:\n$text"
+
+        // Las demás tareas escriben su texto en su módulo (respuestas, Tu día, Zonas…).
+        else -> throw IllegalArgumentException("$task no se pregunta desde la barra")
     }
 }
 
@@ -123,6 +402,12 @@ enum class NanoFailure {
     /** Nano no ha querido responder a eso o no ha sabido. */
     NO_ANSWER,
 
+    /** Este Nano solo lee texto: AICore ha rechazado la imagen (`GeminiNano.imageInput`). */
+    NO_IMAGE,
+
+    /** El dueño salió de Alisio a mitad: AICore solo atiende en primer plano. Pasa al volver. */
+    BACKGROUND,
+
     /** Cualquier otra cosa. */
     OTHER
 }
@@ -146,6 +431,9 @@ fun nanoFailure(errorCode: Int): NanoFailure = when (errorCode) {
 
     // RESPONSE_PROCESSING_ERROR, RESPONSE_GENERATION_ERROR
     11, 15 -> NanoFailure.NO_ANSWER
+
+    // BACKGROUND_USE_BLOCKED: transitorio; no dice nada de lo que el modelo admite.
+    30 -> NanoFailure.BACKGROUND
 
     else -> NanoFailure.OTHER
 }

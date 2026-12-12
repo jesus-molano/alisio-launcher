@@ -152,7 +152,9 @@ internal fun SettingsContext.blockingAccess(): Set<Access> = blockingAccess(
         deviceLocation = prefs.usesDeviceLocation(),
         screenTime = GlanceItem.SCREEN_TIME in prefs.glance,
         favoritePeople = prefs.favoritePeople.isNotEmpty(),
-        bluetoothScene = prefs.usesBluetoothScene()
+        bluetoothScene = prefs.usesBluetoothScene(),
+        dayBrief = prefs.dayBrief,
+        nowRoute = prefs.nowEnabled && prefs.nowRoute
     )
 )
 

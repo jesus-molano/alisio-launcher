@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.now.NowSlot
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.settings.Access
 import dev.jesusmolano.alisio.core.settings.PreviewAnchor
@@ -185,13 +186,18 @@ class SettingsAccess(
         }
 }
 
-/** Lo que comparten todas las páginas de los ajustes. */
+/**
+ * Lo que comparten todas las páginas de los ajustes.
+ *
+ * @param focusNow una opción de Ahora se acaba de tocar: su placa manda en la miniatura (`HomePreview`).
+ */
 internal class SettingsContext(
     val prefs: Prefs,
     val settings: AlisioSettings,
     val apps: List<AppEntry>,
     val dock: List<DockSlot>,
-    val access: SettingsAccess
+    val access: SettingsAccess,
+    val focusNow: (NowSlot) -> Unit = {}
 )
 
 /**
@@ -241,7 +247,13 @@ fun SettingsScreen(
     var previewScene by remember { mutableStateOf<SceneKind?>(null) }
     val apps = loadedApps.orEmpty()
     val dock = loadedDock.orEmpty()
-    val context = remember(prefs, settings, apps, dock, access) { SettingsContext(prefs, settings, apps, dock, access) }
+    // La placa de Ahora de la última opción tocada en esta página; al cambiar de página, ninguna.
+    var nowFocus by remember { mutableStateOf<NowSlot?>(null) }
+    LaunchedEffect(page) { nowFocus = null }
+    val context =
+        remember(prefs, settings, apps, dock, access) {
+            SettingsContext(prefs, settings, apps, dock, access) { nowFocus = it }
+        }
     // La sugerencia de muestra es una app que no está ya en el dock: así no sale dos veces en la miniatura.
     val sampleApp =
         remember(apps, dock) {
@@ -311,7 +323,8 @@ fun SettingsScreen(
                 // Se lee al dibujar: el pliegue cambia en cada evento del dedo.
                 contentOffset = { previewOffset(contentPx, contentPx - maxCollapse, anchor, collapse.floatValue) },
                 scene = previewScene.takeIf { page == SettingsDestination.SCENES },
-                carDock = carDock
+                carDock = carDock,
+                focus = nowFocus
             )
         }
         Column(
@@ -355,7 +368,8 @@ fun SettingsScreen(
 
                                 SettingsDestination.ICONS -> IconsPage(context, home)
 
-                                SettingsDestination.HOME -> HomePage(context, home)
+                                SettingsDestination.HOME ->
+                                    HomePage(context, home, gemini) { onNavigate(SettingsDestination.SEARCH) }
 
                                 SettingsDestination.DOCK -> DockPage(context, home)
 
@@ -363,7 +377,8 @@ fun SettingsScreen(
 
                                 SettingsDestination.SEARCH -> SearchPage(context, contacts, home, gemini)
 
-                                SettingsDestination.ZONES -> ZonesPage(context, zones, home)
+                                SettingsDestination.ZONES ->
+                                    ZonesPage(context, zones, home, gemini) { onNavigate(SettingsDestination.SEARCH) }
 
                                 SettingsDestination.PAUSE -> PausePage(context, onPreviewPause)
 

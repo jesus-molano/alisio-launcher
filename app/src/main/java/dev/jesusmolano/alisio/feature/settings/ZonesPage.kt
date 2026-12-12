@@ -1,19 +1,28 @@
 package dev.jesusmolano.alisio.feature.settings
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -21,15 +30,21 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.ai.NanoAvailability
 import dev.jesusmolano.alisio.core.zones.ZoneId
+import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.zones.ZoneEdit
 import dev.jesusmolano.alisio.feature.zones.ZoneEditSheet
+import dev.jesusmolano.alisio.feature.zones.zoneName
 import dev.jesusmolano.alisio.ui.components.AppPickerSheet
+import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.Note
+import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.SubLabel
+import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 /**
@@ -37,9 +52,17 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
  * isla abre su hoja, la misma que en Zonas, donde se renombra, se llena y se borra.
  *
  * @param home oculta y vuelve a enseñar apps.
+ * @param gemini si Gemini Nano está, para «Ordenar con Gemini».
+ * @param onOpenGemini lleva a Búsqueda, donde están el general de Gemini Nano y «Bajar».
  */
 @Composable
-internal fun ZonesPage(context: SettingsContext, zones: ZoneSettings, home: HomeViewModel) {
+internal fun ZonesPage(
+    context: SettingsContext,
+    zones: ZoneSettings,
+    home: HomeViewModel,
+    gemini: GeminiNano,
+    onOpenGemini: () -> Unit
+) {
     // Isla propia que se está creando o cambiando en su hoja.
     var editing by remember { mutableStateOf<ZoneEdit?>(null) }
 
@@ -56,6 +79,7 @@ internal fun ZonesPage(context: SettingsContext, zones: ZoneSettings, home: Home
 
     SettingsGroup(stringResource(R.string.settings_islands)) {
         Islands(zones) { editing = it }
+        ZonesGeminiOptions(context, zones, gemini, onOpenGemini)
     }
 
     SettingsGroup(stringResource(R.string.settings_hidden_apps)) {
@@ -192,4 +216,126 @@ private fun HiddenLockOption(context: SettingsContext, home: HomeViewModel) {
         )
     }
     Note(stringResource(R.string.settings_hidden_lock_note))
+}
+
+/**
+ * «Ordenar con Gemini» (docs/PLAN.md §8, G4i): el interruptor, colgado del general de Gemini
+ * (Búsqueda); con él, una revisión de muestra, qué apps manda (dos teselas) y la fila que abre Zonas y
+ * lanza el orden. Si falta el modelo, el enlace a Búsqueda dice por qué ([GeminiModelRow]). «Deshacer
+ * el último orden» sale mientras dura el deshacer del último orden aplicado, porque la barra caduca.
+ */
+@Composable
+private fun ZonesGeminiOptions(
+    context: SettingsContext,
+    zones: ZoneSettings,
+    gemini: GeminiNano,
+    onOpenGemini: () -> Unit
+) {
+    val prefs = context.prefs
+    val editor = zones.editor
+    DependentSwitch(
+        title = R.string.settings_zones_gemini,
+        icon = R.drawable.ic_auto_awesome,
+        on = prefs.zonesGemini,
+        met = prefs.geminiAnswers,
+        onToggle = { context.settings.toggleZonesGemini() },
+        subtitle = stringResource(R.string.settings_zones_gemini_hint)
+    )
+    if (prefs.zonesSort()) {
+        ZonesSortPreview()
+        SubLabel(stringResource(R.string.settings_zones_gemini_scope))
+        ChoiceRow(2) { tile ->
+            PreviewChoice(
+                stringResource(R.string.settings_zones_gemini_scope_rest),
+                !prefs.zonesGeminiManual,
+                { context.settings.setZonesGeminiManual(false) },
+                tile
+            ) { ScopeSample(manual = false) }
+            PreviewChoice(
+                stringResource(R.string.settings_zones_gemini_scope_manual),
+                prefs.zonesGeminiManual,
+                { context.settings.setZonesGeminiManual(true) },
+                tile
+            ) { ScopeSample(manual = true) }
+        }
+        GeminiModelRow(gemini, onOpen = onOpenGemini)
+        val status by gemini.status.collectAsStateWithLifecycle()
+        val devName = zoneName(ZoneId.Dev, null)
+        val language = LocalResources.current.configuration.locales[0].language
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.zones_gemini_sort)),
+            leadingIcon = R.drawable.ic_zones,
+            // Sin modelo, atenuada: el enlace de encima dice por qué.
+            enabled = status.availability == NanoAvailability.AVAILABLE,
+            onClick = {
+                editor.startSort(devName, prefs.zonesGeminiManual, language)
+                zones.onOpen()
+            }
+        )
+    }
+    val undo by editor.lastSortUndo.collectAsStateWithLifecycle()
+    // Con la hora compartida (cada minuto): la fila se va sola al vencer la media hora, sin esperar a
+    // otro cambio que recomponga la página.
+    val minute = rememberNow()
+    if (undo?.let { it.until > minute.toInstant().toEpochMilli() } == true) {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.undo_zones_sort_last)),
+            leadingIcon = R.drawable.ic_refresh,
+            onClick = editor::undoLastSort
+        )
+    }
+}
+
+/**
+ * Una revisión de muestra, como la de Zonas: dos apps con su destino y una isla nueva. Solo se mira: ni
+ * se toca ni la lee TalkBack.
+ */
+@Composable
+private fun ZonesSortPreview() {
+    val rest = zoneName(ZoneId.Rest, null)
+    val money = stringResource(R.string.settings_zones_gemini_preview_money)
+    val travel = stringResource(R.string.settings_zones_gemini_preview_travel)
+    Column(Modifier.padding(horizontal = AlisioTokens.Outset).clearAndSetSemantics {}) {
+        listOf("Revolut" to money, "Termux" to zoneName(ZoneId.Dev, null)).forEach { (app, island) ->
+            ItemRow(
+                title = AnnotatedString(app),
+                leadingIcon = R.drawable.ic_apps,
+                subtitle = stringResource(R.string.zones_gemini_move, rest, island),
+                selected = true,
+                multiple = true,
+                onClick = {}
+            )
+        }
+        Note("${stringResource(R.string.zones_gemini_new)}: $travel (3)")
+    }
+}
+
+/**
+ * Lo que manda cada alcance: una app de Resto, marcada; con «También las que coloqué», además una app
+ * colocada a mano, que entra sin marcar.
+ */
+@Composable
+private fun ScopeSample(manual: Boolean) {
+    Column {
+        SampleLine("Revolut", checked = true)
+        if (manual) SampleLine("Termux", checked = false)
+    }
+}
+
+@Composable
+private fun SampleLine(name: String, checked: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painter = painterResource(R.drawable.ic_check),
+            contentDescription = null,
+            tint = AlisioTokens.Accent,
+            modifier = Modifier.size(16.dp).alpha(if (checked) 1f else 0f)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            name,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (checked) AlisioTokens.Text else AlisioTokens.TextSecondary
+        )
+    }
 }

@@ -26,32 +26,36 @@ sealed interface AgendaCommand {
         AgendaCommand
 }
 
-private enum class VerbKind { Event, Reminder, Alarm }
+/**
+ * Qué pide una orden para la agenda. Lo comparten [parseAgenda] y quien lea órdenes por otra vía
+ * (Gemini Nano), para que las dos sigan la misma regla en [agendaFor].
+ */
+internal enum class AgendaKind { Event, Reminder, Alarm }
 
 /** Palabras con las que empieza una orden. [namesEvent]: la propia palabra forma parte del título. */
-private class Verb(val words: List<String>, val kind: VerbKind, val namesEvent: Boolean = false)
+private class Verb(val words: List<String>, val kind: AgendaKind, val namesEvent: Boolean = false)
 
 // Las frases largas van antes que las cortas que contienen: «crear evento» antes que «evento».
 private val VERBS =
     listOf(
-        Verb(listOf("crear", "evento"), VerbKind.Event),
-        Verb(listOf("nuevo", "evento"), VerbKind.Event),
-        Verb(listOf("create", "event"), VerbKind.Event),
-        Verb(listOf("new", "event"), VerbKind.Event),
-        Verb(listOf("add", "event"), VerbKind.Event),
-        Verb(listOf("evento"), VerbKind.Event),
-        Verb(listOf("event"), VerbKind.Event),
-        Verb(listOf("cita"), VerbKind.Event, namesEvent = true),
-        Verb(listOf("appointment"), VerbKind.Event, namesEvent = true),
-        Verb(listOf("meeting"), VerbKind.Event, namesEvent = true),
-        Verb(listOf("remind", "me"), VerbKind.Reminder),
-        Verb(listOf("reminder"), VerbKind.Reminder),
-        Verb(listOf("recuerdame"), VerbKind.Reminder),
-        Verb(listOf("recordar"), VerbKind.Reminder),
-        Verb(listOf("recordatorio"), VerbKind.Reminder),
-        Verb(listOf("alarma"), VerbKind.Alarm),
-        Verb(listOf("alarm"), VerbKind.Alarm),
-        Verb(listOf("despertador"), VerbKind.Alarm)
+        Verb(listOf("crear", "evento"), AgendaKind.Event),
+        Verb(listOf("nuevo", "evento"), AgendaKind.Event),
+        Verb(listOf("create", "event"), AgendaKind.Event),
+        Verb(listOf("new", "event"), AgendaKind.Event),
+        Verb(listOf("add", "event"), AgendaKind.Event),
+        Verb(listOf("evento"), AgendaKind.Event),
+        Verb(listOf("event"), AgendaKind.Event),
+        Verb(listOf("cita"), AgendaKind.Event, namesEvent = true),
+        Verb(listOf("appointment"), AgendaKind.Event, namesEvent = true),
+        Verb(listOf("meeting"), AgendaKind.Event, namesEvent = true),
+        Verb(listOf("remind", "me"), AgendaKind.Reminder),
+        Verb(listOf("reminder"), AgendaKind.Reminder),
+        Verb(listOf("recuerdame"), AgendaKind.Reminder),
+        Verb(listOf("recordar"), AgendaKind.Reminder),
+        Verb(listOf("recordatorio"), AgendaKind.Reminder),
+        Verb(listOf("alarma"), AgendaKind.Alarm),
+        Verb(listOf("alarm"), AgendaKind.Alarm),
+        Verb(listOf("despertador"), AgendaKind.Alarm)
     )
 
 // Respuestas en línea que van antes en la cadena de la barra. Con una fecha detrás («días hasta 25
@@ -100,51 +104,60 @@ fun parseAgenda(input: String, now: ZonedDateTime): AgendaCommand? {
                 .filterNot { time != null && it in time.start until time.end }
                 .map { original[it] }
         )
-    return when (verb?.kind) {
-        null -> {
-            if (day == null || time == null || title == null) return null
-            AgendaCommand.Event(day.date, time.time.localTime, title, time.time.strong)
+    val kind = verb?.kind
+    if (kind == null) {
+        if (day == null || time == null || title == null) return null
+        return AgendaCommand.Event(day.date, time.time.localTime, title, time.time.strong)
+    }
+    // Sin etiqueta ni día («alarma 7:30») es de parseClockCommand, y la barra no debe dar dos filas
+    // para lo mismo. Con día («alarma mañana 7:30») parseClockCommand no la lee, así que la agenda la
+    // da con la etiqueta vacía.
+    if (kind == AgendaKind.Alarm && title == null && day == null) return null
+    return agendaFor(kind, day?.date, time?.time, title, now)
+}
+
+/**
+ * Convierte una orden ya leída (qué pide, día, hora y título) en lo que el teléfono puede hacer, con
+ * las reglas del reloj: un recordatorio para un día que no es la próxima vez que llega esa hora pasa a
+ * evento, y una alarma para ese día no da nada. Devuelve `null` si falta lo imprescindible (título en
+ * un evento o recordatorio, hora en una alarma).
+ */
+internal fun agendaFor(
+    kind: AgendaKind,
+    day: LocalDate?,
+    time: TimeOfDay?,
+    title: String?,
+    now: ZonedDateTime
+): AgendaCommand? = when (kind) {
+    AgendaKind.Event -> {
+        val name = title ?: return null
+        when {
+            time != null -> AgendaCommand.Event(day ?: nextOccurrence(time, now), time.localTime, name, true)
+            day != null -> AgendaCommand.Event(day, null, name, true)
+            else -> null
         }
+    }
 
-        VerbKind.Event -> {
-            val name = title ?: return null
-            when {
-                time != null -> AgendaCommand.Event(
-                    day?.date ?: nextOccurrence(time.time, now),
-                    time.time.localTime,
-                    name,
-                    true
-                )
+    AgendaKind.Alarm -> {
+        // Quien pide una alarma quiere el reloj, nunca un evento: si el día no es la próxima vez
+        // que llega esa hora, el reloj no puede cumplirlo y no se ofrece nada.
+        val clock = time ?: return null
+        if (day != null && day != nextOccurrence(clock, now)) return null
+        AgendaCommand.Alarm(clock.hour, clock.minute, title.orEmpty(), day)
+    }
 
-                day != null -> AgendaCommand.Event(day.date, null, name, true)
+    AgendaKind.Reminder -> {
+        val label = title ?: return null
+        when {
+            // Un recordatorio con día y sin hora solo puede ser un evento de todo el día.
+            time == null -> day?.let { AgendaCommand.Event(it, null, label, true) }
 
-                else -> null
-            }
-        }
+            day == null || day == nextOccurrence(
+                time,
+                now
+            ) -> AgendaCommand.Alarm(time.hour, time.minute, label, day)
 
-        VerbKind.Alarm -> {
-            // Quien escribe «alarma» quiere el reloj, nunca un evento: si el día no es la próxima vez
-            // que llega esa hora, el reloj no puede cumplirlo y la barra no ofrece nada.
-            val clock = time ?: return null
-            if (day != null && day.date != nextOccurrence(clock.time, now)) return null
-            // Sin etiqueta ni día («alarma 7:30») es de parseClockCommand. Con día («alarma mañana
-            // 7:30») parseClockCommand no la lee, así que la agenda la da con la etiqueta vacía.
-            if (title == null && day == null) return null
-            AgendaCommand.Alarm(clock.time.hour, clock.time.minute, title.orEmpty(), day?.date)
-        }
-
-        VerbKind.Reminder -> {
-            val label = title ?: return null
-            if (time == null) {
-                // Un recordatorio con día y sin hora solo puede ser un evento de todo el día.
-                return day?.let { AgendaCommand.Event(it.date, null, label, true) }
-            }
-            val next = nextOccurrence(time.time, now)
-            if (day == null || day.date == next) {
-                AgendaCommand.Alarm(time.time.hour, time.time.minute, label, day?.date)
-            } else {
-                AgendaCommand.Event(day.date, time.time.localTime, label, true)
-            }
+            else -> AgendaCommand.Event(day, time.localTime, label, true)
         }
     }
 }

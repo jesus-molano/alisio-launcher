@@ -54,6 +54,21 @@ class SettingsDestinationTest {
     }
 
     @Test
+    fun `Tu día pide el calendario`() {
+        val granted = setOf(Access.HOME_ROLE)
+        assertEquals(setOf(Access.CALENDAR), blockingAccess(granted, nothingOn.copy(dayBrief = true)))
+        assertEquals(emptySet<Access>(), blockingAccess(granted + Access.CALENDAR, nothingOn.copy(dayBrief = true)))
+    }
+
+    @Test
+    fun `la ruta del coche pide el calendario y el Bluetooth`() {
+        val granted = setOf(Access.HOME_ROLE)
+        val route = nothingOn.copy(nowRoute = true)
+        assertEquals(setOf(Access.CALENDAR, Access.BLUETOOTH), blockingAccess(granted, route))
+        assertEquals(emptySet<Access>(), blockingAccess(granted + Access.CALENDAR + Access.BLUETOOTH, route))
+    }
+
+    @Test
     fun `un acceso concedido no falta aunque se use`() {
         val everythingOn =
             AccessUse(

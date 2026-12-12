@@ -411,7 +411,7 @@ private fun glanceStatus(
 
 /** Un permiso que se concede con un diálogo sobre Alisio: sin la marca de salir a otra pantalla. */
 @Composable
-private fun PermissionRow(@StringRes title: Int, onGrant: () -> Unit) {
+internal fun PermissionRow(@StringRes title: Int, onGrant: () -> Unit) {
     ItemRow(
         title = AnnotatedString(stringResource(title)),
         leadingIcon = R.drawable.ic_info,
