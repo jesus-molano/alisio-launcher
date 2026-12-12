@@ -1,6 +1,7 @@
 package dev.jesusmolano.alisio.core.ai
 
 import dev.jesusmolano.alisio.core.text.normalize
+import java.util.Locale
 
 /** Las tareas de «Arreglar lo copiado»: devuelven el texto del dueño cambiado, no una respuesta. */
 val REWRITE_TASKS: Set<GeminiTask> =
@@ -27,9 +28,23 @@ fun translateTarget(system: String, chosen: String): String {
 fun rewriteFits(task: GeminiTask, text: String): Boolean = text.trim().length <= specOf(task).maxInputChars
 
 /**
- * El texto que se manda a Nano para arreglar [input]. En inglés, que Nano sigue mejor, y con los
- * códigos de idioma: [language] es el del sistema y [target] el de [translateTarget]. Todas piden
- * conservar nombres, cifras, enlaces y correos, que luego comprueba [cleanRewrite].
+ * Los idiomas a los que Traducir prueba a llevar el texto, en orden: el del sistema [language] y
+ * después [target] ([translateTarget]). Nano no acierta a elegir el sentido él solo (con «si está en
+ * 'en', a 'es'; si no, a 'en'» devolvía el texto sin traducir), pero sí traduce bien a un idioma
+ * dado; si la primera salida queda igual, el texto ya estaba en ese idioma y toca el segundo.
+ */
+fun translateSteps(language: String, target: String): List<String> =
+    listOf(language.lowercase(), target.lowercase()).filter { it.isNotBlank() }.distinct()
+
+// El nombre en inglés del idioma [code] («es» → «Spanish»), que Nano entiende mejor que el código.
+private fun languageName(code: String): String =
+    Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH).ifBlank { code }
+
+/**
+ * El texto que se manda a Nano para arreglar [input]. En inglés, que Nano sigue mejor. Traducir
+ * lleva el texto al idioma [target], uno de [translateSteps]; [language] es el del sistema y solo
+ * cuenta si [target] viene vacío. Todas piden conservar nombres, cifras, enlaces y correos, que
+ * luego comprueba [cleanRewrite].
  */
 fun rewritePrompt(task: GeminiTask, input: String, language: String, target: String): String {
     val text = input.trim().take(specOf(task).maxInputChars)
@@ -42,9 +57,7 @@ fun rewritePrompt(task: GeminiTask, input: String, language: String, target: Str
                     "and tone. $keep"
 
             GeminiTask.TRANSLATE ->
-                "Translate the text below. If it is mainly in the language with code '$language', translate " +
-                    "it into the language with code '$target'; otherwise translate it into the language with " +
-                    "code '$language'. $keep"
+                "Translate the text below into ${languageName(target.ifBlank { language })}. $keep"
 
             GeminiTask.REWRITE_FORMAL ->
                 "Rewrite the text below in a polite, formal register, in the same language. $keep"

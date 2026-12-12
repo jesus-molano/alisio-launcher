@@ -110,13 +110,20 @@ class RewriteTest {
     }
 
     @Test
-    fun `el texto de cada tarea lleva los idiomas y lo copiado al final`() {
+    fun `el texto de cada tarea lleva su idioma y lo copiado al final`() {
         val translate = rewritePrompt(GeminiTask.TRANSLATE, "  hola  ", "es", "fr")
-        assertTrue(translate.contains("'es'"))
-        assertTrue(translate.contains("'fr'"))
+        assertTrue(translate.startsWith("Translate the text below into French."))
         assertTrue(translate.endsWith("Text:\nhola"))
+        assertTrue(rewritePrompt(GeminiTask.TRANSLATE, "hola", "es", "").contains("into Spanish."))
         assertTrue(rewritePrompt(GeminiTask.FIX, "hola", "es", "en").startsWith("Correct"))
         assertTrue(rewritePrompt(GeminiTask.REWRITE_SHORT, "hola", "es", "en").contains("half"))
+    }
+
+    @Test
+    fun `traducir prueba primero el idioma del sistema y despues el otro`() {
+        assertEquals(listOf("en", "es"), translateSteps("en", "es"))
+        assertEquals(listOf("es", "en"), translateSteps("ES", "en"))
+        assertEquals(listOf("es"), translateSteps("es", "es"))
     }
 
     @Test

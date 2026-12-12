@@ -20,8 +20,10 @@ import dev.jesusmolano.alisio.core.ai.NanoReason
 import dev.jesusmolano.alisio.core.ai.NanoResult
 import dev.jesusmolano.alisio.core.ai.Output
 import dev.jesusmolano.alisio.core.ai.REWRITE_TASKS
+import dev.jesusmolano.alisio.core.ai.RewriteResult
 import dev.jesusmolano.alisio.core.ai.TaskSpec
 import dev.jesusmolano.alisio.core.ai.WebContext
+import dev.jesusmolano.alisio.core.ai.cleanRewrite
 import dev.jesusmolano.alisio.core.ai.geminiPrompt
 import dev.jesusmolano.alisio.core.ai.imagePrompt
 import dev.jesusmolano.alisio.core.ai.nanoBackoff
@@ -33,6 +35,7 @@ import dev.jesusmolano.alisio.core.ai.parseNewsRss
 import dev.jesusmolano.alisio.core.ai.parseWikiExtract
 import dev.jesusmolano.alisio.core.ai.rewritePrompt
 import dev.jesusmolano.alisio.core.ai.specOf
+import dev.jesusmolano.alisio.core.ai.translateSteps
 import dev.jesusmolano.alisio.core.ai.wikiUrl
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.data.net.httpGetText
@@ -299,14 +302,23 @@ class GeminiNano(private val clock: Clock, private val scope: CoroutineScope) {
         job =
             scope.launch {
                 val context = if (useWiki) web(request.input, locale).takeUnless { it.isEmpty } else null
-                val prompt =
-                    if (request.task in REWRITE_TASKS) {
-                        rewritePrompt(request.task, request.input, language, request.target)
-                    } else {
-                        geminiPrompt(request.task, request.input, language, context)
+                val result =
+                    when (request.task) {
+                        GeminiTask.TRANSLATE -> translate(request, language)
+
+                        in REWRITE_TASKS ->
+                            generate(
+                                rewritePrompt(request.task, request.input, language, request.target),
+                                specOf(request.task)
+                            )
+
+                        else -> generate(
+                            geminiPrompt(request.task, request.input, language, context),
+                            specOf(request.task)
+                        )
                     }
                 current.value =
-                    when (val result = generate(prompt, specOf(request.task))) {
+                    when (result) {
                         is NanoResult.Ok -> {
                             val answer = GeminiAnswer(result.text, context?.let(::sourcesOf).orEmpty())
                             remember(cacheKey, answer, clock.now())
@@ -319,6 +331,23 @@ class GeminiNano(private val clock: Clock, private val scope: CoroutineScope) {
                         NanoResult.Yielded -> GeminiReply.Failed(request, NanoFailure.BUSY)
                     }
             }
+    }
+
+    // Traducir prueba los idiomas de translateSteps en orden: si Nano deja el texto igual, ya estaba en
+    // ese idioma y se pasa al siguiente. Si todos lo dejan igual, la última salida dice «nada que cambiar».
+    private suspend fun translate(request: GeminiRequest, language: String): NanoResult {
+        val steps = translateSteps(language, request.target)
+        var last: NanoResult = NanoResult.Failed(NanoFailure.BUSY)
+        for (target in steps) {
+            last =
+                generate(
+                    rewritePrompt(GeminiTask.TRANSLATE, request.input, language, target),
+                    specOf(GeminiTask.TRANSLATE)
+                )
+            if (last !is NanoResult.Ok) return last
+            if (cleanRewrite(GeminiTask.TRANSLATE, request.input, last.text) !is RewriteResult.Unchanged) return last
+        }
+        return last
     }
 
     /**
