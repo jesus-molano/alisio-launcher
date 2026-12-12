@@ -181,7 +181,7 @@ private const val LOOK_SUMMARY_ITEMS = 3
 internal fun SettingsDestination.icon(): Int = when (this) {
     SettingsDestination.COVER -> R.drawable.ic_settings
     SettingsDestination.LOOK -> R.drawable.ic_palette
-    SettingsDestination.ICONS -> R.drawable.ic_apps
+    SettingsDestination.ICONS -> R.drawable.ic_interests
     SettingsDestination.HOME -> R.drawable.ic_home
     SettingsDestination.DOCK -> R.drawable.ic_dock
     SettingsDestination.GESTURES -> R.drawable.ic_gesture
@@ -189,8 +189,8 @@ internal fun SettingsDestination.icon(): Int = when (this) {
     SettingsDestination.SEARCH -> R.drawable.ic_search
     SettingsDestination.ZONES -> R.drawable.ic_zones
     SettingsDestination.PAUSE -> R.drawable.ic_hourglass
-    SettingsDestination.PERMISSIONS -> R.drawable.ic_lock
-    SettingsDestination.SCENES -> R.drawable.ic_tune
+    SettingsDestination.PERMISSIONS -> R.drawable.ic_shield
+    SettingsDestination.SCENES -> R.drawable.ic_scene
 }
 
 /** Lo elegido en una sección, en una línea: se sabe cómo está sin entrar. */

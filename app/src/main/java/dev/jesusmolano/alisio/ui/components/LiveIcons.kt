@@ -92,7 +92,7 @@ fun CalendarLiveIcon(day: Int, weekday: String, size: Dp, look: LiveLook, modifi
             )
             Text(
                 text = day.toString(),
-                style = dayStyle.copy(fontSize = daySize, lineHeight = daySize, fontFeatureSettings = "tnum"),
+                style = dayStyle.copy(fontSize = daySize, lineHeight = daySize),
                 color = inkColor(look),
                 maxLines = 1
             )

@@ -108,7 +108,7 @@ fun DockIcon(
             if (swipeMark) SwipeMark()
         }
         if (showLabel) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(AlisioTokens.IconLabelGap))
             IconLabel(label, onWallpaper = onWallpaper)
         }
     }

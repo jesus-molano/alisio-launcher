@@ -1,5 +1,8 @@
 package dev.jesusmolano.alisio.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -12,8 +15,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
@@ -60,6 +63,13 @@ data class HomePlate(val fill: Color, val secondary: Color)
 val LocalCalm = staticCompositionLocalOf { false }
 
 /**
+ * El acento de cada actividad ([AlisioTheme]). Uno por composición, no un estado global: cada
+ * actividad (`MainActivity`, `PinShortcutActivity`) tiene el suyo y no se pisan. No es estático
+ * porque cambia en cada fotograma del fundido y así solo se recomponen quienes lo leen.
+ */
+val LocalAccent = compositionLocalOf { AlisioTokens.Accents.first() }
+
+/**
  * Tokens de docs/DISENO.md §2 que Material 3 no tiene con ese nombre. Ninguna pantalla define
  * colores, alfas, márgenes, radios ni tamaños de letra propios: se cambian aquí.
  */
@@ -75,9 +85,15 @@ object AlisioTokens {
 
     /**
      * Único relleno dentro de fondo opaco, hoja o placa: campo, chip sin elegir, botón tonal, avatar
-     * sin foto, fondo de tesela, asa de hoja y pista del interruptor apagado.
+     * sin foto, fondo de tesela y pista del interruptor apagado.
      */
     val Fill = Text.copy(alpha = 0.06f)
+
+    /**
+     * Asa de una hoja. No es [Fill]: sobre [Surface] ese relleno queda a 1,15:1 y el asa, que dice
+     * que la hoja se arrastra, casi no se veía; así queda en torno a 2:1, sin pasar a borde.
+     */
+    val Handle = TextSecondary.copy(alpha = 0.4f)
 
     /** Todo lo que flota sobre el fondo de pantalla: píldora, Ahora, reproductor, islas, pila y hueco vacío. */
     val Plate = Surface.copy(alpha = 0.86f)
@@ -109,24 +125,25 @@ object AlisioTokens {
     /** Contenido de una opción a la que le falta un requisito y de un destino de arrastre imposible. */
     const val DISABLED_ALPHA = 0.38f
 
+    /** Escala de un icono de app pulsado sobre el fondo (`Modifier.pressScale`): responde sin caja alrededor. */
+    const val PRESSED_SCALE = 0.94f
+
     /** Acentos; el primero es el de por defecto. */
     val Accents = listOf(Color(0xFF6FD6C6), Color(0xFF8FB4FF), Color(0xFFF2B872), Color(0xFFC9A7FF))
 
     /**
-     * Acento elegido en los ajustes. Es estado observable: lo fija [AlisioTheme] y todo lo que lo
-     * lee al componerse o al dibujarse se repinta cuando cambia. Solo marca lo que hará Enter, lo
-     * elegido, la acción principal y una señal viva (§2.5); nunca decora.
+     * Acento de la actividad, ya fundido: lo da [AlisioTheme] por [LocalAccent], así que solo se lee
+     * al componer. Solo marca lo que hará Enter, lo elegido, la acción principal y una señal viva
+     * (§2.5); nunca decora.
      */
-    val Accent: Color get() = accentState.value
-
-    private val accentState = mutableStateOf(Accents.first())
-
-    internal fun useAccent(color: Color) {
-        accentState.value = color
-    }
+    val Accent: Color
+        @Composable @ReadOnlyComposable
+        get() = LocalAccent.current
 
     /** Relleno del destino de Enter y del chip elegido. */
-    val AccentSoft: Color get() = Accent.copy(alpha = 0.14f)
+    val AccentSoft: Color
+        @Composable @ReadOnlyComposable
+        get() = Accent.copy(alpha = 0.14f)
 
     /**
      * Verde de WhatsApp en el canal principal: sus canales se reconocen por el color aunque el
@@ -155,6 +172,18 @@ object AlisioTokens {
     /** Aire después de una etiqueta de sección. */
     val LabelGap = 8.dp
 
+    /** Aire mínimo: bajo una sub-etiqueta, alrededor de una tarjeta de una lista, entre un texto y su pie. */
+    val TightGap = 4.dp
+
+    /** Del dibujo a su nombre, debajo: teselas de app, Zonas y Trazo (§6.1). */
+    val IconLabelGap = 6.dp
+
+    /**
+     * Del icono al texto en la misma línea de un control (botón, chip, cabecera de tarjeta) y entre
+     * chips. Mide lo mismo que [LabelGap], pero es otro papel: ese es vertical y va con las secciones.
+     */
+    val InlineGap = 8.dp
+
     /**
      * Aire antes de cada grupo de una página de ajustes: más que [GroupGap], porque allí los grupos son
      * cortos y muchos, y sin tarjetas ni divisores (§4.1) solo el aire los separa.
@@ -175,6 +204,36 @@ object AlisioTokens {
     val MinTouch = 48.dp
 
     /**
+     * Relleno pequeño de un control (`ui/components`): arriba y abajo en botones y acciones escritas,
+     * a los lados de una tesela de elección y entre su dibujo y su nombre. El alto lo fija el mínimo
+     * de toque, no este relleno.
+     */
+    val ControlPadding = 8.dp
+
+    /** Relleno lateral de una píldora: el botón secundario y el chip (a su principio, sin icono). */
+    val PillPadding = 16.dp
+
+    // Placas del Inicio (§6.1): Ahora, Tu día, la respuesta rápida y lo copiado.
+
+    /** Alto mínimo de la fila de una placa: el de una fila con secundario (§2.2). */
+    val PlateMinHeight = 68.dp
+
+    /** Relleno de la fila de una placa. Al final solo [TightGap]: su botón ya trae 48 dp de toque. */
+    val PlatePadding = PaddingValues(start = Outset, top = Outset, end = TightGap, bottom = Outset)
+
+    /** Dibujo del botón de cerrar de una placa. */
+    val PlateIconSize = 20.dp
+
+    /** Margen de la fila de chips dentro de una placa, a los lados y debajo. */
+    val ChipRowInset = 8.dp
+
+    /** Aire entre la barra de estado y la hora del Inicio. */
+    val ClockTop = 40.dp
+
+    /** Ancho máximo del título de un evento bajo la hora: se corta y deja sitio a la hora del evento. */
+    val GlanceEventTitleMax = 140.dp
+
+    /**
      * Alto de cada renglón bajo la hora (fecha, piezas y notas). Excepción a [MinTouch] elegida por el
      * dueño para que vayan juntos (docs/PLAN.md §11): Compose solo amplía el toque hacia donde no hay
      * otro renglón, así que los de en medio se tocan en unos 32 dp y solo el último gana algo abajo.
@@ -184,8 +243,17 @@ object AlisioTokens {
     /** Lado del icono de una app en el dock, en Zonas y en las teselas. */
     val DockIconSize = 52.dp
 
-    /** Dibujo de cada pieza de la línea bajo la hora: a la altura de las mayúsculas de la fecha. */
+    /**
+     * Dibujo de los renglones bajo la hora con la letra de las notas (`bodyLarge`): las notas, su
+     * evento o alarma y las muestras de los ajustes que se pintan con esa letra.
+     */
     val GlanceIconSize = 18.dp
+
+    /**
+     * Dibujo de cada pieza de la línea bajo la fecha. Menor que [GlanceIconSize] porque la línea va en
+     * `labelLarge`, más pequeña que las notas para que se lea como datos (GlanceLine).
+     */
+    val GlancePieceIconSize = 16.dp
 
     /** Lo que mide la hora del Inicio en cada tamaño, como fracción de [Clock]. */
     fun clockScale(size: ClockSize): Float = when (size) {
@@ -243,7 +311,9 @@ object AlisioTokens {
                 fontWeight = FontWeight.Light,
                 fontSize = 40.sp,
                 lineHeight = 44.sp,
-                letterSpacing = (-0.02).em
+                letterSpacing = (-0.02).em,
+                // Como en [Clock]: el resultado de un cálculo no cambia de ancho al escribir.
+                fontFeatureSettings = "tnum"
             )
 
     /** Etiqueta de sección: mayúscula solo inicial, sin interletrado. */
@@ -332,6 +402,16 @@ private fun colorScheme(accent: Color): androidx.compose.material3.ColorScheme {
     )
 }
 
+// 12 / 16 sp sin interletrado: Material trae 0,4 sp en bodySmall y 0,5 sp en labelMedium, y la guía
+// prohíbe etiquetas con interletrado (§5).
+private fun captionStyle(fonts: AlisioFonts) = TextStyle(
+    fontFamily = fonts.text,
+    fontWeight = FontWeight.Normal,
+    fontSize = 12.sp,
+    lineHeight = 16.sp,
+    letterSpacing = 0.sp
+)
+
 private fun typography(fonts: AlisioFonts) = Typography().run {
     copy(
         displayMedium = displayMedium.copy(fontFamily = fonts.display, fontWeight = FontWeight.Light),
@@ -362,13 +442,15 @@ private fun typography(fonts: AlisioFonts) = Typography().run {
                 lineHeight = 22.sp,
                 letterSpacing = 0.sp
             ),
-        titleSmall = titleSmall.copy(fontFamily = fonts.text),
+        // Sin usos hoy; sin interletrado por si alguna pieza de Material la toma.
+        titleSmall = titleSmall.copy(fontFamily = fonts.text, letterSpacing = 0.sp),
         // Texto y campo.
         bodyLarge = bodyLarge.copy(fontFamily = fonts.text, fontSize = 15.sp, lineHeight = 22.sp, letterSpacing = 0.sp),
         // Secundario.
         bodyMedium =
             bodyMedium.copy(fontFamily = fonts.text, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp),
-        bodySmall = bodySmall.copy(fontFamily = fonts.text),
+        // Pie pequeño: avisos de Gemini y horas bajo una franja.
+        bodySmall = captionStyle(fonts),
         // Acción, botón y chip.
         labelLarge =
             labelLarge.copy(
@@ -378,8 +460,9 @@ private fun typography(fonts: AlisioFonts) = Typography().run {
                 lineHeight = 20.sp,
                 letterSpacing = 0.sp
             ),
-        labelMedium = labelMedium.copy(fontFamily = fonts.text, fontWeight = FontWeight.Medium),
-        labelSmall = labelSmall.copy(fontFamily = fonts.text, fontWeight = FontWeight.Medium)
+        // El pie pequeño en Medium: la etiqueta «Ejemplo» y los títulos cortos de Gemini.
+        labelMedium = captionStyle(fonts).copy(fontWeight = FontWeight.Medium),
+        labelSmall = labelSmall.copy(fontFamily = fonts.text, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
     )
 }
 
@@ -432,7 +515,10 @@ fun dayAccentColor(day: Color, night: Color, now: ZonedDateTime, latitude: Doubl
 }
 
 /**
- * @param accent el acento de toda la app ([accentColor]).
+ * @param accent el acento de toda la app ([accentColor]). Al cambiar se funde con [AlisioMotion.screen];
+ *   con «Quitar animaciones» del sistema el paso es inmediato.
+ * @param instantAccent el acento sigue al dedo sin fundido: un deslizador de color daría un color
+ *   que siempre llega tarde.
  * @param font familias de toda la interfaz.
  * @param iconShape forma de los iconos de app y de lo que los acompaña ([LocalIconShape]).
  */
@@ -440,22 +526,32 @@ fun dayAccentColor(day: Color, night: Color, now: ZonedDateTime, latitude: Doubl
 @Composable
 fun AlisioTheme(
     accent: Color = AlisioTokens.Accents.first(),
+    instantAccent: Boolean = false,
     font: FontChoice = FontChoice.PAIR,
     iconShape: IconShape = IconShape.ROUNDED,
     content: @Composable () -> Unit
 ) {
-    val color = accent
-    SideEffect { AlisioTokens.useAccent(color) }
+    val shown by animateColorAsState(
+        targetValue = accent,
+        animationSpec = if (instantAccent) snap() else AlisioMotion.screen(),
+        label = "accent"
+    )
     val fonts = remember(font) { fontsFor(font) }
+    // Se lee una vez por actividad: cada lectura de animationsOn registra su propio observador.
+    val animationsOn = AlisioMotion.animationsOn()
     MaterialTheme(
-        colorScheme = remember(color) { colorScheme(color) },
+        // Con el destino, no con el color fundido: el esquema de Material es estático y cambiarlo en
+        // cada fotograma recompondría toda la app. Las piezas de Alisio leen [LocalAccent].
+        colorScheme = remember(accent) { colorScheme(accent) },
         typography = remember(fonts) { typography(fonts) },
         shapes = AlisioShapes
     ) {
         CompositionLocalProvider(
+            LocalAccent provides shown,
             LocalAlisioFonts provides fonts,
             LocalRippleConfiguration provides Pressed,
             LocalIconShape provides IconOutlineShape.of(iconShape),
+            LocalAnimationsOn provides animationsOn,
             content = content
         )
     }

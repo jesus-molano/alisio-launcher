@@ -68,15 +68,10 @@ private const val TAG = "Glance"
 // Las piezas caben en dos renglones como mucho: un tercero ya compite con la hora.
 private const val GLANCE_MAX_LINES = 2
 
-// Un título largo de evento no se come la línea: se corta y deja sitio a la hora del evento.
-private val EventTitleMaxWidth = 140.dp
-
 // Lo que separa una pieza de la siguiente, repartido a sus dos lados: así el toque de cada una
 // llega hasta la mitad del hueco y la primera cae donde empieza la fecha.
 internal val PieceStart = 6.dp
 internal val PieceEnd = 10.dp
-private val PieceIconGap = 4.dp
-private val PieceIconSize = 16.dp
 
 // Valores de muestra para la miniatura de los ajustes: enseñan la pieza aunque hoy no diga nada.
 private const val SAMPLE_ALARM_HOURS = 8
@@ -349,15 +344,21 @@ internal fun GlanceLine(pieces: List<GlancePiece>, modifier: Modifier = Modifier
                     painter = painterResource(piece.icon),
                     contentDescription = null,
                     tint = AlisioTokens.Text,
-                    modifier = Modifier.size(PieceIconSize)
+                    modifier = Modifier.size(AlisioTokens.GlancePieceIconSize)
                 )
-                Spacer(Modifier.width(PieceIconGap))
+                Spacer(Modifier.width(AlisioTokens.TightGap))
                 Text(
                     text = piece.text,
                     style = style,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = if (piece.detail != null) Modifier.widthIn(max = EventTitleMaxWidth) else Modifier
+                    modifier = if (piece.detail !=
+                        null
+                    ) {
+                        Modifier.widthIn(max = AlisioTokens.GlanceEventTitleMax)
+                    } else {
+                        Modifier
+                    }
                 )
                 // La hora del evento va aparte para que nunca se corte: lo que se acorta es el título.
                 piece.detail?.let { Text(text = it, style = style, maxLines = 1) }

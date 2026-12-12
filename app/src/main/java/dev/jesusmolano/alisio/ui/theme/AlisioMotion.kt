@@ -23,9 +23,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+
+/**
+ * [AlisioMotion.animationsOn] leído una vez por [AlisioTheme], para las piezas que se repiten muchas
+ * veces (un icono por app): cada lectura directa registraría su propio observador. Cambia muy poco,
+ * por eso es estático.
+ */
+val LocalAnimationsOn = staticCompositionLocalOf { true }
 
 /**
  * Movimiento de docs/DISENO.md §2.7. Solo se animan la alfa y un desplazamiento corto: lo que entra

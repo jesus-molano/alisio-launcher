@@ -5,7 +5,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.day.DayBriefParts
 import dev.jesusmolano.alisio.core.day.DayEvent
@@ -60,7 +59,7 @@ internal fun DayBriefCard(
             stringResource(R.string.day_brief_dismiss),
             LocalHomePlate.current.secondary,
             onDismiss,
-            iconSize = 20.dp,
+            iconSize = AlisioTokens.PlateIconSize,
             enabled = enabled
         )
     }

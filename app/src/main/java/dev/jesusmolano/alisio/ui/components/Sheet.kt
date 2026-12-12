@@ -30,6 +30,11 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlinx.coroutines.launch
 
+private val HandleTop = 12.dp
+private val HandleBottom = 16.dp
+private val HandleWidth = 32.dp
+private val HandleHeight = 4.dp
+
 /**
  * La hoja inferior de la app (docs/DISENO.md §4.6): una sola superficie, un asa discreta y el
  * contenido en filas. Nunca se abre una hoja sobre otra: un segundo paso cambia el contenido de la
@@ -65,9 +70,9 @@ fun AlisioSheet(
         dragHandle = {
             Box(
                 Modifier
-                    .padding(top = 12.dp, bottom = 16.dp)
-                    .size(width = 32.dp, height = 4.dp)
-                    .background(AlisioTokens.Fill, CircleShape)
+                    .padding(top = HandleTop, bottom = HandleBottom)
+                    .size(width = HandleWidth, height = HandleHeight)
+                    .background(AlisioTokens.Handle, CircleShape)
             )
         }
     ) {

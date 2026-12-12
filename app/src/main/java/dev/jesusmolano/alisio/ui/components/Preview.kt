@@ -33,11 +33,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 private val TileRing = 2.dp
@@ -46,8 +48,10 @@ private val TilePreviewHeight = 72.dp
 /**
  * La marca de «elegido» de una tesela: un anillo de acento que no cambia su relleno. Vale también
  * para lo que está bajo el dedo (la celda de Trazo, la isla donde se va a soltar una app). Es el
- * único trazo de contorno de la app, junto con el aro del punto de no leído.
+ * único trazo de contorno de la app, junto con el aro del punto de no leído. Es `@Composable` porque
+ * el acento sale de la composición (`LocalAccent`).
  */
+@Composable
 fun Modifier.selectedTile(selected: Boolean, shape: Shape = AlisioTokens.CardShape): Modifier =
     if (selected) border(TileRing, AlisioTokens.Accent, shape) else this
 
@@ -59,6 +63,7 @@ fun Modifier.selectedTile(selected: Boolean, shape: Shape = AlisioTokens.CardSha
  * @param top el tramo es el primero: lleva el borde superior y sus esquinas.
  * @param bottom el tramo es el último: lleva el borde inferior y sus esquinas.
  */
+@Composable
 fun Modifier.selectedTileSegment(
     selected: Boolean,
     top: Boolean,
@@ -67,6 +72,7 @@ fun Modifier.selectedTileSegment(
 ): Modifier = if (!selected) {
     this
 } else {
+    val accent = AlisioTokens.Accent
     drawWithContent {
         drawContent()
         val ring = TileRing.toPx()
@@ -78,7 +84,7 @@ fun Modifier.selectedTileSegment(
         val end = if (bottom) size.height else size.height + overflow
         clipRect {
             drawRoundRect(
-                color = AlisioTokens.Accent,
+                color = accent,
                 topLeft = Offset(ring / 2, start + ring / 2),
                 size = Size(size.width - ring, end - start - ring),
                 cornerRadius = CornerRadius(radius - ring / 2),
@@ -111,14 +117,18 @@ fun PreviewChoice(
     preview: @Composable BoxScope.() -> Unit
 ) {
     val shape = AlisioTokens.CardShape
+    val view = LocalView.current
     Column(
         modifier
             .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
             .clip(shape)
             .then(backdrop ?: Modifier.background(AlisioTokens.Fill, shape))
             .selectedTile(selected && enabled, shape)
-            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton) {
+                if (!selected) AlisioHaptics.select(view)
+                onClick()
+            }
+            .padding(horizontal = AlisioTokens.ControlPadding, vertical = AlisioTokens.Outset),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
@@ -126,7 +136,7 @@ fun PreviewChoice(
             contentAlignment = Alignment.Center,
             content = preview
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(AlisioTokens.ControlPadding))
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,

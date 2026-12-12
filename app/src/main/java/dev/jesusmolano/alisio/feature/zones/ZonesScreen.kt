@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -99,6 +100,7 @@ import dev.jesusmolano.alisio.ui.components.IconLabel
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.onPinch
+import dev.jesusmolano.alisio.ui.components.pressScale
 import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.components.selectedTileSegment
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
@@ -563,11 +565,12 @@ private fun Header(onSettings: () -> Unit, onNew: () -> Unit, onSort: (() -> Uni
  *
  * @param ring dibuja esa marca; los tramos de Resto dibujan cada uno su parte del anillo.
  */
+@Composable
 private fun Modifier.islandSurface(
     zone: ZoneId,
     drag: DragState?,
     shape: Shape,
-    ring: Modifier.(hovered: Boolean) -> Modifier
+    ring: @Composable Modifier.(hovered: Boolean) -> Modifier
 ): Modifier {
     val hovered = drag != null && drag.over == zone && drag.accepts(zone)
     // Las islas a las que la app no puede ir se apagan mientras dura el arrastre; la suya no.
@@ -779,6 +782,7 @@ private fun AppCell(
     DisposableEffect(key) { onDispose { if (geometry.cells[key]?.owner === owner) geometry.cells.remove(key) } }
     val moveLabel = stringResource(R.string.appmenu_move)
     val optionsLabel = stringResource(R.string.search_app_options, app.label)
+    val interactions = remember { MutableInteractionSource() }
     Column(
         modifier =
             modifier
@@ -791,8 +795,8 @@ private fun AppCell(
                         geometry.cells[key] = Geometry.Cell(app, zone, owner, coords)
                     }
                 }
-                .clip(AlisioTokens.RowShape)
-                .clickable(onClick = onClick)
+                // Sin caja de pulsado: responde el icono, que encoge como en el dock.
+                .clickable(interactions, indication = null, onClick = onClick)
                 .semantics {
                     // Con los nombres a la vista, el del icono ya lo lee su texto.
                     if (!showLabel) contentDescription = app.label
@@ -815,9 +819,9 @@ private fun AppCell(
                 .padding(top = 4.dp, bottom = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        AppIcon(app.icon, CellIconSize)
+        AppIcon(app.icon, CellIconSize, Modifier.pressScale(interactions))
         if (showLabel) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(AlisioTokens.IconLabelGap))
             IconLabel(app.label)
         }
     }

@@ -20,10 +20,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import dev.jesusmolano.alisio.core.theme.sliderStep
+import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 private val TrackHeight = 12.dp
@@ -40,6 +43,8 @@ private val ThumbInset = 4.dp
  *   cualquier parte de la pista.
  * @param valueText lo que TalkBack dice del valor («210°», «80 %»).
  * @param onValueChangeFinished al soltar: es cuando se guarda.
+ * @param steps tramos iguales del recorrido; al pasar de uno a otro vibra `AlisioHaptics.step`. Con 0,
+ *   no vibra.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,9 +57,20 @@ fun ColorSlider(
     thumb: Color,
     valueText: String,
     modifier: Modifier = Modifier,
-    valueRange: ClosedFloatingPointRange<Float> = 0f..1f
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val view = LocalView.current
+    // Solo vibra lo que mueve el dedo: el valor que llega de fuera (una propuesta, el campo) no.
+    val onDrag: (Float) -> Unit = { next ->
+        if (sliderStep(next, valueRange.start, valueRange.endInclusive, steps) !=
+            sliderStep(value, valueRange.start, valueRange.endInclusive, steps)
+        ) {
+            AlisioHaptics.step(view)
+        }
+        onValueChange(next)
+    }
     Column(modifier.fillMaxWidth()) {
         Text(
             text = label,
@@ -64,7 +80,7 @@ fun ColorSlider(
         )
         Slider(
             value = value,
-            onValueChange = onValueChange,
+            onValueChange = onDrag,
             onValueChangeFinished = onValueChangeFinished,
             valueRange = valueRange,
             interactionSource = interaction,

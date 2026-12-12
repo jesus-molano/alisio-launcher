@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -51,6 +49,7 @@ import dev.jesusmolano.alisio.data.contacts.Person
 import dev.jesusmolano.alisio.feature.people.carriesText
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
 import dev.jesusmolano.alisio.ui.components.Chip
+import dev.jesusmolano.alisio.ui.components.GeminiMark
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.SectionLabel
@@ -110,22 +109,24 @@ internal fun GeminiOffers(
         }
         return
     }
-    Column(modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp)) {
+    Column(
+        modifier.padding(
+            start = AlisioTokens.Outset,
+            end = AlisioTokens.Outset,
+            top = AlisioTokens.InlineGap,
+            bottom = AlisioTokens.TightGap
+        )
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                painter = painterResource(R.drawable.ic_auto_awesome),
-                contentDescription = null,
-                tint = AlisioTokens.Accent,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
+            GeminiMark()
+            Spacer(Modifier.width(AlisioTokens.InlineGap))
             Text(
                 text = stringResource(R.string.search_gemini_offers),
                 style = MaterialTheme.typography.bodyMedium,
                 color = AlisioTokens.TextSecondary
             )
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap)) {
             if (onUnderstand != null) {
                 Chip(
                     stringResource(R.string.search_gemini_chip_understand),
@@ -182,16 +183,16 @@ internal fun GeminiAnswerCard(
             is GeminiReply.Done -> {
                 Text(reply.answer.text, style = MaterialTheme.typography.bodyLarge, color = AlisioTokens.Text)
                 if (reply.answer.sources.isNotEmpty()) {
-                    Spacer(Modifier.size(6.dp))
+                    Spacer(Modifier.size(AlisioTokens.TightGap))
                     Text(
                         stringResource(R.string.search_gemini_sources, reply.answer.sources.joinToString(" · ")),
                         style = MaterialTheme.typography.bodySmall,
-                        color = AlisioTokens.TextTertiary,
+                        color = AlisioTokens.TextSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap)) {
                     Chip(stringResource(R.string.search_gemini_copy), icon = R.drawable.ic_content_copy) {
                         onCopy(reply.answer)
                     }
@@ -381,7 +382,7 @@ internal fun GeminiIntentRow(
                                 onClick = onAnswer
                             )
                         } else {
-                            Spacer(Modifier.size(10.dp))
+                            Spacer(Modifier.size(AlisioTokens.TightGap))
                         }
                     }
 
@@ -451,7 +452,7 @@ internal fun GeminiAppsResult(
                     style = MaterialTheme.typography.bodyLarge,
                     color = AlisioTokens.Text
                 )
-                Spacer(Modifier.size(10.dp))
+                Spacer(Modifier.size(AlisioTokens.TightGap))
             }
 
             is AppsReply.Failed -> GeminiFailure(reply.reason, onRetry)
@@ -507,24 +508,27 @@ private fun GeminiCard(
             .fillMaxWidth()
             .then(
                 if (framed) {
+                    // Con el margen de la lista, el contenido cae en el filo, como el de las filas. Abajo
+                    // basta [InlineGap]: el final es una fila de chips, cuyo toque de 48 dp añade 4 dp, o
+                    // un texto con [TightGap] detrás; así los dos casos acaban a 12 dp, como arriba.
                     Modifier
-                        .padding(vertical = 4.dp)
+                        .padding(vertical = AlisioTokens.TightGap)
                         .background(AlisioTokens.Fill, AlisioTokens.CardShape)
-                        .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
+                        .padding(
+                            start = AlisioTokens.Outset,
+                            end = AlisioTokens.Outset,
+                            top = AlisioTokens.Outset,
+                            bottom = AlisioTokens.InlineGap
+                        )
                 } else {
-                    Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    Modifier.padding(horizontal = AlisioTokens.Outset, vertical = AlisioTokens.TightGap)
                 }
             )
             .semantics { liveRegion = LiveRegionMode.Polite }
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                painter = painterResource(R.drawable.ic_auto_awesome),
-                contentDescription = null,
-                tint = AlisioTokens.Accent,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
+            GeminiMark()
+            Spacer(Modifier.width(AlisioTokens.InlineGap))
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
@@ -533,7 +537,7 @@ private fun GeminiCard(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(Modifier.size(8.dp))
+        Spacer(Modifier.size(AlisioTokens.LabelGap))
         content()
     }
 }
@@ -541,7 +545,7 @@ private fun GeminiCard(
 /** La rueda de «Gemini está pensando…». También la usa la hoja de una nota del Inicio. */
 @Composable
 internal fun GeminiThinking() {
-    Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(bottom = AlisioTokens.TightGap), verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(
             modifier = Modifier.size(ProgressSize),
             color = AlisioTokens.Accent,
@@ -613,13 +617,13 @@ internal fun GeminiFailure(
             )
         },
         style = MaterialTheme.typography.bodySmall,
-        color = AlisioTokens.TextTertiary
+        color = AlisioTokens.TextSecondary
     )
     // Sin imágenes en este Nano, reintentar daría lo mismo.
     if (reason == NanoFailure.NO_IMAGE) {
-        Spacer(Modifier.size(10.dp))
+        Spacer(Modifier.size(AlisioTokens.TightGap))
     } else {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap)) {
             Chip(stringResource(R.string.search_gemini_retry), icon = R.drawable.ic_refresh, onClick = onRetry)
             // Sin el modelo, «Míralo en Ajustes» no decía dónde: el chip lleva a la página de Gemini.
             if (reason == NanoFailure.NOT_READY && onOpenSettings != null) {
@@ -741,7 +745,7 @@ internal fun ClipTools(text: String, summarize: Boolean, onTask: (GeminiTask) ->
 @Composable
 internal fun ClipToolRow(tools: List<ClipTool>, onTask: (GeminiTask) -> Unit, modifier: Modifier = Modifier) {
     if (tools.isEmpty()) return
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap)) {
         tools.forEach { tool -> ClipToolChip(tool, onTask) }
     }
 }
@@ -763,7 +767,11 @@ internal fun ClipImageRow(onTask: (GeminiTask) -> Unit, modifier: Modifier = Mod
             onClickLabel = stringResource(R.string.search_gemini_describe),
             onClick = { onTask(GeminiTask.IMAGE_DESCRIBE) }
         )
-        ClipToolRow(ImageClipTools, onTask, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp))
+        ClipToolRow(
+            ImageClipTools,
+            onTask,
+            Modifier.padding(start = AlisioTokens.Outset, end = AlisioTokens.Outset, bottom = AlisioTokens.TightGap)
+        )
     }
 }
 
@@ -794,12 +802,12 @@ internal fun GeminiImageCard(
                         stringResource(R.string.search_gemini_no_text),
                         style = MaterialTheme.typography.bodyLarge,
                         color = AlisioTokens.Text,
-                        modifier = Modifier.padding(bottom = 10.dp)
+                        modifier = Modifier.padding(bottom = AlisioTokens.TightGap)
                     )
                 } else {
                     Text(text, style = MaterialTheme.typography.bodyLarge, color = AlisioTokens.Text)
                     if (reading) {
-                        Spacer(Modifier.size(6.dp))
+                        Spacer(Modifier.size(AlisioTokens.TightGap))
                         Text(
                             stringResource(R.string.search_gemini_misread),
                             style = MaterialTheme.typography.bodySmall,
@@ -871,7 +879,7 @@ internal fun GeminiRewriteCard(
                     is RewriteResult.Ok -> {
                         Text(result.text, style = MaterialTheme.typography.bodyLarge, color = AlisioTokens.Text)
                         if (result.check) {
-                            Spacer(Modifier.size(6.dp))
+                            Spacer(Modifier.size(AlisioTokens.TightGap))
                             Text(
                                 stringResource(R.string.search_gemini_check_numbers),
                                 style = MaterialTheme.typography.bodySmall,
@@ -888,7 +896,7 @@ internal fun GeminiRewriteCard(
                             stringResource(R.string.search_gemini_no_changes),
                             style = MaterialTheme.typography.bodyLarge,
                             color = AlisioTokens.Text,
-                            modifier = Modifier.padding(bottom = 10.dp)
+                            modifier = Modifier.padding(bottom = AlisioTokens.TightGap)
                         )
 
                     RewriteResult.Rejected -> {

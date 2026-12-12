@@ -151,11 +151,11 @@ internal fun ClipCard(
                             .fillMaxWidth()
                             // Mínimo y no fijo, como en MessageCard: con la letra grande el chip no se recorta.
                             .heightIn(min = AlisioTokens.MinTouch)
-                            .padding(start = 8.dp, end = 8.dp)
+                            .padding(horizontal = AlisioTokens.ChipRowInset)
                     ) {
                         tools.forEach { tool -> ClipToolChip(tool, onTask = { if (enabled) onTask(it) }) }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(AlisioTokens.ChipRowInset))
                 }
             }
     ) { DismissButton(R.string.now_clip_dismiss, onDismiss, enabled) }
@@ -276,7 +276,7 @@ internal fun DismissButton(label: Int, onDismiss: () -> Unit, enabled: Boolean =
         stringResource(label),
         LocalHomePlate.current.secondary,
         onDismiss,
-        iconSize = 20.dp,
+        iconSize = AlisioTokens.PlateIconSize,
         enabled = enabled
     )
 }

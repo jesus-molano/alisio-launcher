@@ -65,6 +65,16 @@ object AlisioHaptics {
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
     }
 
+    /**
+     * Elegir: una tesela, un chip o un color pasa a ser la opción elegida. Solo al cambiar la elección;
+     * tocar la que ya está elegida no vibra.
+     */
+    fun select(view: View) {
+        view.performHapticFeedback(
+            if (semantic) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK
+        )
+    }
+
     /** Un interruptor cambia: encendido y apagado suenan distinto donde el sistema lo permite. */
     fun toggle(view: View, on: Boolean) {
         val constant =

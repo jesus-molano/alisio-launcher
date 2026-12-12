@@ -155,7 +155,7 @@ internal fun ScenesPage(
     SettingsGroup(stringResource(R.string.settings_scene_night)) {
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_scene_night)),
-            leadingIcon = R.drawable.ic_bedtime,
+            leadingIcon = R.drawable.ic_weather_clear_night,
             subtitle = stringResource(R.string.settings_scene_night_hint),
             subtitleLines = Int.MAX_VALUE,
             checked = prefs.sceneNight,
@@ -199,7 +199,7 @@ internal fun ScenesPage(
 }
 
 /**
- * El tono de la noche, que la calma de la escena apaga (`calmAccent`, MainActivity). Es el mismo que
+ * El tono de la noche, que la calma de la escena apaga (`calmAccent`, `rememberActivityAccent`). Es el mismo que
  * el del color del día ([NightToneChooser]), a propósito en los dos sitios: aquí sale también con el
  * color del día apagado, porque si no la escena usaría un tono que no se puede ver ni cambiar.
  */
@@ -279,6 +279,7 @@ private fun NightIslands(context: SettingsContext, zones: ZoneSettings) {
             Chip(
                 label = zoneName(zone.id, zone.name),
                 selected = id in prefs.nightHiddenZones,
+                multiple = true,
                 onClick = { context.settings.toggleNightHidden(id) },
                 modifier = Modifier.padding(end = 8.dp)
             )

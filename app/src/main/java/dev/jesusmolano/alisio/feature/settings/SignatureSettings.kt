@@ -375,7 +375,7 @@ internal fun LiveIconChoices(context: SettingsContext) {
 /**
  * El tono de la noche: los cuatro de la paleta y uno propio con [CustomAccentEditor]. Lo usan el
  * color del día y la escena Noche, que apaga este tono para la calma (`calmAccent`). El tono en
- * elección (`nightDraft`) se ve en toda la app a cualquier hora (MainActivity).
+ * elección (`nightDraft`) se ve en toda la app a cualquier hora (`rememberActivityAccent`).
  *
  * @param day el acento de día: un tono igual no cambiaría nada y se ve apagado.
  * @param night el tono de noche que se ve ahora, para abrir el editor desde él.
@@ -611,7 +611,7 @@ internal fun WallpaperRotationOptions(context: SettingsContext, wallpaper: Wallp
                         )
                     }
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(AlisioTokens.IconLabelGap))
                 Text(
                     text =
                         stringResource(

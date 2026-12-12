@@ -144,7 +144,7 @@
     <string name="now_reason_bluetooth">%1$s conectado</string>
     <string name="now_reason_habit">Sueles abrirla a esta hora</string>
     <string name="now_dismiss">Descartar esta sugerencia</string>
-    <string name="settings_now">Sugerencia</string>
+    <string name="settings_now">Ahora</string>
     <string name="settings_bluetooth">Audio Bluetooth</string>
     <string name="settings_bluetooth_hint">Sugiere lo que abres con el coche o los cascos</string>
     <string name="settings_bluetooth_none">Ningún dispositivo de audio conectado ahora</string>
@@ -313,7 +313,7 @@
     <string name="settings_gemini_answer_here">Responder aquí</string>
     <string name="settings_gemini_answer_here_note">Toca «Responder aquí con Gemini» bajo lo que escribes</string>
     <string name="settings_gemini_needs_clipboard">Necesita «Portapapeles», en Búsqueda</string>
-    <string name="settings_gemini_needs_now">Necesita «Sugerencia», en Inicio → Ahora</string>
+    <string name="settings_gemini_needs_now">Necesita «Ahora», en Inicio</string>
     <string name="settings_gemini_needs_day_brief">Necesita «Tu día», en Inicio</string>
     <string name="settings_gemini_needs_quick_replies">Necesita «Respuestas rápidas», en Inicio</string>
     <string name="settings_gemini_needs_note_actions">Necesita «Evento o alarma desde una nota», en Inicio</string>

@@ -231,6 +231,7 @@ import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.clockAutoSize
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.liveLookFor
+import dev.jesusmolano.alisio.ui.components.pressScale
 import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.wallpaperVeil
@@ -806,7 +807,7 @@ fun HomeScreen(
                         translationY = feedback.of(Candidate.NOTIFICATIONS) * AlisioMotion.Rise.toPx()
                     }
                     .padding(
-                        top = bars.calculateTopPadding() + 40.dp,
+                        top = bars.calculateTopPadding() + AlisioTokens.ClockTop,
                         start = AlisioTokens.Edge,
                         // La línea bajo la hora no llega al índice de Trazo: sus toques serían de él.
                         end = AlisioTokens.Edge + RailClearance
@@ -1991,6 +1992,9 @@ private fun DockItem(
     val lift = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val view = LocalView.current
+    // El mismo origen da el clic y el pulsado del icono: el deslizar y el arrastre consumen el gesto,
+    // el clic lo cancela y el icono recupera su tamaño al despegarse.
+    val interactions = remember { MutableInteractionSource() }
     DockIcon(
         label = label,
         showLabel = showLabel,
@@ -1998,11 +2002,11 @@ private fun DockItem(
         unread = unread,
         swipeMark = swipe != null,
         onWallpaper = true,
-        iconModifier = Modifier.graphicsLayer { translationY = lift.value },
+        iconModifier = Modifier.graphicsLayer { translationY = lift.value }.pressScale(interactions),
         modifier =
             modifier
                 .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interactions,
                     indication = null,
                     onClickLabel = clickLabel,
                     onClick = onClick,
@@ -2282,7 +2286,7 @@ private fun StackSheet(
                         ) {
                             if (app != null) {
                                 AppIcon(app.icon, DockIconSize)
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.height(AlisioTokens.IconLabelGap))
                                 IconLabel(app.label)
                             } else if (shortcut != null) {
                                 // Su icono propio, si se deja leer; mientras tanto, el de su app.
@@ -2290,7 +2294,7 @@ private fun StackSheet(
                                     shortcutIcon(shortcut)?.let { value = it }
                                 }
                                 AppIcon(icon, DockIconSize)
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.height(AlisioTokens.IconLabelGap))
                                 IconLabel(shortcut.label)
                             }
                         }
@@ -2348,7 +2352,8 @@ private fun SlotSheet(
                 if (fillWith.isNotEmpty()) {
                     ItemRow(
                         title = AnnotatedString(stringResource(R.string.slot_fill)),
-                        leadingIcon = R.drawable.ic_auto_awesome,
+                        // Las más usadas no salen de Gemini: la estrella queda solo para lo que hace él.
+                        leadingIcon = R.drawable.ic_apps,
                         // Las apps que pondrá, no una explicación: se elige sabiendo el resultado.
                         subtitle = fillWith.joinToString(stringResource(R.string.list_separator)) { it.label },
                         onClick = onFill
@@ -2777,7 +2782,7 @@ internal fun NowCard(
             stringResource(R.string.now_dismiss),
             LocalHomePlate.current.secondary,
             onDismiss,
-            iconSize = 20.dp,
+            iconSize = AlisioTokens.PlateIconSize,
             enabled = enabled
         )
     }
@@ -2937,7 +2942,7 @@ internal fun MessageCard(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = AlisioTokens.MinTouch)
-                    .padding(start = 8.dp, end = 8.dp)
+                    .padding(horizontal = AlisioTokens.ChipRowInset)
             if (replies.isEmpty()) {
                 Row(chipRow, verticalAlignment = Alignment.CenterVertically) { SuggestChip(suggestion, onSuggest) }
             } else {
@@ -2957,7 +2962,7 @@ internal fun MessageCard(
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(AlisioTokens.ChipRowInset))
         }
     ) {
         RoundIconButton(
@@ -2965,7 +2970,7 @@ internal fun MessageCard(
             stringResource(R.string.reply_dismiss),
             LocalHomePlate.current.secondary,
             onDismiss,
-            iconSize = 20.dp
+            iconSize = AlisioTokens.PlateIconSize
         )
     }
 }
@@ -3142,7 +3147,7 @@ private fun NowPlateRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 68.dp)
+                .heightIn(min = AlisioTokens.PlateMinHeight)
                 .combinedClickable(
                     enabled = enabled,
                     role = Role.Button,
@@ -3151,7 +3156,7 @@ private fun NowPlateRow(
                     onLongClick = onLongPress,
                     onClick = onOpen
                 )
-                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                .padding(AlisioTokens.PlatePadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
         icon()

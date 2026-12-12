@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -1430,7 +1431,7 @@ private fun LazyListScope.results(
                 }
             Column {
                 ItemRow(
-                    title = highlight(target.title, result.positions),
+                    title = highlight(target.title, result.positions, AlisioTokens.Accent),
                     icon = if (target is Target.Contact) rememberContactPhoto(target.person, photos) else target.icon,
                     avatarName = (target as? Target.Contact)?.person?.name,
                     leadingIcon =
@@ -1738,7 +1739,7 @@ private fun ClipRow(
                     RoundIconButton(
                         R.drawable.ic_auto_awesome,
                         stringResource(R.string.search_gemini_summarize),
-                        AlisioTokens.Accent,
+                        AlisioTokens.Text,
                         summarize
                     )
                 }
@@ -1882,7 +1883,7 @@ private val ClipContent.icon: Int
             is ClipContent.Tracking -> R.drawable.ic_package
             is ClipContent.Phone -> R.drawable.ic_channel_call
             is ClipContent.Address -> R.drawable.ic_place
-            is ClipContent.LongText -> R.drawable.ic_auto_awesome
+            is ClipContent.LongText -> R.drawable.ic_article
             is ClipContent.Sentence -> R.drawable.ic_text_fields
         }
 
@@ -1920,10 +1921,10 @@ private val Target.icon
         }
 
 /** Pinta en acento los tramos del título que coinciden con lo escrito ([highlightRuns]). */
-private fun highlight(title: String, positions: IntArray): AnnotatedString = buildAnnotatedString {
+private fun highlight(title: String, positions: IntArray, accent: Color): AnnotatedString = buildAnnotatedString {
     append(title)
     highlightRuns(positions, title).forEach { run ->
-        addStyle(SpanStyle(color = AlisioTokens.Accent), run.first, run.last + 1)
+        addStyle(SpanStyle(color = accent), run.first, run.last + 1)
     }
 }
 

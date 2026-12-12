@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -52,6 +53,7 @@ import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.TonalButton
 import dev.jesusmolano.alisio.ui.components.rememberWallpaperColors
+import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlin.math.roundToInt
 
@@ -61,6 +63,9 @@ private val CheckSize = 20.dp
 // Muestras del tono: cada 60° hay un primario o un secundario, y la pista los enseña todos.
 private const val HUE_STOPS = 7
 private const val FULL_TURN = 360f
+
+// El deslizador de tono vibra cada 30°: los doce tonos del círculo cromático.
+private const val HUE_TICKS = 12
 private const val PERCENT = 100
 
 /**
@@ -138,13 +143,17 @@ internal fun AccentSwatch(
     enabled: Boolean = true,
     swatch: @Composable () -> Unit
 ) {
+    val view = LocalView.current
     Box(
         Modifier
             .padding(end = 4.dp)
             .size(AlisioTokens.MinTouch)
             .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
             .clip(CircleShape)
-            .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton) {
+                if (!chosen) AlisioHaptics.select(view)
+                onClick()
+            }
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center
     ) {
@@ -210,7 +219,8 @@ internal fun CustomAccentEditor(
         track = gradient(*Array(HUE_STOPS) { Hsv(FULL_TURN * it / (HUE_STOPS - 1), hsv.saturation, hsv.value) }),
         thumb = Color(argb),
         valueText = stringResource(R.string.accent_degrees, hsv.hue.roundToInt()),
-        valueRange = 0f..FULL_TURN
+        valueRange = 0f..FULL_TURN,
+        steps = HUE_TICKS
     )
     ColorSlider(
         label = stringResource(R.string.accent_saturation),

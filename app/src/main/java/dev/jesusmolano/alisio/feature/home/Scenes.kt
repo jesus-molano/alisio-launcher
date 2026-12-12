@@ -41,7 +41,7 @@ internal fun SceneKind.reason(): Int = when (this) {
 @DrawableRes
 internal fun SceneKind.icon(): Int = when (this) {
     SceneKind.CAR -> R.drawable.ic_car
-    SceneKind.NIGHT -> R.drawable.ic_bedtime
+    SceneKind.NIGHT -> R.drawable.ic_weather_clear_night
     SceneKind.HEADPHONES -> R.drawable.ic_headphones
 }
 

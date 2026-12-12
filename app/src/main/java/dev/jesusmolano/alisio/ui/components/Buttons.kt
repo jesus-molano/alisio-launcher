@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -30,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 private val PrimaryHeight = 56.dp
@@ -71,7 +74,7 @@ fun PrimaryButton(
             .clip(shape)
             .background(AlisioTokens.Accent, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+            .padding(horizontal = AlisioTokens.Edge, vertical = AlisioTokens.ControlPadding),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -84,7 +87,7 @@ fun PrimaryButton(
         ) {
             if (icon != null) {
                 ButtonIcon(icon, AlisioTokens.Background)
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(AlisioTokens.InlineGap))
             }
             Text(
                 text = text,
@@ -119,13 +122,13 @@ fun TonalButton(
             .clip(shape)
             .background(AlisioTokens.Fill, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = AlisioTokens.PillPadding, vertical = AlisioTokens.ControlPadding),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
             ButtonIcon(icon, AlisioTokens.Text)
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(AlisioTokens.InlineGap))
         }
         Text(text = text, style = MaterialTheme.typography.labelLarge, color = AlisioTokens.Text)
     }
@@ -152,7 +155,7 @@ fun TextAction(
             .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
             .clip(AlisioTokens.PillShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = AlisioTokens.Outset, vertical = AlisioTokens.ControlPadding),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -216,7 +219,7 @@ fun RoundIconButton(
  * medias («Tra…», «Can't t…») no dice qué hará o qué se enviará.
  */
 @Composable
-fun ChipLine(modifier: Modifier = Modifier, spacing: Dp = 8.dp, content: @Composable () -> Unit) {
+fun ChipLine(modifier: Modifier = Modifier, spacing: Dp = AlisioTokens.InlineGap, content: @Composable () -> Unit) {
     Layout(content, modifier) { measurables, constraints ->
         val gap = spacing.roundToPx()
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
@@ -246,6 +249,7 @@ fun ChipLine(modifier: Modifier = Modifier, spacing: Dp = 8.dp, content: @Compos
  *
  * @param selected `null` es una salida (una acción, como «Web»); con valor, la píldora es una opción
  *   entre varias y TalkBack dice si está elegida.
+ * @param multiple con [selected], se pueden marcar varias: TalkBack la lee como casilla.
  * @param icon dibujo antes del texto.
  * @param appIcon icono de una app antes del texto; tiene preferencia sobre [icon].
  * @param contentDescription lo que dice TalkBack en lugar de [label], cuando el texto corto no
@@ -261,6 +265,7 @@ fun Chip(
     @DrawableRes icon: Int? = null,
     appIcon: Bitmap? = null,
     selected: Boolean? = null,
+    multiple: Boolean = false,
     contentDescription: String? = null,
     enabled: Boolean = true,
     busy: Boolean = false,
@@ -269,6 +274,7 @@ fun Chip(
     val shape = AlisioTokens.PillShape
     // El toque es de la caja de 48 dp, pero la respuesta se pinta sobre la píldora que se ve.
     val interactions = remember { MutableInteractionSource() }
+    val view = LocalView.current
     val press =
         if (selected == null) {
             Modifier.clickable(
@@ -278,15 +284,29 @@ fun Chip(
                 role = Role.Button,
                 onClick = onClick
             )
+        } else if (multiple) {
+            // Casilla: marcar y desmarcar cambian algo, así que vibran los dos, como un interruptor.
+            Modifier.toggleable(
+                selected,
+                interactions,
+                indication = null,
+                enabled = enabled && !busy,
+                role = Role.Checkbox
+            ) { on ->
+                AlisioHaptics.toggle(view, on)
+                onClick()
+            }
         } else {
             Modifier.selectable(
                 selected,
                 interactions,
                 indication = null,
                 enabled = enabled && !busy,
-                role = Role.RadioButton,
-                onClick = onClick
-            )
+                role = Role.RadioButton
+            ) {
+                if (!selected) AlisioHaptics.select(view)
+                onClick()
+            }
         }
     val described = contentDescription?.let { d -> Modifier.semantics { this.contentDescription = d } } ?: Modifier
     Box(
@@ -305,7 +325,16 @@ fun Chip(
                 .clip(shape)
                 .background(if (selected == true) AlisioTokens.AccentSoft else AlisioTokens.Fill, shape)
                 .indication(interactions, ripple())
-                .padding(start = if (busy || icon != null || appIcon != null) 12.dp else 16.dp, end = 16.dp),
+                .padding(
+                    start = if (busy || icon != null ||
+                        appIcon != null
+                    ) {
+                        AlisioTokens.Outset
+                    } else {
+                        AlisioTokens.PillPadding
+                    },
+                    end = AlisioTokens.PillPadding
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             when {
@@ -318,17 +347,17 @@ fun Chip(
                             strokeWidth = 2.dp
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(AlisioTokens.InlineGap))
                 }
 
                 appIcon != null -> {
                     AppIcon(appIcon, ButtonIconSize)
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(AlisioTokens.InlineGap))
                 }
 
                 icon != null -> {
                     ButtonIcon(icon, if (selected == true) AlisioTokens.Accent else AlisioTokens.TextSecondary)
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(AlisioTokens.InlineGap))
                 }
             }
             Text(

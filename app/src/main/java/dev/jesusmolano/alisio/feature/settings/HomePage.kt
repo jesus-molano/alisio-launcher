@@ -123,7 +123,7 @@ internal fun HomePage(
         if (askInNow) RequirementRow(R.string.settings_needs_notifications, access.onNotifications)
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_now)),
-            leadingIcon = R.drawable.ic_auto_awesome,
+            leadingIcon = R.drawable.ic_lightbulb,
             checked = prefs.nowEnabled,
             onClick = {
                 context.focusNow(NowSlot.HABIT)

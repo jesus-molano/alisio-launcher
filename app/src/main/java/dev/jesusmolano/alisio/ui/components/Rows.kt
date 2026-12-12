@@ -119,7 +119,7 @@ fun SubLabel(text: String, modifier: Modifier = Modifier, first: Boolean = false
                     start = RowInset,
                     end = RowInset,
                     top = if (first) 0.dp else AlisioTokens.SubGroupGap,
-                    bottom = 4.dp
+                    bottom = AlisioTokens.TightGap
                 )
                 .semantics { heading() }
     )
@@ -132,7 +132,7 @@ fun Note(text: String, modifier: Modifier = Modifier) {
         text = text,
         style = MaterialTheme.typography.bodyMedium,
         color = AlisioTokens.TextSecondary,
-        modifier = modifier.padding(horizontal = RowInset, vertical = 4.dp)
+        modifier = modifier.padding(horizontal = RowInset, vertical = AlisioTokens.TightGap)
     )
 }
 
@@ -319,7 +319,7 @@ private fun TrailingMark(@DrawableRes icon: Int) {
         tint = AlisioTokens.Accent,
         modifier = Modifier.size(TrailingMarkSize)
     )
-    Spacer(Modifier.width(4.dp))
+    Spacer(Modifier.width(AlisioTokens.TightGap))
 }
 
 @Composable

@@ -33,7 +33,6 @@ import dev.jesusmolano.alisio.ui.components.SectionLabel
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.theme.AlisioTheme
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-import dev.jesusmolano.alisio.ui.theme.accentColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -86,8 +85,12 @@ class PinShortcutActivity : ComponentActivity() {
                         }
                     }
             }
+            // El mismo acento que el Inicio, con el color del día. La calma de la escena Noche no:
+            // la escena la decide el Inicio (`HomeViewModel`), que esta actividad no tiene.
+            val accent = rememberActivityAccent(container, loaded, calm = false)
             AlisioTheme(
-                accent = accentColor(loaded.accent, loaded.customAccent),
+                accent = accent.color,
+                instantAccent = accent.instant,
                 font = loaded.font,
                 iconShape = loaded.iconShape
             ) {

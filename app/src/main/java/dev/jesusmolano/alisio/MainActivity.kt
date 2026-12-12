@@ -42,8 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -60,8 +58,6 @@ import dev.jesusmolano.alisio.core.lock.LockAction
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.settings.GeminiSection
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
-import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
-import dev.jesusmolano.alisio.core.theme.calmAccent
 import dev.jesusmolano.alisio.core.zones.ZoneId
 import dev.jesusmolano.alisio.data.lock.AppLock
 import dev.jesusmolano.alisio.data.lock.UnlockRequest
@@ -96,7 +92,6 @@ import dev.jesusmolano.alisio.ui.components.LocalPickImage
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.UndoBar
 import dev.jesusmolano.alisio.ui.components.rememberBackFollow
-import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.rememberUndoState
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
@@ -104,9 +99,6 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTheme
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalCalm
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
-import dev.jesusmolano.alisio.ui.theme.accentColor
-import dev.jesusmolano.alisio.ui.theme.dayAccentColor
-import dev.jesusmolano.alisio.ui.theme.nightAccentColor
 import kotlinx.coroutines.launch
 
 // Menos que lo que tarda nadie en responder a un diálogo de permisos.
@@ -450,46 +442,23 @@ class MainActivity : ComponentActivity() {
                 StartupTrace.mark("primer fotograma")
                 reportFullyDrawn()
             }
-            // Mientras se elige un color propio, el tema pinta el del dedo, aún sin guardar.
-            val accentDraft by settings.accentDraft.collectAsStateWithLifecycle()
-            val chosenAccent = accentDraft?.let { Color(it) } ?: accentColor(prefs.accent, prefs.customAccent)
-            // El color del día cambia cada minuto con el sol; mientras se elige uno a mano, manda el dedo.
-            // Prioridad: el acento que se elige > el tono de noche que se elige > el color del día > el
-            // acento guardado. El tono de noche en elección se ve a cualquier hora: de día no se vería.
-            val nightDraft by settings.nightDraft.collectAsStateWithLifecycle()
-            val glanceData by (application as AlisioApp).container.glance.data.collectAsStateWithLifecycle()
-            val minute = rememberNow()
             // La calma de la escena Noche (iconos en grises y acento apagado) vale fuera de los ajustes:
             // allí los colores se eligen mirándolos, y lo de debajo ya está oculto.
             val scene by homeViewModel.scene.collectAsStateWithLifecycle()
             val calm = scene?.kind == SceneKind.NIGHT && !settingsOpen
-            // El borrador manda; luego la calma, que se apaga hacia el tono de la noche (calmAccent).
-            val accent =
-                if (accentDraft == null && nightDraft != null) {
-                    nightAccentColor(CUSTOM_ACCENT, nightDraft)
-                } else if (calm && accentDraft == null) {
-                    // El tono de noche elegido (también el propio), apagado hacia el fondo.
-                    val tone = nightAccentColor(prefs.nightAccent, prefs.customNightAccent)
-                    Color(calmAccent(tone.toArgb(), AlisioTokens.Background.toArgb()))
-                } else if (prefs.dayAccent && accentDraft == null) {
-                    val place = prefs.weatherPlace
-                    dayAccentColor(
-                        day = chosenAccent,
-                        night = nightAccentColor(prefs.nightAccent, prefs.customNightAccent),
-                        now = minute,
-                        latitude = place?.latitude ?: glanceData.location?.latitude,
-                        longitude = place?.longitude ?: glanceData.location?.longitude
-                    )
-                } else {
-                    chosenAccent
-                }
+            val accent = rememberActivityAccent((application as AlisioApp).container, prefs, calm)
             // En todo Alisio, no solo en el Inicio: si volviera al abrir la barra, Zonas o los ajustes,
             // aparecería y se iría arriba en cada apertura. Las pantallas miden su margen con
             // *IgnoringVisibility, así que oculta no suben hasta la cámara. Sale un momento al
             // deslizar desde arriba.
             val hideBar = prefs.hideStatusBar
             LaunchedEffect(hideBar) { applyStatusBar(hideBar) }
-            AlisioTheme(accent = accent, font = prefs.font, iconShape = prefs.iconShape) {
+            AlisioTheme(
+                accent = accent.color,
+                instantAccent = accent.instant,
+                font = prefs.font,
+                iconShape = prefs.iconShape
+            ) {
                 // Una sola barra de deshacer para toda la actividad: la usan el Inicio, Zonas y los ajustes.
                 val undo = rememberUndoState()
                 val nanoQuotaUntil by (application as AlisioApp).container.gemini.quotaUntil

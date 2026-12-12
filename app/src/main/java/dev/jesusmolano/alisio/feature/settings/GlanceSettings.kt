@@ -450,12 +450,13 @@ private fun BatteryChoices(context: SettingsContext) {
                         painter = painterResource(icon),
                         contentDescription = null,
                         tint = AlisioTokens.Text,
-                        modifier = Modifier.size(AlisioTokens.GlanceIconSize)
+                        // Las medidas y la letra de la pieza real de la línea (GlanceLine).
+                        modifier = Modifier.size(AlisioTokens.GlancePieceIconSize)
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(AlisioTokens.TightGap))
                     Text(
                         text = stringResource(R.string.glance_battery, percent),
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                         color = AlisioTokens.Text
                     )
                 }

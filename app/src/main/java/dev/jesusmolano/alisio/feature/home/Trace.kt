@@ -66,6 +66,7 @@ import dev.jesusmolano.alisio.data.apps.AppSection
 import dev.jesusmolano.alisio.data.apps.OTHER_SECTION
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.IconLabel
+import dev.jesusmolano.alisio.ui.components.pressScale
 import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
@@ -654,8 +655,9 @@ private fun GridCells(trace: TraceState, section: AppSection<AppEntry>, top: Flo
                     .padding(top = CellIconTop - 2.dp, start = 4.dp, end = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            AppIcon(app.icon, AlisioTokens.DockIconSize)
-            Spacer(Modifier.height(6.dp))
+            // La app bajo el dedo es la que se abre al soltar: se pulsa como un icono del dock.
+            AppIcon(app.icon, AlisioTokens.DockIconSize, Modifier.pressScale(selected))
+            Spacer(Modifier.height(AlisioTokens.IconLabelGap))
             IconLabel(app.label, color = if (selected) AlisioTokens.Text else AlisioTokens.TextSecondary)
         }
     }
