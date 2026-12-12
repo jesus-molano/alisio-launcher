@@ -8,7 +8,9 @@ import android.content.res.Configuration
 import androidx.room.Room
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.data.accessibility.GlobalActions
+import dev.jesusmolano.alisio.data.ai.DigestWriter
 import dev.jesusmolano.alisio.data.ai.GeminiNano
+import dev.jesusmolano.alisio.data.ai.ReplySuggester
 import dev.jesusmolano.alisio.data.apps.AppCustomRepository
 import dev.jesusmolano.alisio.data.apps.AppsRepository
 import dev.jesusmolano.alisio.data.apps.CustomImages
@@ -19,6 +21,7 @@ import dev.jesusmolano.alisio.data.bluetooth.BluetoothAudio
 import dev.jesusmolano.alisio.data.calls.CallLogSource
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.data.currency.CurrencyRatesSource
+import dev.jesusmolano.alisio.data.day.DayBriefRepository
 import dev.jesusmolano.alisio.data.db.AlisioDatabase
 import dev.jesusmolano.alisio.data.db.MIGRATION_2_3
 import dev.jesusmolano.alisio.data.db.MIGRATION_3_4
@@ -37,6 +40,7 @@ import dev.jesusmolano.alisio.data.lock.AppLock
 import dev.jesusmolano.alisio.data.media.MediaSessions
 import dev.jesusmolano.alisio.data.media.MusicStarter
 import dev.jesusmolano.alisio.data.media.NotificationAccess
+import dev.jesusmolano.alisio.data.media.ReplySender
 import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
 import dev.jesusmolano.alisio.data.now.NearbySource
@@ -136,11 +140,13 @@ class AppContainer(context: Context) {
     val iconGestures = IconGestureRepository(database.iconGestures(), appScope)
     val usageAccess = UsageAccess(context, clock)
     val glance = GlanceRepository(context, settings.prefs, usageAccess, clock, appScope)
+    val dayBriefs = DayBriefRepository(context, glance, clock)
     val contacts = ContactsRepository(context, appScope)
     val nowFeedback = NowFeedbackRepository(database.suggestionFeedback(), appScope)
     val forgotten = ForgottenRepository(database.forgotten(), clock, appScope)
     val backup = BackupRepository(context, database.backup(), settings, customImages, appsRepository)
     val notificationAccess = NotificationAccess(context)
+    val replySender = ReplySender(context, appScope)
     val mediaSessions =
         MediaSessions(context, notificationAccess, settings.mediaWanted, appScope, settings.chosenMusicApp)
     val music = MusicStarter(context, mediaSessions, settings, appsRepository.apps, launchHistory, clock, appScope)
@@ -155,6 +161,8 @@ class AppContainer(context: Context) {
     val phoneControls = PhoneControls(context)
     val currencyRates = CurrencyRatesSource(context, clock, appScope)
     val gemini = GeminiNano(clock, appScope)
+    val replySuggester = ReplySuggester(gemini, clock, appScope)
+    val digestWriter = DigestWriter(gemini, clock, appScope)
     val wallpaperRotation = WallpaperRotation(context)
 
     init {
@@ -172,6 +180,35 @@ class AppContainer(context: Context) {
                     PackageManager.DONT_KILL_APP
                 )
             }
+        }
+        // Las respuestas rápidas se vuelven a leer al cambiar sus opciones o el candado: apagarlas
+        // borra lo leído al momento, y una app recién excluida u ocultada deja la placa sin esperar.
+        // Con Gemini se leen además los mensajes de antes (y apagarlo los olvida).
+        appScope.launch {
+            combine(
+                settings.prefs.filterNotNull().map {
+                    listOf(it.quickRepliesOn(), it.quickRepliesGroups, it.notificationAiExcluded, it.quickRepliesNano())
+                },
+                // known: al cargar las apps en frío se lee lo que hasta entonces se callaba por prudencia.
+                appLock.state.map { Triple(it.enabled, it.locked, it.known) }
+            ) { options, lock -> options to lock }
+                .distinctUntilChanged()
+                .collect { notificationAccess.refreshMessages() }
+        }
+        // El resumen de avisos, igual: apagarlo borra lo leído (y la frase de Gemini), y una app recién
+        // excluida u ocultada sale de él sin esperar. Se lee también al cambiar el mensaje de la placa
+        // de respuesta, que el resumen no repite.
+        appScope.launch {
+            combine(
+                settings.prefs.filterNotNull().map { it.notificationDigest to it.notificationAiExcluded },
+                appLock.state.map { Triple(it.enabled, it.locked, it.known) },
+                notificationAccess.message.map { it?.key }
+            ) { options, lock, shown -> Triple(options, lock, shown) }
+                .distinctUntilChanged()
+                .collect { (options, _, _) ->
+                    if (!options.first) digestWriter.clear()
+                    notificationAccess.refreshDigest()
+                }
         }
         // Con «Sueles abrirla aquí» apagada no queda ninguna celda guardada: ni las de antes de apagarla
         // ni las de una copia cargada. Con nada guardado, la sentencia no cambia nada.

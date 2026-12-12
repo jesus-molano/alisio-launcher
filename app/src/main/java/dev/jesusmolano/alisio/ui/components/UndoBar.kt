@@ -46,6 +46,7 @@ class UndoState internal constructor(
 ) {
     internal val host = SnackbarHostState()
     private var showing: Job? = null
+    private var replaced: (() -> Unit)? = null
 
     /**
      * Enseña la barra con [message] y la acción «Deshacer». Una barra nueva sustituye a la que
@@ -56,20 +57,47 @@ class UndoState internal constructor(
     fun show(message: String, onUndo: () -> Unit) = show(message, actionLabel, onUndo)
 
     /**
+     * La barra de «Deshacer» con un plazo propio de [millis] antes de ajustarlo a la accesibilidad
+     * ([timeoutFor]). Para lo que se hace al vencer el plazo, como enviar una respuesta: quien llama
+     * espera lo mismo que dura la barra.
+     */
+    fun show(message: String, millis: Long, onUndo: () -> Unit) = show(message, actionLabel, onUndo, millis)
+
+    /**
+     * Igual, y [onReplaced] corre si otra barra la sustituye o se retira antes de que venza el plazo:
+     * desde entonces ya no se puede deshacer, así que lo que esperaba debe hacerse ya (ReplySender.flush).
+     */
+    fun show(message: String, millis: Long, onUndo: () -> Unit, onReplaced: () -> Unit) =
+        show(message, actionLabel, onUndo, millis, onReplaced)
+
+    /**
+     * Lo que dura de verdad una barra de [millis]: con lector de pantalla o con controles por
+     * conmutador, el sistema pide más tiempo.
+     */
+    fun timeoutFor(millis: Long): Long = accessibility?.calculateRecommendedTimeoutMillis(
+        originalTimeoutMillis = millis,
+        containsText = true,
+        containsControls = true
+    ) ?: millis
+
+    /**
      * La misma barra con otra acción en lugar de «Deshacer»: deshace algo que ha hecho el sistema,
      * como quitarle a Alisio el papel de inicio.
      */
-    fun show(message: String, action: String, onAction: () -> Unit) {
-        showing?.cancel()
+    fun show(message: String, action: String, onAction: () -> Unit) = show(message, action, onAction, UNDO_MILLIS)
+
+    private fun show(
+        message: String,
+        action: String,
+        onAction: () -> Unit,
+        millis: Long,
+        onReplaced: (() -> Unit)? = null
+    ) {
+        cancelShowing()
+        replaced = onReplaced
         showing =
             scope.launch {
-                // Con lector de pantalla o con controles por conmutador, el sistema pide más tiempo.
-                val timeout =
-                    accessibility?.calculateRecommendedTimeoutMillis(
-                        originalTimeoutMillis = UNDO_MILLIS,
-                        containsText = true,
-                        containsControls = true
-                    ) ?: UNDO_MILLIS
+                val timeout = timeoutFor(millis)
                 val result =
                     withTimeoutOrNull(timeout) {
                         host.showSnackbar(message, action, duration = SnackbarDuration.Indefinite)
@@ -80,7 +108,15 @@ class UndoState internal constructor(
 
     /** Retira la barra sin deshacer nada: al cambiar de pantalla, lo borrado ya no viene a cuento. */
     fun dismiss() {
+        cancelShowing()
+    }
+
+    // Quita la barra que hubiera. Si aún esperaba, avisa a quien pidió onReplaced: ya no se deshará.
+    private fun cancelShowing() {
+        val pending = replaced.takeIf { showing?.isActive == true }
+        replaced = null
         showing?.cancel()
+        pending?.invoke()
     }
 }
 

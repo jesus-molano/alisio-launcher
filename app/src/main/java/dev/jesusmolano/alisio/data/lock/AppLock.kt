@@ -29,7 +29,9 @@ import kotlinx.coroutines.flow.stateIn
 data class LockState(
     val enabled: Boolean = false,
     val locked: Set<LockTarget> = emptySet(),
-    val unlocked: Boolean = false
+    val unlocked: Boolean = false,
+    // Las apps ya han cargado: hasta entonces [locked] sale vacío aunque haya ocultas (mayReadMessages).
+    val known: Boolean = true
 ) {
     /** La lista de ocultas se puede enseñar: sin candado, o ya desbloqueado. */
     val listShown: Boolean get() = !enabled || unlocked
@@ -72,7 +74,7 @@ class AppLock(
 
     val state: StateFlow<LockState> =
         combine(prefs, apps, session) { prefs, apps, session ->
-            LockState(prefs?.hiddenLock == true, locked(apps), session.unlocked)
+            LockState(prefs?.hiddenLock == true, locked(apps), session.unlocked, known = apps != null)
         }.stateIn(scope, SharingStarted.Eagerly, LockState())
 
     /** Mientras el diálogo está abierto, el `onStop` que provoca no cierra ni bloquea nada (B2). */
