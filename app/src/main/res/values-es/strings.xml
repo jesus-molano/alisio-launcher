@@ -16,7 +16,7 @@
     <string name="undo_slot_cleared">Hueco vaciado</string>
     <string name="undo_stack_removed">Pila quitada</string>
     <string name="undo_slot_replaced">App sustituida</string>
-    <string name="undo_now_hidden">Oculta 6 h</string>
+    <string name="undo_now_hidden">Oculta por ahora</string>
     <string name="undo_now_silenced">No volverá a sugerirse</string>
     <string name="undo_pause_removed">%1$s se abre sin pausa</string>
     <string name="undo_zone_deleted">%1$s borrada</string>
@@ -776,7 +776,9 @@
     <string name="now_why_day_evening">Por la noche, Tu día enseña lo de mañana.</string>
     <string name="now_why_gemini_thinking">Gemini lo está pensando…</string>
     <string name="now_why_hide">Ocultarla por ahora</string>
-    <string name="now_why_hide_hint">Lo mismo que su ✕: vuelve cuando tenga sentido otra vez.</string>
+    <string name="now_why_hide_hint">Lo mismo que su ✕: vuelve la próxima vez que toque.</string>
+    <string name="now_why_silence">No volver a sugerirla</string>
+    <string name="now_why_silence_hint">Se puede devolver en Ajustes → Inicio.</string>
     <string name="now_route_title">%1$s a las %2$s</string>
     <string name="now_route_reason">Abrir ruta · %1$s</string>
     <string name="now_route_dismiss">Ocultar la ruta</string>

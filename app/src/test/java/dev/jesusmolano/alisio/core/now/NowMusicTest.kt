@@ -102,17 +102,17 @@ class NowMusicTest {
 
     @Test
     fun `respeta los descartes como las demas reglas`() {
-        val hidden = mapOf((NowRule.MUSIC to "spotify") to NowFeedback(1, now - 60 * minute))
+        val hidden = mapOf((NowRule.MUSIC to "spotify") to NowFeedback(1, now - 30 * minute))
         assertNull(suggest(input(feedback = hidden)))
-        val silenced = mapOf((NowRule.MUSIC to "spotify") to NowFeedback(DISMISSALS_TO_SILENCE, 0))
+        val silenced = mapOf((NowRule.MUSIC to "spotify") to NowFeedback(SILENCED_DISMISSALS, 0))
         assertNull(suggest(input(feedback = silenced)))
         val old = mapOf((NowRule.MUSIC to "spotify") to NowFeedback(1, now - DISMISS_HIDE_MILLIS - minute))
         assertEquals(NowRule.MUSIC, suggest(input(feedback = old))?.rule)
     }
 
     @Test
-    fun `descartar la costumbre la oculta seis horas tambien como reanudar`() {
-        val hidden = mapOf((NowRule.HABIT to "spotify") to NowFeedback(1, now - 60 * minute))
+    fun `descartar la costumbre la oculta esa hora tambien como reanudar`() {
+        val hidden = mapOf((NowRule.HABIT to "spotify") to NowFeedback(1, now - 30 * minute))
         assertNull(suggest(input(feedback = hidden)))
         val old = mapOf((NowRule.HABIT to "spotify") to NowFeedback(1, now - DISMISS_HIDE_MILLIS - minute))
         assertEquals(NowRule.MUSIC, suggest(input(feedback = old))?.rule)
@@ -121,7 +121,7 @@ class NowMusicTest {
     @Test
     fun `el silencio sigue siendo de una regla`() {
         // Silenciada la costumbre de abrir Spotify hace tiempo, «Reanudar Spotify» sigue saliendo.
-        val silenced = mapOf((NowRule.HABIT to "spotify") to NowFeedback(DISMISSALS_TO_SILENCE, 0))
+        val silenced = mapOf((NowRule.HABIT to "spotify") to NowFeedback(SILENCED_DISMISSALS, 0))
         assertEquals(NowRule.MUSIC, suggest(input(feedback = silenced))?.rule)
     }
 
@@ -135,8 +135,8 @@ class NowMusicTest {
     fun `va antes que la costumbre de abrir otra app`() {
         val habit = mapOf("news" to listOf(at(10, 8, 0), at(9, 8, 0), at(6, 8, 0)))
         assertEquals(NowRule.MUSIC, suggest(input(openings = habit))?.rule)
-        // Descartada la música, sale la otra costumbre.
-        val silenced = mapOf((NowRule.MUSIC to "spotify") to NowFeedback(DISMISSALS_TO_SILENCE, 0))
+        // Silenciada la música, sale la otra costumbre.
+        val silenced = mapOf((NowRule.MUSIC to "spotify") to NowFeedback(SILENCED_DISMISSALS, 0))
         assertEquals("news", suggest(input(openings = habit, feedback = silenced))?.appKey)
     }
 
@@ -177,7 +177,16 @@ class NowMusicTest {
 
     @Test
     fun `con auriculares se respetan los descartes`() {
-        val silenced = mapOf((NowRule.MUSIC to "spotify") to NowFeedback(DISMISSALS_TO_SILENCE, 0))
+        val silenced = mapOf((NowRule.MUSIC to "spotify") to NowFeedback(SILENCED_DISMISSALS, 0))
         assertNull(suggest(input(feedback = silenced, music = headphones(now - 2 * minute))))
+    }
+
+    @Test
+    fun `la X con auriculares dura esta conexion`() {
+        val seen = mapOf((NowRule.MUSIC to "spotify") to NowFeedback(0, now - minute))
+        assertNull(suggest(input(feedback = seen, music = headphones(now - 2 * minute))))
+        // Vista en otra conexión, hace más de una hora: esta es otra vez.
+        val earlier = mapOf((NowRule.MUSIC to "spotify") to NowFeedback(0, now - 90 * minute))
+        assertEquals(NowRule.MUSIC, suggest(input(feedback = earlier, music = headphones(now - 2 * minute)))?.rule)
     }
 }

@@ -82,15 +82,19 @@ class NowPlaceRuleTest {
     }
 
     @Test
-    fun `descartada hace menos de seis horas no sale y pasa la siguiente`() {
+    fun `descartada hoy no sale y pasa la siguiente`() {
         val placed = mapOf("gymapp" to atGym(4, 6, 9, 10), "news" to atGym(3, 5, 8))
-        val feedback = mapOf((NowRule.PLACE to "gymapp") to NowFeedback(1, now - 60_000))
+        // Descartada a las 9:00 de hoy: a las 18:00 sigue oculta.
+        val feedback = mapOf((NowRule.PLACE to "gymapp") to NowFeedback(1, at(11, 9, 0)))
         assertEquals("news", suggest(input(placed = placed, feedback = feedback))?.appKey)
+        // Descartada ayer: hoy es otra vez.
+        val yesterday = mapOf((NowRule.PLACE to "gymapp") to NowFeedback(1, at(10, 18, 0)))
+        assertEquals("gymapp", suggest(input(placed = placed, feedback = yesterday))?.appKey)
     }
 
     @Test
-    fun `silenciada para siempre tras tres descartes`() {
-        val feedback = mapOf((NowRule.PLACE to "gymapp") to NowFeedback(DISMISSALS_TO_SILENCE, 0))
+    fun `silenciada con no volver a sugerirla`() {
+        val feedback = mapOf((NowRule.PLACE to "gymapp") to NowFeedback(SILENCED_DISMISSALS, 0))
         assertNull(suggest(input(feedback = feedback)))
     }
 

@@ -48,8 +48,8 @@ enum class NowRule(val id: String) {
     val opensApp: Boolean get() = this != NEARBY && this != CALL_BACK
 
     /**
-     * Si [DISMISSALS_TO_SILENCE] descartes la callan para siempre. Un sitio o una persona solo se
-     * ocultan ([nearby], [returnCall]): no son una app que se pueda devolver desde los ajustes.
+     * Si se puede silenciar con «No volver a sugerirla». Un sitio o una persona no: no son una app que
+     * se pueda devolver desde los ajustes, y el sitio cercano tiene su interruptor.
      */
     val silenceable: Boolean get() = opensApp
 
@@ -107,8 +107,13 @@ class NowMusic(
     val headphones: String? = null
 )
 
-/** Descartes de una sugerencia concreta (regla y app). */
-class NowFeedback(val dismissals: Int, val lastDismissedAt: Long)
+/**
+ * Lo que el dueño ha dicho de una sugerencia concreta (regla y app): cuándo le dio a la X por última
+ * vez y si la silenció ([silenced]).
+ */
+class NowFeedback(val dismissals: Int, val lastDismissedAt: Long) {
+    val silenced: Boolean get() = dismissals >= SILENCED_DISMISSALS
+}
 
 /**
  * Todo lo que el motor necesita, ya leído: no toca Android ni el reloj.
@@ -191,14 +196,19 @@ data class NowInput(
 
 private const val HOUR_MILLIS = 60L * 60 * 1000
 const val NEW_VERSION_WINDOW_MILLIS = 24 * HOUR_MILLIS
-const val DISMISS_HIDE_MILLIS = 6 * HOUR_MILLIS
-const val DISMISSALS_TO_SILENCE = 3
 
 /**
- * Pasado este tiempo desde el último descarte, el siguiente vuelve a contar como el primero: tres
- * descartes en meses distintos no son «no me la sugieras más».
+ * Lo mínimo que oculta la X ([seenThisTime]), y lo que dura en la costumbre y la música: salen a ±30 min
+ * de su hora, así que en una hora suele haber pasado (con aperturas a varias horas seguidas puede volver
+ * antes de acabar la mañana). También oculta la app con las demás reglas.
  */
-const val DISMISSALS_FORGET_MILLIS = 30 * 24 * HOUR_MILLIS
+const val DISMISS_HIDE_MILLIS = HOUR_MILLIS
+
+/**
+ * El contador de `suggestion_feedback` de una sugerencia silenciada con «No volver a sugerirla». Es
+ * el que dejaban los tres descartes de antes, así que lo silenciado así sigue silenciado.
+ */
+const val SILENCED_DISMISSALS = 3
 private const val BLUETOOTH_MIN_CASES = 3
 
 /**
@@ -259,8 +269,8 @@ private fun returnCall(input: NowInput): NowSuggestion? {
 
 /**
  * El sitio cercano va el último: es lo menos personal y ocupa el hueco solo si nada aprendido tiene
- * algo que proponer. Descartarlo lo oculta seis horas (el resto de la franja) pero no lo silencia
- * para siempre: no es una app que se pueda devolver desde los ajustes, y para no verlo está su
+ * algo que proponer. Descartarlo lo oculta solo esta vez ([seenThisTime]): la comida no tapa la cena.
+ * Nunca se silencia: no es una app que se pueda devolver desde los ajustes, y para no verlo está su
  * interruptor.
  */
 private fun nearby(input: NowInput): NowSuggestion? {
@@ -269,8 +279,7 @@ private fun nearby(input: NowInput): NowSuggestion? {
     // la hora para retirar «Comer cerca» al acabar la franja con el Inicio a la vista.
     if (nearby.kind == NearbyKind.FOOD && mealTimeAt(input.now, input.zone) == null) return null
     val key = nearby.kind.id
-    val given = input.feedback[NowRule.NEARBY to key]
-    if (given != null && input.now - given.lastDismissedAt in 0 until DISMISS_HIDE_MILLIS) return null
+    if (input.seenThisTime(NowRule.NEARBY, key)) return null
     return NowSuggestion(NowRule.NEARBY, key, spot = nearby.spot)
 }
 
@@ -307,14 +316,6 @@ fun stillSuggested(input: NowInput, shown: NowSuggestion, at: Long): Boolean {
     val again = suggest(input.copy(now = at)) ?: return false
     return again.rule == shown.rule && again.appKey == shown.appKey
 }
-
-/**
- * El contador de descartes tras uno más a la hora [now]: [previous] más uno, o 1 si el anterior
- * ([lastAt]) fue hace más de [DISMISSALS_FORGET_MILLIS]. `SuggestionFeedbackDao.addDismissal` hace
- * la misma cuenta en SQL; esta dice de antemano si el descarte silencia.
- */
-fun nextDismissals(previous: Int, lastAt: Long?, now: Long): Int =
-    if (previous <= 0 || lastAt == null || now - lastAt > DISMISSALS_FORGET_MILLIS) 1 else previous + 1
 
 /**
  * La costumbre de poner música a esta hora, con la misma cuenta que [habit] (días del mismo tipo con
@@ -415,13 +416,60 @@ private fun habit(input: NowInput): NowSuggestion? {
 }
 
 /**
- * Descartada hace menos de 6 h con cualquier regla, o tres veces con esta: entonces se silencia para
- * siempre. La ocultación va por app porque desde la placa se ve la misma app, sea costumbre o
- * «Reanudar»; el silencio va por regla para que quitar una costumbre no mate «Reanudar».
+ * Silenciada con esta regla, vista ya esta vez ([seenThisTime]) o descartada hace menos de
+ * [DISMISS_HIDE_MILLIS] con otra regla: desde la placa se ve la misma app, sea costumbre o
+ * «Reanudar», y no debe volver al momento con otro motivo. El silencio va por regla para que callar
+ * una costumbre no mate «Reanudar».
  */
 private fun NowInput.suppressed(rule: NowRule, key: String): Boolean {
-    if ((feedback[rule to key]?.dismissals ?: 0) >= DISMISSALS_TO_SILENCE) return true
-    return feedback.any { (id, given) -> id.second == key && now - given.lastDismissedAt < DISMISS_HIDE_MILLIS }
+    if (feedback[rule to key]?.silenced == true || seenThisTime(rule, key)) return true
+    return feedback.any { (id, given) ->
+        id.second == key && id.first != rule && id.first.opensApp &&
+            now - given.lastDismissedAt in 0 until DISMISS_HIDE_MILLIS
+    }
+}
+
+/**
+ * Si la X de [rule] y [key] fue en esta misma vez: la X dice «ya lo he visto», no «no me interesa»,
+ * así que solo oculta hasta que la sugerencia vuelva a tocar por su cuenta. Esta vez es esta versión
+ * de la app, esta conexión del dispositivo, esta franja de comida o cena, hoy en este sitio (la regla
+ * sale una vez al día) o, en la costumbre y la música, [DISMISS_HIDE_MILLIS].
+ *
+ * Siempre al menos [DISMISS_HIDE_MILLIS]: la hora de conexión (`ConnectedAudio.since`) solo vive en
+ * memoria y vuelve a empezar si Alisio se reinicia, y el dispositivo es el último conectado (unos
+ * cascos tras el coche). Sin ese mínimo, la placa volvería justo después de la X, o a medianoche.
+ */
+private fun NowInput.seenThisTime(rule: NowRule, key: String): Boolean {
+    val at = feedback[rule to key]?.lastDismissedAt ?: return false
+    if (at > now) return false
+    if (rule != NowRule.CALL_BACK && now - at < DISMISS_HIDE_MILLIS) return true
+    val connectedSince = bluetooth?.since
+    return when (rule) {
+        NowRule.NEW_VERSION -> apps.any { it.key == key && it.updatedAt <= at }
+
+        NowRule.BLUETOOTH -> connectedSince != null && connectedSince <= at
+
+        // La costumbre y la música sin auriculares no tienen otro final: solo el mínimo de arriba.
+        NowRule.MUSIC -> {
+            val headphones = music?.headphonesSince
+            headphonesFresh() && headphones != null && headphones <= at
+        }
+
+        NowRule.HABIT -> false
+
+        NowRule.PLACE -> dateOf(at, zone) == dateOf(now, zone)
+
+        NowRule.NEARBY ->
+            if (key == NearbyKind.FUEL.id) {
+                connectedSince != null && connectedSince <= at
+            } else {
+                val meal = mealTimeAt(now, zone)
+                meal != null && meal == mealTimeAt(at, zone) && dateOf(at, zone) == dateOf(now, zone)
+            }
+
+        // returnCall lo mira llamada a llamada: vuelve con la siguiente perdida de esa persona.
+        NowRule.CALL_BACK -> false
+    }
 }
 
 /** Los cinco días anteriores del mismo tipo que [today]: laborables si lo es, fin de semana si no. */

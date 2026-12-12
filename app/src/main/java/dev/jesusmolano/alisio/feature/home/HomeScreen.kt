@@ -337,8 +337,14 @@ fun HomeScreen(
     var explaining by remember { mutableStateOf<NowExplaining?>(null) }
     val why by viewModel.why.collectAsStateWithLifecycle()
 
-    fun explain(subject: WhySubject, title: String, onHide: () -> Unit, onForget: (() -> Unit)? = null) {
-        explaining = NowExplaining(subject, title, onHide, onForget)
+    fun explain(
+        subject: WhySubject,
+        title: String,
+        onHide: () -> Unit,
+        onForget: (() -> Unit)? = null,
+        onSilence: (() -> Unit)? = null
+    ) {
+        explaining = NowExplaining(subject, title, onHide, onForget, onSilence)
         // Mantener es un toque: con su opción, Gemini dice el porqué (nunca sin tocar).
         viewModel.explain(subject)
     }
@@ -1029,9 +1035,7 @@ fun HomeScreen(
                         }
                         val title = nowTitle(suggestion, app, person?.name)
                         val hideNow = {
-                            val dismissal = viewModel.dismissNow(suggestion)
-                            val text = if (dismissal.silenced) R.string.undo_now_silenced else R.string.undo_now_hidden
-                            undo.show(resources.getString(text), dismissal.undo)
+                            undo.show(resources.getString(R.string.undo_now_hidden), viewModel.dismissNow(suggestion))
                         }
                         // Lo que se busca en el mapa sin un sitio conocido, en el idioma del teléfono.
                         val mapsQuery =
@@ -1091,7 +1095,19 @@ fun HomeScreen(
                                         } else {
                                             null
                                         }
-                                    explain(WhySubject.Suggested(suggestion, title), title, hideNow, forget)
+                                    // Callarla es explícito, aquí: la X solo dice «ya lo he visto».
+                                    val silence =
+                                        if (app != null && suggestion.rule.silenceable) {
+                                            {
+                                                undo.show(
+                                                    resources.getString(R.string.undo_now_silenced),
+                                                    viewModel.silenceNow(suggestion)
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        }
+                                    explain(WhySubject.Suggested(suggestion, title), title, hideNow, forget, silence)
                                 },
                                 modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                             )
@@ -1481,6 +1497,12 @@ fun HomeScreen(
                 {
                     close()
                     forget()
+                }
+            },
+            onSilence = shown.onSilence?.let { silence ->
+                {
+                    close()
+                    silence()
                 }
             },
             onDismiss = close
@@ -3117,11 +3139,12 @@ private fun Context.sendNotificationIntent(open: PendingIntent?): Boolean {
 
 /**
  * La hoja del porqué abierta ([NowWhySheet]): de qué placa, su título y cómo corregirla. [onHide] hace
- * lo mismo que la X de la placa; [onForget] solo existe en lo aprendido.
+ * lo mismo que la X de la placa; [onForget] solo existe en lo aprendido y [onSilence] en lo que es una app.
  */
 private class NowExplaining(
     val subject: WhySubject,
     val title: String,
     val onHide: () -> Unit,
-    val onForget: (() -> Unit)?
+    val onForget: (() -> Unit)?,
+    val onSilence: (() -> Unit)? = null
 )

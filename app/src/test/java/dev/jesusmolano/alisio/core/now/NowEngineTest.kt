@@ -206,19 +206,31 @@ class NowEngineTest {
     }
 
     @Test
-    fun `descartar oculta seis horas y deja pasar a la regla siguiente`() {
+    fun `descartar una version nueva la oculta hasta la siguiente y deja pasar a la regla siguiente`() {
         val openings = mapOf("news" to weekdayMornings(1, 2, 5))
-        val apps = listOf(NowApp("gym", now - hour), NowApp("news", 0))
-        val dismissed = mapOf((NowRule.NEW_VERSION to "gym") to NowFeedback(1, now - hour))
-        assertEquals("news", suggest(input(apps = apps, openings = openings, feedback = dismissed))?.appKey)
-        val longAgo = mapOf((NowRule.NEW_VERSION to "gym") to NowFeedback(1, now - 7 * hour))
-        assertEquals("gym", suggest(input(apps = apps, openings = openings, feedback = longAgo))?.appKey)
+        val apps = listOf(NowApp("gym", now - 5 * hour), NowApp("news", 0))
+        // Vista esta versión hace tres horas: no vuelve.
+        val seen = mapOf((NowRule.NEW_VERSION to "gym") to NowFeedback(0, now - 3 * hour))
+        assertEquals("news", suggest(input(apps = apps, openings = openings, feedback = seen))?.appKey)
+        // Descartada la versión anterior: esta es otra vez.
+        val before = mapOf((NowRule.NEW_VERSION to "gym") to NowFeedback(0, now - 7 * hour))
+        assertEquals("gym", suggest(input(apps = apps, openings = openings, feedback = before))?.appKey)
     }
 
     @Test
-    fun `tres descartes silencian esa sugerencia para siempre`() {
+    fun `la X de la costumbre solo dura esta vez y nunca silencia`() {
         val openings = mapOf("gym" to weekdayMornings(1, 2, 5))
-        val silenced = mapOf((NowRule.HABIT to "gym") to NowFeedback(3, now - 100 * hour))
+        val now30 = mapOf((NowRule.HABIT to "gym") to NowFeedback(0, now - hour / 2))
+        assertNull(suggest(input(openings = openings, feedback = now30)))
+        // Al día siguiente, a la misma hora, vuelve aunque se haya descartado muchas veces.
+        val yesterday = mapOf((NowRule.HABIT to "gym") to NowFeedback(2, now - 24 * hour))
+        assertEquals("gym", suggest(input(openings = openings, feedback = yesterday))?.appKey)
+    }
+
+    @Test
+    fun `no volver a sugerirla la silencia para siempre`() {
+        val openings = mapOf("gym" to weekdayMornings(1, 2, 5))
+        val silenced = mapOf((NowRule.HABIT to "gym") to NowFeedback(SILENCED_DISMISSALS, now - 100 * hour))
         assertNull(suggest(input(openings = openings, feedback = silenced)))
     }
 
@@ -311,7 +323,7 @@ class NowEngineTest {
     @Test
     fun `descartar la costumbre de una app la oculta tambien por bluetooth`() {
         val cases = mapOf("Coche" to mapOf("music" to 5, "news" to 3))
-        val dismissed = mapOf((NowRule.HABIT to "music") to NowFeedback(1, now - hour))
+        val dismissed = mapOf((NowRule.HABIT to "music") to NowFeedback(1, now - hour / 2))
         // Sale la siguiente app del coche, no la misma que se acaba de quitar.
         val suggestion = suggest(input(bluetooth = justConnected, bluetoothOpenings = cases, feedback = dismissed))
         assertEquals("news", suggestion?.appKey)
@@ -351,13 +363,24 @@ class NowEngineTest {
     }
 
     @Test
-    fun `tres descartes en meses distintos no silencian`() {
-        val day = 24 * hour
-        assertEquals(1, nextDismissals(0, null, now))
-        assertEquals(2, nextDismissals(1, now - day, now))
-        assertEquals(3, nextDismissals(2, now - day, now))
-        // El anterior es de hace más de un mes: este cuenta como el primero.
-        assertEquals(1, nextDismissals(2, now - 40 * day, now))
-        assertEquals(2, nextDismissals(1, now - DISMISSALS_FORGET_MILLIS, now))
+    fun `una X con otra regla oculta la misma app solo una hora`() {
+        val cases = mapOf("Coche" to mapOf("music" to 5, "news" to 3))
+        val older = mapOf((NowRule.HABIT to "music") to NowFeedback(1, now - hour))
+        val suggestion = suggest(input(bluetooth = justConnected, bluetoothOpenings = cases, feedback = older))
+        assertEquals("music", suggestion?.appKey)
+    }
+
+    @Test
+    fun `la X de bluetooth dura esta conexion`() {
+        val cases = mapOf("Coche" to mapOf("music" to 5))
+        val thisDrive = mapOf((NowRule.BLUETOOTH to "music") to NowFeedback(0, justConnected.since + 1))
+        assertNull(
+            suggest(input(bluetooth = justConnected, bluetoothOpenings = cases, feedback = thisDrive))?.takeIf {
+                it.rule == NowRule.BLUETOOTH
+            }
+        )
+        val lastDrive = mapOf((NowRule.BLUETOOTH to "music") to NowFeedback(0, justConnected.since - 2 * hour))
+        val again = suggest(input(bluetooth = justConnected, bluetoothOpenings = cases, feedback = lastDrive))
+        assertEquals(NowRule.BLUETOOTH, again?.rule)
     }
 }

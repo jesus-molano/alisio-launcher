@@ -17,7 +17,7 @@
     <string name="undo_slot_cleared">Slot emptied</string>
     <string name="undo_stack_removed">Stack removed</string>
     <string name="undo_slot_replaced">App replaced</string>
-    <string name="undo_now_hidden">Hidden for 6 h</string>
+    <string name="undo_now_hidden">Hidden for now</string>
     <string name="undo_now_silenced">It won\'t be suggested again</string>
     <string name="undo_pause_removed">%1$s opens without a pause</string>
     <string name="undo_zone_deleted">%1$s deleted</string>
@@ -783,7 +783,9 @@
     <string name="now_why_day_evening">In the evening, Your day shows tomorrow.</string>
     <string name="now_why_gemini_thinking">Gemini is thinking…</string>
     <string name="now_why_hide">Hide this for now</string>
-    <string name="now_why_hide_hint">The same as its ✕: it comes back when it makes sense again.</string>
+    <string name="now_why_hide_hint">The same as its ✕: it comes back the next time it fits.</string>
+    <string name="now_why_silence">Don\'t suggest it again</string>
+    <string name="now_why_silence_hint">You can bring it back in Settings → Home screen.</string>
     <string name="now_route_title">%1$s at %2$s</string>
     <string name="now_route_reason">Open directions · %1$s</string>
     <string name="now_route_dismiss">Hide directions</string>

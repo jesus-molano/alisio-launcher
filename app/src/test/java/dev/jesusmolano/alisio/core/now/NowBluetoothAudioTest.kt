@@ -91,12 +91,12 @@ class NowBluetoothAudioTest {
 
     @Test
     fun `descartar reanudar con los cascos no trae la misma app por bluetooth`() {
-        // Un descarte la oculta seis horas con cualquier regla.
+        // Una X la oculta también con las demás reglas durante una hora.
         val once = mapOf((NowRule.MUSIC to "ytmusic") to NowFeedback(1, now - minute))
         assertNull(suggest(input(buds, mapOf("ytmusic" to 4), music = headphonesMusic, feedback = once)))
-        // Silenciada «Reanudar», pasadas las seis horas, Bluetooth tampoco la propone con otro motivo.
+        // Silenciada «Reanudar», pasada esa hora, Bluetooth tampoco la propone con otro motivo.
         val silenced =
-            mapOf((NowRule.MUSIC to "ytmusic") to NowFeedback(DISMISSALS_TO_SILENCE, now - DISMISS_HIDE_MILLIS))
+            mapOf((NowRule.MUSIC to "ytmusic") to NowFeedback(SILENCED_DISMISSALS, now - DISMISS_HIDE_MILLIS))
         assertNull(suggest(input(buds, mapOf("ytmusic" to 4), music = headphonesMusic, feedback = silenced)))
     }
 

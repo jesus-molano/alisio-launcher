@@ -188,12 +188,30 @@ class NearbyRuleTest {
     }
 
     @Test
-    fun `descartado se oculta seis horas pero no se silencia para siempre`() {
+    fun `descartar comer cerca oculta esta comida pero no la cena`() {
         val nearby = NowNearby(NearbyKind.FOOD, null)
-        val recent = mapOf((NowRule.NEARBY to "food") to NowFeedback(5, lunch - minute))
-        assertNull(suggest(input(nearby, recent)))
-        val old = mapOf((NowRule.NEARBY to "food") to NowFeedback(5, lunch - DISMISS_HIDE_MILLIS))
-        assertEquals(NowRule.NEARBY, suggest(input(nearby, old))?.rule)
+        // Vista a las 13:30: a las 14:00 no sale.
+        val seen = mapOf((NowRule.NEARBY to "food") to NowFeedback(0, at(11, 13, 30)))
+        assertNull(suggest(input(nearby, seen)))
+        // A las 15:30, pasada la hora, sigue siendo la misma comida.
+        assertNull(suggest(input(nearby, seen).copy(now = at(11, 15, 30))))
+        // A las 21:00, la cena es otra vez.
+        assertEquals(NowRule.NEARBY, suggest(input(nearby, seen).copy(now = at(11, 21)))?.rule)
+        // Ni la comida del día siguiente ni un contador alto la silencian.
+        val many = mapOf((NowRule.NEARBY to "food") to NowFeedback(SILENCED_DISMISSALS, at(10, 14)))
+        assertEquals(NowRule.NEARBY, suggest(input(nearby, many))?.rule)
+    }
+
+    @Test
+    fun `descartar la gasolinera la oculta en este viaje`() {
+        val nearby = NowNearby(NearbyKind.FUEL, null)
+        // En el coche desde hace dos horas; vista hace hora y media: sigue oculta en este viaje.
+        val car = ConnectedAudio("Coche", lunch - 120 * minute, car = true)
+        val seen = mapOf((NowRule.NEARBY to "fuel") to NowFeedback(0, lunch - 90 * minute))
+        assertNull(suggest(input(nearby, seen).copy(bluetooth = car)))
+        // El viaje siguiente es otra vez.
+        val nextDrive = car.copy(since = lunch - minute)
+        assertEquals(NowRule.NEARBY, suggest(input(nearby, seen).copy(bluetooth = nextDrive))?.rule)
     }
 
     @Test

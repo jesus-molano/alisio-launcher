@@ -43,7 +43,6 @@ import dev.jesusmolano.alisio.core.notify.plainDigest
 import dev.jesusmolano.alisio.core.now.CallRecord
 import dev.jesusmolano.alisio.core.now.ClipOffer
 import dev.jesusmolano.alisio.core.now.ConnectedAudio
-import dev.jesusmolano.alisio.core.now.DISMISSALS_TO_SILENCE
 import dev.jesusmolano.alisio.core.now.DayLater
 import dev.jesusmolano.alisio.core.now.DayPhase
 import dev.jesusmolano.alisio.core.now.NowApp
@@ -68,7 +67,6 @@ import dev.jesusmolano.alisio.core.now.homeCell
 import dev.jesusmolano.alisio.core.now.imageClipOffer
 import dev.jesusmolano.alisio.core.now.latestSeen
 import dev.jesusmolano.alisio.core.now.nearbyKind
-import dev.jesusmolano.alisio.core.now.nextDismissals
 import dev.jesusmolano.alisio.core.now.nextNowView
 import dev.jesusmolano.alisio.core.now.nowNearby
 import dev.jesusmolano.alisio.core.now.routeEvent
@@ -202,13 +200,6 @@ sealed interface DockSlot {
         val isEmpty: Boolean get() = apps.isEmpty() && shortcuts.isEmpty()
     }
 }
-
-/**
- * Lo que ha pasado al descartar una sugerencia de Ahora.
- *
- * @param silenced con este descarte la sugerencia no vuelve a salir; si no, solo se oculta unas horas.
- */
-class NowDismissal(val silenced: Boolean, val undo: () -> Unit)
 
 /**
  * En qué está «Entender con Gemini» para una nota del Inicio ([note]). La hoja de la nota lo pinta
@@ -598,8 +589,7 @@ class HomeViewModel(
     /** Las apps con alguna sugerencia de Ahora silenciada para siempre, para poder devolverlas. */
     val silencedSuggestions: StateFlow<List<AppEntry>> =
         combine(appsRepository.apps, nowFeedback.feedback) { apps, feedback ->
-            val silenced =
-                feedback.filterValues { it.dismissals >= DISMISSALS_TO_SILENCE }.keys.mapTo(HashSet()) { it.second }
+            val silenced = feedback.filterValues { it.silenced }.keys.mapTo(HashSet()) { it.second }
             apps.orEmpty().filter { it.key.toString() in silenced }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -1666,18 +1656,13 @@ class HomeViewModel(
     fun openMessage(message: PendingMessage, label: String, icon: Bitmap?, send: () -> Boolean): Boolean =
         pause.open(message.packageName, message.user, label, icon, send)
 
-    /** Descarta la sugerencia y dice qué pasa con ella, para contarlo junto a «Deshacer». */
-    fun dismissNow(suggestion: NowSuggestion): NowDismissal {
-        val before = nowFeedback.feedback.value[suggestion.rule to suggestion.appKey]
-        // La misma cuenta que el DAO, con la misma hora: un descarte de hace más de un mes ya no suma
-        // para el silencio, y con dos horas distintas el aviso podría no coincidir con lo guardado.
-        val at = clock.now()
-        val dismissals = nextDismissals(before?.dismissals ?: 0, before?.lastDismissedAt, at)
-        val undo = nowFeedback.dismiss(suggestion.rule, suggestion.appKey, at)
-        // Un sitio cercano o una llamada nunca se silencian: el aviso diría «no volverá» sin ser verdad.
-        val silenced = suggestion.rule.silenceable && dismissals >= DISMISSALS_TO_SILENCE
-        return NowDismissal(silenced = silenced, undo = undo)
-    }
+    /** La X de la placa: oculta la sugerencia solo esta vez. Devuelve cómo deshacerlo. */
+    fun dismissNow(suggestion: NowSuggestion): () -> Unit =
+        nowFeedback.dismiss(suggestion.rule, suggestion.appKey, clock.now())
+
+    /** «No volver a sugerirla», desde la hoja del porqué. Devuelve cómo deshacerlo. */
+    fun silenceNow(suggestion: NowSuggestion): () -> Unit =
+        nowFeedback.silence(suggestion.rule, suggestion.appKey, clock.now())
 
     /**
      * Abre la app y lo apunta en el historial. Devuelve `false` si no se ha podido abrir. Si la app

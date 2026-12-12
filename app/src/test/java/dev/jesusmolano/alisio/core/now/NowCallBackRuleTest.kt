@@ -79,8 +79,8 @@ class NowCallBackRuleTest {
     }
 
     @Test
-    fun `tres descartes no silencian a una persona para siempre`() {
-        val dismissed = mapOf((NowRule.CALL_BACK to laura) to NowFeedback(DISMISSALS_TO_SILENCE, now - 60 * minute))
+    fun `a una persona no se la silencia para siempre`() {
+        val dismissed = mapOf((NowRule.CALL_BACK to laura) to NowFeedback(SILENCED_DISMISSALS, now - 60 * minute))
         assertEquals(NowRule.CALL_BACK, suggest(input(listOf(missed(now - 5 * minute)), dismissed))?.rule)
     }
 
@@ -115,7 +115,7 @@ class NowCallBackRuleTest {
     }
 
     @Test
-    fun `solo lo que abre una app se silencia para siempre`() {
+    fun `solo lo que abre una app se puede silenciar`() {
         assertFalse(NowRule.CALL_BACK.silenceable)
         assertFalse(NowRule.NEARBY.silenceable)
         assertTrue(NowRule.HABIT.silenceable)

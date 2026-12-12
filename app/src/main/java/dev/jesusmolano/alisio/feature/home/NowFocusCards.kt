@@ -284,10 +284,12 @@ private fun DismissButton(label: Int, onDismiss: () -> Unit, enabled: Boolean) {
 /**
  * Por qué sale una placa de Ahora y cómo corregirlo (docs/IDEAS.md §2.6): el motivo de la regla y,
  * con «Por qué, con Gemini» y el modelo listo, la frase de Nano debajo ([why]). Ocultar hace lo mismo
- * que la X de la placa; olvidar, solo en lo aprendido, deja de contar la costumbre o el dispositivo.
+ * que la X de la placa (solo esta vez); olvidar, solo en lo aprendido, deja de contar la costumbre o
+ * el dispositivo; no volver a sugerirla la silencia hasta devolverla en los ajustes.
  *
  * @param title lo que dice la placa (la app, el sitio, el evento).
  * @param onForget olvidar lo aprendido; `null` en lo que no se aprende.
+ * @param onSilence no volver a sugerirla; `null` en lo que no es una app (un sitio, una llamada).
  */
 @Composable
 internal fun NowWhySheet(
@@ -297,7 +299,8 @@ internal fun NowWhySheet(
     clockFormat: ClockFormat,
     onHide: () -> Unit,
     onForget: (() -> Unit)?,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSilence: (() -> Unit)? = null
 ) {
     AlisioSheet(onDismiss = onDismiss, expanded = false) {
         SheetTitle(title)
@@ -334,6 +337,15 @@ internal fun NowWhySheet(
                 subtitleLines = 2,
                 onClick = onHide
             )
+            if (onSilence != null) {
+                ItemRow(
+                    title = AnnotatedString(stringResource(R.string.now_why_silence)),
+                    leadingIcon = R.drawable.ic_do_not_disturb,
+                    subtitle = stringResource(R.string.now_why_silence_hint),
+                    subtitleLines = 2,
+                    onClick = onSilence
+                )
+            }
         }
         Spacer(Modifier.height(16.dp))
     }

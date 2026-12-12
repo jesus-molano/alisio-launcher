@@ -177,7 +177,7 @@ internal fun HomePage(
         )
     }
 
-    // Una sugerencia descartada tres veces no vuelve sola: aquí se le da otra oportunidad.
+    // Una sugerencia silenciada con «No volver a sugerirla» no vuelve sola: aquí se le da otra oportunidad.
     if (silenced.isNotEmpty()) {
         SettingsGroup(stringResource(R.string.settings_section_silenced)) {
             SilencedApps(silenced, home::restoreSuggestion)
