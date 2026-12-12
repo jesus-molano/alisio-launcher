@@ -1,5 +1,7 @@
 package dev.jesusmolano.alisio.core.dock
 
+import dev.jesusmolano.alisio.core.icons.APP_ICON_DP
+import dev.jesusmolano.alisio.core.icons.IconScale
 import kotlin.math.floor
 
 /** Cuántos huecos caben en la base de datos: el dock enseña de 0 a este número. */
@@ -8,8 +10,11 @@ const val MAX_DOCK_SLOTS = 8
 /** Los huecos de siempre (docs/PLAN.md §3). */
 const val DEFAULT_DOCK_SLOTS = 6
 
-/** Lo que mide un icono del dock con pocos huecos, y lo menos que puede medir con muchos. */
-const val DOCK_ICON_MAX_DP = 52
+/**
+ * Lo que mide un icono del dock con pocos huecos, y lo menos que puede medir con muchos. El máximo
+ * es [APP_ICON_DP]: dock, Zonas y bitmaps salen del mismo lado y así casan.
+ */
+const val DOCK_ICON_MAX_DP = APP_ICON_DP
 const val DOCK_ICON_MIN_DP = 36
 
 /** Aire que cada hueco deja a los lados de su icono, para que el nombre respire. */
@@ -25,12 +30,17 @@ fun normalizeDockSlots(stored: Int?): Int = (stored ?: DEFAULT_DOCK_SLOTS).coerc
  * El lado del icono para [count] huecos en una pantalla de [widthDp]: 52 dp mientras quepan con su
  * aire y, si no, el mayor número par que quepa (los iconos se dibujan nítidos en la rejilla de
  * 2 dp), sin bajar de [DOCK_ICON_MIN_DP]. En el S26 (412 dp) salen 52 con 6, 44 con 7 y 38 con 8.
+ * Con otro tamaño de icono ([scale]) el máximo se escala; el mínimo solo baja (Compacto), nunca
+ * sube: con Grande y 8 huecos en el S26 caben 38 dp, y un mínimo de 40 sacaría el dock de la
+ * pantalla. El aire de cada hueco no cambia.
  */
-fun dockIconSize(count: Int, widthDp: Float): Int {
-    if (count <= 0) return DOCK_ICON_MAX_DP
+fun dockIconSize(count: Int, widthDp: Float, scale: IconScale = IconScale.NORMAL): Int {
+    val max = scale.sizeDp(DOCK_ICON_MAX_DP)
+    if (count <= 0) return max
     val room = (widthDp - 2 * DOCK_SIDE_DP) / count - DOCK_ITEM_SPARE_DP
     val even = (floor(room / 2f) * 2).toInt()
-    return even.coerceIn(DOCK_ICON_MIN_DP, DOCK_ICON_MAX_DP)
+    val min = minOf(scale.sizeDp(DOCK_ICON_MIN_DP), DOCK_ICON_MIN_DP)
+    return even.coerceIn(min, max)
 }
 
 /**

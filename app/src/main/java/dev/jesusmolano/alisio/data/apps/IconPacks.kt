@@ -8,11 +8,15 @@ import android.graphics.drawable.Drawable
 import android.util.Log
 import android.util.Xml
 import androidx.core.content.res.ResourcesCompat
+import dev.jesusmolano.alisio.core.icons.AppFilterTheme
 import dev.jesusmolano.alisio.core.icons.appFilterComponent
 import org.xmlpull.v1.XmlPullParser
 
 /** Paquete de iconos instalado, de los que siguen el formato de ADW y Nova (`appfilter.xml`). */
 class IconPackInfo(val packageName: String, val label: String)
+
+/** Las capas de un paquete para vestir una app que no cubre (ver `AppFilterTheme`), ya leídas. */
+class PackLayers(val back: Drawable?, val mask: Drawable?, val upon: Drawable?, val scale: Float)
 
 private const val TAG = "IconPacks"
 
@@ -36,9 +40,32 @@ fun installedIconPacks(context: Context): List<IconPackInfo> {
 class IconPack private constructor(
     private val packageName: String,
     private val resources: Resources,
-    private val drawableByComponent: Map<String, String>
+    private val drawableByComponent: Map<String, String>,
+    private val theme: AppFilterTheme
 ) {
     fun iconFor(component: ComponentName): Drawable? = drawableName(component)?.let(::drawable)
+
+    /**
+     * Si el paquete trae alguna capa (`iconback`, `iconmask` o `iconupon`) para vestir las apps que
+     * no cubre. Sin ellas, «Como el paquete» dibuja lo mismo que «Iconos originales».
+     */
+    val hasFallbackLayers: Boolean get() = !theme.isEmpty
+
+    /**
+     * Las capas con que el paquete viste una app que no cubre, o `null` si no trae ninguna o ninguna
+     * se deja leer. Dibujos nuevos en cada llamada: quien los pinta les cambia los límites.
+     */
+    fun layersFor(component: ComponentName): PackLayers? {
+        if (theme.isEmpty) return null
+        val layers =
+            PackLayers(
+                back = theme.backFor(component.flattenToString())?.let(::drawable),
+                mask = theme.mask?.let(::drawable),
+                upon = theme.upon?.let(::drawable),
+                scale = theme.scale
+            )
+        return layers.takeUnless { it.back == null && it.mask == null && it.upon == null }
+    }
 
     /** El nombre del dibujo que el paquete tiene para esa actividad, o `null` si no la cubre. */
     fun drawableName(component: ComponentName): String? = drawableByComponent[component.flattenToString()]
@@ -83,7 +110,8 @@ class IconPack private constructor(
     companion object {
         fun load(context: Context, packageName: String): IconPack? = try {
             val resources = context.packageManager.getResourcesForApplication(packageName)
-            IconPack(packageName, resources, readAppFilter(resources, packageName))
+            val (items, theme) = readAppFilter(resources, packageName)
+            IconPack(packageName, resources, items, theme)
         } catch (e: Exception) {
             // Desinstalado, o con un appfilter.xml que no se deja leer: se sigue sin paquete.
             Log.w(TAG, "No se ha podido leer el paquete de iconos $packageName", e)
@@ -91,8 +119,10 @@ class IconPack private constructor(
         }
 
         /** El filtro puede venir como recurso XML o como archivo en `assets`. */
-        private fun readAppFilter(resources: Resources, packageName: String): Map<String, String> =
-            readXml(resources, packageName, "appfilter", ::parseAppFilter)
+        private fun readAppFilter(
+            resources: Resources,
+            packageName: String
+        ): Pair<Map<String, String>, AppFilterTheme> = readXml(resources, packageName, "appfilter", ::parseAppFilter)
 
         /** Un XML del paquete por su nombre, como recurso o como archivo en `assets`. */
         private fun <T> readXml(
@@ -109,16 +139,29 @@ class IconPack private constructor(
             }
         }
 
-        /** Lee los `<item component="ComponentInfo{paquete/actividad}" drawable="nombre"/>`. */
-        private fun parseAppFilter(parser: XmlPullParser): Map<String, String> {
+        /**
+         * Lee los `<item component="ComponentInfo{paquete/actividad}" drawable="nombre"/>` y, en la
+         * misma pasada, las etiquetas que visten las apps sin dibujo (`AppFilterTheme.Builder`).
+         */
+        private fun parseAppFilter(parser: XmlPullParser): Pair<Map<String, String>, AppFilterTheme> {
             val result = HashMap<String, String>()
+            val theme = AppFilterTheme.Builder()
             while (parser.next() != XmlPullParser.END_DOCUMENT) {
-                if (parser.eventType != XmlPullParser.START_TAG || parser.name != "item") continue
+                if (parser.eventType != XmlPullParser.START_TAG) continue
+                if (parser.name != "item") {
+                    if (parser.name in THEME_TAGS) theme.tag(parser.name, attributes(parser))
+                    continue
+                }
                 val component = parser.getAttributeValue(null, "component") ?: continue
                 val drawable = parser.getAttributeValue(null, "drawable") ?: continue
                 appFilterComponent(component)?.let { result.putIfAbsent(it, drawable) }
             }
-            return result
+            return result to theme.build()
         }
+
+        private fun attributes(parser: XmlPullParser): Map<String, String> =
+            (0 until parser.attributeCount).associate { parser.getAttributeName(it) to parser.getAttributeValue(it) }
+
+        private val THEME_TAGS = setOf("iconback", "iconmask", "iconupon", "scale")
     }
 }

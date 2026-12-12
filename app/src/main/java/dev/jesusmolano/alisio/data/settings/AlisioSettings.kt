@@ -29,8 +29,10 @@ import dev.jesusmolano.alisio.core.glance.parseGlance
 import dev.jesusmolano.alisio.core.glance.raiseGlance as raisedGlance
 import dev.jesusmolano.alisio.core.glance.setGlance as withGlance
 import dev.jesusmolano.alisio.core.glance.toggleGlance as toggledGlance
+import dev.jesusmolano.alisio.core.icons.IconScale
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
+import dev.jesusmolano.alisio.core.icons.PackFallback
 import dev.jesusmolano.alisio.core.lock.HIDDEN_LOCK_KEY
 import dev.jesusmolano.alisio.core.pause.DEFAULT_PAUSE_SECONDS
 import dev.jesusmolano.alisio.core.pause.normalizePauseSeconds
@@ -318,6 +320,9 @@ data class Prefs(
     val hiddenLock: Boolean = false,
     // Forma de los iconos (fase 7, E12).
     val iconShape: IconShape = IconShape.ROUNDED,
+    val iconScale: IconScale = IconScale.NORMAL,
+    // Apps que el paquete de iconos elegido no trae.
+    val packFallback: PackFallback = PackFallback.ORIGINAL,
     // Escenas (fase 7).
     val sceneCar: Boolean = false,
     val carDevice: String? = null,
@@ -567,6 +572,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         // Candado de apps ocultas (E11).
         hiddenLock = stored[HIDDEN_LOCK] ?: false,
         iconShape = IconShape.parse(stored[ICON_SHAPE]),
+        iconScale = IconScale.parse(stored[ICON_SCALE]),
+        packFallback = PackFallback.parse(stored[PACK_FALLBACK]),
         // Escenas.
         sceneCar = stored[SCENE_CAR] ?: false,
         carDevice = stored[CAR_DEVICE],
@@ -642,6 +649,19 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         prefs.map { it?.iconShape }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
 
     fun setIconShape(shape: IconShape) = write { it[ICON_SHAPE] = shape.id }
+
+    // Tamaño de los iconos. Aparte de [prefs] por lo mismo que la forma: los bitmaps se dibujan a su
+    // lado, así que cambiarlo vuelve a dibujar las apps, y nada más debe hacerlo.
+    val iconScale: StateFlow<IconScale?> =
+        prefs.map { it?.iconScale }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
+
+    fun setIconScale(scale: IconScale) = write { it[ICON_SCALE] = scale.id }
+
+    // Apps fuera del paquete de iconos. Aparte de [prefs] por lo mismo: cambia el dibujo de las apps.
+    val packFallback: StateFlow<PackFallback?> =
+        prefs.map { it?.packFallback }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
+
+    fun setPackFallback(fallback: PackFallback) = write { it[PACK_FALLBACK] = fallback.id }
 
     fun setAccent(index: Int) {
         accentDraft.value = null
@@ -1194,6 +1214,12 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
         // Forma de los iconos (E12).
         val ICON_SHAPE = text("icon_shape")
+
+        // Tamaño de los iconos. Viaja en la copia, como la forma.
+        val ICON_SCALE = text("icon_scale")
+
+        // Apps fuera del paquete de iconos. Viaja en la copia, como el estilo.
+        val PACK_FALLBACK = text("pack_fallback")
 
         // Escenas. Viajan en la copia: el coche es el mismo con otro teléfono.
         val SCENE_CAR = bool("scene_car")

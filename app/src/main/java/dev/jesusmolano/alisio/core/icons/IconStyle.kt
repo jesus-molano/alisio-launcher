@@ -19,7 +19,7 @@ sealed interface IconStyle {
         override val id = "system"
     }
 
-    /** Paquete de iconos instalado; las apps que no cubre usan [Color]. */
+    /** Paquete de iconos instalado; las apps que no cubre salen según [PackFallback]. */
     data class Pack(val packageName: String) : IconStyle {
         override val id = PACK_PREFIX + packageName
     }

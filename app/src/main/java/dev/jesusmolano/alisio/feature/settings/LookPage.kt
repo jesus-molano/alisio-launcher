@@ -34,9 +34,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.dock.DOCK_ITEM_SPARE_DP
+import dev.jesusmolano.alisio.core.icons.APP_ICON_DP
 import dev.jesusmolano.alisio.core.icons.CustomIcon
+import dev.jesusmolano.alisio.core.icons.IconScale
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
+import dev.jesusmolano.alisio.core.icons.PackFallback
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
 import dev.jesusmolano.alisio.data.apps.AppEntry
@@ -162,6 +165,10 @@ internal fun IconsPage(context: SettingsContext, home: HomeViewModel) {
 
     SettingsGroup(stringResource(R.string.settings_icon_shape)) {
         IconShapeChoices(context, home)
+    }
+
+    SettingsGroup(stringResource(R.string.settings_icon_size)) {
+        IconScaleChoices(context, home)
     }
 
     SettingsGroup(stringResource(R.string.settings_live_icons)) {
@@ -432,6 +439,7 @@ private fun IconStyleChoices(context: SettingsContext, home: HomeViewModel) {
         }
     }
     if (packMissing) Note(stringResource(R.string.icons_pack_missing))
+    if (effective is IconStyle.Pack) PackFallbackChoices(effective, context, home)
     // Sin ningún paquete, nada diría que Alisio los admite.
     if (packs?.isEmpty() == true) {
         ItemRow(
@@ -470,13 +478,46 @@ private fun IconStyleChoice(
         onClick = { context.settings.setIconStyle(style) },
         modifier = modifier,
         previewHeight = StyleIconSize * 2 + StyleIconGap
-    ) { SampleIcons(style, shape, sample, home) }
+    ) { SampleIcons(style, shape, sample, home, context.prefs.packFallback) }
+}
+
+/**
+ * «Apps fuera del paquete», solo con un paquete elegido: cada tesela dibuja con esa opción apps que
+ * el paquete no trae. Si las trae todas, no hay nada que enseñar y no sale. Las apps se buscan entre
+ * todas, no solo en el dock: lo normal es que el paquete cubra las del dock.
+ */
+@Composable
+private fun PackFallbackChoices(pack: IconStyle.Pack, context: SettingsContext, home: HomeViewModel) {
+    val sample = rememberSampleApps(context)
+    val all = context.apps
+    val uncovered by produceState(emptyList<AppEntry>(), pack, sample, all) {
+        value = home.uncoveredApps(pack, (sample + all).distinctBy { it.key }, STYLE_APPS)
+    }
+    if (uncovered.isEmpty()) return
+    val shape = context.prefs.iconShape
+    SubLabel(stringResource(R.string.icons_pack_fallback))
+    ChoiceRow(PackFallback.entries.size) { tile ->
+        PackFallback.entries.forEach { fallback ->
+            PreviewChoice(
+                label = stringResource(fallback.label()),
+                selected = fallback == context.prefs.packFallback,
+                onClick = { context.settings.setPackFallback(fallback) },
+                modifier = tile,
+                previewHeight = StyleIconSize * 2 + StyleIconGap
+            ) { SampleIcons(pack, shape, uncovered, home, fallback) }
+        }
+    }
+}
+
+private fun PackFallback.label(): Int = when (this) {
+    PackFallback.PACK -> R.string.icons_pack_fallback_pack
+    PackFallback.ORIGINAL -> R.string.icons_pack_fallback_original
 }
 
 /**
  * Las formas de icono, cada una con las apps de muestra dibujadas en el estilo elegido y esa forma.
  * Una forma por tesela, sin paquetes: los dibujos de un paquete traen su propia silueta y se pintan
- * sin recortar (`renderIcon`), así que con un paquete elegido las tres teselas saldrían iguales. Con
+ * sin recortar (`renderIcon`), así que con un paquete elegido todas las teselas saldrían iguales. Con
  * él, la muestra usa los colores de la app: la forma sí cambia las imágenes propias, las placas y la
  * carátula, y eso es lo que se ve.
  */
@@ -484,7 +525,8 @@ private fun IconStyleChoice(
 private fun IconShapeChoices(context: SettingsContext, home: HomeViewModel) {
     val sample = rememberSampleApps(context)
     val style = context.prefs.iconStyle.takeUnless { it is IconStyle.Pack } ?: IconStyle.Color
-    ChoiceRow(IconShape.entries.size) { tile ->
+    // Con seis formas la fila se desplaza: abre con la elegida a la vista.
+    ChoiceRow(IconShape.entries.size, shown = context.prefs.iconShape.ordinal) { tile ->
         IconShape.entries.forEach { shape ->
             PreviewChoice(
                 label = stringResource(shape.label()),
@@ -492,15 +534,52 @@ private fun IconShapeChoices(context: SettingsContext, home: HomeViewModel) {
                 onClick = { context.settings.setIconShape(shape) },
                 modifier = tile,
                 previewHeight = StyleIconSize * 2 + StyleIconGap
-            ) { SampleIcons(style, shape, sample, home) }
+            ) { SampleIcons(style, shape, sample, home, context.prefs.packFallback) }
         }
     }
+}
+
+/**
+ * Los tamaños de icono, cada uno con una app del dock a su tamaño real en el Inicio (el del dock con
+ * pocos huecos y el de Zonas), en el estilo y la forma elegidos: las tres teselas juntas enseñan la
+ * diferencia. El dock de la miniatura de arriba también cambia al elegir.
+ */
+@Composable
+private fun IconScaleChoices(context: SettingsContext, home: HomeViewModel) {
+    val sample = rememberSampleApps(context).take(1)
+    val style = context.prefs.iconStyle
+    val shape = context.prefs.iconShape
+    val fallback = context.prefs.packFallback
+    val icons by produceState(emptyList<Bitmap>(), style, shape, sample, fallback) {
+        value = home.previewIcons(style, shape, sample, fallback)
+    }
+    val largest = IconScale.LARGEST.sizeDp(APP_ICON_DP).dp
+    ChoiceRow(IconScale.entries.size) { tile ->
+        IconScale.entries.forEach { scale ->
+            PreviewChoice(
+                label = stringResource(scale.label()),
+                selected = scale == context.prefs.iconScale,
+                onClick = { context.settings.setIconScale(scale) },
+                modifier = tile,
+                previewHeight = largest
+            ) { icons.firstOrNull()?.let { AppIcon(it, scale.sizeDp(APP_ICON_DP).dp) } }
+        }
+    }
+}
+
+private fun IconScale.label(): Int = when (this) {
+    IconScale.COMPACT -> R.string.icon_size_compact
+    IconScale.NORMAL -> R.string.icon_size_normal
+    IconScale.LARGE -> R.string.icon_size_large
 }
 
 private fun IconShape.label(): Int = when (this) {
     IconShape.ROUNDED -> R.string.icon_shape_rounded
     IconShape.SOFT -> R.string.icon_shape_soft
     IconShape.CIRCLE -> R.string.icon_shape_circle
+    IconShape.SQUARE -> R.string.icon_shape_square
+    IconShape.TEARDROP -> R.string.icon_shape_teardrop
+    IconShape.COOKIE -> R.string.icon_shape_cookie
 }
 
 /** Las apps que el usuario ve a diario; si el dock tiene menos de cuatro, se completa con otras. */
@@ -509,12 +588,21 @@ private fun rememberSampleApps(context: SettingsContext): List<AppEntry> = remem
     (context.dock.dockApps() + context.apps).distinctBy { it.key }.take(STYLE_APPS)
 }
 
-/** Las apps de muestra dibujadas con [style] y [shape], en dos filas de dos. */
+/**
+ * Las apps de muestra dibujadas con [style] y [shape], en dos filas de dos. [fallback] solo cuenta
+ * con un paquete: cómo salen las apps que no trae.
+ */
 @Composable
-private fun SampleIcons(style: IconStyle, shape: IconShape, sample: List<AppEntry>, home: HomeViewModel) {
+private fun SampleIcons(
+    style: IconStyle,
+    shape: IconShape,
+    sample: List<AppEntry>,
+    home: HomeViewModel,
+    fallback: PackFallback
+) {
     // Mientras se dibujan (fuera del hilo principal) la tesela guarda su sitio vacía.
-    val icons by produceState(emptyList<Bitmap>(), style, shape, sample) {
-        value = home.previewIcons(style, shape, sample)
+    val icons by produceState(emptyList<Bitmap>(), style, shape, sample, fallback) {
+        value = home.previewIcons(style, shape, sample, fallback)
     }
     Column(verticalArrangement = Arrangement.spacedBy(StyleIconGap)) {
         icons.chunked(2).forEach { row ->

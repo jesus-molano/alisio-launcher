@@ -118,6 +118,8 @@ class AppContainer(context: Context) {
             appScope,
             settings.iconStyle,
             settings.iconShape,
+            settings.iconScale,
+            settings.packFallback,
             appCustom.all,
             customImages,
             iconPacks
@@ -224,11 +226,15 @@ class AppContainer(context: Context) {
 
     /**
      * Las apps guardan su nombre tal como se leyó; tras un cambio de idioma hay que releerlas. Los
-     * demás cambios de configuración (giro, tamaño de letra) no tocan ningún texto guardado.
+     * demás cambios de configuración (giro, tamaño de letra) no tocan ningún texto guardado, pero un
+     * cambio de tema del sistema sí puede cambiar sus iconos (`AppsRepository.reloadIfSystemThemeChanged`).
      */
     fun onConfigurationChanged(config: Configuration) {
         val locales = config.locales.toLanguageTags()
-        if (locales == _locales.value) return
+        if (locales == _locales.value) {
+            appsRepository.reloadIfSystemThemeChanged()
+            return
+        }
         _locales.value = locales
         appsRepository.reload()
     }

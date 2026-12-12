@@ -30,6 +30,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import dev.jesusmolano.alisio.core.icons.APP_ICON_DP
+import dev.jesusmolano.alisio.core.icons.IconScale
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
@@ -240,8 +242,8 @@ object AlisioTokens {
      */
     val InfoRow = 32.dp
 
-    /** Lado del icono de una app en el dock, en Zonas y en las teselas. */
-    val DockIconSize = 52.dp
+    /** Lado del icono de una app en el dock, en Zonas y en las teselas: [APP_ICON_DP] a escala normal. */
+    val DockIconSize = APP_ICON_DP.dp
 
     /**
      * Dibujo de los renglones bajo la hora con la letra de las notas (`bodyLarge`): las notas, su
@@ -521,6 +523,7 @@ fun dayAccentColor(day: Color, night: Color, now: ZonedDateTime, latitude: Doubl
  *   que siempre llega tarde.
  * @param font familias de toda la interfaz.
  * @param iconShape forma de los iconos de app y de lo que los acompaña ([LocalIconShape]).
+ * @param iconScale tamaño de los iconos de app en el dock, Zonas y Trazo ([LocalIconScale]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -529,6 +532,7 @@ fun AlisioTheme(
     instantAccent: Boolean = false,
     font: FontChoice = FontChoice.PAIR,
     iconShape: IconShape = IconShape.ROUNDED,
+    iconScale: IconScale = IconScale.NORMAL,
     content: @Composable () -> Unit
 ) {
     val shown by animateColorAsState(
@@ -551,6 +555,7 @@ fun AlisioTheme(
             LocalAlisioFonts provides fonts,
             LocalRippleConfiguration provides Pressed,
             LocalIconShape provides IconOutlineShape.of(iconShape),
+            LocalIconScale provides iconScale,
             LocalAnimationsOn provides animationsOn,
             content = content
         )

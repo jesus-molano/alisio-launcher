@@ -29,6 +29,7 @@ import dev.jesusmolano.alisio.core.glance.Place
 import dev.jesusmolano.alisio.core.icons.CustomIcon
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
+import dev.jesusmolano.alisio.core.icons.PackFallback
 import dev.jesusmolano.alisio.core.icons.customLabel
 import dev.jesusmolano.alisio.core.lock.LockAction
 import dev.jesusmolano.alisio.core.lock.LockTarget
@@ -1712,8 +1713,15 @@ class HomeViewModel(
     suspend fun shortcutIcon(shortcut: ShortcutEntry): Bitmap? = appsRepository.shortcutIcon(shortcut)
 
     /** Los iconos de [apps] en otro estilo o forma, para la vista previa de cada opción en los ajustes. */
-    suspend fun previewIcons(style: IconStyle, shape: IconShape, apps: List<AppEntry>): List<Bitmap> =
-        appsRepository.previewIcons(style, shape, apps)
+    suspend fun previewIcons(
+        style: IconStyle,
+        shape: IconShape,
+        apps: List<AppEntry>,
+        fallback: PackFallback
+    ): List<Bitmap> = appsRepository.previewIcons(style, shape, apps, fallback)
+
+    suspend fun uncoveredApps(style: IconStyle.Pack, apps: List<AppEntry>, limit: Int): List<AppEntry> =
+        appsRepository.uncoveredApps(style, apps, limit)
 
     fun togglePlayback() = mediaSessions.toggle()
 

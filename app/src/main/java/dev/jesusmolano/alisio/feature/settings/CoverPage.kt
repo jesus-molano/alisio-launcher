@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.ai.NanoAvailability
 import dev.jesusmolano.alisio.core.glance.GlanceItem
+import dev.jesusmolano.alisio.core.icons.IconScale
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.settings.Access
@@ -247,10 +248,20 @@ private fun summary(
                     IconShape.ROUNDED -> null
                     IconShape.SOFT -> stringResource(R.string.icon_shape_soft)
                     IconShape.CIRCLE -> stringResource(R.string.icon_shape_circle)
+                    IconShape.SQUARE -> stringResource(R.string.icon_shape_square)
+                    IconShape.TEARDROP -> stringResource(R.string.icon_shape_teardrop)
+                    IconShape.COOKIE -> stringResource(R.string.icon_shape_cookie)
+                }
+            val size =
+                when (prefs.iconScale) {
+                    IconScale.NORMAL -> null
+                    IconScale.COMPACT -> stringResource(R.string.icon_size_compact_summary)
+                    IconScale.LARGE -> stringResource(R.string.icon_size_large_summary)
                 }
             listOfNotNull(
                 style,
                 shape,
+                size,
                 stringResource(R.string.settings_live_icons).takeIf { prefs.liveIcons },
                 pluralStringResource(R.plurals.settings_summary_custom_icons, custom, custom).takeIf { custom > 0 }
             ).joinToString(separator)

@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import android.util.Log
 import android.util.LruCache
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -20,7 +19,7 @@ class PackIcon(val pack: IconPackInfo, val drawable: String, val icon: Bitmap)
  */
 class IconPackCatalog(context: Context) {
     private val appContext = context.applicationContext
-    private val sizePx = (ICON_SIZE_DP * appContext.resources.displayMetrics.density).roundToInt()
+    private val sizePx = largestIconSizePx(appContext)
 
     // Un paquete leído es su appfilter entero: se lee una vez por paquete.
     private val packs = ConcurrentHashMap<String, IconPack>()
@@ -67,14 +66,25 @@ class IconPackCatalog(context: Context) {
     suspend fun iconAsync(packageName: String, drawable: String): Bitmap? =
         withContext(Dispatchers.IO) { icon(packageName, drawable) }
 
-    /** Un paquete instalado, actualizado o quitado cambia lo que hay: se vuelve a leer al pedirlo. */
-    fun forget() {
+    /**
+     * Un paquete instalado, actualizado o quitado cambia lo que hay: la lista de instalados se vuelve
+     * a pedir (leerla es barato) y, de lo ya leído y pintado, solo se olvida lo de [changed]. Releer
+     * el appfilter de un paquete que no ha cambiado costaría mucho y daría lo mismo.
+     */
+    fun forget(changed: Set<String>) {
         installed = null
-        packs.clear()
-        rendered.evictAll()
+        if (changed.isEmpty()) return
+        changed.forEach { packs.remove(it) }
+        rendered.snapshot().keys
+            .filter { key -> changed.any { key.startsWith("$it/") } }
+            .forEach { rendered.remove(it) }
     }
 
-    private fun pack(packageName: String): IconPack? =
+    /**
+     * El paquete leído, de memoria si ya se leyó. Lo comparten la carga de apps y las vistas previas
+     * de los ajustes; [forget] lo suelta cuando el paquete se actualiza. Se llama fuera del hilo principal.
+     */
+    internal fun pack(packageName: String): IconPack? =
         packs[packageName] ?: IconPack.load(appContext, packageName)?.also { packs[packageName] = it }
 
     private companion object {

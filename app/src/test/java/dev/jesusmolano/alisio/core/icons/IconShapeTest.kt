@@ -1,7 +1,9 @@
 package dev.jesusmolano.alisio.core.icons
 
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -250,6 +252,104 @@ class IconShapeTest {
         val p = size * 0.12f
         assertTrue(IconShape.ROUNDED.contains(p, p, size))
         assertFalse(IconShape.CIRCLE.contains(p, p, size))
+    }
+
+    @Test
+    fun `la cuadrada tiene esquinas pequeñas`() {
+        assertEquals(0.12f, IconShape.SQUARE.cornerFraction, 0f)
+        val ops = IconShape.SQUARE.outline(size)
+        assertEquals(4, ops.count { it is PathOp.LineTo })
+        // Ocupa más que la redondeada en la diagonal, pero no la esquina.
+        val p = size * 0.06f
+        assertTrue(IconShape.SQUARE.contains(p, p, size))
+        assertFalse(IconShape.ROUNDED.contains(p, p, size))
+    }
+
+    @Test
+    fun `la gota cierra solo la esquina de abajo a la derecha`() {
+        val gota = IconShape.TEARDROP
+        val p = size * 0.08f
+        // Las tres esquinas de círculo dejan fuera este punto; la cerrada lo deja dentro.
+        assertFalse(gota.contains(p, p, size))
+        assertFalse(gota.contains(size - p, p, size))
+        assertFalse(gota.contains(p, size - p, size))
+        assertTrue(gota.contains(size - p, size - p, size))
+        // Sus esquinas grandes son las del círculo: mismo borde en la diagonal de arriba a la izquierda.
+        val q = size * 0.15f
+        assertEquals(IconShape.CIRCLE.contains(q, q, size), gota.contains(q, q, size))
+    }
+
+    @Test
+    fun `la gota tiene dos lados rectos, los que llegan a la esquina cerrada`() {
+        val ops = IconShape.TEARDROP.outline(size)
+        assertEquals(2, ops.count { it is PathOp.LineTo })
+        assertEquals(4, ops.count { it is PathOp.CubicTo })
+        val lines = ops.filterIsInstance<PathOp.LineTo>()
+        // El lado derecho baja hasta la esquina cerrada y el de abajo sale de ella.
+        assertEquals(size, lines[0].x, EPS)
+        assertEquals(size - size * 0.15f, lines[0].y, EPS)
+        assertEquals(size / 2, lines[1].x, EPS)
+        assertEquals(size, lines[1].y, EPS)
+    }
+
+    @Test
+    fun `en un rectángulo la gota mide sus radios con el lado corto`() {
+        val ops = IconShape.TEARDROP.outline(width = 200f, height = 100f)
+        val start = ops.first() as PathOp.MoveTo
+        assertEquals(50f, start.x, EPS)
+        // Las dos esquinas grandes de la izquierda llenan ese lado: solo los otros tres son rectos.
+        assertEquals(3, ops.count { it is PathOp.LineTo })
+        assertTrue(IconShape.TEARDROP.contains(195f, 95f, 200f, 100f))
+        assertFalse(IconShape.TEARDROP.contains(5f, 95f, 200f, 100f))
+    }
+
+    @Test
+    fun `la galleta tiene sus lóbulos en los ejes y sus festones entre ellos`() {
+        val cookie = IconShape.COOKIE
+        val c = size / 2
+        // Punta de lóbulo arriba: el borde llega al lado del cuadrado.
+        assertTrue(cookie.contains(c, 0.5f, size))
+        // A 15° del eje cae un festón: a la misma distancia del centro, ya está fuera.
+        val angle = Math.toRadians(-90.0 + 15.0)
+        val r = c - 1f
+        val x = c + (r * cos(angle)).toFloat()
+        val y = c + (r * sin(angle)).toFloat()
+        assertFalse(cookie.contains(x, y, size))
+        // El festón no pasa de su hondura: al 85 % del radio sigue dentro.
+        val inner = c * 0.85f
+        assertTrue(cookie.contains(c + (inner * cos(angle)).toFloat(), c + (inner * sin(angle)).toFloat(), size))
+    }
+
+    @Test
+    fun `la galleta es simétrica en los dos ejes y la diagonal`() {
+        val ends = endpoints(IconShape.COOKIE.outline(size))
+        val c = size / 2
+        fun near(x: Float, y: Float) = ends.any { abs(it.first - x) < 0.01f && abs(it.second - y) < 0.01f }
+        ends.forEach { (x, y) ->
+            assertTrue("espejo horizontal de $x,$y", near(2 * c - x, y))
+            assertTrue("espejo vertical de $x,$y", near(x, 2 * c - y))
+            assertTrue("diagonal de $x,$y", near(y, x))
+        }
+    }
+
+    @Test
+    fun `en un rectángulo la galleta se estira y sigue tocando los cuatro lados`() {
+        val ends = endpoints(IconShape.COOKIE.outline(width = 200f, height = 100f, left = 10f, top = 20f))
+        assertEquals(10f, ends.minOf { it.first }, EPS)
+        assertEquals(210f, ends.maxOf { it.first }, EPS)
+        assertEquals(20f, ends.minOf { it.second }, EPS)
+        assertEquals(120f, ends.maxOf { it.second }, EPS)
+    }
+
+    @Test
+    fun `toda forma empieza arriba en el centro o a su izquierda`() {
+        // El anillo de lo que suena (`ProgressOutline`) cuenta con que el contorno empiece en el
+        // borde de arriba, sin pasar del centro.
+        IconShape.entries.forEach { shape ->
+            val start = shape.outline(size).first() as PathOp.MoveTo
+            assertEquals(shape.name, 0f, start.y, EPS)
+            assertTrue(shape.name, start.x <= size / 2 + EPS)
+        }
     }
 
     @Test

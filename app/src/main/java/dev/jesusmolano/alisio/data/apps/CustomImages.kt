@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
 class CustomImages(context: Context, private val shape: StateFlow<IconShape?>) {
     private val appContext = context.applicationContext
     private val dir = File(appContext.filesDir, DIRECTORY)
-    private val sizePx = (ICON_SIZE_DP * appContext.resources.displayMetrics.density).roundToInt()
+    private val sizePx = largestIconSizePx(appContext)
 
     // Se leen al pintar cada icono: una vez decodificada, cada imagen se queda en memoria, sin recortar.
     private val cache = ConcurrentHashMap<String, Bitmap>()

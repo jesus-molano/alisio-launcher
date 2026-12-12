@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio.core.dock
 
+import dev.jesusmolano.alisio.core.icons.IconScale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,6 +33,26 @@ class DockLayoutTest {
             }
         }
         assertEquals(DOCK_ICON_MAX_DP, dockIconSize(0, 412f))
+    }
+
+    @Test
+    fun `el tamaño elegido escala el máximo y solo baja el mínimo`() {
+        assertEquals(46, dockIconSize(6, 412f, IconScale.COMPACT))
+        assertEquals(58, dockIconSize(5, 412f, IconScale.LARGE))
+        // Con seis huecos grandes no caben 58: se queda en el mayor par que cabe.
+        assertEquals(54, dockIconSize(6, 412f, IconScale.LARGE))
+        // Grande no sube el mínimo de 36: en una pantalla estrecha se queda en el de serie.
+        assertEquals(DOCK_ICON_MIN_DP, dockIconSize(8, 300f, IconScale.LARGE))
+        assertEquals(32, dockIconSize(8, 300f, IconScale.COMPACT))
+        assertEquals(58, dockIconSize(0, 412f, IconScale.LARGE))
+    }
+
+    @Test
+    fun `con Grande y ocho huecos el dock cabe en el S26`() {
+        val size = dockIconSize(8, 412f, IconScale.LARGE)
+        assertTrue(size <= 38)
+        // Ancho total: cada hueco con su aire más lo que guarda la pantalla a cada lado (2 × 20 dp).
+        assertTrue(8 * (size + DOCK_ITEM_SPARE_DP) + 40 <= 412)
     }
 
     @Test

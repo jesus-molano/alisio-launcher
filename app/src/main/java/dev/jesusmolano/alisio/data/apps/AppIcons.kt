@@ -1,24 +1,41 @@
 package dev.jesusmolano.alisio.data.apps
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withClip
+import dev.jesusmolano.alisio.core.icons.APP_ICON_DP
+import dev.jesusmolano.alisio.core.icons.IconScale
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.icons.PathOp
 import dev.jesusmolano.alisio.core.icons.centerSquare
+import dev.jesusmolano.alisio.core.icons.packInset
+import kotlin.math.roundToInt
 
-/** Lado de los iconos de app tal como se dibujan y se guardan: el del dock (`AlisioTokens.DockIconSize`). */
-internal const val ICON_SIZE_DP = 52
+/**
+ * Lado en píxeles al que se dibujan los iconos de app con [scale]: el mayor al que se enseñan, el
+ * del dock con pocos huecos (`dockIconSize`). Dibujarlos más pequeños y ampliarlos los emborronaría.
+ */
+internal fun iconSizePx(context: Context, scale: IconScale): Int =
+    (scale.sizeDp(APP_ICON_DP) * context.resources.displayMetrics.density).roundToInt()
+
+/**
+ * Lado en píxeles de lo que se guarda para una app concreta (una imagen propia, un dibujo de paquete
+ * elegido a mano): el de la escala mayor, para que se vea nítido con cualquier tamaño de icono.
+ */
+internal fun largestIconSizePx(context: Context): Int = iconSizePx(context, IconScale.LARGEST)
 
 /**
  * Dibuja el icono de una app según [style], recortado a [shape].
@@ -26,6 +43,7 @@ internal const val ICON_SIZE_DP = 52
  * @param packIcon el icono que el paquete de iconos tiene para esta app, si lo hay; manda sobre [style]
  *   y no se recorta.
  * @param tint color de la capa monocroma; [surface] es el fondo donde hace falta uno.
+ * @param packLayers con qué viste el paquete elegido una app que no cubre; solo se usa sin [packIcon].
  */
 internal fun renderIcon(
     drawable: Drawable,
@@ -34,13 +52,17 @@ internal fun renderIcon(
     shape: IconShape,
     sizePx: Int,
     tint: Int,
-    surface: Int
+    surface: Int,
+    packLayers: PackLayers? = null
 ): Bitmap {
     val bitmap = createBitmap(sizePx, sizePx)
     val canvas = Canvas(bitmap)
     when {
         // Los paquetes traen el icono ya con su forma: se dibuja tal cual.
         packIcon != null -> drawWhole(canvas, packIcon, sizePx)
+
+        // El fondo y la máscara del paquete ya dan la silueta: no se recorta a la forma de Alisio.
+        packLayers != null -> drawPackLayers(canvas, drawable, packLayers, sizePx)
 
         // El dibujo del sistema ya viene con la máscara de One UI; se recorta además a la forma
         // elegida para que no desentone con los iconos propios y las pilas, que sí la siguen.
@@ -92,6 +114,34 @@ internal fun clipToShape(icon: Bitmap, shape: IconShape): Bitmap {
 private fun drawWhole(canvas: Canvas, drawable: Drawable, sizePx: Int) {
     drawable.setBounds(0, 0, sizePx, sizePx)
     drawable.draw(canvas)
+}
+
+/**
+ * Viste una app como lo hacen ADW y Nova: el fondo del paquete, encima el icono original encogido a
+ * la escala del paquete y recortado por la máscara (lo opaco de la máscara borra icono), y encima de
+ * todo la capa superior. La máscara se aplica en una capa aparte para que no borre también el fondo.
+ */
+private fun drawPackLayers(canvas: Canvas, drawable: Drawable, layers: PackLayers, sizePx: Int) {
+    layers.back?.let { drawWhole(canvas, it, sizePx) }
+    val icon = createBitmap(sizePx, sizePx)
+    val iconCanvas = Canvas(icon)
+    val inset = packInset(sizePx, layers.scale)
+    drawable.setBounds(inset, inset, sizePx - inset, sizePx - inset)
+    drawable.draw(iconCanvas)
+    layers.mask?.let { mask ->
+        val maskBitmap = createBitmap(sizePx, sizePx)
+        drawWhole(Canvas(maskBitmap), mask, sizePx)
+        iconCanvas.drawBitmap(
+            maskBitmap,
+            0f,
+            0f,
+            Paint().apply {
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+            }
+        )
+    }
+    canvas.drawBitmap(icon, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+    layers.upon?.let { drawWhole(canvas, it, sizePx) }
 }
 
 /** Los adaptativos se recortan a la forma; los antiguos, con silueta propia, se encajan sobre [surface]. */

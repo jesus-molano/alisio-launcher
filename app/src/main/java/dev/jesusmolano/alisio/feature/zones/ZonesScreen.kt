@@ -105,6 +105,7 @@ import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.components.selectedTileSegment
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.appIconSize
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import kotlin.math.roundToInt
 
@@ -124,23 +125,25 @@ private val RailEdgeGap = 72.dp
 private const val REST_TITLE_KEY = "rest-title"
 private const val REST_ROW_PREFIX = "rest-"
 
-// Ancho mínimo de un icono con su nombre: de aquí sale cuántos caben a lo ancho.
-private val MinCellWidth = 76.dp
+// Ancho mínimo de un icono con su nombre, sin contar el icono: de aquí sale cuántos caben a lo
+// ancho. Con el tamaño de icono elegido el aire se queda igual, así que con iconos compactos cabe
+// alguna columna más y con grandes, alguna menos.
+private val MinCellSpare = 24.dp
 private const val MIN_COLUMNS = 3
 private val IslandGap = AlisioTokens.PlateGap
 
 // Relleno interior de la placa: con el margen exterior, el nombre y el primer icono caen en el filo.
 private val IslandInset = AlisioTokens.Edge - StartMargin
 private val IslandBottom = 4.dp
-private val CellIconSize = AlisioTokens.DockIconSize
 
-// La celda es más ancha que el icono para que quepa su nombre, y el icono va centrado en ella: la
-// fila se mete solo lo que falta para que el primer icono, y no su celda, empiece en el relleno.
-private val CellWidth = 72.dp
-private val CellRowInset = IslandInset - (CellWidth - CellIconSize) / 2
+// La celda es más ancha que el icono (`appIconSize`) para que quepa su nombre, y el icono va
+// centrado en ella: la fila se mete solo lo que falta para que el primer icono, y no su celda,
+// empiece en el relleno. Como el aire no cambia con el tamaño de icono, el sangrado tampoco.
+private val CellLabelSpare = 20.dp
+private val CellRowInset = IslandInset - CellLabelSpare / 2
 
 // La app cogida crece lo justo para notarse levantada (docs/DISENO.md §2.6).
-private val DragIconSize = CellIconSize * 1.04f
+private const val DRAG_ICON_GROWTH = 1.04f
 
 // Franja junto al borde superior e inferior en la que, con una app cogida, la lista se desplaza sola.
 private val AutoScrollEdge = 88.dp
@@ -354,7 +357,7 @@ fun ZonesScreen(
     ) {
         // Las columnas salen del ancho de Resto, la más estrecha: así todas las islas tienen las mismas.
         val contentWidth = maxWidth - StartMargin - TraceRailWidth
-        val columns = (contentWidth / MinCellWidth).toInt().coerceAtLeast(MIN_COLUMNS)
+        val columns = (contentWidth / (appIconSize() + MinCellSpare)).toInt().coerceAtLeast(MIN_COLUMNS)
         val allZones = state?.zones.orEmpty()
         val zones =
             remember(allZones, hiddenIslands) {
@@ -742,6 +745,7 @@ private fun RowScope.Cells(
     onMenu: (AppEntry) -> Unit,
     onMove: (AppEntry) -> Unit
 ) {
+    val cellWidth = appIconSize() + CellLabelSpare
     apps.forEach { app ->
         AppCell(
             app = app,
@@ -752,10 +756,10 @@ private fun RowScope.Cells(
             onClick = { onLaunch(app) },
             onMenu = { onMenu(app) },
             onMove = { onMove(app) },
-            modifier = Modifier.width(CellWidth)
+            modifier = Modifier.width(cellWidth)
         )
     }
-    repeat(columns - apps.size) { Spacer(Modifier.width(CellWidth)) }
+    repeat(columns - apps.size) { Spacer(Modifier.width(cellWidth)) }
 }
 
 /**
@@ -819,7 +823,7 @@ private fun AppCell(
                 .padding(top = 4.dp, bottom = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        AppIcon(app.icon, CellIconSize, Modifier.pressScale(interactions))
+        AppIcon(app.icon, appIconSize(), Modifier.pressScale(interactions))
         if (showLabel) {
             Spacer(Modifier.height(AlisioTokens.IconLabelGap))
             IconLabel(app.label)
@@ -830,10 +834,11 @@ private fun AppCell(
 /** La app cogida, algo más grande y por encima del dedo para que no la tape. */
 @Composable
 private fun DraggedIcon(drag: DragState) {
-    val half = with(LocalDensity.current) { (DragIconSize / 2).toPx() }
+    val size = appIconSize() * DRAG_ICON_GROWTH
+    val half = with(LocalDensity.current) { (size / 2).toPx() }
     AppIcon(
         icon = drag.app.icon,
-        size = DragIconSize,
+        size = size,
         modifier =
             Modifier.offset {
                 IntOffset((drag.position.x - half).roundToInt(), (drag.position.y - half * 2.4f).roundToInt())

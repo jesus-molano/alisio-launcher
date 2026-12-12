@@ -92,7 +92,8 @@ class PinShortcutActivity : ComponentActivity() {
                 accent = accent.color,
                 instantAccent = accent.instant,
                 font = loaded.font,
-                iconShape = loaded.iconShape
+                iconShape = loaded.iconShape,
+                iconScale = loaded.iconScale
             ) {
                 PinSheet(
                     label = (shortcut.shortLabel ?: shortcut.longLabel)?.toString().orEmpty(),

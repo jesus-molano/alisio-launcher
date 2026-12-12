@@ -350,6 +350,9 @@
     <string name="icons_mono">Monochrome</string>
     <string name="icons_system">System</string>
     <string name="icons_pack_missing">The icon pack is no longer installed, so each app uses its own colors.</string>
+    <string name="icons_pack_fallback">Apps not in the pack</string>
+    <string name="icons_pack_fallback_pack">Like the pack</string>
+    <string name="icons_pack_fallback_original">Original icons</string>
     <string name="icons_get_packs">Get icon packs</string>
     <string name="icons_get_packs_hint">Alisio uses the ADW and Nova icon packs you install. Opens Play Store.</string>
 
@@ -1144,6 +1147,16 @@
     <string name="icon_shape_rounded">Rounded</string>
     <string name="icon_shape_soft">Soft</string>
     <string name="icon_shape_circle">Circle</string>
+    <string name="icon_shape_square">Square</string>
+    <string name="icon_shape_teardrop">Teardrop</string>
+    <string name="icon_shape_cookie">Cookie</string>
+    <!-- Tamaño de los iconos -->
+    <string name="settings_icon_size">Size</string>
+    <string name="icon_size_compact">Compact</string>
+    <string name="icon_size_normal">Normal</string>
+    <string name="icon_size_large">Large</string>
+    <string name="icon_size_compact_summary">Compact icons</string>
+    <string name="icon_size_large_summary">Large icons</string>
     <!-- Escenas -->
     <string name="scene_reason_car">In the car</string>
     <string name="scene_reason_night">Night · calm</string>

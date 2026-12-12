@@ -1,12 +1,18 @@
 package dev.jesusmolano.alisio.ui.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import dev.jesusmolano.alisio.core.icons.APP_ICON_DP
+import dev.jesusmolano.alisio.core.icons.IconScale
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.PathOp
 
@@ -35,6 +41,17 @@ class IconOutlineShape private constructor(val shape: IconShape) : Shape {
 
 /** La forma de los iconos en esta composición; la provee `AlisioTheme` con la elegida en los ajustes. */
 val LocalIconShape = staticCompositionLocalOf { IconOutlineShape.of(IconShape.ROUNDED) }
+
+/** El tamaño de los iconos de app en esta composición; lo provee `AlisioTheme` con el elegido. */
+val LocalIconScale = staticCompositionLocalOf { IconScale.NORMAL }
+
+/**
+ * El lado de un icono de app en Zonas y Trazo con el tamaño elegido: [APP_ICON_DP] (el lado de
+ * [AlisioTokens.DockIconSize]) escalado y par. El dock lo calcula aparte (`rememberDockIconSize`) porque encoge con muchos huecos.
+ */
+@Composable
+@ReadOnlyComposable
+fun appIconSize(): Dp = LocalIconScale.current.sizeDp(APP_ICON_DP).dp
 
 private fun Path.addOps(ops: List<PathOp>) {
     ops.forEach { op ->

@@ -239,6 +239,7 @@ import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
+import dev.jesusmolano.alisio.ui.theme.LocalIconScale
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -1938,14 +1939,15 @@ internal fun DockRow(modifier: Modifier = Modifier, content: @Composable RowScop
 /**
  * El lado de los iconos del dock con [count] huecos ([dockIconSize]). Se mide con el ancho real de
  * la pantalla, no con el de quien dibuja: la miniatura de los ajustes reduce la densidad y debe
- * salir con el mismo tamaño relativo que el Inicio.
+ * salir con el mismo tamaño relativo que el Inicio. Sigue el tamaño de icono elegido ([LocalIconScale]).
  */
 @Composable
 internal fun rememberDockIconSize(count: Int): Dp {
     // Las métricas de la pantalla, no `LocalDensity`: la miniatura la cambia y el ancho saldría mayor.
     val metrics = LocalResources.current.displayMetrics
     val width = metrics.widthPixels / metrics.density
-    return remember(count, width) { dockIconSize(count, width).dp }
+    val scale = LocalIconScale.current
+    return remember(count, width, scale) { dockIconSize(count, width, scale).dp }
 }
 
 /** Destino secundario de un icono del dock: [label] es lo que abre [open], para decirlo en voz alta. */

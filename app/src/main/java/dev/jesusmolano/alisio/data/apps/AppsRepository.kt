@@ -1,12 +1,15 @@
 package dev.jesusmolano.alisio.data.apps
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.content.pm.LauncherApps.ShortcutQuery
 import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -20,13 +23,19 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
+import androidx.core.graphics.drawable.toDrawable
 import dev.jesusmolano.alisio.StartupTrace
 import dev.jesusmolano.alisio.core.apps.hasPlayListing
 import dev.jesusmolano.alisio.core.apps.playStoreLink
 import dev.jesusmolano.alisio.core.apps.removalFor
 import dev.jesusmolano.alisio.core.icons.CustomIcon
+import dev.jesusmolano.alisio.core.icons.IconCache
+import dev.jesusmolano.alisio.core.icons.IconKey
+import dev.jesusmolano.alisio.core.icons.IconScale
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
+import dev.jesusmolano.alisio.core.icons.PackFallback
+import dev.jesusmolano.alisio.core.icons.iconLook
 import dev.jesusmolano.alisio.core.search.AppCategory
 import dev.jesusmolano.alisio.data.db.AppCustom
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
@@ -80,6 +89,8 @@ class AppsRepository(
     private val scope: CoroutineScope,
     private val iconStyle: StateFlow<IconStyle?>,
     private val iconShape: StateFlow<IconShape?>,
+    private val iconScale: StateFlow<IconScale?>,
+    private val packFallback: StateFlow<PackFallback?>,
     private val custom: StateFlow<Map<String, AppCustom>?>,
     private val images: CustomImages,
     private val packs: IconPackCatalog
@@ -87,7 +98,13 @@ class AppsRepository(
     private val appContext = context.applicationContext
     private val launcherApps = appContext.getSystemService(LauncherApps::class.java)
     private val userManager = appContext.getSystemService(UserManager::class.java)
-    private val iconSizePx = (ICON_SIZE_DP * appContext.resources.displayMetrics.density).toInt()
+
+    // Iconos ya dibujados por actividad y versión: una recarga (Play actualizando apps una tras otra)
+    // solo dibuja los que han cambiado. Sin pausa ni atenuado: eso se pone encima en cada carga.
+    private val iconCache = IconCache<Bitmap>()
+
+    // La huella del tema del sistema con que se dibujó la última carga (ver `systemThemeToken`).
+    @Volatile private var systemTheme: String? = null
 
     /** `null` mientras se carga la primera vez. Con los nombres e iconos propios ya puestos. */
     private val _apps = MutableStateFlow<List<AppEntry>?>(null)
@@ -112,17 +129,17 @@ class AppsRepository(
 
     private val callback =
         object : LauncherApps.Callback() {
-            override fun onPackageAdded(packageName: String, user: UserHandle) = reload()
+            override fun onPackageAdded(packageName: String, user: UserHandle) = reload(setOf(packageName))
 
-            override fun onPackageRemoved(packageName: String, user: UserHandle) = reload()
+            override fun onPackageRemoved(packageName: String, user: UserHandle) = reload(setOf(packageName))
 
-            override fun onPackageChanged(packageName: String, user: UserHandle) = reload()
+            override fun onPackageChanged(packageName: String, user: UserHandle) = reload(setOf(packageName))
 
             override fun onPackagesAvailable(packageNames: Array<String>, user: UserHandle, replacing: Boolean) =
-                reload()
+                reload(packageNames.toSet())
 
             override fun onPackagesUnavailable(packageNames: Array<String>, user: UserHandle, replacing: Boolean) =
-                reload()
+                reload(packageNames.toSet())
 
             override fun onShortcutsChanged(packageName: String, shortcuts: List<ShortcutInfo>, user: UserHandle) =
                 reloadShortcuts()
@@ -135,11 +152,17 @@ class AppsRepository(
 
     init {
         launcherApps.registerCallback(callback, Handler(Looper.getMainLooper()))
-        // La primera carga espera al estilo y a la forma guardados; cada cambio de cualquiera de los
-        // dos vuelve a dibujar los iconos. Salen de la misma lectura de preferencias: `combine` solo
-        // emite cuando están los dos, así que el arranque no dibuja dos veces.
+        // La primera carga espera al estilo, la forma, el tamaño y las apps fuera del paquete guardados;
+        // cada cambio de cualquiera vuelve a dibujar los iconos (la caché suelta los del aspecto
+        // anterior en `useLook`). Salen de la misma lectura de preferencias: `combine` solo emite
+        // cuando están todos, así que el arranque no dibuja dos veces.
         scope.launch {
-            combine(iconStyle.filterNotNull(), iconShape.filterNotNull(), ::Pair)
+            combine(
+                iconStyle.filterNotNull(),
+                iconShape.filterNotNull(),
+                iconScale.filterNotNull(),
+                packFallback.filterNotNull()
+            ) { style, shape, scale, fallback -> listOf(style, shape, scale, fallback) }
                 .distinctUntilChanged()
                 .collect { reload() }
         }
@@ -156,8 +179,14 @@ class AppsRepository(
         }
     }
 
-    /** Vuelve a leer apps y accesos directos; una recarga nueva cancela la que esté en curso. */
-    fun reload() {
+    /**
+     * Vuelve a leer apps y accesos directos; una recarga nueva cancela la que esté en curso. Solo se
+     * vuelven a dibujar los iconos de [changed] (los paquetes de los que avisa el sistema) y los de
+     * apps con otra versión; el resto sale de la caché.
+     */
+    fun reload(changed: Set<String> = emptySet()) {
+        // Ya, y no dentro de la carga: si otra recarga cancela a esta, tampoco debe reutilizarlos.
+        iconCache.forgetPackages(changed)
         shortcutsJob?.cancel()
         reloadJob?.cancel()
         reloadJob =
@@ -165,7 +194,7 @@ class AppsRepository(
                 val loaded =
                     withContext(Dispatchers.IO) {
                         // Un paquete de iconos instalado o quitado cambia lo que hay que ofrecer.
-                        packs.forget()
+                        packs.forget(changed)
                         val apps = loadApps()
                         apps to loadShortcuts(apps)
                     }
@@ -234,7 +263,8 @@ class AppsRepository(
             label = own.label ?: label,
             component = component,
             user = user,
-            icon = drawn?.let { if (suspended) dimmed(it) else it } ?: icon,
+            // Con un icono propio, la copia de otro perfil también debe distinguirse.
+            icon = drawn?.let { badged(it, user) }?.let { if (suspended) dimmed(it) else it } ?: icon,
             updatedAt = updatedAt,
             originalLabel = label,
             originalIcon = icon,
@@ -435,6 +465,9 @@ class AppsRepository(
     fun uninstall(app: AppEntry): Boolean = try {
         val intent =
             Intent(Intent.ACTION_DELETE, Uri.fromParts("package", app.component.packageName, null))
+                // El perfil de la app, como hace Launcher3: sin él, el diálogo actúa sobre la copia del
+                // perfil propio. Hoy solo se ofrece en ese perfil (`removalFor`), así que no cambia nada.
+                .putExtra(Intent.EXTRA_USER, app.user)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         appContext.startActivity(intent)
         true
@@ -449,9 +482,10 @@ class AppsRepository(
      */
     suspend fun shortcutIcon(shortcut: ShortcutEntry): Bitmap? = withContext(Dispatchers.IO) {
         try {
+            val sizePx = iconSizePx(appContext, iconScale.value ?: IconScale.NORMAL)
             launcherApps
                 .getShortcutIconDrawable(shortcut.info, appContext.resources.displayMetrics.densityDpi)
-                ?.toBitmap(iconSizePx, iconSizePx)
+                ?.toBitmap(sizePx, sizePx)
         } catch (e: RuntimeException) {
             Log.w(TAG, "Icono de acceso directo imposible de leer", e)
             null
@@ -463,60 +497,140 @@ class AppsRepository(
 
     /**
      * Los iconos de [apps] dibujados con [style] y [shape], sin cambiar lo elegido: es lo que enseña
-     * cada opción de estilo y de forma en los ajustes. Son pocos iconos y se guardan en memoria hasta
-     * la próxima recarga de apps; una app que ya no está se queda con el icono que tenía.
+     * cada opción de estilo, de forma y de tamaño en los ajustes. Son pocos iconos y se guardan en
+     * memoria hasta la próxima recarga de apps; una app que ya no está se queda con el icono que tenía.
+     * Se dibujan al lado mayor: la muestra del tamaño grande los enseña así sin emborronarse.
      */
-    suspend fun previewIcons(style: IconStyle, shape: IconShape, apps: List<AppEntry>): List<Bitmap> =
-        withContext(Dispatchers.IO) {
-            // El paquete solo se lee si algún icono no está ya dibujado.
-            val pack by lazy { (style as? IconStyle.Pack)?.let { IconPack.load(appContext, it.packageName) } }
-            apps.map { app ->
-                previewIcons.getOrPut(style.id + "|" + shape.id + "|" + app.key) {
-                    val info =
-                        try {
-                            launcherApps
-                                .getActivityList(app.component.packageName, app.user)
-                                .firstOrNull { it.componentName == app.component }
-                        } catch (e: RuntimeException) {
-                            // Perfil bloqueado o app desinstalada mientras se pedía.
-                            Log.w(TAG, "No se ha podido leer ${app.key} para su vista previa", e)
-                            null
-                        }
-                    if (info == null) {
-                        app.icon
-                    } else {
-                        safeIcon(info.getIcon(0), pack?.iconFor(app.component), style, shape)
+    suspend fun previewIcons(
+        style: IconStyle,
+        shape: IconShape,
+        apps: List<AppEntry>,
+        fallback: PackFallback
+    ): List<Bitmap> = withContext(Dispatchers.IO) {
+        val sizePx = largestIconSizePx(appContext)
+        // El paquete solo se lee si algún icono no está ya dibujado.
+        val pack by lazy { (style as? IconStyle.Pack)?.let { packs.pack(it.packageName) } }
+        val fallbackId = if (style is IconStyle.Pack) fallback.id else ""
+        apps.map { app ->
+            previewIcons.getOrPut(style.id + "|" + fallbackId + "|" + shape.id + "|" + app.key) {
+                val info =
+                    try {
+                        launcherApps
+                            .getActivityList(app.component.packageName, app.user)
+                            .firstOrNull { it.componentName == app.component }
+                    } catch (e: RuntimeException) {
+                        // Perfil bloqueado o app desinstalada mientras se pedía.
+                        Log.w(TAG, "No se ha podido leer ${app.key} para su vista previa", e)
+                        null
                     }
+                if (info == null) {
+                    app.icon
+                } else {
+                    val (packIcon, packLayers) = packDrawables(pack, app.component, fallback)
+                    safeIcon(info.getIcon(0), packIcon, style, shape, sizePx, packLayers)
+                        ?.let { badged(it, app.user) }
+                        ?: createBitmap(sizePx, sizePx)
                 }
             }
+        }
+    }
+
+    /**
+     * Hasta [limit] apps de [apps] que el paquete [style] no trae, para enseñar cómo quedan con cada
+     * opción de «Apps fuera del paquete». Vacío si el paquete no se deja leer, las trae todas o no
+     * trae capas para vestirlas: entonces las dos opciones dibujarían lo mismo y el grupo no sale.
+     */
+    suspend fun uncoveredApps(style: IconStyle.Pack, apps: List<AppEntry>, limit: Int): List<AppEntry> =
+        withContext(Dispatchers.IO) {
+            val pack = packs.pack(style.packageName) ?: return@withContext emptyList()
+            if (!pack.hasFallbackLayers) return@withContext emptyList()
+            apps.asSequence().filter { pack.drawableName(it.component) == null }.take(limit).toList()
         }
 
     private fun loadApps(): List<AppEntry> {
         val style = iconStyle.value ?: IconStyle.Color
         val shape = iconShape.value ?: IconShape.ROUNDED
-        val pack = (style as? IconStyle.Pack)?.let { IconPack.load(appContext, it.packageName) }
-        return loadApps(style, shape, pack)
+        val sizePx = iconSizePx(appContext, iconScale.value ?: IconScale.NORMAL)
+        val packName = (style as? IconStyle.Pack)?.packageName
+        val fallback = packFallback.value ?: PackFallback.ORIGINAL
+        // Con la versión del paquete en el aspecto, actualizar el paquete vuelve a dibujar todas las apps.
+        val packVersion = packName?.let(::updatedAt) ?: 0L
+        // Las apps fuera del paquete solo cambian de aspecto con un paquete elegido.
+        val lookStyle = if (packName != null) style.id + "+" + fallback.id else style.id
+        val theme = systemThemeToken().also { systemTheme = it }
+        val look = iconLook(lookStyle, shape.id, sizePx, packVersion, theme)
+        iconCache.useLook(look)
+        val used = HashSet<IconKey>()
+        val apps = loadApps(IconRender(look, style, shape, sizePx, fallback, packName), used)
+        iconCache.retainOnly(look, used)
+        return apps
+    }
+
+    /**
+     * Tras un cambio de configuración: si cambió el modo oscuro o la paleta del sistema, los iconos
+     * del sistema pueden ser otros sin que suba la versión de ninguna app, así que se vuelven a dibujar
+     * todos (el aspecto nuevo suelta la caché). Un giro o el tamaño de letra no los tocan.
+     */
+    fun reloadIfSystemThemeChanged() {
+        val loaded = systemTheme ?: return
+        if (systemThemeToken() != loaded) reload()
+    }
+
+    /**
+     * Huella del tema del sistema: modo oscuro y tonos de la paleta dinámica, que siguen al fondo y
+     * al tema de One UI. Se lee de los recursos de la app, que el sistema pone al día en cada cambio
+     * de configuración.
+     */
+    private fun systemThemeToken(): String {
+        val resources = appContext.resources
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val palette =
+            listOf(
+                android.R.color.system_accent1_500,
+                android.R.color.system_accent2_500,
+                android.R.color.system_accent3_500,
+                android.R.color.system_neutral1_500
+            ).joinToString(",") { resources.getColor(it, null).toString() }
+        return "$night:$palette"
+    }
+
+    /** Cómo se dibujan los iconos en una carga. El paquete solo se lee si falta algún dibujo. */
+    private inner class IconRender(
+        val look: String,
+        val style: IconStyle,
+        val shape: IconShape,
+        val sizePx: Int,
+        val fallback: PackFallback,
+        packName: String?
+    ) {
+        // `IconPackCatalog` guarda el paquete leído y lo suelta en `forget` cuando se actualiza.
+        val pack: IconPack? by lazy { packName?.let { packs.pack(it) } }
     }
 
     // De uno en uno a propósito: repartir los iconos entre 2, 4 u 8 hilos tardó lo mismo en el S26
     // (docs/PLAN.md §11, fase 5). Casi todo el tiempo se va la primera vez que el proceso lee cada
-    // app: una segunda lectura completa tarda la quinta parte.
-    private fun loadApps(style: IconStyle, shape: IconShape, pack: IconPack?): List<AppEntry> = launcherApps.profiles
+    // app: una segunda lectura completa tarda la quinta parte. Con la caché, lo normal es no leer
+    // ni dibujar casi ninguno.
+    private fun loadApps(render: IconRender, used: MutableSet<IconKey>): List<AppEntry> = launcherApps.profiles
         .flatMap { user ->
             val serial = userManager.getSerialNumberForUser(user)
             val unsuggested = HashMap<String, Boolean>()
+            val versions = HashMap<String, Long>()
             launcherApps.getActivityList(null, user).map { info ->
                 val packageName = info.componentName.packageName
                 val flags = info.applicationInfo.flags
                 val suspended = flags and ApplicationInfo.FLAG_SUSPENDED != 0
-                val icon = safeIcon(info.getIcon(0), pack?.iconFor(info.componentName), style, shape)
+                val updatedAt = versions.getOrPut(packageName) { updatedAt(packageName) }
+                val iconKey = IconKey(packageName, info.componentName.className, serial, updatedAt)
+                used += iconKey
+                val icon = cachedIcon(info, iconKey, render)
                 AppEntry(
                     key = AppKey(packageName, info.componentName.className, serial),
                     label = info.label.toString(),
                     component = info.componentName,
                     user = user,
                     icon = if (suspended) dimmed(icon) else icon,
-                    updatedAt = updatedAt(packageName),
+                    updatedAt = updatedAt,
                     suspended = suspended,
                     hideFromSuggestions = unsuggested.getOrPut(packageName) {
                         hiddenFromSuggestions(packageName, user)
@@ -560,14 +674,73 @@ class AppsRepository(
      * Un dibujo defectuoso de un paquete de iconos (enorme, o que falla al pintarse) no puede tumbar
      * la carga: el estilo está guardado y Alisio se cerraría en cada arranque. Esa app usa su icono a color.
      */
-    private fun safeIcon(drawable: Drawable, packIcon: Drawable?, style: IconStyle, shape: IconShape): Bitmap =
-        tryRender(drawable, packIcon, style, shape)
-            ?: tryRender(drawable, null, IconStyle.Color, shape)
-            // Ni el icono de la propia app se deja dibujar: se queda en blanco antes que cerrar Alisio.
-            ?: createBitmap(iconSizePx, iconSizePx)
+    private fun safeIcon(
+        drawable: Drawable,
+        packIcon: Drawable?,
+        style: IconStyle,
+        shape: IconShape,
+        sizePx: Int,
+        packLayers: PackLayers? = null
+    ): Bitmap? = tryRender(drawable, packIcon, style, shape, sizePx, packLayers)
+        ?: tryRender(drawable, null, IconStyle.Color, shape, sizePx)
 
-    private fun tryRender(drawable: Drawable, packIcon: Drawable?, style: IconStyle, shape: IconShape): Bitmap? = try {
-        renderIcon(drawable, packIcon, style, shape, iconSizePx, ICON_TINT, ICON_SURFACE)
+    /**
+     * Lo que dibuja una app con [pack]: su dibujo del paquete y, si no tiene y se ha pedido vestir
+     * las apps fuera del paquete, las capas con que el paquete las viste.
+     */
+    private fun packDrawables(
+        pack: IconPack?,
+        component: ComponentName,
+        fallback: PackFallback
+    ): Pair<Drawable?, PackLayers?> {
+        if (pack == null) return null to null
+        val icon = pack.iconFor(component)
+        if (icon != null || fallback != PackFallback.PACK) return icon to null
+        return null to pack.layersFor(component)
+    }
+
+    /**
+     * El icono de [info] con el aspecto de [render]: de la caché si ya está dibujado y, si no, se lee
+     * del sistema y se dibuja. Un icono que no se deja dibujar de ninguna forma sale en blanco antes
+     * que cerrar Alisio, y no se guarda: la próxima recarga lo vuelve a intentar.
+     */
+    private fun cachedIcon(info: LauncherActivityInfo, key: IconKey, render: IconRender): Bitmap {
+        iconCache.get(render.look, key)?.let { return it }
+        val (packIcon, packLayers) = packDrawables(render.pack, info.componentName, render.fallback)
+        val drawn =
+            safeIcon(info.getIcon(0), packIcon, render.style, render.shape, render.sizePx, packLayers)
+                ?.let { badged(it, info.user) }
+                ?: return createBitmap(render.sizePx, render.sizePx)
+        iconCache.put(render.look, key, drawn)
+        return drawn
+    }
+
+    /**
+     * [icon] con la insignia del perfil de [user] (trabajo, Dual Messenger), dibujada dentro del
+     * bitmap para que la copia se distinga igual en el dock, Zonas, Trazo y la barra. Del perfil
+     * propio, o si el sistema no la deja dibujar, sale tal cual.
+     */
+    private fun badged(icon: Bitmap, user: UserHandle): Bitmap {
+        if (user == android.os.Process.myUserHandle()) return icon
+        return try {
+            appContext.packageManager
+                .getUserBadgedIcon(icon.toDrawable(appContext.resources), user)
+                .toBitmap(icon.width, icon.height, Bitmap.Config.ARGB_8888)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "No se ha podido poner la insignia del perfil $user", e)
+            icon
+        }
+    }
+
+    private fun tryRender(
+        drawable: Drawable,
+        packIcon: Drawable?,
+        style: IconStyle,
+        shape: IconShape,
+        sizePx: Int,
+        packLayers: PackLayers? = null
+    ): Bitmap? = try {
+        renderIcon(drawable, packIcon, style, shape, sizePx, ICON_TINT, ICON_SURFACE, packLayers)
     } catch (e: RuntimeException) {
         Log.w(TAG, "Icono imposible de dibujar con $style", e)
         null
