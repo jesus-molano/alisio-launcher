@@ -553,14 +553,14 @@ private const val ZONES_PREVIEW_GROUP = 3
 /** El nombre de isla de muestra de cada categoría de Play que dice algo; las demás no se usan. */
 private val PreviewIslands =
     mapOf(
-        AppCategory.MAPS to R.string.settings_zones_gemini_preview_travel,
-        AppCategory.IMAGE to R.string.settings_zones_gemini_preview_photos,
-        AppCategory.AUDIO to R.string.settings_zones_gemini_preview_music,
-        AppCategory.VIDEO to R.string.settings_zones_gemini_preview_video,
-        AppCategory.SOCIAL to R.string.settings_zones_gemini_preview_social,
-        AppCategory.NEWS to R.string.settings_zones_gemini_preview_news,
-        AppCategory.GAME to R.string.settings_zones_gemini_preview_games,
-        AppCategory.PRODUCTIVITY to R.string.settings_zones_gemini_preview_work
+        AppCategory.MAPS to R.string.zones_kind_travel,
+        AppCategory.IMAGE to R.string.zones_kind_photos,
+        AppCategory.AUDIO to R.string.zones_kind_music,
+        AppCategory.VIDEO to R.string.zones_kind_video,
+        AppCategory.SOCIAL to R.string.zones_kind_social,
+        AppCategory.NEWS to R.string.zones_kind_news,
+        AppCategory.GAME to R.string.zones_kind_games,
+        AppCategory.PRODUCTIVITY to R.string.zones_kind_work
     )
 
 /** Lo que enseña la revisión de muestra: la categoría con más apps hace la isla nueva y la segunda, el movimiento. */
@@ -600,7 +600,7 @@ private fun ZonesSortPreview(apps: List<AppEntry>) {
     val travel = stringResource(PreviewIslands.getValue(picked.groupCategory))
     val money =
         stringResource(
-            picked.movedCategory?.let(PreviewIslands::getValue) ?: R.string.settings_zones_gemini_preview_money
+            picked.movedCategory?.let(PreviewIslands::getValue) ?: R.string.zones_kind_money
         )
     val group = picked.group
     val moved = picked.moved
@@ -642,8 +642,8 @@ private fun ZonesSortPreview(apps: List<AppEntry>) {
  */
 @Composable
 private fun NewIslandsSample(create: Boolean) {
-    val money = stringResource(R.string.settings_zones_gemini_preview_money)
-    val travel = stringResource(R.string.settings_zones_gemini_preview_travel)
+    val money = stringResource(R.string.zones_kind_money)
+    val travel = stringResource(R.string.zones_kind_travel)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             stringResource(R.string.zones_gemini_move, "Revolut", money),

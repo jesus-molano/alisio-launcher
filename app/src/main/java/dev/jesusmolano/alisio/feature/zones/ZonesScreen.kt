@@ -226,14 +226,14 @@ fun ZonesScreen(
     val nano by viewModel.nanoStatus.collectAsStateWithLifecycle()
     val undo = LocalUndo.current
     val devName = zoneName(ZoneId.Dev, null)
-    val language = resources.configuration.locales[0].language
+    val kindNames = zoneKindNames()
 
     LaunchedEffect(Unit) { viewModel.onOpened() }
     // El estado del modelo sigue en UNKNOWN hasta que alguien lo mira: sin esto el botón no saldría
     // hasta abrir la barra o los ajustes. Es una consulta barata a AICore y no baja nada.
     LaunchedEffect(prefs.zonesSort()) { if (prefs.zonesSort()) viewModel.refreshNano() }
     val startSort: () -> Unit = {
-        viewModel.startSort(devName, prefs.zonesGeminiManual, prefs.zonesGeminiNew, language)
+        viewModel.startSort(devName, prefs.zonesGeminiManual, prefs.zonesGeminiNew, kindNames)
     }
     val onSort = startSort.takeIf { prefs.zonesSort() && nano.availability == NanoAvailability.AVAILABLE }
 
@@ -496,7 +496,7 @@ fun ZonesScreen(
         onDiscard = viewModel::discardSort,
         onRetry = startSort,
         // «Ordenar también las colocadas» solo amplía esta vez: el alcance guardado no cambia.
-        onWiden = { viewModel.startSort(devName, true, prefs.zonesGeminiNew, language) },
+        onWiden = { viewModel.startSort(devName, true, prefs.zonesGeminiNew, kindNames) },
         onApply = { plan ->
             val restore = viewModel.applySort(plan)
             val count = plan.moves.size

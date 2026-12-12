@@ -92,10 +92,7 @@ internal fun ZoneSortSheet(
                 Spacer(Modifier.width(12.dp))
                 Text(
                     stringResource(
-                        when (sort.phase) {
-                            SortPhase.PLACE -> R.string.zones_gemini_progress_place
-                            SortPhase.GROUP -> R.string.zones_gemini_progress_group
-                        },
+                        if (sort.checking) R.string.zones_gemini_progress_check else R.string.zones_gemini_progress,
                         sort.batch,
                         sort.total
                     ),
@@ -187,6 +184,17 @@ private fun StatusSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.
     }
 }
 
+/**
+ * Lo decidido en la revisión de [ZoneSort.Review]: las apps marcadas ([chosen], de serie las que no se
+ * colocaron a mano), los destinos cambiados, los nombres puestos y qué islas nuevas se crean.
+ */
+class ReviewEdits(chosen: Set<String>) {
+    var chosen by mutableStateOf(chosen)
+    var targets by mutableStateOf(emptyMap<String, ZoneTarget>())
+    var renames by mutableStateOf(emptyMap<String, String>())
+    var decisions by mutableStateOf(emptyMap<String, IslandDecision>())
+}
+
 /** Una app de la revisión: a dónde va ahora (lo propuesto o lo que eligió el dueño). */
 private class ReviewRow(val key: String, val app: AppEntry, val from: ZoneId, val target: ZoneTarget)
 
@@ -195,7 +203,8 @@ private class ReviewRow(val key: String, val app: AppEntry, val from: ZoneId, va
  * y crearla o decirle que no; después las apps que van a islas que ya existen, agrupadas por destino,
  * cada una con su casilla (marcadas de serie, salvo las colocadas a mano) y un botón que abre el paso
  * «Isla» del Interior para cambiar el destino. Solo se crean las islas aceptadas. Nada se guarda hasta
- * «Aplicar»; «Descartar» olvida la propuesta.
+ * «Aplicar»; «Descartar» olvida la propuesta. Lo decidido vive en [ZoneSort.Review.edits]: cerrar la
+ * hoja y volver a abrirla lo conserva.
  */
 @Composable
 private fun ReviewSheet(
@@ -215,17 +224,12 @@ private fun ReviewSheet(
             }
         }
     val newZones = review.plan.newZones
-    var chosen by remember(review) {
-        mutableStateOf<Set<String>>(
-            review.plan.moves.keys.filterTo(HashSet()) {
-                review.candidates[it]?.manual == false
-            }
-        )
-    }
-    var targets by remember(review) { mutableStateOf(emptyMap<String, ZoneTarget>()) }
-    var renames by remember(review) { mutableStateOf(emptyMap<String, String>()) }
+    val edits = review.edits
+    val chosen = edits.chosen
+    val targets = edits.targets
+    val renames = edits.renames
+    val decisions = edits.decisions
     var changing by remember(review) { mutableStateOf<String?>(null) }
-    var decisions by remember(review) { mutableStateOf(emptyMap<String, IslandDecision>()) }
 
     fun decisionOf(name: String) = decisions[name] ?: IslandDecision.PENDING
 
@@ -265,9 +269,9 @@ private fun ReviewSheet(
                 nameOf = { nameOf(it) },
                 onPick = { target ->
                     val proposed = review.plan.moves[row.key]
-                    targets = if (target == proposed) targets - row.key else targets + (row.key to target)
+                    edits.targets = if (target == proposed) targets - row.key else targets + (row.key to target)
                     // Cambiar el destino es querer moverla: la fila queda marcada.
-                    chosen = chosen + row.key
+                    edits.chosen = chosen + row.key
                     changing = null
                 },
                 onBack = { changing = null }
@@ -282,9 +286,9 @@ private fun ReviewSheet(
                 decisionOf = ::decisionOf,
                 nameOf = { nameOf(it) },
                 names = names,
-                onToggle = { key -> chosen = if (key in chosen) chosen - key else chosen + key },
-                onRename = { original, typed -> renames = renames + (original to typed) },
-                onDecide = { name, decision -> decisions = decisions + (name to decision) },
+                onToggle = { key -> edits.chosen = if (key in chosen) chosen - key else chosen + key },
+                onRename = { original, typed -> edits.renames = renames + (original to typed) },
+                onDecide = { name, decision -> edits.decisions = decisions + (name to decision) },
                 onChange = { changing = it }
             )
             PrimaryButton(

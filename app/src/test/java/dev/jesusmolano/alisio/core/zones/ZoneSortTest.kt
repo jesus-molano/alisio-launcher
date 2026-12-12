@@ -19,9 +19,22 @@ class ZoneSortTest {
     private val settings = app("Ajustes", "com.android.settings")
     private val bank = app("Banco")
     private val secret = app("Secreto")
+    private val spotify = app("Spotify")
+    private val netflix = app("Netflix")
+    private val beats = app("Beats")
 
     private val money = CustomZone(7, "Dinero")
     private val islands = sortIslands(listOf(money), "Dev")
+
+    private val names =
+        mapOf(
+            ZoneKind.MONEY to "Dinero",
+            ZoneKind.TRAVEL to "Viajes",
+            ZoneKind.MUSIC to "Música",
+            ZoneKind.VIDEO to "Vídeo",
+            ZoneKind.WORK to "Trabajo",
+            ZoneKind.TOOLS to "Herramientas"
+        )
 
     private fun input(assignments: Map<String, ZoneId> = emptyMap(), apps: List<ZoneApp>? = null) = ZoneInput(
         apps = apps ?: listOf(revolut, termux, booking, airbnb, skyscanner, claude, settings, bank),
@@ -67,11 +80,34 @@ class ZoneSortTest {
         assertFalse(sortCandidates(assigned, includeManual = true).any { it.app == settings })
     }
 
+    // Islas y apps que se clasifican
+
+    @Test
+    fun `las islas llevan sus apps mas usadas y nunca ocultas`() {
+        val zones =
+            listOf(
+                Zone(ZoneId.Dev, null, listOf(termux, secret, claude)),
+                Zone(ZoneId.Custom(7), "Dinero", listOf(revolut))
+            )
+        val withMembers = sortIslands(listOf(money), "Dev", zones, hidden = setOf(secret.key))
+        assertEquals(listOf(termux, claude), withMembers[0].members)
+        assertEquals(listOf(revolut), withMembers[1].members)
+    }
+
+    @Test
+    fun `se clasifican las candidatas y despues las apps de las islas propias, una vez cada una`() {
+        val media = SortIsland(ZoneId.Custom(1), "Media", listOf(spotify, booking))
+        val dev = SortIsland(ZoneId.Dev, "Dev", listOf(termux))
+        val apps = sortApps(listOf(candidate(booking), candidate(airbnb)), listOf(dev, media))
+        // Las de Dev no hacen falta: Dev es siempre Desarrollo.
+        assertEquals(listOf(booking, airbnb, spotify), apps)
+    }
+
     // Lotes
 
     @Test
     fun `los lotes respetan el tope de apps y no dejan ninguno vacio`() {
-        val many = (1..95).map { candidate(app("App$it")) }
+        val many = (1..95).map { app("App$it") }
         val batches = zoneBatches(many, maxApps = 40)
         assertEquals(listOf(40, 40, 15), batches.map { it.size })
         assertEquals(many, batches.flatten())
@@ -79,206 +115,245 @@ class ZoneSortTest {
 
     @Test
     fun `los lotes respetan el tope de caracteres`() {
-        val long = (1..10).map { candidate(app("App$it", "com.example.a.very.long.package.name$it")) }
+        val long = (1..10).map { app("App$it", "com.example.a.very.long.package.name$it") }
         val batches = zoneBatches(long, maxApps = 40, maxChars = 120)
         assertTrue(batches.size > 1)
         assertEquals(long, batches.flatten())
     }
 
     @Test
-    fun `sin candidatas no hay lotes`() {
+    fun `sin apps no hay lotes`() {
         assertTrue(zoneBatches(emptyList()).isEmpty())
     }
 
-    // Fase 1: colocar
+    // Propósito de cada app
 
     @Test
-    fun `el prompt de colocar numera islas y apps y no pide islas nuevas`() {
-        val prompt = zonePlacePrompt(batch, islands)
-        assertTrue(prompt.contains("1 Dev\n2 Dinero\n"))
+    fun `el prompt numera los propositos y las apps y no nombra islas`() {
+        val prompt = zoneKindPrompt(listOf(revolut, booking))
+        assertTrue(prompt.contains("\n1 Development: "))
+        assertTrue(prompt.contains("\n${ZoneKind.TOOLS.ordinal + 1} Tools: "))
         assertTrue(prompt.contains("\n1 Revolut (pkg.revolut)"))
-        assertTrue(prompt.contains("\n3 Booking (pkg.booking)"))
-        assertFalse(prompt.contains("new"))
+        assertTrue(prompt.contains("\n2 Booking (pkg.booking)"))
+        assertFalse(prompt.contains("Dinero"))
     }
 
     @Test
-    fun `el prompt de colocar lleva ejemplos de cada isla y nunca ocultas`() {
-        val zones =
-            listOf(
-                Zone(ZoneId.Dev, null, listOf(termux, secret, claude, skyscanner, airbnb)),
-                Zone(ZoneId.Custom(7), "Dinero", listOf(revolut))
+    fun `una web instalada no ensena su paquete`() {
+        val web = app("P33 Control", "org.chromium.webapk.abcd1cd6a38732adc_v2")
+        assertTrue(zoneKindPrompt(listOf(web)).contains("\n1 P33 Control (web app)"))
+    }
+
+    private fun kindNumber(kind: ZoneKind) = kind.ordinal + 1
+
+    @Test
+    fun `lee N=P, N=- y descarta basura`() {
+        val raw = "Here you go:\n1=${kindNumber(ZoneKind.MONEY)}\n2 = -\nnot a line\n3=${kindNumber(ZoneKind.TRAVEL)}"
+        val kinds = parseKinds(raw, listOf(revolut, termux, booking))
+        assertEquals(mapOf(revolut.key to ZoneKind.MONEY, booking.key to ZoneKind.TRAVEL), kinds)
+    }
+
+    @Test
+    fun `lee las formas raras que da Nano con un prompt largo`() {
+        val raw =
+            "1 N=${kindNumber(ZoneKind.MONEY)}\n" +
+                "2 Termux (com.termux) - ${kindNumber(ZoneKind.DEV)}\n" +
+                "3 Booking (pkg.booking) - Travel"
+        val kinds = parseKinds(raw, listOf(revolut, termux, booking))
+        assertEquals(
+            mapOf(revolut.key to ZoneKind.MONEY, termux.key to ZoneKind.DEV, booking.key to ZoneKind.TRAVEL),
+            kinds
+        )
+    }
+
+    @Test
+    fun `una app repetida se queda con la primera y los numeros fuera se ignoran`() {
+        val raw = "1=${kindNumber(ZoneKind.MONEY)}\n1=${kindNumber(ZoneKind.GAMES)}\n0=1\n9=1\n2=99"
+        assertEquals(mapOf(revolut.key to ZoneKind.MONEY), parseKinds(raw, listOf(revolut, termux)))
+    }
+
+    @Test
+    fun `varios pares en una linea se leen uno a uno`() {
+        val raw = "1=${kindNumber(ZoneKind.MONEY)}, 2=-, 3=${kindNumber(ZoneKind.TRAVEL)}"
+        val kinds = parseKinds(raw, listOf(revolut, termux, booking))
+        assertEquals(mapOf(revolut.key to ZoneKind.MONEY, booking.key to ZoneKind.TRAVEL), kinds)
+    }
+
+    @Test
+    fun `una linea repetida tal cual no da proposito ni tapa la respuesta`() {
+        val auth = app("Authenticator", "com.google.android.apps.authenticator2")
+        val raw =
+            "1 Authenticator (com.google.android.apps.authenticator2)\n" +
+                "1=${kindNumber(ZoneKind.SECURITY)}\n" +
+                "2 Development: programming, code editors, terminals, developer tools\n" +
+                "3 Booking (pkg.booking) - -"
+        val kinds = parseKinds(raw, listOf(auth, termux, booking))
+        assertEquals(mapOf(auth.key to ZoneKind.SECURITY), kinds)
+    }
+
+    @Test
+    fun `un nombre que empieza como un proposito no es ese proposito`() {
+        val kinds = parseKinds("1=Airline\n2=Workout\n3=video streaming", listOf(revolut, termux, booking))
+        assertEquals(mapOf(booking.key to ZoneKind.VIDEO), kinds)
+    }
+
+    @Test
+    fun `una salida vacia no da nada`() {
+        assertTrue(parseKinds("", listOf(revolut)).isEmpty())
+    }
+
+    // Islas de cada propósito
+
+    @Test
+    fun `Desarrollo va siempre a Dev`() {
+        assertEquals(ZoneId.Dev, kindIslands(islands, emptyMap(), names)[ZoneKind.DEV])
+    }
+
+    @Test
+    fun `una isla que se llama como un proposito es la suya`() {
+        assertEquals(ZoneId.Custom(7), kindIslands(islands, emptyMap(), names)[ZoneKind.MONEY])
+        val english = listOf(SortIsland(ZoneId.Custom(3), "travel"))
+        assertEquals(ZoneId.Custom(3), kindIslands(english, emptyMap(), names)[ZoneKind.TRAVEL])
+    }
+
+    @Test
+    fun `una isla se queda los propositos de sus apps, pero no los de una app suelta`() {
+        val media = SortIsland(ZoneId.Custom(1), "Media", listOf(spotify, netflix, beats, airbnb, skyscanner))
+        val kinds =
+            mapOf(
+                spotify.key to ZoneKind.MUSIC,
+                netflix.key to ZoneKind.VIDEO,
+                airbnb.key to ZoneKind.VIDEO,
+                beats.key to ZoneKind.WORK,
+                skyscanner.key to ZoneKind.MUSIC
             )
-        val withExamples = sortIslands(listOf(money), "Dev", zones, hidden = setOf(secret.key))
-        val prompt = zonePlacePrompt(batch, withExamples)
-        assertTrue(prompt.contains("1 Dev (Termux, Claude, Skyscanner)\n"))
-        assertTrue(prompt.contains("2 Dinero (Revolut)\n"))
-        assertFalse(prompt.contains("Secreto"))
+        val result = kindIslands(listOf(media), kinds, names)
+        assertEquals(ZoneId.Custom(1), result[ZoneKind.MUSIC])
+        assertEquals(ZoneId.Custom(1), result[ZoneKind.VIDEO])
+        // Beats, sola, no convierte Media en la isla del trabajo.
+        assertFalse(ZoneKind.WORK in result)
     }
 
     @Test
-    fun `la fase de colocar solo acepta islas existentes y menos`() {
-        val raw = "1=new:Viajes\n2=1\n3=-\n1=2"
-        val result = parsePlacement(raw, batch, islands)
+    fun `en una isla pequena basta la mitad`() {
+        val tiny = SortIsland(ZoneId.Custom(2), "Cosas", listOf(spotify))
         assertEquals(
-            mapOf(termux.key to ZoneTarget.Existing(ZoneId.Dev), revolut.key to ZoneTarget.Existing(ZoneId.Custom(7))),
-            result.moves
+            ZoneId.Custom(2),
+            kindIslands(listOf(tiny), mapOf(spotify.key to ZoneKind.MUSIC), names)[ZoneKind.MUSIC]
         )
-        assertEquals(setOf(termux.key, revolut.key), result.placed)
     }
 
     @Test
-    fun `lee islas existentes y descarta lineas basura`() {
-        val raw = "Sure! Here you go:\n1=2\n2 = 1\nnot a line\n3=-"
-        val result = parsePlacement(raw, batch, islands)
-        assertEquals(
-            mapOf(revolut.key to ZoneTarget.Existing(ZoneId.Custom(7)), termux.key to ZoneTarget.Existing(ZoneId.Dev)),
-            result.moves
+    fun `dos islas con el mismo proposito, gana la que tiene mas`() {
+        val a = SortIsland(ZoneId.Custom(1), "A", listOf(spotify, booking, airbnb))
+        val b = SortIsland(ZoneId.Custom(2), "B", listOf(netflix, beats, skyscanner))
+        val kinds =
+            mapOf(
+                spotify.key to ZoneKind.MUSIC,
+                booking.key to ZoneKind.MUSIC,
+                airbnb.key to ZoneKind.TRAVEL,
+                netflix.key to ZoneKind.MUSIC,
+                beats.key to ZoneKind.MUSIC,
+                skyscanner.key to ZoneKind.MUSIC
+            )
+        assertEquals(ZoneId.Custom(2), kindIslands(listOf(a, b), kinds, names)[ZoneKind.MUSIC])
+    }
+
+    // Plan por propósito
+
+    private val kindsOfBatch =
+        mapOf(
+            revolut.key to ZoneKind.MONEY,
+            termux.key to ZoneKind.DEV,
+            booking.key to ZoneKind.TRAVEL
         )
-        assertFalse(booking.key in result.placed)
-    }
 
     @Test
-    fun `un numero repetido se queda con el primero`() {
-        val result = parsePlacement("1=2\n1=1", batch, islands)
-        assertEquals(ZoneTarget.Existing(ZoneId.Custom(7)), result.moves[revolut.key])
-    }
-
-    @Test
-    fun `numeros fuera del lote o de las islas se ignoran`() {
-        val result = parsePlacement("0=1\n4=1\n1=9\n2=0", batch, islands)
-        assertTrue(result.moves.isEmpty())
-        assertTrue(result.placed.isEmpty())
-    }
-
-    @Test
-    fun `una app que ya esta en la isla propuesta no se mueve pero queda colocada`() {
-        val inDev = listOf(candidate(termux, ZoneId.Dev, manual = true))
-        val result = parsePlacement("1=1", inDev, islands)
-        assertTrue(result.moves.isEmpty())
-        assertEquals(setOf(termux.key), result.placed)
-    }
-
-    @Test
-    fun `una salida vacia no propone nada`() {
-        assertTrue(parsePlacement("", batch, islands).moves.isEmpty())
-        assertTrue(parseZoneGroups("", batch, islands).moves.isEmpty())
-    }
-
-    // Fase 2: islas nuevas
-
-    private val travelBatch = listOf(candidate(booking), candidate(airbnb), candidate(skyscanner), candidate(revolut))
-
-    @Test
-    fun `el prompt de islas nuevas pide nombres en el idioma del sistema`() {
-        val prompt = zoneGroupPrompt(travelBatch, islands, emptyList(), "es")
-        assertTrue(prompt.contains("do not create them again: Dev, Dinero."))
-        assertTrue(prompt.contains("code 'es'"))
-        assertTrue(prompt.contains("\n3 Skyscanner (pkg.skyscanner)"))
-    }
-
-    @Test
-    fun `con el tope de nombres alcanzado el prompt ya no pide nombres nuevos`() {
-        val prompt = zoneGroupPrompt(travelBatch, islands, listOf("Viajes", "Juegos"), "es", maxNames = 2)
-        assertTrue(prompt.contains("Viajes, Juegos"))
-        assertFalse(prompt.contains("code 'es'"))
-    }
-
-    @Test
-    fun `lee grupos Nombre n n n y descarta basura`() {
-        val raw = "Here are the groups:\n- **Viajes**: 1, 2 3\nnot a line\n4=1\n7: 1, 2"
-        val result = parseZoneGroups(raw, travelBatch, islands)
-        assertEquals(listOf("Viajes"), result.newNames)
+    fun `cada app va a la isla de su proposito o a una nueva`() {
+        val targets = kindIslands(islands, kindsOfBatch, names)
+        val moves = kindPlan(batch, kindsOfBatch, targets, names, newIslands = true)
         assertEquals(
             mapOf(
-                booking.key to ZoneTarget.New("Viajes"),
-                airbnb.key to ZoneTarget.New("Viajes"),
-                skyscanner.key to ZoneTarget.New("Viajes")
+                revolut.key to ZoneTarget.Existing(ZoneId.Custom(7)),
+                termux.key to ZoneTarget.Existing(ZoneId.Dev),
+                booking.key to ZoneTarget.New("Viajes")
             ),
-            result.moves
+            moves
         )
     }
 
     @Test
-    fun `un nombre sin letras o numeros fuera del lote se ignoran`() {
-        val result = parseZoneGroups("--: 1, 2, 3\nViajes: 0, 9", travelBatch, islands)
-        assertTrue(result.moves.isEmpty())
-        assertTrue(result.newNames.isEmpty())
+    fun `sin islas nuevas lo que no tiene isla se queda`() {
+        val targets = kindIslands(islands, kindsOfBatch, names)
+        val moves = kindPlan(batch, kindsOfBatch, targets, names, newIslands = false)
+        assertFalse(booking.key in moves)
     }
 
     @Test
-    fun `un grupo con el nombre de una isla existente mueve a esa isla`() {
-        val result = parseZoneGroups("dinero.: 4", travelBatch, islands)
-        assertEquals(mapOf(revolut.key to ZoneTarget.Existing(ZoneId.Custom(7))), result.moves)
-        assertTrue(result.newNames.isEmpty())
+    fun `una app sin proposito o ya en su isla no se mueve`() {
+        val inDev = listOf(candidate(termux, ZoneId.Dev, manual = true), candidate(airbnb))
+        val targets = kindIslands(islands, kindsOfBatch, names)
+        assertTrue(kindPlan(inDev, kindsOfBatch, targets, names, newIslands = true).isEmpty())
     }
 
-    @Test
-    fun `una app en dos grupos se queda en el primero`() {
-        val result = parseZoneGroups("Viajes: 1, 2, 3\nReservas: 1, 2, 4", travelBatch, islands)
-        assertEquals(ZoneTarget.New("Viajes"), result.moves[booking.key])
-        assertEquals(ZoneTarget.New("Reservas"), result.moves[revolut.key])
-        assertEquals(ZoneTarget.New("Viajes"), result.moves[airbnb.key])
-    }
+    // Segunda mirada
 
     @Test
-    fun `un grupo que es una isla existente se descarta`() {
-        val fromMoney =
-            listOf(
-                candidate(revolut, ZoneId.Custom(7), manual = true),
-                candidate(bank, ZoneId.Custom(7), manual = true),
-                candidate(booking)
-            )
-        val result = parseZoneGroups("Finanzas: 1, 2", fromMoney, islands)
-        assertTrue(result.moves.isEmpty())
-        assertTrue(result.newNames.isEmpty())
-    }
-
-    @Test
-    fun `con none no hay grupos`() {
-        val result = parseZoneGroups("none", travelBatch, islands)
-        assertTrue(result.moves.isEmpty())
-        assertTrue(result.newNames.isEmpty())
-    }
-
-    @Test
-    fun `el lote 2 amplia un grupo del lote 1`() {
-        val result = parseZoneGroups("VIAJES: 2", travelBatch, islands, proposed = listOf("Viajes"))
-        assertEquals(mapOf(airbnb.key to ZoneTarget.New("Viajes")), result.moves)
-        assertEquals(listOf("Viajes"), result.newNames)
-    }
-
-    @Test
-    fun `pasado el tope de nombres los nuevos se ignoran`() {
-        val result = parseZoneGroups("Uno: 1\nDos: 2\nTres: 3", travelBatch, islands, maxNames = 2)
-        assertEquals(listOf("Uno", "Dos"), result.newNames)
-        assertFalse(result.moves.containsKey(skyscanner.key))
-    }
-
-    @Test
-    fun `groupPool con y sin regroup`() {
+    fun `se revisan los grupos que mueven algo, y los nuevos solo si llegan al minimo`() {
         val candidates =
-            listOf(
-                candidate(booking),
-                candidate(airbnb),
-                candidate(termux, ZoneId.Dev, manual = true),
-                candidate(revolut, ZoneId.Custom(7), manual = true),
-                candidate(settings, ZoneId.System, manual = true)
+            listOf(candidate(revolut), candidate(booking), candidate(airbnb), candidate(termux, ZoneId.Dev))
+        val kinds =
+            mapOf(
+                revolut.key to ZoneKind.MONEY,
+                booking.key to ZoneKind.TRAVEL,
+                airbnb.key to ZoneKind.TRAVEL,
+                termux.key to ZoneKind.DEV
             )
-        val placed = setOf(airbnb.key)
-        assertEquals(listOf(booking), groupPool(candidates, placed, regroup = false).map { it.app })
-        assertEquals(listOf(booking, termux, revolut), groupPool(candidates, placed, regroup = true).map { it.app })
+        val targets = kindIslands(islands, kinds, names)
+        val groups = checkGroups(candidates, kinds, targets, newIslands = true)
+        // Viajes tiene dos apps (menos del mínimo) y Termux ya está en Dev.
+        assertEquals(mapOf(ZoneKind.MONEY to listOf(revolut)), groups)
     }
 
     @Test
-    fun `groupBatches no parte una isla`() {
-        val rest = (1..4).map { candidate(app("Rest$it")) }
-        val dev = (1..3).map { candidate(app("Dev$it"), ZoneId.Dev, manual = true) }
-        val batches = groupBatches(rest + dev, maxApps = 5)
-        assertEquals(listOf(4, 3), batches.map { it.size })
-        assertTrue(batches[1].all { it.current == ZoneId.Dev })
-        // Una isla que no cabe en un lote se reparte como siempre.
-        val big = (1..7).map { candidate(app("Big$it")) }
-        assertEquals(listOf(5, 2), groupBatches(big, maxApps = 5).map { it.size })
+    fun `el prompt de revision pide solo las apps seguras`() {
+        val prompt = zoneCheckPrompt(ZoneKind.MONEY, listOf(revolut, booking))
+        assertTrue(prompt.contains(ZoneKind.MONEY.prompt))
+        assertTrue(prompt.contains("clearly"))
+        assertTrue(prompt.contains("\n2 Booking (pkg.booking)"))
+    }
+
+    @Test
+    fun `lee las confirmadas y no confunde un numero pegado a un nombre`() {
+        val apps = listOf(revolut, booking, airbnb)
+        assertEquals(setOf(revolut.key, airbnb.key), parseConfirmed("1, 3", apps))
+        assertEquals(setOf(booking.key), parseConfirmed("Performance33 no; 2", apps))
+        assertTrue(parseConfirmed("none", apps).isEmpty())
+        assertTrue(parseConfirmed("7, 0", apps).isEmpty())
+        assertTrue(parseConfirmed("None of these 3", apps).isEmpty())
+    }
+
+    @Test
+    fun `en una linea con el nombre de una app solo cuenta su numero`() {
+        val f1 = app("Formula 1")
+        val apps = listOf(revolut, booking, f1)
+        assertEquals(setOf(f1.key), parseConfirmed("3 Formula 1 (pkg.formula 1)", apps))
+    }
+
+    @Test
+    fun `una sola app conocida no decide una isla grande`() {
+        val things = SortIsland(ZoneId.Custom(4), "Cosas", listOf(beats, spotify, netflix, airbnb))
+        val result = kindIslands(listOf(things), mapOf(beats.key to ZoneKind.WORK), names)
+        assertFalse(ZoneKind.WORK in result)
+    }
+
+    @Test
+    fun `la huella cambia con las apps de una isla, no con su orden`() {
+        val a = listOf(SortIsland(ZoneId.Custom(1), "Media", listOf(spotify, netflix)))
+        val b = listOf(SortIsland(ZoneId.Custom(1), "Media", listOf(netflix, spotify)))
+        val c = listOf(SortIsland(ZoneId.Custom(1), "Media", listOf(spotify)))
+        assertEquals(sortKey(batch, a, false), sortKey(batch, b, false))
+        assertNotEquals(sortKey(batch, a, false), sortKey(batch, c, false))
     }
 
     // Plan
@@ -302,13 +377,13 @@ class ZoneSortTest {
     private fun group(name: String, size: Int) = (1..size).associate { "$name$it" to ZoneTarget.New(name) }
 
     @Test
-    fun `finishPlan se queda con las tres mayores`() {
+    fun `finishPlan se queda con las mayores hasta el tope`() {
         val moves = LinkedHashMap<String, ZoneTarget>()
         moves += group("A", 3)
         moves += group("B", 5)
         moves += group("C", 4)
         moves += group("D", 3)
-        val plan = finishPlan(moves)
+        val plan = finishPlan(moves, maxNew = 3)
         // Empate entre A y D: gana A, propuesta antes.
         assertEquals(listOf("A", "B", "C"), plan.newZones)
         assertFalse(plan.moves.keys.any { it.startsWith("D") })
@@ -322,7 +397,7 @@ class ZoneSortTest {
         moves += group("A", 3)
         moves += group("B", 3)
         moves += group("C", 3)
-        assertEquals(listOf("A", "B", "C"), finishPlan(moves).newZones)
+        assertEquals(listOf("A", "B", "C"), finishPlan(moves, maxNew = 3).newZones)
     }
 
     @Test

@@ -29,6 +29,7 @@ import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.zones.ZoneEdit
 import dev.jesusmolano.alisio.feature.zones.ZoneEditSheet
+import dev.jesusmolano.alisio.feature.zones.zoneKindNames
 import dev.jesusmolano.alisio.feature.zones.zoneName
 import dev.jesusmolano.alisio.ui.components.AppPickerSheet
 import dev.jesusmolano.alisio.ui.components.ItemRow
@@ -226,7 +227,7 @@ private fun ZonesGeminiOptions(
     val editor = zones.editor
     val status by gemini.status.collectAsStateWithLifecycle()
     val devName = zoneName(ZoneId.Dev, null)
-    val language = LocalResources.current.configuration.locales[0].language
+    val kindNames = zoneKindNames()
     // Atenuada, la fila dice por qué; lista, para qué sirve.
     val subtitle =
         when {
@@ -242,7 +243,7 @@ private fun ZonesGeminiOptions(
         subtitleLines = Int.MAX_VALUE,
         enabled = prefs.zonesSort() && status.availability == NanoAvailability.AVAILABLE,
         onClick = {
-            editor.startSort(devName, prefs.zonesGeminiManual, prefs.zonesGeminiNew, language)
+            editor.startSort(devName, prefs.zonesGeminiManual, prefs.zonesGeminiNew, kindNames)
             zones.onOpen()
         }
     )

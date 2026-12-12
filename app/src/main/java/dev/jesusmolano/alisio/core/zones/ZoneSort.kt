@@ -13,10 +13,51 @@ data class SortCandidate(val app: ZoneApp, val current: ZoneId, val manual: Bool
 /**
  * Una isla a la que Nano puede llevar apps: Dev o una propia, con el nombre que se ve en Zonas.
  *
- * @param examples hasta [ZONE_ISLAND_EXAMPLES] apps suyas, las más usadas: le dicen a Nano de qué va
- *   una isla cuyo nombre no lo dice («Cosas»).
+ * @param members hasta [ZONE_ISLAND_PROBES] apps suyas, las más usadas. Nano las clasifica también: lo
+ *   que son dice de qué va una isla cuyo nombre no lo dice («Cosas»), y a ella van las apps iguales.
  */
-data class SortIsland(val id: ZoneId, val name: String, val examples: List<String> = emptyList())
+data class SortIsland(val id: ZoneId, val name: String, val members: List<ZoneApp> = emptyList())
+
+/**
+ * Para qué sirve una app: Nano elige uno de estos para cada app, por su número, y no inventa nombres.
+ * Las islas nuevas se llaman como su propósito, en el idioma del sistema. [prompt] va en inglés, que
+ * Nano sigue mejor: el nombre y, tras los dos puntos, lo que entra, para que no dude.
+ *
+ * [DEV] es siempre la isla Dev. Las descripciones dicen también lo que no entra donde Nano se
+ * equivocaba en el S26, con el criterio del dueño: el deporte en directo no es un juego, Discord es
+ * social, la app del operador o de la luz y los navegadores son herramientas, Hacienda no es
+ * seguridad, un seguro no es dinero y los fondos de pantalla no son fotos.
+ */
+enum class ZoneKind(val prompt: String) {
+    DEV("Development: programming, code editors, terminals, developer tools"),
+    AI("AI: AI assistants and chatbots"),
+    SOCIAL("Social: social networks, forums, communities like Discord, dating"),
+    MESSAGING("Messaging: chat apps, calls, video meetings, email"),
+    PHOTOS("Photos: photo gallery, camera, photo editing"),
+    MUSIC("Music: music, podcasts, radio, headphones"),
+    VIDEO("Video: films, series, TV channels, live sports streaming (like Netflix or DAZN), cinema tickets"),
+    GAMES("Games: video games, game stores and consoles"),
+    HEALTH("Health: fitness, gym booking, workouts, health records, nutrition, food scanners"),
+    MONEY("Money: banks, payments, wallets, investing"),
+    SHOPPING("Shopping: stores, food delivery, marketplaces, real estate"),
+    TRAVEL("Travel: maps, public transport, driving, parking, trips"),
+    NEWS("News: news, reading, books"),
+    WORK("Work: documents, notes, calendar, tasks, contacts, job apps"),
+    HOME("Home: smart home devices, security cameras, alarms, TV remotes"),
+    PAPERWORK("Paperwork: tax agency, government and public administration, digital ID, driving licence"),
+    SECURITY("Security: password managers, VPN, ad blockers, authenticators (not government apps)"),
+    STYLE("Customization: wallpapers, ringtones, icon packs, launchers, themes"),
+    TOOLS(
+        "Tools: web browsers, files, calculator, keyboards, voice recorder, app stores, cloud backup, " +
+            "accounts of the phone, internet or energy company, phone utilities"
+    );
+
+    /** El nombre en inglés, antes de los dos puntos: Nano a veces lo escribe en vez del número. */
+    val word: String get() = prompt.substringBefore(':')
+
+    /** Lo que va tras los dos puntos: si sale en una línea, Nano está repitiendo la lista de propósitos. */
+    val description: String get() = prompt.substringAfter(':').trim()
+}
 
 /** A dónde propone Nano llevar una app. */
 sealed interface ZoneTarget {
@@ -26,22 +67,6 @@ sealed interface ZoneTarget {
     data class New(val name: String) : ZoneTarget
 }
 
-/**
- * Lo leído de un lote de la fase «Colocar».
- *
- * @param moves las apps que cambian de isla.
- * @param placed las apps a las que Nano ha dado una isla existente, también la suya de ahora: no pasan
- *   a la fase «Islas nuevas».
- */
-data class Placement(val moves: Map<String, ZoneTarget>, val placed: Set<String>)
-
-/**
- * Lo leído de un lote de la fase «Islas nuevas».
- *
- * @param newNames las islas nuevas propuestas hasta ahora en la pasada, este lote incluido.
- */
-data class GroupProposal(val moves: Map<String, ZoneTarget>, val newNames: List<String>)
-
 /** Lo que se aplica: las islas nuevas que hay que crear y a dónde va cada app, por su clave. */
 data class ZonePlan(val newZones: List<String>, val moves: Map<String, ZoneTarget>) {
     val isEmpty: Boolean get() = moves.isEmpty()
@@ -50,36 +75,41 @@ data class ZonePlan(val newZones: List<String>, val moves: Map<String, ZoneTarge
 /** Apps por lote: con unos 15 tokens por línea de app y 6 por línea de respuesta, 40 caben holgadas. */
 const val ZONE_BATCH_MAX_APPS = 40
 
-/** Apps por lote de «Islas nuevas»: la respuesta es una línea por grupo, no una por app. */
-const val ZONE_GROUP_MAX_APPS = 60
-
 /** Tope de caracteres de la lista de apps de un lote: los paquetes largos gastan más tokens. */
 const val ZONE_BATCH_MAX_CHARS = 2_000
 
-/** Apps de ejemplo de cada isla en el prompt de «Colocar». */
-const val ZONE_ISLAND_EXAMPLES = 3
+/** Apps de cada isla que Nano clasifica para saber de qué va. */
+const val ZONE_ISLAND_PROBES = 8
 
-/** Nombres de islas nuevas que se recogen en toda una pasada, antes de quedarse con los mayores. */
-const val ZONE_NEW_CANDIDATES = 5
-
-/** Islas nuevas que llegan a la revisión. */
-const val ZONE_MAX_NEW = 3
+/** Islas nuevas que llegan a la revisión: el dueño acepta o rechaza cada una. */
+const val ZONE_MAX_NEW = 8
 
 /** Una isla nueva con menos apps que esto no compensa: se quita y sus apps se quedan como estaban. */
 const val ZONE_MIN_NEW_APPS = 3
 
-// Un nombre de app o de isla largo no aporta más a Nano y gasta tokens.
+// Apps de un propósito que hacen falta en una isla para que las demás de ese propósito vayan a ella,
+// salvo que sean la mitad de lo que tiene: una app rara (Beats, que Nano tomó por «Trabajo») no
+// convierte Media en la isla del trabajo.
+private const val KIND_MIN_MEMBERS = 2
+
+// Un nombre de app largo no aporta más a Nano y gasta tokens.
 private const val LABEL_MAX_CHARS = 40
 private const val NEW_NAME_MAX_CHARS = 24
 
-// «N=I» o «N=-». Lo que no encaja se ignora.
-private val PlacementLine = Regex("""^\s*(\d+)\s*[=:]\s*(\d+|-)\s*$""")
+// Una línea que empieza por el número de la app. Lo que va detrás varía: «=7», «: 7», «N=7» o, en el
+// S26 con un prompt largo, «MutuaMás (com.mutua.mutua) - 10»; el propósito es lo último ([kindValue]).
+private val KindLine = Regex("""^\s*[-*•]?\s*(\d+)\b(.*)$""")
 
-// «Nombre: 1, 2, 3», a veces con viñeta delante. Lo que no encaja (también «none») se ignora.
-private val GroupLine = Regex("""^\s*[-*•]?\s*([^:\n\d][^:\n]{0,39}?)\s*:\s*(\d+(?:[\s,;]+\d+)*)\s*[.,;]?\s*$""")
-private val NumberSeparators = Regex("""[\s,;]+""")
+// El último trozo de una línea: un número, «-» o una palabra.
+private val LastToken = Regex("""(\d+|-|\p{L}+)\W*$""")
 private val LineBreaks = Regex("""[\r\n]+""")
 private val Spaces = Regex("""\s+""")
+private val LeadingNumber = Regex("""^(\d+)\b""")
+private val LooseNumber = Regex("""(?<![\p{L}\d])\d+""")
+
+// Otro par «N=P» en la misma línea («1=6, 2=-, 3=14»): se parte ahí para leer cada uno.
+private val PairSeparator = Regex("""[,;]\s*(?=\d+\s*=)""")
+private val NoneWord = Regex("""\bnone\b""", RegexOption.IGNORE_CASE)
 
 // Comillas, puntos y guiones con los que Nano envuelve a veces un nombre.
 private const val NAME_TRIM = "\"'`«».,;:-*_ "
@@ -114,9 +144,9 @@ fun sortCandidates(
 /**
  * Las islas de destino: Dev y las propias, en el orden de Zonas. Diario, pilas, Sistema y Resto no.
  *
- * @param zones las islas ya repartidas (`buildZones`), ordenadas por frecencia: de ahí salen los
- *   ejemplos de cada una. Vacío, sin ejemplos.
- * @param hidden claves de las apps ocultas: nunca son ejemplo, aunque estuvieran en [zones].
+ * @param zones las islas ya repartidas (`buildZones`), ordenadas por frecencia: de ahí salen las apps
+ *   que Nano clasifica de cada una. Vacío, sin ellas.
+ * @param hidden claves de las apps ocultas: nunca se mandan, aunque estuvieran en [zones].
  */
 fun sortIslands(
     custom: List<CustomZone>,
@@ -126,226 +156,238 @@ fun sortIslands(
 ): List<SortIsland> {
     val byId = zones.associateBy { it.id }
 
-    fun examples(id: ZoneId): List<String> = byId[id]?.apps.orEmpty()
-        .asSequence()
-        .filter { it.key !in hidden }
-        .map { clean(it.label).take(LABEL_MAX_CHARS) }
-        .take(ZONE_ISLAND_EXAMPLES)
-        .toList()
+    fun members(id: ZoneId): List<ZoneApp> =
+        byId[id]?.apps.orEmpty().filter { it.key !in hidden }.take(ZONE_ISLAND_PROBES)
 
-    return listOf(SortIsland(ZoneId.Dev, devName, examples(ZoneId.Dev))) +
-        custom.map { SortIsland(ZoneId.Custom(it.id), it.name, examples(ZoneId.Custom(it.id))) }
+    return listOf(SortIsland(ZoneId.Dev, devName, members(ZoneId.Dev))) +
+        custom.map { SortIsland(ZoneId.Custom(it.id), it.name, members(ZoneId.Custom(it.id))) }
 }
 
-/** La línea de una app en el prompt: «3 Booking.com (com.booking)». [number] es local al lote. */
-private fun appLine(number: Int, app: ZoneApp): String =
-    "$number ${clean(app.label).take(LABEL_MAX_CHARS)} (${app.packageName})"
+/**
+ * Todo lo que Nano clasifica: las candidatas y, después, las apps de las islas propias que no lo son
+ * (para saber de qué va cada isla, [kindIslands]). Cada app, una sola vez. Las de Dev no hacen falta:
+ * Dev es siempre [ZoneKind.DEV].
+ */
+fun sortApps(candidates: List<SortCandidate>, islands: List<SortIsland>): List<ZoneApp> {
+    val seen = HashSet<String>()
+    val apps = mutableListOf<ZoneApp>()
+    candidates.forEach { if (seen.add(it.app.key)) apps += it.app }
+    islands.filter { it.id is ZoneId.Custom }.forEach { island ->
+        island.members.forEach { if (seen.add(it.key)) apps += it }
+    }
+    return apps
+}
+
+/**
+ * La línea de una app en el prompt: «3 DAZN (com.dazn)». [number] es local al lote. Sin la categoría
+ * que declara la app: en el S26 Chrome y Brave dicen «social» y Beats «productivity», y Nano la seguía.
+ * El paquete de una web instalada desde Chrome («org.chromium.webapk.a1b2…») no dice nada: va «web app».
+ */
+private fun appLine(number: Int, app: ZoneApp): String {
+    val source = if (WEBAPK_MARK in app.packageName) "web app" else app.packageName
+    return "$number ${clean(app.label).take(LABEL_MAX_CHARS)} ($source)"
+}
+
+private const val WEBAPK_MARK = ".webapk."
 
 private fun clean(text: String): String = text.replace(LineBreaks, " ").trim()
 
 /**
- * Parte [candidates] en lotes de como mucho [maxApps] apps y [maxChars] caracteres de lista: Nano
- * comparte unos 4.000 tokens entre la entrada y la salida. Un lote nunca queda vacío.
+ * Parte [apps] en lotes de como mucho [maxApps] apps y [maxChars] caracteres de lista: Nano comparte
+ * unos 4.000 tokens entre la entrada y la salida. Un lote nunca queda vacío.
  */
 fun zoneBatches(
-    candidates: List<SortCandidate>,
+    apps: List<ZoneApp>,
     maxApps: Int = ZONE_BATCH_MAX_APPS,
     maxChars: Int = ZONE_BATCH_MAX_CHARS
-): List<List<SortCandidate>> {
-    val batches = mutableListOf<List<SortCandidate>>()
-    var batch = mutableListOf<SortCandidate>()
+): List<List<ZoneApp>> {
+    val batches = mutableListOf<List<ZoneApp>>()
+    var batch = mutableListOf<ZoneApp>()
     var chars = 0
-    candidates.forEach { candidate ->
+    apps.forEach { app ->
         // El número de la línea cuenta: con él se mide lo que ocupará en el prompt.
-        val length = appLine(batch.size + 1, candidate.app).length + 1
+        val length = appLine(batch.size + 1, app).length + 1
         if (batch.isNotEmpty() && (batch.size >= maxApps || chars + length > maxChars)) {
             batches += batch
             batch = mutableListOf()
             chars = 0
         }
-        chars += appLine(batch.size + 1, candidate.app).length + 1
-        batch += candidate
+        chars += appLine(batch.size + 1, app).length + 1
+        batch += app
     }
     if (batch.isNotEmpty()) batches += batch
     return batches
 }
 
 /**
- * Fase 1, «Colocar»: lo que se pide a Nano para un lote. Solo islas que ya existen, con sus apps de
- * ejemplo; las islas nuevas son la fase 2 ([zoneGroupPrompt]). Las instrucciones van en inglés, que
- * sigue mejor. Las apps y las islas van numeradas: Nano solo escribe números, así que no puede
- * inventarse una app ni una isla.
+ * Lo que se pide a Nano para un lote: el propósito de cada app, de la lista fija de [ZoneKind]. No ve
+ * las islas: así no llena Dev con lo que no conoce, y las islas salen después de lo que es cada app
+ * ([kindIslands], [kindPlan]). Las instrucciones van en inglés, que sigue mejor; las apps y los
+ * propósitos van numerados y Nano solo escribe números, así que no puede inventarse ninguno.
  */
-fun zonePlacePrompt(batch: List<SortCandidate>, islands: List<SortIsland>): String = buildString {
-    append("You sort phone apps into groups called islands. Existing islands, with some of their apps:\n")
-    islands.forEachIndexed { index, island ->
-        append("${index + 1} ${clean(island.name)}")
-        if (island.examples.isNotEmpty()) append(" (").append(island.examples.joinToString(", ")).append(')')
-        append('\n')
-    }
-    append("For each app below write one line \"N=I\", where N is the app number and I an island number. ")
-    append("If no island clearly fits, write \"N=-\". Only these lines, nothing else.\nApps:")
-    batch.forEachIndexed { index, candidate -> append("\n${appLine(index + 1, candidate.app)}") }
+fun zoneKindPrompt(batch: List<ZoneApp>): String = buildString {
+    append("Classify each phone app by its main purpose. Purposes:\n")
+    ZoneKind.entries.forEachIndexed { index, kind -> append("${index + 1} ${kind.prompt}\n") }
+    append("For each app write one line \"N=P\", where N is the app number and P the purpose number. ")
+    append("Choose a purpose only if you know the app or its name makes the purpose obvious. ")
+    append("If you are not sure, or no purpose fits, write \"N=-\": a wrong purpose is worse than none. ")
+    append("Only these lines, nothing else. Example answer:\n1=6\n2=-\n3=14\nApps:")
+    batch.forEachIndexed { index, app -> append("\n${appLine(index + 1, app)}") }
 }
 
 /**
- * Lee la respuesta de Nano a [zonePlacePrompt]. Solo valen «N=I» con una isla de la lista y «N=-»: se
- * ignoran las demás líneas, los números fuera del lote o de las islas y los repetidos (gana el primero
- * válido). Una app que ya está en la isla propuesta no se mueve, pero cuenta como colocada.
+ * Lee la respuesta de Nano a [zoneKindPrompt]: el propósito de cada app del lote, por su clave. Vale el
+ * número del propósito o su nombre en inglés ([ZoneKind.word]); «-» y lo que no se entiende dejan la app
+ * sin propósito. Los números fuera del lote se ignoran y, si una app sale dos veces, gana la primera.
  */
-fun parsePlacement(output: String, batch: List<SortCandidate>, islands: List<SortIsland>): Placement {
-    val moves = LinkedHashMap<String, ZoneTarget>()
-    val placed = LinkedHashSet<String>()
-    val answered = HashSet<Int>()
-    output.lineSequence().forEach { line ->
-        val match = PlacementLine.matchEntire(line) ?: return@forEach
+fun parseKinds(output: String, batch: List<ZoneApp>): Map<String, ZoneKind> {
+    val kinds = LinkedHashMap<String, ZoneKind>()
+    output.replace(PairSeparator, "\n").lineSequence().forEach { line ->
+        val match = KindLine.matchEntire(line) ?: return@forEach
         val index = (match.groupValues[1].toIntOrNull() ?: return@forEach) - 1
-        if (index !in batch.indices || index in answered) return@forEach
-        val value = match.groupValues[2]
-        val island =
-            if (value == "-") {
-                null
+        val app = batch.getOrNull(index) ?: return@forEach
+        if (app.key in kinds) return@forEach
+        kindValue(match.groupValues[2])?.let(::kindOf)?.let { kinds[app.key] = it }
+    }
+    return kinds
+}
+
+// Lo que dice una línea tras el número de la app: lo que sigue al último «=», o si no lo hay, su último
+// trozo después del paquete entre paréntesis. `null` sin nada: una línea de la lista repetida tal cual
+// («5 Authenticator (com.google…authenticator2)») o de la lista de propósitos no dice nada de la app.
+private fun kindValue(rest: String): String? {
+    if ('=' in rest) return rest.substringAfterLast('=').trim().ifEmpty { null }
+    if (ZoneKind.entries.any { rest.contains(it.description) }) return null
+    val tail = if (')' in rest) rest.substringAfterLast(')') else rest
+    return LastToken.find(tail.trim())?.groupValues?.get(1)
+}
+
+// «7», «7 Video», «Video» o «video streaming»; `null` con «-» o con lo que no es ningún propósito.
+private fun kindOf(value: String): ZoneKind? {
+    LeadingNumber.find(value)?.let { return ZoneKind.entries.getOrNull(it.groupValues[1].toInt() - 1) }
+    val word = normalize(value.trim(*NAME_TRIM.toCharArray()))
+    if (word.isEmpty()) return null
+    // «video streaming» vale como Video, pero «airline» no es AI ni «workout» es Work.
+    return ZoneKind.entries.firstOrNull { normalize(it.word) == word }
+        ?: ZoneKind.entries.firstOrNull { word.startsWith(normalize(it.word) + " ") }
+}
+
+/**
+ * Las candidatas que [kindPlan] movería, agrupadas por su propósito, para revisar cada grupo con
+ * [zoneCheckPrompt]. Solo los grupos que cambian algo: los que van a una isla que ya existe y, con
+ * [newIslands], los que tienen apps para una isla nueva ([ZONE_MIN_NEW_APPS] o más).
+ */
+fun checkGroups(
+    candidates: List<SortCandidate>,
+    kinds: Map<String, ZoneKind>,
+    islands: Map<ZoneKind, ZoneId>,
+    newIslands: Boolean
+): Map<ZoneKind, List<ZoneApp>> = candidates
+    .filter { candidate ->
+        val kind = kinds[candidate.app.key] ?: return@filter false
+        islands[kind] != candidate.current
+    }
+    .groupBy({ kinds.getValue(it.app.key) }, { it.app })
+    .filter { (kind, apps) -> kind in islands || (newIslands && apps.size >= ZONE_MIN_NEW_APPS) }
+
+/**
+ * La segunda mirada de Nano a un grupo: qué apps de [apps] son de verdad de [kind]. Solo se mueven
+ * las que confirma. Revisar una lista corta le sale mejor que clasificar 40 de golpe, y confirmar es
+ * más estricto que buscar las que sobran: así preguntado, en el S26 dejaba un seguro y Google One en
+ * «Dinero».
+ */
+fun zoneCheckPrompt(kind: ZoneKind, apps: List<ZoneApp>): String = buildString {
+    append("Group: \"${kind.prompt}\".\n")
+    append("Which of these phone apps are clearly and mainly for this group? ")
+    append("List only apps you know well; leave out apps you are not sure about. ")
+    append("Write their numbers separated by commas, or \"none\". Only that, nothing else.\nApps:")
+    apps.forEachIndexed { index, app -> append("\n${appLine(index + 1, app)}") }
+}
+
+/**
+ * Lee la respuesta a [zoneCheckPrompt]: las claves de las apps que Nano confirma en el grupo. Cuenta
+ * cualquier número suelto que sea de la lista (el de «Performance33», pegado a letras, no). En una línea
+ * con el nombre de una app («1 Formula 1 (…)») solo cuenta el número del principio. «none» o un texto
+ * sin números no confirma ninguna, y entonces ninguna se mueve: una app que se queda donde estaba
+ * molesta menos que una mal puesta.
+ */
+fun parseConfirmed(output: String, apps: List<ZoneApp>): Set<String> {
+    if (NoneWord.containsMatchIn(output)) return emptySet()
+    val labels = apps.map { normalize(it.label) }.filter { it.isNotEmpty() }
+    return output.lineSequence()
+        .flatMap { line ->
+            val named = normalize(line).let { text -> labels.any { it in text } }
+            if (named) {
+                listOfNotNull(LeadingNumber.find(line.trim().trimStart('-', '*', '•', ' '))?.value).asSequence()
             } else {
-                islands.getOrNull((value.toIntOrNull() ?: return@forEach) - 1) ?: return@forEach
+                LooseNumber.findAll(line).map { it.value }
             }
-        answered += index
-        val candidate = batch[index]
-        if (island != null) {
-            placed += candidate.app.key
-            if (island.id != candidate.current) moves[candidate.app.key] = ZoneTarget.Existing(island.id)
         }
-    }
-    return Placement(moves, placed)
+        .mapNotNull { apps.getOrNull(it.toInt() - 1)?.key }
+        .toSet()
 }
 
 /**
- * Las apps que pasan a la fase 2, «Islas nuevas»: las que la fase 1 no ha colocado en una isla. Sin
- * [regroup], solo las de Resto; con él (el alcance «También las que coloqué»), además las de Dev y las
- * islas propias. Nunca las del dock, Sistema ni ocultas: [sortCandidates] ya no las da, y aquí se
- * vuelve a mirar la isla.
+ * A qué isla que ya existe va cada propósito. [ZoneKind.DEV] va siempre a Dev. Una isla propia que se
+ * llama como un propósito ([names], o su nombre en inglés) es la de ese propósito. Si no, una isla se
+ * queda los propósitos de sus apps ([kinds] de sus [SortIsland.members]): Media con Spotify y Stremio
+ * recibe la música y el vídeo. Un propósito pide al menos [KIND_MIN_MEMBERS] apps de la isla, o la
+ * mitad de sus apps: una sola app conocida no decide una isla grande. Si dos islas quieren el mismo, gana la que tiene más apps de
+ * él; en empate, la primera.
  */
-fun groupPool(candidates: List<SortCandidate>, placed: Set<String>, regroup: Boolean): List<SortCandidate> =
-    candidates.filter { candidate ->
-        val current = candidate.current
-        val allowed = current == ZoneId.Rest || (regroup && (current == ZoneId.Dev || current is ZoneId.Custom))
-        allowed && candidate.app.key !in placed
+fun kindIslands(
+    islands: List<SortIsland>,
+    kinds: Map<String, ZoneKind>,
+    names: Map<ZoneKind, String>
+): Map<ZoneKind, ZoneId> {
+    val result = LinkedHashMap<ZoneKind, ZoneId>()
+    result[ZoneKind.DEV] = ZoneId.Dev
+    val custom = islands.filter { it.id is ZoneId.Custom }
+    // Primero los nombres: el dueño ya ha dicho para qué es esa isla.
+    custom.forEach { island ->
+        val name = normalize(island.name)
+        ZoneKind.entries
+            .firstOrNull { it !in result && (normalize(it.word) == name || names[it]?.let(::normalize) == name) }
+            ?.let { result[it] = island.id }
     }
-
-/**
- * Parte [pool] en lotes para la fase 2. Como [zoneBatches], pero las apps de una misma isla van juntas
- * en un lote si caben en uno: así Nano ve la isla entera y [parseZoneGroups] sabe si un grupo es esa
- * isla tal cual. Resto, que puede no caber, se reparte como siempre.
- */
-fun groupBatches(
-    pool: List<SortCandidate>,
-    maxApps: Int = ZONE_GROUP_MAX_APPS,
-    maxChars: Int = ZONE_BATCH_MAX_CHARS
-): List<List<SortCandidate>> {
-    val batches = mutableListOf<List<SortCandidate>>()
-    var batch = mutableListOf<SortCandidate>()
-
-    fun chars(list: List<SortCandidate>): Int =
-        list.withIndex().sumOf { (index, candidate) -> appLine(index + 1, candidate.app).length + 1 }
-
-    fun fits(extra: List<SortCandidate>): Boolean =
-        batch.size + extra.size <= maxApps && chars(batch + extra) <= maxChars
-
-    pool.groupBy { it.current }.values.forEach { group ->
-        val wholeFits = group.size <= maxApps && chars(group) <= maxChars
-        if (wholeFits) {
-            if (!fits(group)) {
-                if (batch.isNotEmpty()) batches += batch
-                batch = mutableListOf()
-            }
-            batch += group
-        } else {
-            group.forEach { candidate ->
-                if (batch.isNotEmpty() && !fits(listOf(candidate))) {
-                    batches += batch
-                    batch = mutableListOf()
-                }
-                batch += candidate
+    // Después, lo que tienen dentro.
+    val best = HashMap<ZoneKind, Pair<ZoneId, Int>>()
+    custom.forEach { island ->
+        val classified = island.members.mapNotNull { kinds[it.key] }
+        classified.groupingBy { it }.eachCount().forEach { (kind, count) ->
+            val enough = count >= KIND_MIN_MEMBERS || count * 2 >= island.members.size
+            val current = best[kind]
+            if (enough && kind !in result && (current == null || count > current.second)) {
+                best[kind] = island.id to count
             }
         }
     }
-    if (batch.isNotEmpty()) batches += batch
-    return batches
+    best.forEach { (kind, island) -> result[kind] = island.first }
+    return result
 }
 
 /**
- * Fase 2, «Islas nuevas»: pide a Nano grupos de apps parecidas que no encajan en ninguna isla, como
- * líneas «Nombre: n, n, n», o «none». Los nombres se piden en [language], el idioma del sistema.
- * [proposed] son los nombres de lotes anteriores, para que amplíe esos grupos en lugar de inventar
- * otro parecido; pasado el tope de [maxNames] ya no se piden nombres nuevos.
+ * A dónde va cada candidata según su propósito: a la isla de [islands] que lo tiene, o, con
+ * [newIslands], a una isla nueva que se llama como él ([names]). Una app que ya está donde le toca, o
+ * sin propósito, no se mueve. Las islas nuevas pequeñas se quitan después, en [finishPlan].
  */
-fun zoneGroupPrompt(
-    batch: List<SortCandidate>,
-    islands: List<SortIsland>,
-    proposed: List<String>,
-    language: String,
-    maxNames: Int = ZONE_NEW_CANDIDATES
-): String = buildString {
-    append("You group phone apps into new groups called islands. Existing islands, do not create them again: ")
-    append(islands.joinToString(", ") { clean(it.name) })
-    append(".\n")
-    if (proposed.isNotEmpty()) {
-        append("New islands already proposed: ")
-        append(proposed.joinToString(", "))
-        append(". Reuse these exact names for apps that fit them.\n")
-    }
-    append("Find groups of at least $ZONE_MIN_NEW_APPS apps below that share a clear purpose. ")
-    append("For each group write one line \"Name: N, N, N\" with the app numbers. ")
-    if (proposed.size < maxNames) {
-        append("Use a short name (max 2 words) in the language with code '$language'; ")
-        append("at most $maxNames names in total. ")
-    } else {
-        append("Use only the names already proposed. ")
-    }
-    append("Leave out apps that fit no group. If there is no group, write \"none\". ")
-    append("Only these lines, nothing else.\nApps:")
-    batch.forEachIndexed { index, candidate -> append("\n${appLine(index + 1, candidate.app)}") }
-}
-
-/**
- * Lee la respuesta de Nano a [zoneGroupPrompt]. Un nombre igual a una isla existente (sin mirar
- * mayúsculas ni tildes) es un movimiento a ella; igual a uno ya propuesto, ese. Una app en dos grupos
- * se queda en el primero; los números fuera del lote se ignoran. Un grupo que es una isla existente tal
- * cual (todas sus apps de esa isla y ninguna que falte) se descarta: sería la misma isla con otro
- * nombre. Pasado el tope de [maxNames], los nombres nuevos se ignoran.
- */
-fun parseZoneGroups(
-    output: String,
-    batch: List<SortCandidate>,
-    islands: List<SortIsland>,
-    proposed: List<String> = emptyList(),
-    maxNames: Int = ZONE_NEW_CANDIDATES
-): GroupProposal {
-    val names = proposed.toMutableList()
+fun kindPlan(
+    candidates: List<SortCandidate>,
+    kinds: Map<String, ZoneKind>,
+    islands: Map<ZoneKind, ZoneId>,
+    names: Map<ZoneKind, String>,
+    newIslands: Boolean
+): Map<String, ZoneTarget> {
     val moves = LinkedHashMap<String, ZoneTarget>()
-    val grouped = HashSet<Int>()
-    output.lineSequence().forEach { line ->
-        val match = GroupLine.matchEntire(line) ?: return@forEach
-        val name = cleanName(match.groupValues[1]) ?: return@forEach
-        val members =
-            match.groupValues[2].split(NumberSeparators)
-                .mapNotNull { it.toIntOrNull()?.minus(1) }
-                .filter { it in batch.indices && it !in grouped }
-                .distinct()
-        if (members.isEmpty()) return@forEach
-        val sources = members.mapTo(HashSet()) { batch[it].current }
-        val source = sources.singleOrNull()
-        if (source != null && source != ZoneId.Rest) {
-            val whole = batch.indices.filter { batch[it].current == source }
-            if (members.containsAll(whole)) return@forEach
-        }
-        val target = groupTarget(name, islands, names, maxNames) ?: return@forEach
-        members.forEach { index ->
-            grouped += index
-            val candidate = batch[index]
-            if (target != ZoneTarget.Existing(candidate.current)) moves[candidate.app.key] = target
-        }
+    candidates.forEach { candidate ->
+        val kind = kinds[candidate.app.key] ?: return@forEach
+        val target =
+            islands[kind]?.let { ZoneTarget.Existing(it) }
+                ?: names[kind]?.let(::cleanName)?.takeIf { newIslands }?.let { ZoneTarget.New(it) }
+                ?: return@forEach
+        if (target != ZoneTarget.Existing(candidate.current)) moves[candidate.app.key] = target
     }
-    return GroupProposal(moves, names)
+    return moves
 }
 
 /** Un nombre de isla limpio, o `null` si no tiene letras. */
@@ -355,28 +397,10 @@ private fun cleanName(raw: String): String? {
 }
 
 /**
- * La isla de un grupo: la existente que se llama igual, la nueva ya propuesta que se llama igual o una
- * nueva si cabe en [maxNames]; `null` si no cabe. Añade a [names] la nueva.
- */
-private fun groupTarget(
-    name: String,
-    islands: List<SortIsland>,
-    names: MutableList<String>,
-    maxNames: Int
-): ZoneTarget? {
-    val key = normalize(name)
-    islands.firstOrNull { normalize(it.name) == key }?.let { return ZoneTarget.Existing(it.id) }
-    names.firstOrNull { normalize(it) == key }?.let { return ZoneTarget.New(it) }
-    if (names.size >= maxNames) return null
-    names += name
-    return ZoneTarget.New(name)
-}
-
-/**
- * Junta lo propuesto en las dos fases en un plan. Una isla nueva con menos de [minNewApps] apps se
- * quita: una isla para dos apps no ordena nada. De las que quedan, solo las [maxNew] con más apps
- * llegan a la revisión (en empate, la primera propuesta); las apps de las demás se quedan donde
- * estaban. Una isla quitada por pequeña no gasta hueco.
+ * Junta lo propuesto en un plan. Una isla nueva con menos de [minNewApps] apps se quita: una isla para
+ * dos apps no ordena nada. De las que quedan, solo las [maxNew] con más apps llegan a la revisión (en
+ * empate, la primera propuesta); las apps de las demás se quedan donde estaban. Una isla quitada por
+ * pequeña no gasta hueco.
  */
 fun finishPlan(
     moves: Map<String, ZoneTarget>,
@@ -441,7 +465,8 @@ fun reviewedPlan(
 /**
  * Una huella de lo que se manda a Nano: las apps candidatas con su isla, las islas de destino y si se
  * buscan islas nuevas. Si no cambia, la propuesta guardada en memoria sigue valiendo y volver a tocar no
- * gasta batería ni cuota. Los ejemplos de las islas no cuentan: cambian con el uso y solo orientan.
+ * gasta batería ni cuota. Las apps de cada isla cuentan sin su orden, que cambia con el uso: deciden
+ * qué propósitos recibe cada isla ([kindIslands]).
  */
 fun sortKey(
     candidates: List<SortCandidate>,
@@ -450,7 +475,10 @@ fun sortKey(
     newIslands: Boolean = false
 ): String = buildString {
     append(includeManual).append('|').append(newIslands)
-    islands.forEach { append('\n').append(it.id.encode()).append('|').append(it.name) }
+    islands.forEach { island ->
+        append('\n').append(island.id.encode()).append('|').append(island.name)
+        island.members.map { it.key }.sorted().forEach { append('|').append(it) }
+    }
     candidates.forEach {
         append('\n').append(it.app.key).append('|').append(it.app.label).append('|').append(it.current.encode())
     }
