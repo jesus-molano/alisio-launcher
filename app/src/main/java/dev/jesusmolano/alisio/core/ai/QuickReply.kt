@@ -45,7 +45,8 @@ fun replyPrompt(lines: List<ChatLine>, language: String): String {
     return "Write 3 different short replies the phone owner could send to the last message of the chat " +
         "below. Lines starting with 'Me:' were written by the owner. Reply in the language of the " +
         "conversation; if unclear, use the language with code '$language'. Each reply at most 6 words. " +
-        "One per line, no numbering, no quotes, no emojis. Do not invent times, places, amounts or facts " +
+        "One per line, only the reply text: no 'Me:' or name prefix, no numbering, no quotes, no emojis. " +
+        "Do not invent times, places, amounts or facts " +
         "that are not in the conversation.\n\nChat:\n" + rendered.joinToString("\n").take(budget)
 }
 
@@ -77,10 +78,13 @@ fun parseReplies(raw: String, conversation: List<ChatLine>): List<String> {
     val known = conversation.flatMap { line -> Digits.findAll(line.text).map { it.value } }.toSet()
     val received = conversation.map { comparable(it.text) }.toSet()
     val seen = HashSet<String>()
+    val speakers = speakerLabel(conversation)
     val replies =
         plainText(raw).lines()
             .asSequence()
-            .map { it.replace(ListMark, "").trim().replace(Label, "").trim().trim { c -> c in QUOTES }.trim() }
+            .map { it.replace(ListMark, "").trim().replace(Label, "").trim() }
+            // Nano imita el formato del chat de replyPrompt y a veces empieza con «Me:» o un nombre.
+            .map { it.replace(speakers, "").trim().trim { c -> c in QUOTES }.trim() }
             .filter { it.isNotEmpty() && !it.endsWith(':') && !Preamble.containsMatchIn(it) }
             .filter { it.length <= QUICK_REPLY_MAX_CHARS && it.split(Regex("\\s+")).size <= REPLY_MAX_WORDS }
             .filter { !Url.containsMatchIn(it) && '@' !in it }
@@ -91,6 +95,15 @@ fun parseReplies(raw: String, conversation: List<ChatLine>): List<String> {
             .take(QUICK_REPLY_MAX)
             .toList()
     return replies.takeIf { it.size >= REPLY_MIN }.orEmpty()
+}
+
+// Las etiquetas de quién habla que usa replyPrompt («Me», «Them» y los nombres del chat), más «Yo»,
+// que Nano usa al contestar en español. Solo al principio y seguidas de «:».
+private fun speakerLabel(conversation: List<ChatLine>): Regex {
+    val names =
+        conversation.mapNotNull { it.sender?.oneLine()?.takeIf(String::isNotEmpty) } + listOf("Me", "Them", "Yo")
+    val alternatives = names.distinct().joinToString("|") { Regex.escape(it) }
+    return Regex("""^(?:$alternatives)\s*:\s*""", RegexOption.IGNORE_CASE)
 }
 
 // Para comparar: sin mayúsculas, sin tildes y solo letras y cifras («¡Vale!» y «vale» son la misma).

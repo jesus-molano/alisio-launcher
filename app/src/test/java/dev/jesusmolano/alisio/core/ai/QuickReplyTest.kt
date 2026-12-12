@@ -24,6 +24,16 @@ class QuickReplyTest {
     }
 
     @Test
+    fun `quita la etiqueta de quien habla que copia del chat`() {
+        assertEquals(
+            listOf("¿Qué quieres saber?", "Vale, a las 9", "Ahora voy"),
+            parseReplies("Me: ¿Qué quieres saber?\nYo: Vale, a las 9\nsam: Ahora voy", chat)
+        )
+        // Sin etiqueta de quién habla no se toca: «Nota: …» o una hora siguen igual.
+        assertEquals(listOf("Ojo: llego tarde", "Vale"), parseReplies("Ojo: llego tarde\nVale", chat))
+    }
+
+    @Test
     fun `descarta el preambulo`() {
         assertEquals(
             listOf("Vale", "Hoy no puedo"),
