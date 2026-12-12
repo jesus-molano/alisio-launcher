@@ -1,7 +1,10 @@
 package dev.jesusmolano.alisio.core.media
 
+import dev.jesusmolano.alisio.core.now.NowRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MusicPieceTest {
@@ -59,5 +62,23 @@ class MusicPieceTest {
     @Test
     fun `sin escuchar las sesiones sale siempre, tambien al tocarla`() {
         assertEquals(0L, musicPieceDelay(watching = false, playing = false, starting = true, hiddenBefore = true))
+    }
+
+    @Test
+    fun `Reanudar en Ahora calla la pieza`() {
+        assertTrue(nowRepeatsMusicPiece(NowRule.MUSIC, "com.spotify", "com.yt"))
+    }
+
+    @Test
+    fun `los auriculares solo la callan con la misma app`() {
+        assertTrue(nowRepeatsMusicPiece(NowRule.BLUETOOTH, "com.spotify", "com.spotify"))
+        assertFalse(nowRepeatsMusicPiece(NowRule.BLUETOOTH, "com.waze", "com.spotify"))
+        assertFalse(nowRepeatsMusicPiece(NowRule.BLUETOOTH, null, null))
+    }
+
+    @Test
+    fun `otras placas no la callan`() {
+        assertFalse(nowRepeatsMusicPiece(NowRule.HABIT, "com.spotify", "com.spotify"))
+        assertFalse(nowRepeatsMusicPiece(null, null, "com.spotify"))
     }
 }

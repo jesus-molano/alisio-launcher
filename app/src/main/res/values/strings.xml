@@ -141,8 +141,8 @@
     <string name="player_hide">Pause and hide player</string>
     <string name="player_subtitle" translatable="false">%1$s · %2$s</string>
     <string name="settings_notification_access">Notification access</string>
-    <string name="settings_notification_access_hint">Needed for the player and the unread dots</string>
-    <string name="settings_notification_access_on">Alisio only counts them, it never reads them</string>
+    <string name="settings_notification_access_hint">Needed for the player, the unread dots, “Ongoing” and “Quick replies”</string>
+    <string name="settings_notification_access_on">The dots only count notifications. “Ongoing” and “Quick replies” read their title and text if you turn them on, in memory only; nothing leaves the phone</string>
     <string name="settings_needs_notifications">Notification access is off</string>
     <string name="settings_player">Player</string>
     <string name="settings_unread">Unread dots</string>
@@ -307,7 +307,10 @@
     <string name="settings_gemini_clip_images_note">It isn\'t saved.</string>
     <string name="settings_now_clip_tools">Copied text on Home</string>
     <string name="settings_now_clip_tools_hint">Offers these actions in Now after you copy</string>
-    <string name="settings_now_clip_tools_note">Read only when you return Home, never codes or passwords. It goes away after 30 minutes.</string>
+    <plurals name="settings_now_clip_tools_note">
+        <item quantity="one">Read only when you return Home, never codes or passwords. It goes away after %1$d minute.</item>
+        <item quantity="other">Read only when you return Home, never codes or passwords. It goes away after %1$d minutes.</item>
+    </plurals>
     <string name="settings_now_clip_tools_text_only">Text only: images need “Copied images”, above.</string>
     <string name="settings_quick_replies_note">Read only while Alisio is on screen; nothing leaves the phone.</string>
     <string name="settings_quick_replies_gemini_note">It reads the last messages on the phone, only when you tap.</string>
@@ -319,6 +322,9 @@
     <string name="icons_color">Color</string>
     <string name="icons_mono">Monochrome</string>
     <string name="icons_system">System</string>
+    <string name="icons_pack_missing">The icon pack is no longer installed, so each app uses its own colors.</string>
+    <string name="icons_get_packs">Get icon packs</string>
+    <string name="icons_get_packs_hint">Alisio uses the ADW and Nova icon packs you install. Opens Play Store.</string>
 
     <string name="search_hint">Search or ask %1$s</string>
     <string name="search_hint_plain">Search</string>
@@ -657,7 +663,7 @@
     <string name="settings_needs_location">Approximate location is off</string>
     <string name="settings_needs_usage">Usage access is off</string>
     <string name="settings_battery_always">Always</string>
-    <string name="settings_battery_low">Below 30%</string>
+    <string name="settings_battery_low">Below %1$d%%</string>
     <string name="settings_battery_charging">Charging</string>
     <string name="settings_weather_place">Place</string>
     <string name="settings_weather_location">Approximate location</string>
@@ -680,7 +686,7 @@
     <string name="settings_calendar_hint">Needed to show your next event next to the time</string>
     <string name="settings_calendar_on">Your next event shows next to the time</string>
     <string name="settings_location">Approximate location</string>
-    <string name="settings_location_hint">Needed for the weather, the sun and the day color without a fixed city. Never the precise one</string>
+    <string name="settings_location_hint">Needed for the weather, the sun and the day color without a fixed city, and for “Apps for this place”. The weather never uses the precise one</string>
     <string name="settings_location_on">The weather and the sun follow where you are, to about 1 km</string>
 
     <!-- Phase 7: custom accent, app icons and names, hidden apps. -->
@@ -826,6 +832,16 @@
     </plurals>
     <string name="settings_live_now">Ongoing</string>
     <string name="settings_live_now_hint">A trip or a timer in place of the suggestion. Experimental.</string>
+    <string name="settings_live_muted">Apps without Ongoing</string>
+    <string name="settings_live_muted_hint">None. Hold the Ongoing card to add its app.</string>
+    <string name="now_live_dismiss">Hide this ongoing item</string>
+    <string name="undo_live_hidden">Hidden while it lasts</string>
+    <string name="undo_live_muted">%1$s won\'t show ongoing items</string>
+    <string name="now_why_live">%1$s is showing something in progress, and that goes before any suggestion.</string>
+    <string name="now_why_live_hide_hint">The same as its ✕: it stays away while this lasts.</string>
+    <string name="now_why_live_silence">Don\'t show ongoing items from this app</string>
+    <string name="undo_player_hidden">Player hidden</string>
+    <string name="undo_player_paused_hidden">Paused and hidden</string>
     <!-- Respuestas rápidas (G4j). -->
     <string name="settings_section_messages_ai">Messages</string>
     <string name="settings_quick_replies">Quick replies</string>
@@ -1051,9 +1067,9 @@
     <string name="welcome_music_body">When something plays, the player shows up at the bottom with its artwork. Pick your music app and you can start it from the home screen without opening it.</string>
     <string name="welcome_music_none">We couldn\'t find a music app. You can pick one later in Settings.</string>
     <string name="welcome_access_title">You decide what Alisio sees</string>
-    <string name="welcome_access_body">Each permission turns on something specific, and you can grant it now or later in Settings. What Alisio reads stays on your phone. Only a few things use the internet, each with its own switch: the weather, with your approximate location; currency exchange and Gemini\'s internet search in the bar; and nearby places in Now.</string>
+    <string name="welcome_access_body">Each row turns on something specific and asks only for the permission it needs. You can do it now or later in Settings. What Alisio reads stays on your phone. Only a few things use the internet, each with its own switch: the weather, with your approximate location; currency exchange and Gemini\'s internet search in the bar; and nearby places in Now.</string>
     <string name="welcome_access_notifications">Notifications</string>
-    <string name="welcome_access_notifications_why">The player, what\'s ongoing and the dots on apps</string>
+    <string name="welcome_access_notifications_why">The player, what\'s ongoing, quick replies and the dots on apps</string>
     <string name="welcome_access_contacts">Contacts</string>
     <string name="welcome_access_contacts_why">Your people in the search bar and when you draw their initial</string>
     <string name="welcome_access_calendar">Calendar</string>
@@ -1061,7 +1077,7 @@
     <string name="welcome_access_location">Approximate location</string>
     <string name="welcome_access_location_why">The weather and sunset</string>
     <string name="welcome_access_usage">App usage</string>
-    <string name="welcome_access_usage_why">Your screen time and the pause before opening an app</string>
+    <string name="welcome_access_usage_why">Your screen time and today\'s usage in the pause</string>
     <string name="welcome_allow">Allow</string>
     <string name="welcome_granted">Done</string>
     <string name="welcome_home_big">Almost there.</string>
@@ -1119,12 +1135,21 @@
     <string name="settings_car_device_none">Choose a device</string>
     <string name="settings_car_device_missing">%1$s · not paired</string>
     <string name="settings_car_device_permission">Allow nearby devices to choose your car</string>
+    <string name="settings_car_device_needed">Won\'t turn on until you choose your car</string>
+    <string name="settings_car_device_needed_permission">Won\'t turn on until you choose your car. Allow nearby devices to choose it</string>
+    <string name="settings_scene_car_incomplete">Car (not chosen yet)</string>
     <string name="settings_car_devices_empty">No paired audio devices</string>
     <string name="settings_car_apps">Car dock</string>
-    <string name="settings_car_apps_hint">Up to 4 apps. Without a choice: Maps and your music.</string>
+    <plurals name="settings_car_apps_hint">
+        <item quantity="one">Up to %1$d app. Without a choice: Maps and your music.</item>
+        <item quantity="other">Up to %1$d apps. Without a choice: Maps and your music.</item>
+    </plurals>
     <string name="settings_car_apps_add">Add</string>
     <string name="settings_car_apps_remove">Remove %1$s from the car dock</string>
-    <string name="settings_car_apps_full">The car dock holds 4 apps</string>
+    <plurals name="settings_car_apps_full">
+        <item quantity="one">The car dock holds %1$d app</item>
+        <item quantity="other">The car dock holds %1$d apps</item>
+    </plurals>
     <string name="settings_summary_scenes_none">Off</string>
     <string name="scene_why_night">From %1$s to %2$s: icons in grey, a softer accent and the chosen islands hidden in Zones.</string>
     <string name="settings_scene_night_hint">Grey icons, softer accent and fewer islands</string>
@@ -1141,7 +1166,7 @@
     <string name="now_reason_place">You usually open it here</string>
     <string name="now_why_place">Days you opened it around here: %1$d of the last %2$d.</string>
     <string name="settings_now_place">Apps for this place</string>
-    <string name="settings_now_place_hint">Uses your location when you open Alisio and keeps only a 300 m area with each app you open. It never leaves the phone.</string>
+    <string name="settings_now_place_hint">Uses your location when you open Alisio and keeps only a %1$d m area with each app you open. It never leaves the phone.</string>
     <string name="settings_now_place_permission">Needs location. Precise is better; only the area is kept.</string>
     <!-- Ahora: sitios cercanos -->
     <string name="now_nearby_food">Eat nearby</string>
@@ -1162,7 +1187,10 @@
     <string name="now_call_back_minutes">%1$d min ago</string>
     <string name="now_call_back_hours">%1$d h ago</string>
     <string name="settings_now_call_back">Return calls</string>
-    <string name="settings_now_call_back_hint">Reads the call log when you open Alisio and suggests calling back a contact you missed in the last 2 hours. It never leaves the phone.</string>
+    <plurals name="settings_now_call_back_hint">
+        <item quantity="one">Reads the call log when you open Alisio and suggests calling back a contact you missed in the last %1$d hour. It never leaves the phone.</item>
+        <item quantity="other">Reads the call log when you open Alisio and suggests calling back a contact you missed in the last %1$d hours. It never leaves the phone.</item>
+    </plurals>
     <string name="settings_section_now_more">More in Now</string>
     <string name="settings_now_day_phases">Your day through the day</string>
     <string name="settings_now_day_phases_hint">After the morning, Your day shows what\'s left today (“Gym at 19:00 · In 20 min”) and, from 20:00, tomorrow (“Tomorrow, alarm at 7:20”). Reads the calendar when you come back to Home</string>

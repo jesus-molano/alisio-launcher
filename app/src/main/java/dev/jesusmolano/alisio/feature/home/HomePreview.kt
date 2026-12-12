@@ -325,7 +325,8 @@ fun HomePreview(
                                 appLabel = stringResource(R.string.settings_preview_live_app),
                                 icon = null,
                                 onOpen = {},
-                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
+                                onDismiss = {}
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
                         } else if (sampleSlot == NowSlot.REPLY) {

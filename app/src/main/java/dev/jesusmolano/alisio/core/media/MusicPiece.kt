@@ -1,5 +1,7 @@
 package dev.jesusmolano.alisio.core.media
 
+import dev.jesusmolano.alisio.core.now.NowRule
+
 /**
  * Cuándo enseñar la pieza «Música» (docs/PLAN.md §11, «Música siempre a mano»): `null` la oculta ya;
  * un número, los milisegundos que hay que esperar sin sonar nada antes de enseñarla.
@@ -30,6 +32,20 @@ fun musicPieceDelay(
     playing || starting || musicPlayerShown -> null
     hiddenBefore -> MUSIC_PIECE_GRACE_MILLIS
     else -> 0L
+}
+
+/**
+ * Si la placa de Ahora a la vista ya ofrece la misma música que la pieza «Música»: «Reanudar <app>»
+ * ([NowRule.MUSIC]) siempre, y la sugerencia de los auriculares ([NowRule.BLUETOOTH]) si es la app de
+ * música. Las dos piden lo mismo (nada sonando), así que salen juntas: entonces la pieza calla.
+ *
+ * @param suggestedPackage el paquete de la app de la sugerencia; `null` si no es una app.
+ * @param musicPackage el paquete de la app de música que abriría la pieza.
+ */
+fun nowRepeatsMusicPiece(rule: NowRule?, suggestedPackage: String?, musicPackage: String?): Boolean = when (rule) {
+    NowRule.MUSIC -> true
+    NowRule.BLUETOOTH -> suggestedPackage != null && suggestedPackage == musicPackage
+    else -> false
 }
 
 /**

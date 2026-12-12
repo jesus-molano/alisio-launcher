@@ -270,7 +270,7 @@ private fun more(count: Int, separator: String): String =
     if (count > 0) separator + pluralStringResource(R.plurals.day_later_more_tomorrow, count, count) else ""
 
 @Composable
-private fun DismissButton(label: Int, onDismiss: () -> Unit, enabled: Boolean) {
+internal fun DismissButton(label: Int, onDismiss: () -> Unit, enabled: Boolean = true) {
     RoundIconButton(
         R.drawable.ic_close,
         stringResource(label),
@@ -289,7 +289,8 @@ private fun DismissButton(label: Int, onDismiss: () -> Unit, enabled: Boolean) {
  *
  * @param title lo que dice la placa (la app, el sitio, el evento).
  * @param onForget olvidar lo aprendido; `null` en lo que no se aprende.
- * @param onSilence no volver a sugerirla; `null` en lo que no es una app (un sitio, una llamada).
+ * @param onSilence no volver a sugerirla; `null` en lo que no es una app (un sitio, una llamada). En
+ *   lo que está en curso, no enseñar más lo en curso de esa app.
  */
 @Composable
 internal fun NowWhySheet(
@@ -330,16 +331,21 @@ internal fun NowWhySheet(
                     onClick = onForget
                 )
             }
+            // Lo en curso no vuelve «la próxima vez que toque», sino cuando su aviso acaba; y callarlo es
+            // por app, no por sugerencia.
+            val live = subject is WhySubject.Live
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.now_why_hide)),
                 leadingIcon = R.drawable.ic_visibility_off,
-                subtitle = stringResource(R.string.now_why_hide_hint),
+                subtitle = stringResource(if (live) R.string.now_why_live_hide_hint else R.string.now_why_hide_hint),
                 subtitleLines = 2,
                 onClick = onHide
             )
             if (onSilence != null) {
                 ItemRow(
-                    title = AnnotatedString(stringResource(R.string.now_why_silence)),
+                    title = AnnotatedString(
+                        stringResource(if (live) R.string.now_why_live_silence else R.string.now_why_silence)
+                    ),
                     leadingIcon = R.drawable.ic_do_not_disturb,
                     subtitle = stringResource(R.string.now_why_silence_hint),
                     subtitleLines = 2,
@@ -400,6 +406,8 @@ private fun whyReason(subject: WhySubject, clockFormat: ClockFormat): String = w
             null, DayPhase.MORNING -> R.string.now_why_day_morning
         }
     )
+
+    is WhySubject.Live -> stringResource(R.string.now_why_live, subject.name)
 }
 
 @Composable

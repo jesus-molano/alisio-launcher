@@ -113,6 +113,30 @@ class NotificationAccess(context: Context) {
         _live.value = value
     }
 
+    // Claves de lo en curso ocultado con la X. Por clave y no por hora: un viaje o un temporizador se
+    // actualizan sin parar con la misma clave. Solo en memoria; el servicio quita las que ya no están.
+    private val hiddenLive = HashSet<String>()
+
+    internal fun hiddenLive(): Set<String> = synchronized(hiddenLive) { HashSet(hiddenLive) }
+
+    /** Olvida las claves ocultas que ya no están entre los avisos activos. */
+    internal fun keepHiddenLive(activeKeys: Set<String>) {
+        synchronized(hiddenLive) { hiddenLive.retainAll(activeKeys) }
+    }
+
+    /** Oculta eso en curso mientras dure su aviso; si hay otra cosa en curso, sale esa. */
+    fun hideLive(key: String) {
+        synchronized(hiddenLive) { hiddenLive += key }
+        if (_live.value?.key == key) _live.value = null
+        refreshLive()
+    }
+
+    /** Lo devuelve a la placa: se ha deshecho la X. */
+    fun unhideLive(key: String) {
+        synchronized(hiddenLive) { hiddenLive -= key }
+        refreshLive()
+    }
+
     private val _timers = MutableStateFlow<Map<String, Long>>(emptyMap())
 
     /**

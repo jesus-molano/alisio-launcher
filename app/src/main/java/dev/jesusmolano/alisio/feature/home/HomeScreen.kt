@@ -153,6 +153,7 @@ import dev.jesusmolano.alisio.core.gesture.GestureThresholds
 import dev.jesusmolano.alisio.core.gesture.Haptic
 import dev.jesusmolano.alisio.core.gesture.HomeGestureArbiter
 import dev.jesusmolano.alisio.core.gesture.StartArea
+import dev.jesusmolano.alisio.core.media.nowRepeatsMusicPiece
 import dev.jesusmolano.alisio.core.notify.packagesWithDot
 import dev.jesusmolano.alisio.core.now.ClipOffer
 import dev.jesusmolano.alisio.core.now.NearbyKind
@@ -330,7 +331,8 @@ fun HomeScreen(
     val nowFresh = remember { derivedStateOf { nowView.value.fresh } }
     val now = nowSuggestion?.takeIf { prefs.nowEnabled }
     val liveNow by viewModel.live.collectAsStateWithLifecycle()
-    val live = liveNow?.takeIf { prefs.nowEnabled && prefs.liveNow }
+    // Una app recién callada se va ya, sin esperar a que el servicio vuelva a mirar los avisos.
+    val live = liveNow?.takeIf { prefs.nowEnabled && prefs.liveNow && it.packageName !in prefs.liveMuted }
     // El último mensaje sin contestar con sus respuestas; el ViewModel ya mira la opción y el candado.
     val message by viewModel.message.collectAsStateWithLifecycle()
     // La placa cuyo porqué se está leyendo, con cómo ocultarla y, si es aprendida, olvidarla.
@@ -753,12 +755,22 @@ fun HomeScreen(
         // Recordada: una pieza nueva en cada recomposición impediría saltarse ClockAndDate.
         val musicGlance =
             remember(musicApp) { musicApp?.let { app -> MusicGlance(app.label) { playMusic(app) } } }
+        // Con «Reanudar» en el sitio de Ahora, la pieza sería la misma música dos veces en pantalla.
+        val nowOffersMusic =
+            slot == NowSlot.HABIT &&
+                now?.let { (suggestion, app) ->
+                    nowRepeatsMusicPiece(
+                        suggestion.rule,
+                        app?.component?.packageName,
+                        musicApp?.component?.packageName
+                    )
+                } == true
         ClockAndDate(
             prefs = prefs,
             glance = glanceData,
             scene = scene?.kind,
             onScene = { sceneShown = true },
-            music = musicGlance?.takeIf { musicPieceShown },
+            music = musicGlance?.takeIf { musicPieceShown && !nowOffersMusic },
             notes = if (prefs.homeNotes) notes else emptyList(),
             onStrikeNote = { note ->
                 undo.show(resources.getString(R.string.undo_note_struck), viewModel.removeNote(note))
@@ -816,9 +828,13 @@ fun HomeScreen(
                     val label = liveApp?.label ?: live.packageName
                     // Con el candado, una app oculta no se delata aquí: ni su nombre ni su icono.
                     val concealed = lock.conceals(viewModel.lockTarget(live.packageName, live.user))
+                    val shownLabel = if (concealed) concealedLabel else label
+                    val hideLive = {
+                        undo.show(resources.getString(R.string.undo_live_hidden), viewModel.hideLive(live))
+                    }
                     LiveCard(
                         live = live,
-                        appLabel = if (concealed) concealedLabel else label,
+                        appLabel = shownLabel,
                         icon = liveApp?.icon?.takeUnless { concealed },
                         onOpen = {
                             val opened =
@@ -827,7 +843,18 @@ fun HomeScreen(
                                 }
                             if (!opened) launchFailed(label)
                         },
-                        modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                        modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
+                        onDismiss = hideLive,
+                        onExplain = {
+                            // Callarlo es por app y explícito, aquí: la X solo lo quita mientras dure.
+                            val mute = {
+                                undo.show(
+                                    resources.getString(R.string.undo_live_muted, shownLabel),
+                                    viewModel.muteLive(live.packageName)
+                                )
+                            }
+                            explain(WhySubject.Live(shownLabel), live.title, hideLive, onSilence = mute)
+                        }
                     )
                     Spacer(Modifier.height(AlisioTokens.PlateGap))
                 } else if (slot == NowSlot.REPLY && plate != null && pending != null) {
@@ -1149,7 +1176,14 @@ fun HomeScreen(
                             onNext = viewModel::skipToNext,
                             onHide = {
                                 swipedAway = true
-                                viewModel.hidePlayer()
+                                // Apartarlo sonando también pausa: el deshacer lo dice y lo reanuda.
+                                val text =
+                                    if (playing.playing) {
+                                        R.string.undo_player_paused_hidden
+                                    } else {
+                                        R.string.undo_player_hidden
+                                    }
+                                undo.show(resources.getString(text), viewModel.hidePlayer())
                             },
                             modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                         )
@@ -2760,7 +2794,8 @@ private fun Context.openNearby(suggestion: NowSuggestion, query: String): Boolea
 
 /**
  * Ahora en vivo (docs/IDEAS.md §2.7): lo que está en curso en otra app, con su título y su motivo
- * («En curso · Maps»). La cuenta atrás avanza con el minuto compartido, sin un bucle propio.
+ * («En curso · Maps»). La cuenta atrás avanza con el minuto compartido, sin un bucle propio. Como
+ * toda placa de Ahora, la X la oculta ([onDismiss]) y mantenerla abre el porqué ([onExplain]).
  */
 @Composable
 internal fun LiveCard(
@@ -2768,7 +2803,9 @@ internal fun LiveCard(
     appLabel: String,
     icon: Bitmap?,
     onOpen: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null,
+    onExplain: (() -> Unit)? = null
 ) {
     val nowMillis = rememberNow().toInstant().toEpochMilli()
     val detail =
@@ -2791,8 +2828,9 @@ internal fun LiveCard(
         title = live.title,
         reason = reason,
         onOpen = onOpen,
-        modifier = modifier
-    )
+        modifier = modifier,
+        onLongPress = onExplain
+    ) { onDismiss?.let { DismissButton(R.string.now_live_dismiss, it) } }
 }
 
 /**

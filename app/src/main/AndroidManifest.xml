@@ -149,11 +149,13 @@
 
         <!-- Atributos de referencia de Launcher3 (docs/PLAN.md §5.1). Solo en vertical: el Inicio, Trazo
              y los gestos están hechos para el móvil de pie y en horizontal se descolocaban (docs/PLAN.md
-             §11). Android 16 ignora el bloqueo en pantallas grandes; en el S26 se respeta. -->
+             §11). Android 16 ignora el bloqueo en pantallas grandes; en el S26 se respeta. uiMode no
+             recrea la actividad: Alisio solo tiene tema oscuro y nada lee el modo del sistema, así que
+             recrearla al cambiar One UI de claro a oscuro solo cerraría la barra, Zonas y las hojas. -->
         <activity
             android:name=".MainActivity"
             android:clearTaskOnLaunch="true"
-            android:configChanges="keyboard|keyboardHidden|navigation"
+            android:configChanges="keyboard|keyboardHidden|navigation|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:resumeWhilePausing="true"

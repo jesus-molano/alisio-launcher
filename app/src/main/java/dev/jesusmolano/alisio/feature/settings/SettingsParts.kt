@@ -272,10 +272,12 @@ internal fun AppGrid(modifier: Modifier = Modifier, content: @Composable FlowRow
  * Una app de una [AppGrid]: su icono como en el dock y su nombre debajo.
  *
  * @param description lo que hace tocarla, para TalkBack: el nombre solo no lo dice.
- * @param interaction cómo responde al toque (botón o interruptor).
+ * @param interaction cómo responde al toque (botón o interruptor). No se llama `modifier` porque no
+ *   es el de fuera: va dentro del recorte, para que la onda del toque respete las esquinas.
  * @param dimmed la app está apagada para lo que la rejilla elige.
  * @param icon el icono y, si hace falta, su distintivo.
  */
+@Suppress("ModifierParameter")
 @Composable
 internal fun AppTile(
     label: String,

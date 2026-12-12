@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.now.CLIP_OFFER_MILLIS
 import dev.jesusmolano.alisio.core.pause.pausedFirst
 import dev.jesusmolano.alisio.core.search.AppCategory
 import dev.jesusmolano.alisio.core.settings.GeminiSection
@@ -64,6 +65,7 @@ import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import kotlin.time.Duration.Companion.milliseconds
 
 // Un rectángulo más alto que cualquier pantalla: al pedir que se vea, la página deja arriba el
 // principio de la sección en vez de desplazarse lo justo para que asome su final.
@@ -202,7 +204,8 @@ internal fun GeminiPage(
             subtitle = stringResource(R.string.settings_now_clip_tools_hint)
         )
         ClipHomeExample(context)
-        Note(stringResource(R.string.settings_now_clip_tools_note))
+        val clipMinutes = CLIP_OFFER_MILLIS.milliseconds.inWholeMinutes.toInt()
+        Note(pluralStringResource(R.plurals.settings_now_clip_tools_note, clipMinutes, clipMinutes))
         // Una imagen copiada solo llega a Ahora con «Imágenes copiadas», de encima (`Prefs.clipImages`).
         if (!prefs.clipImages()) Note(stringResource(R.string.settings_now_clip_tools_text_only))
     }

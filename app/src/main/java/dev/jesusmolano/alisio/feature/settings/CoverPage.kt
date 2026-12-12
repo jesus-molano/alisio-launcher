@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,7 +36,8 @@ import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
 import dev.jesusmolano.alisio.data.ai.GeminiNano
-import dev.jesusmolano.alisio.data.apps.installedIconPacks
+import dev.jesusmolano.alisio.data.apps.IconPackInfo
+import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.openNoteLink
 import dev.jesusmolano.alisio.feature.search.appLabel
 import dev.jesusmolano.alisio.ui.components.ItemRow
@@ -69,16 +71,20 @@ internal fun CoverPage(
     zones: ZoneSettings,
     backup: BackupActions,
     gemini: GeminiNano,
+    home: HomeViewModel,
     onNavigate: (SettingsDestination) -> Unit
 ) {
     val blocked = context.blockingAccess().isNotEmpty()
+    // Fuera del hilo principal y con caché (`HomeViewModel.iconPacks`); se vuelve a pedir cuando
+    // cambian las apps, que es cuando la caché se olvida. null mientras se lee, como en LookPage.
+    val iconPacks by produceState<List<IconPackInfo>?>(null, context.apps) { value = home.iconPacks() }
     coverSections(blocked).forEachIndexed { index, section ->
         SettingsGroup(section.group?.let { stringResource(it.title()) }, first = index == 0) {
             section.pages.forEach { page ->
                 ItemRow(
                     title = AnnotatedString(stringResource(page.title())),
                     leadingIcon = page.icon(),
-                    subtitle = summary(page, context, zones, gemini),
+                    subtitle = summary(page, context, zones, gemini, iconPacks),
                     onClick = { onNavigate(page) }
                 )
             }
@@ -193,7 +199,8 @@ private fun summary(
     page: SettingsDestination,
     context: SettingsContext,
     zones: ZoneSettings,
-    gemini: GeminiNano
+    gemini: GeminiNano,
+    iconPacks: List<IconPackInfo>?
 ): String {
     val prefs = context.prefs
     val android = LocalContext.current
@@ -225,12 +232,13 @@ private fun summary(
 
                     IconStyle.System -> stringResource(R.string.icons_system)
 
+                    // Un paquete desinstalado deja los iconos a color: se nombra lo que se ve. Mientras
+                    // la lista se lee (null) no se nombra el estilo, para no decir «A color» de paso.
                     is IconStyle.Pack ->
-                        remember(style) {
-                            installedIconPacks(android).firstOrNull { it.packageName == style.packageName }
+                        iconPacks?.let { packs ->
+                            packs.firstOrNull { it.packageName == style.packageName }?.label
+                                ?: stringResource(R.string.icons_color)
                         }
-                            ?.label
-                            ?: stringResource(R.string.icons_color)
                 }
             val custom = context.apps.count { it.customIcon != null }
             // La forma solo se nombra si no es la de serie, como las demás piezas del resumen.

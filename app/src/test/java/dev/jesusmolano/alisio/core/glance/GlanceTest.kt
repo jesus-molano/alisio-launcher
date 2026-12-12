@@ -35,6 +35,21 @@ class GlanceTest {
     }
 
     @Test
+    fun `varias piezas se encienden y se apagan juntas sin mover las que ya estaban`() {
+        assertEquals(
+            listOf(ALARM, SUN, BATTERY, WEATHER),
+            setGlance(listOf(ALARM, SUN, BATTERY), listOf(WEATHER, SUN), on = true)
+        )
+        assertEquals(
+            listOf(ALARM, BATTERY),
+            setGlance(listOf(ALARM, SUN, BATTERY, WEATHER), listOf(WEATHER, SUN), on = false)
+        )
+        // Encender lo que ya está o apagar lo que no está no cambia nada.
+        assertEquals(listOf(ALARM, EVENT), setGlance(listOf(ALARM, EVENT), listOf(EVENT), on = true))
+        assertEquals(listOf(ALARM), setGlance(listOf(ALARM), listOf(EVENT), on = false))
+    }
+
+    @Test
     fun `subir cambia el puesto con el de arriba`() {
         assertEquals(listOf(BATTERY, ALARM, EVENT), raiseGlance(listOf(ALARM, BATTERY, EVENT), BATTERY))
         assertEquals(listOf(ALARM, BATTERY), raiseGlance(listOf(ALARM, BATTERY), ALARM))

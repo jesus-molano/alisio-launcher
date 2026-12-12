@@ -41,7 +41,7 @@ import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.AppKey
-import dev.jesusmolano.alisio.data.apps.installedIconPacks
+import dev.jesusmolano.alisio.data.apps.IconPackInfo
 import dev.jesusmolano.alisio.data.settings.WallpaperDim
 import dev.jesusmolano.alisio.feature.appmenu.AppIconSheet
 import dev.jesusmolano.alisio.feature.home.DockSlot
@@ -50,6 +50,7 @@ import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.feature.home.rememberAppLook
 import dev.jesusmolano.alisio.feature.home.rememberDockIconSize
+import dev.jesusmolano.alisio.feature.search.searchPlayStore
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPickerSheet
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
@@ -383,16 +384,26 @@ private fun Modifier.sampleStripes(colors: List<Color>): Modifier = drawBehind {
 
 /**
  * Los estilos de iconos y los paquetes instalados, cada uno con cuatro apps del dock dibujadas en
- * ese estilo. Con paquetes instalados las opciones pasan de tres y la fila se desplaza.
+ * ese estilo. Con paquetes instalados las opciones pasan de tres y la fila se desplaza. La lista sale
+ * de `HomeViewModel.iconPacks` (leída fuera del hilo principal) y se vuelve a pedir cuando cambian
+ * las apps, que es cuando `AppsRepository.reload` la olvida.
  */
 @Composable
 private fun IconStyleChoices(context: SettingsContext, home: HomeViewModel) {
     val android = LocalContext.current
-    val packs = remember { installedIconPacks(android) }
+    // null mientras se lee: así no asoma «Conseguir paquetes» ni el aviso de paquete perdido.
+    val packs by produceState<List<IconPackInfo>?>(null, context.apps) { value = home.iconPacks() }
+    val installed = packs.orEmpty()
     val sample = rememberSampleApps(context)
+    val stored = context.prefs.iconStyle
+    // Un paquete desinstalado deja el Inicio a color (`AppIcons` no encuentra sus dibujos): Ajustes
+    // marca lo que se ve, no lo guardado. La preferencia se conserva por si el paquete vuelve.
+    val packMissing =
+        stored is IconStyle.Pack && packs != null && installed.none { it.packageName == stored.packageName }
+    val effective = if (packMissing) IconStyle.Color else stored
     // La fila abre con el estilo elegido a la vista, aunque sea un paquete del final.
     val chosen =
-        when (val style = context.prefs.iconStyle) {
+        when (effective) {
             IconStyle.Color -> 0
 
             IconStyle.Monochrome -> 1
@@ -400,19 +411,43 @@ private fun IconStyleChoices(context: SettingsContext, home: HomeViewModel) {
             IconStyle.System -> 2
 
             is IconStyle.Pack ->
-                packs.indexOfFirst { it.packageName == style.packageName }.let {
+                installed.indexOfFirst { it.packageName == effective.packageName }.let {
                     if (it < 0) 0 else BUILT_IN_ICON_STYLES + it
                 }
         }
-    ChoiceRow(BUILT_IN_ICON_STYLES + packs.size, shown = chosen) { tile ->
-        IconStyleChoice(stringResource(R.string.icons_color), IconStyle.Color, sample, context, home, tile)
-        IconStyleChoice(stringResource(R.string.icons_mono), IconStyle.Monochrome, sample, context, home, tile)
-        IconStyleChoice(stringResource(R.string.icons_system), IconStyle.System, sample, context, home, tile)
-        packs.forEach { pack ->
-            IconStyleChoice(pack.label, IconStyle.Pack(pack.packageName), sample, context, home, tile)
+    ChoiceRow(BUILT_IN_ICON_STYLES + installed.size, shown = chosen) { tile ->
+        IconStyleChoice(stringResource(R.string.icons_color), IconStyle.Color, effective, sample, context, home, tile)
+        IconStyleChoice(
+            stringResource(R.string.icons_mono),
+            IconStyle.Monochrome,
+            effective,
+            sample,
+            context,
+            home,
+            tile
+        )
+        IconStyleChoice(stringResource(R.string.icons_system), IconStyle.System, effective, sample, context, home, tile)
+        installed.forEach { pack ->
+            IconStyleChoice(pack.label, IconStyle.Pack(pack.packageName), effective, sample, context, home, tile)
         }
     }
+    if (packMissing) Note(stringResource(R.string.icons_pack_missing))
+    // Sin ningún paquete, nada diría que Alisio los admite.
+    if (packs?.isEmpty() == true) {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.icons_get_packs)),
+            leadingIcon = R.drawable.ic_download,
+            titleMark = R.drawable.ic_open_in_new,
+            subtitle = stringResource(R.string.icons_get_packs_hint),
+            subtitleLines = Int.MAX_VALUE,
+            onClick = { android.searchPlayStore(ICON_PACK_QUERY) }
+        )
+    }
 }
+
+// Lo que se busca en Play Store para conseguir paquetes: el nombre del tipo de app, igual en todos
+// los idiomas.
+private const val ICON_PACK_QUERY = "icon pack"
 
 // Color, monocromo y los del sistema; los paquetes instalados se suman a estos.
 private const val BUILT_IN_ICON_STYLES = 3
@@ -421,6 +456,7 @@ private const val BUILT_IN_ICON_STYLES = 3
 private fun IconStyleChoice(
     label: String,
     style: IconStyle,
+    effective: IconStyle,
     sample: List<AppEntry>,
     context: SettingsContext,
     home: HomeViewModel,
@@ -430,7 +466,7 @@ private fun IconStyleChoice(
     val shape = context.prefs.iconShape
     PreviewChoice(
         label = label,
-        selected = style == context.prefs.iconStyle,
+        selected = style == effective,
         onClick = { context.settings.setIconStyle(style) },
         modifier = modifier,
         previewHeight = StyleIconSize * 2 + StyleIconGap

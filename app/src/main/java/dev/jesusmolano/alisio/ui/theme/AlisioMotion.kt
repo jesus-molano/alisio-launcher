@@ -1,5 +1,9 @@
 package dev.jesusmolano.alisio.ui.theme
 
+import android.content.ContentResolver
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
@@ -14,7 +18,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -59,14 +67,33 @@ object AlisioMotion {
     /**
      * Si el sistema deja animar. Con «Quitar animaciones» (escala 0) lo que se mueve solo, como el fondo
      * de la bienvenida, se queda quieto: las animaciones infinitas no respetan esa escala por sí solas.
+     * Escucha el ajuste mientras está compuesto (un launcher vive días sin recrearse), sin sondear.
      */
     @Composable
     fun animationsOn(): Boolean {
-        val context = LocalContext.current
-        return remember {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+        val resolver = LocalContext.current.contentResolver
+        var on by remember { mutableStateOf(readAnimationsOn(resolver)) }
+        DisposableEffect(resolver) {
+            val observer =
+                object : ContentObserver(Handler(Looper.getMainLooper())) {
+                    override fun onChange(selfChange: Boolean) {
+                        on = readAnimationsOn(resolver)
+                    }
+                }
+            resolver.registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+                false,
+                observer
+            )
+            // El valor pudo cambiar entre la primera lectura y el registro.
+            on = readAnimationsOn(resolver)
+            onDispose { resolver.unregisterContentObserver(observer) }
         }
+        return on
     }
+
+    private fun readAnimationsOn(resolver: ContentResolver): Boolean =
+        Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
 
     /** Salida de cualquier pantalla: solo se desvanece. */
     fun screenExit(): ExitTransition = fadeOut(exit())

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -58,9 +60,13 @@ import dev.jesusmolano.alisio.ui.theme.nightAccentColor
 // El dibujo de cada tesela de la vista previa: la escena se ve en la miniatura de arriba.
 private val SceneTileIcon = 40.dp
 
-/** Las escenas encendidas, por su nombre (recursos de texto): el resumen de la portada. */
+/**
+ * Las escenas encendidas, por su nombre (recursos de texto): el resumen de la portada. El Coche sin
+ * dispositivo elegido sale como incompleto: `carScene` no se activa nunca sin él.
+ */
 internal fun sceneNames(prefs: Prefs): List<Int> = listOfNotNull(
-    R.string.settings_scene_car.takeIf { prefs.sceneCar },
+    (if (prefs.carDevice == null) R.string.settings_scene_car_incomplete else R.string.settings_scene_car)
+        .takeIf { prefs.sceneCar },
     R.string.settings_scene_night.takeIf { prefs.sceneNight },
     R.string.settings_scene_headphones.takeIf { prefs.sceneHeadphones }
 )
@@ -104,6 +110,17 @@ internal fun ScenesPage(
     // Las opciones de cada escena salen con ella encendida o con su tesela elegida: si no, la
     // miniatura enseñaría (el dock del coche, el tono de la noche) algo que no se puede cambiar.
     SettingsGroup(stringResource(R.string.settings_scene_car)) {
+        var choosingCar by remember { mutableStateOf(false) }
+        // Encendida sin coche y sin el permiso: se pide el permiso y, al concederlo, se abre la hoja.
+        var chooseAfterGrant by remember { mutableStateOf(false) }
+        // El permiso puede llegar más tarde desde otra fila (Auriculares): con la escena ya apagada,
+        // la hoja no debe abrirse sola.
+        LaunchedEffect(context.access.bluetooth) {
+            if (chooseAfterGrant && context.access.bluetooth) {
+                chooseAfterGrant = false
+                if (context.prefs.sceneCar && context.prefs.carDevice == null) choosingCar = true
+            }
+        }
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_scene_car)),
             leadingIcon = R.drawable.ic_car,
@@ -112,12 +129,25 @@ internal fun ScenesPage(
             checked = prefs.sceneCar,
             onClick = {
                 // Al encenderla, la miniatura la enseña: se ve lo que se acaba de pedir.
-                if (!prefs.sceneCar) onPreview(SceneKind.CAR)
+                if (!prefs.sceneCar) {
+                    onPreview(SceneKind.CAR)
+                    // Sin coche elegido la escena no se activaría nunca (`carScene`): se elige ya.
+                    if (prefs.carDevice == null) {
+                        if (context.access.bluetooth) {
+                            choosingCar = true
+                        } else {
+                            chooseAfterGrant = true
+                            context.access.onBluetooth()
+                        }
+                    }
+                } else {
+                    chooseAfterGrant = false
+                }
                 settings.toggleSceneCar()
             }
         )
         if (prefs.sceneCar || preview == SceneKind.CAR) {
-            CarDeviceRow(context, home)
+            CarDeviceRow(context, home, choosingCar) { choosingCar = it }
             CarApps(context, home)
         }
     }
@@ -269,19 +299,29 @@ private fun SceneKind.title(): Int = when (this) {
  * dispositivo). Se guarda su dirección; si ya no está enlazado, su nombre lo dice.
  */
 @Composable
-private fun CarDeviceRow(context: SettingsContext, home: HomeViewModel) {
+private fun CarDeviceRow(
+    context: SettingsContext,
+    home: HomeViewModel,
+    choosing: Boolean,
+    onChoosing: (Boolean) -> Unit
+) {
     val prefs = context.prefs
     val access = context.access
-    var choosing by remember { mutableStateOf(false) }
     // Se leen al entrar y al conceder el permiso: los enlazados no cambian mientras se mira la página.
     val paired = remember(access.bluetooth, choosing) { home.pairedAudio() }
     val chosenName = prefs.carDeviceName ?: prefs.carDevice
+    // Con la escena encendida y sin coche, la fila avisa de que no se activará y ofrece elegirlo.
+    val missingCar = prefs.sceneCar && chosenName == null
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_car_device)),
-        leadingIcon = R.drawable.ic_bluetooth,
+        leadingIcon = if (missingCar) R.drawable.ic_info else R.drawable.ic_bluetooth,
         subtitle =
             when {
+                !access.bluetooth && missingCar -> stringResource(R.string.settings_car_device_needed_permission)
+
                 !access.bluetooth -> stringResource(R.string.settings_car_device_permission)
+
+                missingCar -> stringResource(R.string.settings_car_device_needed)
 
                 chosenName == null -> stringResource(R.string.settings_car_device_none)
 
@@ -291,11 +331,16 @@ private fun CarDeviceRow(context: SettingsContext, home: HomeViewModel) {
                 else -> chosenName
             },
         subtitleLines = Int.MAX_VALUE,
-        trailing = if (access.bluetooth) null else stringResource(R.string.settings_allow),
-        onClick = { if (access.bluetooth) choosing = true else access.onBluetooth() }
+        trailing =
+            when {
+                !access.bluetooth -> stringResource(R.string.settings_allow)
+                missingCar -> stringResource(R.string.settings_choose)
+                else -> null
+            },
+        onClick = { if (access.bluetooth) onChoosing(true) else access.onBluetooth() }
     )
     if (choosing) {
-        AlisioSheet(onDismiss = { choosing = false }, expanded = false) {
+        AlisioSheet(onDismiss = { onChoosing(false) }, expanded = false) {
             SheetTitle(stringResource(R.string.settings_car_device))
             Column(Modifier.padding(horizontal = AlisioTokens.Outset)) {
                 if (paired.isEmpty()) Note(stringResource(R.string.settings_car_devices_empty))
@@ -306,7 +351,7 @@ private fun CarDeviceRow(context: SettingsContext, home: HomeViewModel) {
                         selected = device.address == prefs.carDevice,
                         onClick = {
                             context.settings.setCarDevice(device.address, device.name)
-                            choosing = false
+                            onChoosing(false)
                         }
                     )
                 }
@@ -330,10 +375,10 @@ private fun CarApps(context: SettingsContext, home: HomeViewModel) {
     val byKey = remember(context.apps) { context.apps.associateBy { it.key.toString() } }
     val chosen = prefs.carApps.mapNotNull(byKey::get)
     val musicPackages = remember { home.musicPackages() }
-    val full = stringResource(R.string.settings_car_apps_full)
+    val full = pluralStringResource(R.plurals.settings_car_apps_full, CAR_DOCK_MAX, CAR_DOCK_MAX)
 
     SubLabel(stringResource(R.string.settings_car_apps))
-    Note(stringResource(R.string.settings_car_apps_hint))
+    Note(pluralStringResource(R.plurals.settings_car_apps_hint, CAR_DOCK_MAX, CAR_DOCK_MAX))
     AppGrid(Modifier.padding(top = 8.dp)) {
         chosen.forEach { app ->
             AppTile(

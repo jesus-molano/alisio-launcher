@@ -401,7 +401,7 @@ fun SettingsScreen(
                                 .padding(bottom = PageBottom)
                         ) {
                             when (shown) {
-                                SettingsDestination.COVER -> CoverPage(context, zones, backup, gemini, onNavigate)
+                                SettingsDestination.COVER -> CoverPage(context, zones, backup, gemini, home, onNavigate)
 
                                 SettingsDestination.LOOK -> LookPage(context, home, onWallpaper, wallpaper)
 

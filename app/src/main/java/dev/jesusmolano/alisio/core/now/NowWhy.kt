@@ -23,6 +23,9 @@ sealed interface WhySubject {
 
     /** Tu día: la placa de la mañana ([later] `null`) o la de la tarde o la noche. */
     data class Day(val later: DayLater?) : WhySubject
+
+    /** Lo que está en curso; [name] es la app que lo publica (o «App oculta» con el candado). */
+    data class Live(val name: String) : WhySubject
 }
 
 private val FactTime: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
@@ -77,6 +80,12 @@ fun whyFacts(subject: WhySubject, now: Long, zone: ZoneId): List<String> = when 
             )
         }
     }
+
+    // Sin el título ni el texto del aviso: para decir por qué sale basta la app y la regla.
+    is WhySubject.Live -> listOf(
+        "\"${short(subject.name)}\" shows a notification of something in progress right now.",
+        "Something in progress goes before any suggestion."
+    )
 }
 
 private fun suggestionFacts(suggestion: NowSuggestion, name: String, now: Long): List<String> {

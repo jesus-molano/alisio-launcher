@@ -27,6 +27,7 @@ import dev.jesusmolano.alisio.core.glance.Place
 import dev.jesusmolano.alisio.core.glance.formatGlance
 import dev.jesusmolano.alisio.core.glance.parseGlance
 import dev.jesusmolano.alisio.core.glance.raiseGlance as raisedGlance
+import dev.jesusmolano.alisio.core.glance.setGlance as withGlance
 import dev.jesusmolano.alisio.core.glance.toggleGlance as toggledGlance
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
@@ -112,6 +113,8 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param welcomeDone el recorrido de bienvenida ya se vio (o se saltó); se repite desde los ajustes.
  * @param liveNow si Ahora enseña lo que está en curso (un viaje, un temporizador) antes que su
  *   sugerencia (docs/IDEAS.md §2.7). Apagado de serie: no se ha probado en el S26.
+ * @param liveMuted paquetes cuyo «En curso» no sale nunca en Ahora («No enseñar lo que está en curso
+ *   de esta app», desde la hoja del porqué). Viaja en la copia, como la lista de apps que Gemini no lee.
  * @param quickReplies si Ahora ofrece contestar al último mensaje con las respuestas que dan la app
  *   o Android, en chips con plazo para deshacer. Lee el texto del mensaje, en memoria y solo al
  *   volver al Inicio: apagado de serie y no viaja en la copia.
@@ -260,6 +263,7 @@ data class Prefs(
     val onboardingSkipped: Boolean = false,
     val welcomeDone: Boolean = false,
     val liveNow: Boolean = false,
+    val liveMuted: Set<String> = emptySet(),
     val quickReplies: Boolean = false,
     val quickRepliesGroups: Boolean = false,
     val quickRepliesGemini: Boolean = false,
@@ -508,6 +512,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         onboardingSkipped = stored[ONBOARDING_SKIPPED] ?: false,
         welcomeDone = stored[WELCOME_DONE] ?: false,
         liveNow = stored[LIVE_NOW] ?: false,
+        liveMuted = stored[LIVE_MUTED] ?: emptySet(),
         quickReplies = stored[QUICK_REPLIES] ?: false,
         quickRepliesGroups = stored[QUICK_REPLIES_GROUPS] ?: false,
         quickRepliesGemini = stored[QUICK_REPLIES_GEMINI] ?: false,
@@ -682,6 +687,11 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         it[GLANCE] = formatGlance(toggledGlance(parseGlance(it[GLANCE]), item))
     }
 
+    /** Como [toggleGlance], para varias piezas a la vez y con el estado final dado (la bienvenida). */
+    fun setGlance(targets: List<GlanceItem>, on: Boolean) = write {
+        it[GLANCE] = formatGlance(withGlance(parseGlance(it[GLANCE]), targets, on))
+    }
+
     fun raiseGlance(item: GlanceItem) = write { it[GLANCE] = formatGlance(raisedGlance(parseGlance(it[GLANCE]), item)) }
 
     fun setBatteryShow(show: BatteryShow) = write { it[BATTERY_SHOW] = show.id }
@@ -760,6 +770,12 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     fun toggleContactPhotos() = write { it[CONTACT_PHOTOS] = !(it[CONTACT_PHOTOS] ?: true) }
 
     fun toggleLiveNow() = write { it[LIVE_NOW] = !(it[LIVE_NOW] ?: false) }
+
+    /** Deja de enseñar en Ahora lo que está en curso de una app ([muted]), o vuelve a enseñarlo. */
+    fun setLiveMuted(packageName: String, muted: Boolean) = write {
+        val current = it[LIVE_MUTED] ?: emptySet()
+        it[LIVE_MUTED] = if (muted) current + packageName else current - packageName
+    }
 
     fun toggleQuickReplies() = write { it[QUICK_REPLIES] = !(it[QUICK_REPLIES] ?: false) }
 
@@ -1100,6 +1116,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
             setOf("expense_template", "notification_digest", "notification_digest_gemini", "now_pending")
 
         val LIVE_NOW = bool("live_now")
+        val LIVE_MUTED = texts("live_muted")
         val QUICK_REPLIES = bool("quick_replies")
         val QUICK_REPLIES_GROUPS = bool("quick_replies_groups")
         val QUICK_REPLIES_GEMINI = bool("quick_replies_gemini")

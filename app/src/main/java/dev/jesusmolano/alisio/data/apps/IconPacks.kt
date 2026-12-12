@@ -7,6 +7,7 @@ import android.content.res.Resources
 import android.graphics.drawable.Drawable
 import android.util.Log
 import android.util.Xml
+import androidx.core.content.res.ResourcesCompat
 import dev.jesusmolano.alisio.core.icons.appFilterComponent
 import org.xmlpull.v1.XmlPullParser
 
@@ -49,7 +50,7 @@ class IconPack private constructor(
         val id = resources.getIdentifier(name, "drawable", packageName)
         if (id == 0) return null
         return try {
-            resources.getDrawable(id, null)
+            ResourcesCompat.getDrawable(resources, id, null)
         } catch (e: Resources.NotFoundException) {
             Log.w(TAG, "El paquete $packageName no tiene el dibujo $name", e)
             null

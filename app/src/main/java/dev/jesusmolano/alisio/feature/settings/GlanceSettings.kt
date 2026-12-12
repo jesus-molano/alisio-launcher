@@ -36,6 +36,7 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.dock.MAX_DOCK_SLOTS
 import dev.jesusmolano.alisio.core.glance.BatteryShow
 import dev.jesusmolano.alisio.core.glance.GlanceItem
+import dev.jesusmolano.alisio.core.glance.LOW_BATTERY_PERCENT
 import dev.jesusmolano.alisio.core.glance.Place
 import dev.jesusmolano.alisio.core.media.musicAppsFirst
 import dev.jesusmolano.alisio.core.time.ClockFormat
@@ -438,7 +439,8 @@ private fun BatteryChoices(context: SettingsContext) {
                     )
                 }
             PreviewChoice(
-                label = stringResource(label),
+                // Solo «Bajo» lleva cifra: el umbral sale de la regla, no se repite en el texto.
+                label = stringResource(label, LOW_BATTERY_PERCENT),
                 selected = context.prefs.batteryShow == show,
                 onClick = { context.settings.setBatteryShow(show) },
                 modifier = tile

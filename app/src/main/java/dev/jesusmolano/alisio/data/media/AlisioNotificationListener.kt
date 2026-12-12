@@ -2,8 +2,10 @@ package dev.jesusmolano.alisio.data.media
 
 import android.app.Notification
 import android.app.RemoteInput
+import android.content.pm.LauncherApps
 import android.graphics.Bitmap
 import android.os.Build
+import android.os.UserHandle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -88,14 +90,34 @@ class AlisioNotificationListener : NotificationListenerService() {
                 Log.w(TAG, "No se han podido leer las notificaciones en curso", e)
                 return
             }
-        access.setLive(chooseLive(notifications) { it.liveSignals() }?.toLive())
+        access.keepHiddenLive(notifications.mapTo(HashSet()) { it.key })
+        val muted = container.settings.prefs.value?.liveMuted.orEmpty()
+        // Como mucho una consulta por paquete y perfil en cada recorrido, y solo para los avisos que
+        // ya cuentan como en curso por lo demás (isLive pide launchable el último).
+        val launchable = HashMap<Pair<String, UserHandle>, Boolean>()
+        val chosen =
+            chooseLive(notifications, access.hiddenLive(), muted) { sbn ->
+                sbn.liveSignals { launchable.getOrPut(sbn.packageName to sbn.user) { sbn.hasLauncherActivity() } }
+            }
+        access.setLive(chosen?.toLive())
     }
 
-    private fun StatusBarNotification.liveSignals(): LiveSignals {
+    // Si el paquete sale en la lista de apps del perfil del aviso: System UI y los servicios de One UI no.
+    private fun StatusBarNotification.hasLauncherActivity(): Boolean = try {
+        getSystemService(LauncherApps::class.java)?.getActivityList(packageName, user)?.isNotEmpty() == true
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "No se ha podido mirar si $packageName tiene icono de inicio", e)
+        false
+    }
+
+    private fun StatusBarNotification.liveSignals(launchable: () -> Boolean): LiveSignals {
         val extras = notification.extras
         val promoted =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
                 notification.flags and Notification.FLAG_PROMOTED_ONGOING != 0
+        // Un aviso promocionado de una app con sesión multimedia abierta es su reproductor aunque no
+        // lleve la categoría ni el token: ya tiene su placa (PlayerBar).
+        val media = facts().media || (promoted && container.mediaSessions.hasSession(packageName))
         return LiveSignals(
             key = key,
             packageName = packageName,
@@ -106,8 +128,9 @@ class AlisioNotificationListener : NotificationListenerService() {
                 (extras?.getInt(Notification.EXTRA_PROGRESS_MAX) ?: 0) > 0 ||
                     extras?.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE) == true,
             usesChronometer = extras?.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) == true,
-            isMedia = facts().media,
-            postedAt = postTime
+            isMedia = media,
+            postedAt = postTime,
+            launchable = launchable
         )
     }
 

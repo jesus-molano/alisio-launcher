@@ -1087,8 +1087,9 @@ class SearchViewModel(
                         "personas en la barra", "favoritos", "favorites",
                         "órdenes", "commands", "órdenes del teléfono", "phone commands",
                         "crear evento", "create event", "recordatorio", "reminder", "lenguaje natural",
-                        "natural language", "alarma con nombre", "alarm label", "respuestas rápidas",
-                        "quick answers", "unidades", "units", "divisas", "currency", "cambio de moneda",
+                        "natural language", "alarma con nombre", "alarm label", "respuestas al instante",
+                        "quick answers", "cálculos", "conversiones", "unidades", "units", "divisas", "currency",
+                        "cambio de moneda",
                         // Sin nombres de apps ni «canción»: esta página saldría al buscar Spotify.
                         "exchange rate", "poner música", "play music", "buscar música", "music search"
                     )

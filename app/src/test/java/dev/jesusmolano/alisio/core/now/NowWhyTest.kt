@@ -31,6 +31,13 @@ class NowWhyTest {
     }
 
     @Test
+    fun `los hechos de lo en curso solo llevan la app`() {
+        val facts = whyFacts(WhySubject.Live("Maps"), now, zone)
+        assertTrue(facts.first().contains("\"Maps\""))
+        assertTrue(facts.none { Regex("""\d""").containsMatchIn(it) })
+    }
+
+    @Test
     fun `el prompt lleva el idioma y los hechos`() {
         val prompt = whyPrompt(listOf("Fact one.", "Fact two."), "es")
         assertTrue("'es'" in prompt)

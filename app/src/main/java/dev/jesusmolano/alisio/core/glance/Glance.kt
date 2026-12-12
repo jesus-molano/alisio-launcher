@@ -42,6 +42,14 @@ fun formatGlance(items: List<GlanceItem>): String = items.distinct().joinToStrin
 fun toggleGlance(items: List<GlanceItem>, item: GlanceItem): List<GlanceItem> =
     if (item in items) items - item else items + item
 
+/**
+ * Enciende o apaga juntas varias piezas que van con un mismo permiso (el tiempo y el sol, con la
+ * ubicación). Encender añade al final las que falten, en el orden de [targets]; las que ya estaban
+ * no se mueven.
+ */
+fun setGlance(items: List<GlanceItem>, targets: List<GlanceItem>, on: Boolean): List<GlanceItem> =
+    if (on) items + targets.filter { it !in items }.distinct() else items - targets.toSet()
+
 /** Sube [item] un puesto; el primero se queda donde está. */
 fun raiseGlance(items: List<GlanceItem>, item: GlanceItem): List<GlanceItem> {
     val index = items.indexOf(item)

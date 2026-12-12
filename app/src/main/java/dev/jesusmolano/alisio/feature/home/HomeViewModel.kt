@@ -160,6 +160,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -524,6 +525,27 @@ class HomeViewModel(
 
     /** Lo que está en curso (docs/IDEAS.md §2.7), si «En curso» está encendido y hay algo. */
     val live: StateFlow<LiveNow?> = notificationAccess.live
+
+    init {
+        // Al callar o devolver una app, el servicio vuelve a elegir: si había otra cosa en curso, sale.
+        viewModelScope.launch {
+            settings.prefs.map { it?.liveMuted }.filterNotNull().distinctUntilChanged().drop(1).collect {
+                notificationAccess.refreshLive()
+            }
+        }
+    }
+
+    /** La X de En curso: lo oculta mientras dure su aviso. Devuelve cómo deshacerlo. */
+    fun hideLive(live: LiveNow): () -> Unit {
+        notificationAccess.hideLive(live.key)
+        return { notificationAccess.unhideLive(live.key) }
+    }
+
+    /** «No enseñar lo que está en curso de esta app», desde la hoja del porqué. Devuelve cómo deshacerlo. */
+    fun muteLive(packageName: String): () -> Unit {
+        settings.setLiveMuted(packageName, true)
+        return { settings.setLiveMuted(packageName, false) }
+    }
 
     // Por app, la última vez que el sistema la vio en primer plano: se lee al volver al Inicio y
     // solo vive en memoria (docs/IDEAS.md §3, P4). Va con el número de su lectura en un solo valor:
@@ -1683,12 +1705,19 @@ class HomeViewModel(
     /**
      * Aparta el reproductor del Inicio y pausa lo que suena: es la forma de «cerrar» la música que
      * Alisio puso sin abrir la app, que entonces no sale en Recientes. Sigue oculto hasta que algo
-     * vuelva a sonar (`hiddenAfter`: apartado sonando, la pausa no lo devuelve).
+     * vuelva a sonar (`hiddenAfter`: apartado sonando, la pausa no lo devuelve). Devuelve cómo
+     * deshacerlo: el reproductor vuelve y, si sonaba, la misma sesión reanuda.
      */
-    fun hidePlayer() {
+    fun hidePlayer(): () -> Unit {
         val shown = mediaSessions.playing.value
+        val before = playerHidden.value
         playerHidden.value = shown?.seen()
-        if (shown?.playing == true) mediaSessions.pause()
+        val wasPlaying = shown?.playing == true
+        if (wasPlaying) mediaSessions.pause()
+        return {
+            playerHidden.value = before
+            if (wasPlaying && shown != null) mediaSessions.play(shown.packageName)
+        }
     }
 
     private fun NowPlaying.seen() = PlayerSeen(packageName, playing)

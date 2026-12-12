@@ -10,13 +10,16 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -24,7 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.glance.GlanceItem
+import dev.jesusmolano.alisio.core.now.CALL_BACK_WINDOW_MILLIS
 import dev.jesusmolano.alisio.core.now.NowSlot
+import dev.jesusmolano.alisio.core.now.PLACE_CELL_METERS
+import dev.jesusmolano.alisio.core.pause.pausedFirst
 import dev.jesusmolano.alisio.core.settings.GeminiFeature
 import dev.jesusmolano.alisio.core.settings.GeminiSection
 import dev.jesusmolano.alisio.core.settings.HomeAnchor
@@ -35,11 +41,14 @@ import dev.jesusmolano.alisio.data.apps.toSections
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.TraceRailSample
 import dev.jesusmolano.alisio.ui.components.AppIcon
+import dev.jesusmolano.alisio.ui.components.AppPickerSheet
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 
 // Muestra de Trazo: cinco letras del índice real y, a su izquierda, tres apps pequeñas.
 private const val TRACE_SAMPLE_LETTERS = 5
@@ -130,6 +139,8 @@ internal fun HomePage(
             },
             subtitle = stringResource(R.string.settings_live_now_hint)
         )
+        // Junto a su interruptor: con En curso apagado solo sale si ya hay alguna app callada.
+        if (prefs.liveNow || prefs.liveMuted.isNotEmpty()) LiveMutedApps(context)
     }
 
     // Va tras Ahora porque la respuesta rápida sale en su sitio; grupo propio para no pasar de unas
@@ -333,9 +344,11 @@ private fun NowPlaceOption(context: SettingsContext) {
         title = AnnotatedString(stringResource(R.string.settings_now_place)),
         leadingIcon = R.drawable.ic_place,
         subtitle =
-            stringResource(
-                if (access.placeLocation) R.string.settings_now_place_hint else R.string.settings_now_place_permission
-            ),
+            if (access.placeLocation) {
+                stringResource(R.string.settings_now_place_hint, PLACE_CELL_METERS.roundToInt())
+            } else {
+                stringResource(R.string.settings_now_place_permission)
+            },
         subtitleLines = Int.MAX_VALUE,
         checked = on.takeIf { context.prefs.nowEnabled },
         enabled = context.prefs.nowEnabled,
@@ -391,9 +404,12 @@ private fun NowCallBackOption(context: SettingsContext) {
         title = AnnotatedString(stringResource(R.string.settings_now_call_back)),
         leadingIcon = R.drawable.ic_channel_call,
         subtitle =
-            stringResource(
-                if (access.callLog) R.string.settings_now_call_back_hint else R.string.settings_now_call_back_permission
-            ),
+            if (access.callLog) {
+                val hours = CALL_BACK_WINDOW_MILLIS.milliseconds.inWholeHours.toInt()
+                pluralStringResource(R.plurals.settings_now_call_back_hint, hours, hours)
+            } else {
+                stringResource(R.string.settings_now_call_back_permission)
+            },
         subtitleLines = Int.MAX_VALUE,
         checked = on.takeIf { context.prefs.nowEnabled },
         enabled = context.prefs.nowEnabled,
@@ -491,6 +507,50 @@ private fun DayBriefOption(context: SettingsContext) {
             if (!on && !access.calendar) access.onCalendar()
         }
     )
+}
+
+/**
+ * «Sin En curso»: apps cuyo aviso en curso no sale nunca en Ahora. Se llenan desde la hoja del
+ * porqué de la placa y aquí se quitan o se añaden; las ocultas no salen para no delatarlas.
+ */
+@Composable
+private fun LiveMutedApps(context: SettingsContext) {
+    val prefs = context.prefs
+    var picking by remember { mutableStateOf(false) }
+    // Por paquete, como la lista: la copia de una app en el perfil de trabajo repetiría fila.
+    val apps = remember(context.apps) { context.apps.filter { !it.hidden }.distinctBy { it.component.packageName } }
+    val muted = apps.filter { it.component.packageName in prefs.liveMuted }
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_live_muted)),
+        leadingIcon = R.drawable.ic_visibility_off,
+        subtitle =
+            if (muted.isEmpty()) {
+                stringResource(R.string.settings_live_muted_hint)
+            } else {
+                muted.joinToString(stringResource(R.string.list_separator)) { it.label }
+            },
+        subtitleLines = Int.MAX_VALUE,
+        trailing = stringResource(R.string.settings_change),
+        onClick = { picking = true }
+    )
+    if (picking) {
+        // El orden se fija al abrir la hoja: si cambiara con cada toque, la fila saltaría bajo el dedo.
+        val candidates = remember(apps) { pausedFirst(apps, prefs.liveMuted) { it.component.packageName } }
+        AppPickerSheet(
+            title = stringResource(R.string.settings_live_muted),
+            items = candidates,
+            key = { it.component.packageName },
+            label = { it.label },
+            icon = { it.icon },
+            chosen = { it.component.packageName in prefs.liveMuted },
+            onPick = {
+                val packageName = it.component.packageName
+                context.settings.setLiveMuted(packageName, packageName !in prefs.liveMuted)
+            },
+            onDismiss = { picking = false },
+            multiple = true
+        )
+    }
 }
 
 /** Las apps que Ahora ya no sugiere: un toque en una la devuelve. */

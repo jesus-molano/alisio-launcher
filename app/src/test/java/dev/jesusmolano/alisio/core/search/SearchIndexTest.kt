@@ -27,6 +27,28 @@ class SearchIndexTest {
     }
 
     @Test
+    fun `una errata muy usada no gana al nombre exacto`() {
+        // «email» está a una sustitución de «gmail».
+        val usage = Usage(frecency = mapOf("Gmail" to 10.0), hourBonus = mapOf("Gmail" to 0.3))
+        assertEquals(listOf("Email", "Gmail"), labels(search(items("Gmail", "Email"), "email", usage)))
+    }
+
+    @Test
+    fun `letras en orden muy usadas no ganan a un prefijo`() {
+        val usage = Usage(frecency = mapOf("WhatsApp" to 20.0), hourBonus = emptyMap())
+        assertEquals(listOf("Wapple", "WhatsApp"), labels(search(items("WhatsApp", "Wapple"), "wap", usage)))
+    }
+
+    @Test
+    fun `los niveles de coincidencia`() {
+        assertEquals(0, matchTier(QUALITY_EXACT))
+        assertEquals(1, matchTier(QUALITY_PREFIX))
+        assertEquals(1, matchTier(QUALITY_INITIALS))
+        assertEquals(2, matchTier(QUALITY_SUBSEQUENCE))
+        assertEquals(2, matchTier(QUALITY_TYPO))
+    }
+
+    @Test
     fun `en empate gana el nombre mas corto y despues el alfabeto`() {
         val hits = search(items("Notas de voz", "Notion", "Notas"), "not", Usage.NONE)
         assertEquals(listOf("Notas", "Notion", "Notas de voz"), labels(hits))
@@ -39,6 +61,22 @@ class SearchIndexTest {
         val hits = search(listOf(setting, app), "red", Usage.NONE)
         assertEquals(listOf("app", "ajuste"), hits.map { it.item.payload })
         assertTrue(hits[1].positions.isEmpty())
+    }
+
+    @Test
+    fun `un sinonimo exacto de un ajuste no gana a una app usada que empieza por la palabra`() {
+        val setting = IndexItem("s", "Inicio", "ajuste", synonyms = listOf("notas", "reloj"), weight = 0.8)
+        val app = IndexItem("a", "Keep Notas", "app")
+        val usage = Usage(frecency = mapOf("a" to 3.0), hourBonus = emptyMap())
+        val hits = search(listOf(setting, app), "notas", usage)
+        assertEquals(listOf("app", "ajuste"), hits.map { it.item.payload })
+        assertEquals(1, hits[1].tier)
+    }
+
+    @Test
+    fun `un nombre de siempre exacto sigue en el primer nivel`() {
+        val app = IndexItem("a", "Mensajes", "app", synonyms = listOf("sms"), synonymsAreNames = true)
+        assertEquals(0, search(listOf(app), "sms", Usage.NONE).single().tier)
     }
 
     @Test

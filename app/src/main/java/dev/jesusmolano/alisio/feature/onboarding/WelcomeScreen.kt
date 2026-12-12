@@ -1,7 +1,9 @@
 package dev.jesusmolano.alisio.feature.onboarding
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.annotation.RawRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,10 +49,13 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.glance.GlanceItem
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.settings.KNOWN_ASSISTANTS
+import dev.jesusmolano.alisio.feature.settings.PermissionRow
+import dev.jesusmolano.alisio.feature.settings.RequirementRow
 import dev.jesusmolano.alisio.feature.settings.SettingsAccess
 import dev.jesusmolano.alisio.feature.settings.accentName
 import dev.jesusmolano.alisio.ui.components.ItemRow
@@ -267,7 +272,7 @@ private fun StepPage(
                     }
                 }
 
-            WelcomeStep.ACCESS -> AccessRows(access)
+            WelcomeStep.ACCESS -> AccessRows(prefs, settings, access)
 
             WelcomeStep.HOME -> Recap(prefs, apps, onGoTo)
 
@@ -396,9 +401,33 @@ private fun AccentChoices(prefs: Prefs, current: Color, settings: AlisioSettings
     }
 }
 
-/** Cada permiso con lo que enciende; tocar lo pide (o lleva a donde se concede). */
+/**
+ * Una pieza de la línea bajo la hora que la bienvenida enciende junto con su permiso.
+ *
+ * @param needsPermission sin él la pieza no necesita el permiso (el tiempo con un sitio fijo).
+ * @param permissionRow el título de la fila que pide el permiso si la pieza está encendida sin él.
+ * @param systemScreen el permiso se concede en una pantalla del sistema, no en un diálogo.
+ */
+private class GlanceAccess(
+    @StringRes val title: Int,
+    @StringRes val why: Int,
+    @DrawableRes val icon: Int,
+    val items: List<GlanceItem>,
+    val needsPermission: Boolean,
+    val granted: Boolean,
+    val onAsk: () -> Unit,
+    @StringRes val permissionRow: Int,
+    val systemScreen: Boolean = false
+)
+
+/**
+ * Cada permiso con lo que enciende. Notificaciones y contactos solo piden el permiso: con él ya
+ * funciona lo que prometen. Calendario, ubicación y uso son interruptores de su pieza de la línea
+ * bajo la hora (que de serie solo tiene alarma y batería): encender la pieza pide después su permiso,
+ * como en los ajustes, y así lo que se permite se ve al llegar al Inicio.
+ */
 @Composable
-private fun AccessRows(access: SettingsAccess) {
+private fun AccessRows(prefs: Prefs, settings: AlisioSettings, access: SettingsAccess) {
     val allow = stringResource(R.string.welcome_allow)
     val done = stringResource(R.string.welcome_granted)
     val separator = stringResource(R.string.list_separator)
@@ -411,13 +440,7 @@ private fun AccessRows(access: SettingsAccess) {
             ) to
                 (access.notifications to access.onNotifications),
             Triple(R.string.welcome_access_contacts, R.string.welcome_access_contacts_why, R.drawable.ic_contacts) to
-                (access.contacts to access.onContacts),
-            Triple(R.string.welcome_access_calendar, R.string.welcome_access_calendar_why, R.drawable.ic_event) to
-                (access.calendar to access.onCalendar),
-            Triple(R.string.welcome_access_location, R.string.welcome_access_location_why, R.drawable.ic_place) to
-                (access.location to access.onLocation),
-            Triple(R.string.welcome_access_usage, R.string.welcome_access_usage_why, R.drawable.ic_hourglass) to
-                (access.usage to access.onUsage)
+                (access.contacts to access.onContacts)
         )
     rows.forEach { (texts, state) ->
         val (title, why, icon) = texts
@@ -432,6 +455,66 @@ private fun AccessRows(access: SettingsAccess) {
             trailing = if (granted) null else allow,
             onClick = onAsk
         )
+    }
+
+    val glanceRows =
+        listOf(
+            GlanceAccess(
+                R.string.welcome_access_calendar,
+                R.string.welcome_access_calendar_why,
+                R.drawable.ic_event,
+                listOf(GlanceItem.EVENT),
+                needsPermission = true,
+                granted = access.calendar,
+                onAsk = access.onCalendar,
+                permissionRow = R.string.settings_needs_calendar
+            ),
+            GlanceAccess(
+                R.string.welcome_access_location,
+                R.string.welcome_access_location_why,
+                R.drawable.ic_place,
+                listOf(GlanceItem.WEATHER, GlanceItem.SUN),
+                // Con un sitio fijo elegido, el tiempo y el sol no usan la ubicación (`usesDeviceLocation`).
+                needsPermission = prefs.weatherPlace == null,
+                granted = access.location,
+                onAsk = access.onLocation,
+                permissionRow = R.string.settings_needs_location
+            ),
+            GlanceAccess(
+                R.string.welcome_access_usage,
+                R.string.welcome_access_usage_why,
+                R.drawable.ic_hourglass,
+                listOf(GlanceItem.SCREEN_TIME),
+                needsPermission = true,
+                granted = access.usage,
+                onAsk = access.onUsage,
+                permissionRow = R.string.settings_needs_usage,
+                systemScreen = true
+            )
+        )
+    glanceRows.forEach { row ->
+        val on = row.items.any { it in prefs.glance }
+        val missing = row.needsPermission && !row.granted
+        ItemRow(
+            title = AnnotatedString(stringResource(row.title)),
+            leadingIcon = row.icon,
+            subtitle = stringResource(row.why),
+            subtitleLines = 2,
+            checked = on,
+            onClick = {
+                settings.setGlance(row.items, !on)
+                // Interruptor primero y permiso después; denegado, la fila de debajo lo vuelve a pedir.
+                if (!on && missing) row.onAsk()
+            }
+        )
+        // Encendida sin permiso la pieza no enseña nada: se dice y se ofrece pedirlo, como en Inicio.
+        if (on && missing) {
+            if (row.systemScreen) {
+                RequirementRow(row.permissionRow, row.onAsk)
+            } else {
+                PermissionRow(row.permissionRow, row.onAsk)
+            }
+        }
     }
 }
 
