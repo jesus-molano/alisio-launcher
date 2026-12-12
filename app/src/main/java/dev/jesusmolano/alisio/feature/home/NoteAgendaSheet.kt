@@ -1,0 +1,119 @@
+package dev.jesusmolano.alisio.feature.home
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.agenda.AgendaCommand
+import dev.jesusmolano.alisio.core.notes.noteDisplay
+import dev.jesusmolano.alisio.data.db.HomeNote
+import dev.jesusmolano.alisio.feature.search.GeminiFailure
+import dev.jesusmolano.alisio.feature.search.GeminiThinking
+import dev.jesusmolano.alisio.feature.search.agendaIcon
+import dev.jesusmolano.alisio.feature.search.agendaSubtitle
+import dev.jesusmolano.alisio.feature.search.timeText
+import dev.jesusmolano.alisio.ui.components.AlisioSheet
+import dev.jesusmolano.alisio.ui.components.ItemRow
+import dev.jesusmolano.alisio.ui.components.Note
+import dev.jesusmolano.alisio.ui.components.PrimaryButton
+import dev.jesusmolano.alisio.ui.components.SheetTitle
+import dev.jesusmolano.alisio.ui.components.TextAction
+import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+
+/**
+ * La hoja de «Entender con Gemini» de una nota del Inicio: mientras piensa, la rueda; con algo
+ * entendido, qué y cuándo antes de tocar, y «Crear evento» o «Poner alarma», que abren el editor del
+ * calendario o el reloj ([onRun]), donde el dueño confirma; sin nada, lo dice; si falla, el motivo y
+ * «Reintentar» ([onRetry]). TalkBack anuncia el cambio porque llega sin tocar nada.
+ */
+@Composable
+internal fun NoteAgendaSheet(
+    state: NoteGemini,
+    onRun: (HomeNote, AgendaCommand) -> Unit,
+    onRetry: (HomeNote) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val note = state.note
+    val title = remember(note.text) { noteDisplay(note.text) }
+    AlisioSheet(onDismiss = onDismiss, expanded = false) {
+        SheetTitle(title)
+        Column(
+            Modifier
+                .padding(horizontal = AlisioTokens.Outset)
+                .semantics { liveRegion = LiveRegionMode.Polite }
+        ) {
+            when (state) {
+                is NoteGemini.Loading -> Column(Modifier.padding(horizontal = 12.dp)) { GeminiThinking() }
+
+                is NoteGemini.Failed ->
+                    Column(Modifier.padding(horizontal = 12.dp)) { GeminiFailure(state.reason) { onRetry(note) } }
+
+                is NoteGemini.Done -> {
+                    val command = state.command
+                    if (command == null) {
+                        Note(stringResource(R.string.note_gemini_none))
+                    } else {
+                        Understood(command, state)
+                        Spacer(Modifier.height(16.dp))
+                        PrimaryButton(
+                            text =
+                                stringResource(
+                                    when (command) {
+                                        is AgendaCommand.Event -> R.string.note_gemini_create_event
+                                        is AgendaCommand.Alarm -> R.string.note_gemini_set_alarm
+                                    }
+                                ),
+                            onClick = { onRun(note, command) },
+                            icon = agendaIcon(command),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                        )
+                        TextAction(
+                            text = stringResource(R.string.note_gemini_not_now),
+                            onClick = onDismiss,
+                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+/**
+ * Lo entendido: el icono, el título (o la hora de una alarma sin etiqueta) y cuándo, con el aviso de
+ * revisarlo, como la fila de la barra (`GeminiIntentRow`).
+ */
+@Composable
+private fun Understood(command: AgendaCommand, state: NoteGemini.Done) {
+    val context = LocalContext.current
+    val name =
+        when (command) {
+            is AgendaCommand.Event -> command.title
+            is AgendaCommand.Alarm -> command.label.ifEmpty { context.timeText(command.hour, command.minute) }
+        }
+    val whenText = remember(command, state.now) { context.agendaSubtitle(command, state.now) }
+    // La fila común, sin toque: lo que se hace es el botón de debajo.
+    ItemRow(
+        title = AnnotatedString(name),
+        onClick = {},
+        leadingIcon = agendaIcon(command),
+        subtitle = whenText,
+        subtitleLines = 2,
+        readOnly = true
+    )
+    Note(stringResource(R.string.search_gemini_understood), Modifier.padding(top = 8.dp))
+}

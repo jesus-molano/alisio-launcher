@@ -13,6 +13,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import dev.jesusmolano.alisio.core.zones.ZoneId
 import kotlinx.coroutines.flow.Flow
 
 /** Una apertura desde Alisio. [key] es la clave del índice de búsqueda (app, acceso directo o ajuste). */
@@ -396,7 +397,63 @@ interface ZoneDao {
     /** Devuelve una isla borrada con su mismo id y su mismo puesto: lo asignado a ella vuelve a valer. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun restore(zone: ZoneRow)
+
+    /** Como [create], pero devuelve el id de la isla nueva: «Ordenar con Gemini» asigna apps a ella. */
+    @Query("INSERT INTO zone(name, position) VALUES(:name, (SELECT COALESCE(MAX(position), -1) + 1 FROM zone))")
+    suspend fun insertZone(name: String): Long
+
+    @Query("SELECT * FROM zone_assignment WHERE app_key IN (:appKeys)")
+    suspend fun assignmentsOf(appKeys: List<String>): List<ZoneAssignment>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun assignAll(assignments: List<ZoneAssignment>)
+
+    @Query("DELETE FROM zone_assignment WHERE app_key IN (:appKeys)")
+    suspend fun clearAll(appKeys: List<String>)
+
+    @Query("DELETE FROM zone_assignment WHERE zone IN (:zones)")
+    suspend fun clearZones(zones: List<String>)
+
+    @Query("DELETE FROM zone WHERE id IN (:ids)")
+    suspend fun deleteAll(ids: List<Long>)
+
+    /**
+     * Aplica un orden de Gemini de una vez: crea las islas [newZones], lleva las apps de [existing] a su
+     * isla y las de [toNew] (clave → nombre de la isla nueva) a la recién creada. En una transacción,
+     * para que un fallo a medias no deje islas vacías ni apps apuntando a una isla que no existe.
+     * Devuelve lo necesario para deshacerlo con [undoSort].
+     */
+    @Transaction
+    suspend fun applySort(
+        newZones: List<String>,
+        existing: List<ZoneAssignment>,
+        toNew: Map<String, String>
+    ): AppliedSort {
+        val keys = existing.map { it.appKey } + toNew.keys
+        val previous = assignmentsOf(keys)
+        val created = newZones.distinct().associateWith { insertZone(it) }
+        val assigned = toNew.mapNotNull { (key, name) ->
+            created[name]?.let { ZoneAssignment(key, ZoneId.Custom(it).encode()) }
+        }
+        assignAll(existing + assigned)
+        return AppliedSort(keys, previous, created.values.toList())
+    }
+
+    /**
+     * Deshace [applySort]: cada app vuelve a la isla que tenía (o a ninguna asignación) y las islas
+     * creadas se borran con lo que se haya asignado a ellas después.
+     */
+    @Transaction
+    suspend fun undoSort(applied: AppliedSort) {
+        clearAll(applied.keys)
+        assignAll(applied.previous)
+        clearZones(applied.created.map { ZoneId.Custom(it).encode() })
+        deleteAll(applied.created)
+    }
 }
+
+/** Lo que hizo `ZoneDao.applySort`: las apps tocadas, sus asignaciones de antes y las islas creadas. */
+class AppliedSort(val keys: List<String>, val previous: List<ZoneAssignment>, val created: List<Long>)
 
 @Dao
 interface IconGestureDao {

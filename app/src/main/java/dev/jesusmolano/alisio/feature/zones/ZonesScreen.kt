@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.ai.NanoAvailability
 import dev.jesusmolano.alisio.core.scene.hideableAtNight
 import dev.jesusmolano.alisio.core.trace.TraceRail
 import dev.jesusmolano.alisio.core.zones.AssignmentChange
@@ -221,8 +222,18 @@ fun ZonesScreen(
     // El gesto de coger una app vive lo que vive la pantalla: lee siempre la orden de ahora.
     val openMenu by rememberUpdatedState(onAppMenu)
     var editing by remember { mutableStateOf<ZoneEdit?>(null) }
+    val sort by viewModel.sort.collectAsStateWithLifecycle()
+    val nano by viewModel.nanoStatus.collectAsStateWithLifecycle()
+    val undo = LocalUndo.current
+    val devName = zoneName(ZoneId.Dev, null)
+    val language = resources.configuration.locales[0].language
 
     LaunchedEffect(Unit) { viewModel.onOpened() }
+    // El estado del modelo sigue en UNKNOWN hasta que alguien lo mira: sin esto el botón no saldría
+    // hasta abrir la barra o los ajustes. Es una consulta barata a AICore y no baja nada.
+    LaunchedEffect(prefs.zonesSort()) { if (prefs.zonesSort()) viewModel.refreshNano() }
+    val startSort: () -> Unit = { viewModel.startSort(devName, prefs.zonesGeminiManual, language) }
+    val onSort = startSort.takeIf { prefs.zonesSort() && nano.availability == NanoAvailability.AVAILABLE }
 
     fun launch(app: AppEntry) {
         if (!viewModel.launch(app)) {
@@ -369,7 +380,9 @@ fun ZonesScreen(
                     bottom = bars.calculateBottomPadding() + 24.dp
                 )
         ) {
-            item(key = "header") { Header(onSettings = onOpenSettings, onNew = { editing = ZoneEdit.New }) }
+            item(key = "header") {
+                Header(onSettings = onOpenSettings, onNew = { editing = ZoneEdit.New }, onSort = onSort)
+            }
 
             items(rows.size, key = { index -> rows[index].joinToString("+") { islands[it].id.encode() } }) { index ->
                 val row = rows[index]
@@ -473,11 +486,28 @@ fun ZonesScreen(
     }
 
     editing?.let { edit -> ZoneEditSheet(edit = edit, viewModel = viewModel, onDismiss = { editing = null }) }
+    ZoneSortSheet(
+        sort = sort,
+        state = state,
+        onCancel = viewModel::cancelSort,
+        onClose = viewModel::closeSort,
+        onDiscard = viewModel::discardSort,
+        onRetry = startSort,
+        onApply = { plan ->
+            val restore = viewModel.applySort(plan)
+            val count = plan.moves.size
+            undo.show(resources.getQuantityString(R.plurals.zones_gemini_applied, count, count), restore)
+        }
+    )
 }
 
-/** Título, botones y, debajo, la única pista: cómo se mueve una app. Todo sobre el fondo, sin placa. */
+/**
+ * Título, botones y, debajo, la única pista: cómo se mueve una app. Todo sobre el fondo, sin placa.
+ *
+ * @param onSort «Ordenar con Gemini»; sin él (opción apagada o sin modelo) el botón no sale.
+ */
 @Composable
-private fun Header(onSettings: () -> Unit, onNew: () -> Unit) {
+private fun Header(onSettings: () -> Unit, onNew: () -> Unit, onSort: (() -> Unit)?) {
     // Las islas empiezan en el margen exterior; el título, como su contenido, en el filo.
     Column(Modifier.fillMaxWidth().padding(start = IslandInset, bottom = AlisioTokens.TitleGap)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -493,6 +523,14 @@ private fun Header(onSettings: () -> Unit, onNew: () -> Unit) {
                 AlisioTokens.Text,
                 onSettings
             )
+            if (onSort != null) {
+                RoundIconButton(
+                    R.drawable.ic_auto_awesome,
+                    stringResource(R.string.zones_gemini_sort),
+                    AlisioTokens.Text,
+                    onSort
+                )
+            }
             RoundIconButton(R.drawable.ic_add, stringResource(R.string.zone_new), AlisioTokens.Text, onNew)
         }
         Text(text = stringResource(R.string.zones_hint), style = MaterialTheme.typography.bodyMedium.onWallpaper())

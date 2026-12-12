@@ -9,8 +9,21 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.jesusmolano.alisio.AppContainer
+import dev.jesusmolano.alisio.core.agenda.AgendaCommand
+import dev.jesusmolano.alisio.core.ai.GeminiTask
+import dev.jesusmolano.alisio.core.ai.NanoAvailability
+import dev.jesusmolano.alisio.core.ai.NanoFailure
+import dev.jesusmolano.alisio.core.ai.NanoResult
+import dev.jesusmolano.alisio.core.ai.intentPrompt
+import dev.jesusmolano.alisio.core.ai.specOf
+import dev.jesusmolano.alisio.core.day.DayBrief
+import dev.jesusmolano.alisio.core.day.dayBriefPrompt
+import dev.jesusmolano.alisio.core.day.dayBriefVisible
+import dev.jesusmolano.alisio.core.day.validDayLine
+import dev.jesusmolano.alisio.core.day.wantsDayLine
 import dev.jesusmolano.alisio.core.dock.MAX_DOCK_SLOTS
 import dev.jesusmolano.alisio.core.dock.mostUsed
+import dev.jesusmolano.alisio.core.glance.CalendarEvent
 import dev.jesusmolano.alisio.core.glance.Place
 import dev.jesusmolano.alisio.core.icons.CustomIcon
 import dev.jesusmolano.alisio.core.icons.IconShape
@@ -22,9 +35,16 @@ import dev.jesusmolano.alisio.core.media.PlayerSeen
 import dev.jesusmolano.alisio.core.media.hiddenAfter
 import dev.jesusmolano.alisio.core.media.musicKey
 import dev.jesusmolano.alisio.core.media.musicPieceDelay
+import dev.jesusmolano.alisio.core.notes.noteNanoAgenda
+import dev.jesusmolano.alisio.core.notify.digestHidden
+import dev.jesusmolano.alisio.core.notify.mayReadMessages
+import dev.jesusmolano.alisio.core.notify.plainDigest
 import dev.jesusmolano.alisio.core.now.CallRecord
+import dev.jesusmolano.alisio.core.now.ClipOffer
 import dev.jesusmolano.alisio.core.now.ConnectedAudio
 import dev.jesusmolano.alisio.core.now.DISMISSALS_TO_SILENCE
+import dev.jesusmolano.alisio.core.now.DayLater
+import dev.jesusmolano.alisio.core.now.DayPhase
 import dev.jesusmolano.alisio.core.now.NowApp
 import dev.jesusmolano.alisio.core.now.NowFeedback
 import dev.jesusmolano.alisio.core.now.NowInput
@@ -35,16 +55,27 @@ import dev.jesusmolano.alisio.core.now.NowSuggestion
 import dev.jesusmolano.alisio.core.now.NowView
 import dev.jesusmolano.alisio.core.now.PlaceCell
 import dev.jesusmolano.alisio.core.now.PlacedOpening
+import dev.jesusmolano.alisio.core.now.ROUTE_LATE_MILLIS
 import dev.jesusmolano.alisio.core.now.SeenApps
+import dev.jesusmolano.alisio.core.now.WhySubject
 import dev.jesusmolano.alisio.core.now.bluetoothCases
+import dev.jesusmolano.alisio.core.now.clipOffer
+import dev.jesusmolano.alisio.core.now.clipOfferShown
+import dev.jesusmolano.alisio.core.now.dayLater
+import dev.jesusmolano.alisio.core.now.dayPhase
 import dev.jesusmolano.alisio.core.now.homeCell
 import dev.jesusmolano.alisio.core.now.latestSeen
 import dev.jesusmolano.alisio.core.now.nearbyKind
 import dev.jesusmolano.alisio.core.now.nextDismissals
 import dev.jesusmolano.alisio.core.now.nextNowView
 import dev.jesusmolano.alisio.core.now.nowNearby
+import dev.jesusmolano.alisio.core.now.routeEvent
+import dev.jesusmolano.alisio.core.now.routeKey
 import dev.jesusmolano.alisio.core.now.sameNumber
 import dev.jesusmolano.alisio.core.now.suggest
+import dev.jesusmolano.alisio.core.now.validWhy
+import dev.jesusmolano.alisio.core.now.whyFacts
+import dev.jesusmolano.alisio.core.now.whyPrompt
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.channelKey
 import dev.jesusmolano.alisio.core.people.forgetChannels
@@ -59,6 +90,11 @@ import dev.jesusmolano.alisio.core.scene.headphonesSince
 import dev.jesusmolano.alisio.core.search.Usage
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.core.zones.ZoneId as IslandId
+import dev.jesusmolano.alisio.data.ai.DigestWriter
+import dev.jesusmolano.alisio.data.ai.GeminiNano
+import dev.jesusmolano.alisio.data.ai.NanoStatus
+import dev.jesusmolano.alisio.data.ai.ReplySuggester
+import dev.jesusmolano.alisio.data.ai.ReplySuggestion
 import dev.jesusmolano.alisio.data.apps.AppCustomRepository
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.AppsRepository
@@ -74,6 +110,7 @@ import dev.jesusmolano.alisio.data.calls.CallLogSource
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.data.contacts.Person
+import dev.jesusmolano.alisio.data.day.DayBriefRepository
 import dev.jesusmolano.alisio.data.db.Forgotten
 import dev.jesusmolano.alisio.data.db.HomeNote
 import dev.jesusmolano.alisio.data.glance.GlanceData
@@ -95,6 +132,8 @@ import dev.jesusmolano.alisio.data.media.MediaSessions
 import dev.jesusmolano.alisio.data.media.MusicStarter
 import dev.jesusmolano.alisio.data.media.NotificationAccess
 import dev.jesusmolano.alisio.data.media.NowPlaying
+import dev.jesusmolano.alisio.data.media.PendingMessage
+import dev.jesusmolano.alisio.data.media.ReplySender
 import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
 import dev.jesusmolano.alisio.data.now.NearbySource
@@ -110,17 +149,22 @@ import dev.jesusmolano.alisio.feature.people.opensWhatsApp
 import dev.jesusmolano.alisio.feature.people.whatsappApp
 import java.time.Instant
 import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -128,6 +172,7 @@ import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -162,6 +207,53 @@ sealed interface DockSlot {
  * @param silenced con este descarte la sugerencia no vuelve a salir; si no, solo se oculta unas horas.
  */
 class NowDismissal(val silenced: Boolean, val undo: () -> Unit)
+
+/**
+ * En qué está «Entender con Gemini» para una nota del Inicio ([note]). La hoja de la nota lo pinta
+ * mientras no se cierre.
+ */
+sealed interface NoteGemini {
+    val note: HomeNote
+
+    data class Loading(override val note: HomeNote) : NoteGemini
+
+    /** Lo entendido, ya comprobado contra la nota en [now]; `null` si Gemini no ve ninguna fecha. */
+    data class Done(override val note: HomeNote, val command: AgendaCommand?, val now: ZonedDateTime) : NoteGemini
+
+    data class Failed(override val note: HomeNote, val reason: NanoFailure) : NoteGemini
+}
+
+/**
+ * La placa del mensaje sin contestar (respuestas rápidas, G4j y G4k).
+ *
+ * @param replies las respuestas que se ofrecen: las de la app o de Android y, sin ellas, las de Gemini.
+ * @param suggestion sin respuestas de la app ni de Android, en qué está la petición a Gemini; `null`
+ *   si aún no se ha pedido («Sugerir respuestas») o si no hace falta.
+ */
+class MessagePlate(val message: PendingMessage, val replies: List<String>, val suggestion: ReplySuggestion?)
+
+/** La frase de Gemini en la hoja del porqué de Ahora ([HomeViewModel.explain]). */
+sealed interface WhyLine {
+    /** Pedida a Nano; aún no ha contestado. */
+    data object Asking : WhyLine
+
+    /** La frase validada (`validWhy`). */
+    data class Said(val text: String) : WhyLine
+
+    /** No ha salido nada que valga: basta el motivo de la regla. */
+    data object Unsaid : WhyLine
+}
+
+// Las frases del porqué que se recuerdan: una por placa mantenida, en memoria.
+private const val WHY_CACHE_SIZE = 8
+
+/**
+ * El renglón del resumen de avisos bajo la hora (G4n).
+ *
+ * @param text lo que se lee: la frase de Gemini si casa con estos avisos, o la versión sin Nano.
+ * @param signature los avisos que resume: «Ocultar hasta que llegue algo nuevo» la guarda.
+ */
+class DigestPlate(val text: String, val signature: Set<String>)
 
 /** Las apps del dock, las de las pilas incluidas, en su orden y sin repetir paquete. */
 fun List<DockSlot>.dockApps(): List<AppEntry> = flatMap { slot ->
@@ -203,7 +295,12 @@ class HomeViewModel(
     private val places: PlaceSource,
     private val nearby: NearbySource,
     private val systemApps: SystemApps,
-    private val callLog: CallLogSource
+    private val callLog: CallLogSource,
+    private val gemini: GeminiNano,
+    private val replySender: ReplySender,
+    private val replySuggester: ReplySuggester,
+    private val dayBriefs: DayBriefRepository,
+    private val digestWriter: DigestWriter
 ) : ViewModel() {
     /** La app de música por defecto; la usan la pieza «Música» y la sugerencia «Reanudar». */
     val musicApp: StateFlow<AppEntry?> = music.app
@@ -332,6 +429,82 @@ class HomeViewModel(
 
     /** Tacha una nota. Devuelve cómo deshacerlo. */
     fun removeNote(note: HomeNote): () -> Unit = notesSource.remove(note)
+
+    // «Tachar la nota al convertirla» (G4e): la UndoBar cuenta en reloj real y seguiría contando con
+    // el editor delante, así que la nota se tacha al volver (onHomeStopped arma, onHomeStarted publica).
+    private var strikePending: HomeNote? = null
+    private var strikeArmed = false
+    private val strikeReady = MutableStateFlow<HomeNote?>(null)
+
+    /** La nota convertida que toca tachar ya, con el Inicio otra vez a la vista; `null` si ninguna. */
+    val noteToStrike: StateFlow<HomeNote?> = strikeReady.asStateFlow()
+
+    /** Tacha [note] cuando el dueño vuelva del editor del calendario o del reloj. */
+    fun strikeOnReturn(note: HomeNote) {
+        strikePending = note
+        strikeArmed = false
+    }
+
+    /** Recoge la nota de [noteToStrike] para tacharla una sola vez. */
+    fun takeNoteToStrike(): HomeNote? = strikeReady.value.also { strikeReady.value = null }
+
+    /** Si Gemini Nano está en el teléfono: sin él, ninguna nota ofrece «Entender con Gemini». */
+    val nanoStatus: StateFlow<NanoStatus> = gemini.status
+
+    private val noteGeminiFlow = MutableStateFlow<NoteGemini?>(null)
+    private var noteGeminiJob: Job? = null
+
+    // La salida de Nano por nota y texto, solo mientras vive el Inicio: tocar otra vez la misma nota
+    // no vuelve a gastar batería ni cuota. Un fallo no se guarda, así «Reintentar» sí pregunta.
+    private val noteGeminiCache = mutableMapOf<Pair<Long, String>, String>()
+
+    /** Lo que Gemini ha entendido de la nota tocada; `null` con la hoja cerrada. */
+    val noteGemini: StateFlow<NoteGemini?> = noteGeminiFlow
+
+    /**
+     * Pide a Gemini Nano el evento o la alarma de [note] ([intentPrompt]) y lo comprueba con
+     * [noteNanoAgenda], que lee el día desde que se escribió la nota. Solo la llama un toque en el
+     * icono de la nota; los interruptores y el modelo los mira la pantalla.
+     */
+    fun understandNote(note: HomeNote) {
+        noteGeminiJob?.cancel()
+        val key = note.id to note.text
+        noteGeminiCache[key]?.let {
+            noteGeminiFlow.value = noteGeminiDone(note, it)
+            return
+        }
+        noteGeminiFlow.value = NoteGemini.Loading(note)
+        noteGeminiJob =
+            viewModelScope.launch {
+                val result = gemini.generate(intentPrompt(note.text), specOf(GeminiTask.INTENT))
+                noteGeminiFlow.value =
+                    when (result) {
+                        is NanoResult.Ok -> {
+                            noteGeminiCache[key] = result.text
+                            noteGeminiDone(note, result.text)
+                        }
+
+                        is NanoResult.Failed -> NoteGemini.Failed(note, result.reason)
+
+                        // INTENT no cede (specOf); si pasara, es como si estuviera ocupado.
+                        NanoResult.Yielded -> NoteGemini.Failed(note, NanoFailure.BUSY)
+                    }
+            }
+    }
+
+    /** Al cerrar la hoja: una petición a medias se cancela y no se guarda. */
+    fun closeNoteGemini() {
+        noteGeminiJob?.cancel()
+        noteGeminiFlow.value = null
+    }
+
+    // La fecha se lee al llegar la respuesta: con la caché, la misma salida puede llegar ya pasada.
+    private fun noteGeminiDone(note: HomeNote, raw: String): NoteGemini.Done {
+        val zone = ZoneId.systemDefault()
+        val now = ZonedDateTime.ofInstant(Instant.ofEpochMilli(clock.now()), zone)
+        val written = Instant.ofEpochMilli(note.createdAt).atZone(zone)
+        return NoteGemini.Done(note, noteNanoAgenda(raw, note.text, written, now), now)
+    }
 
     /** La agenda: las iniciales dibujadas y la elección de favoritas en los ajustes las encuentran. */
     val people: StateFlow<List<Person>> = contacts.people
@@ -932,18 +1105,303 @@ class HomeViewModel(
             } else {
                 null
             }
+        // Tu día: la guardada o, la primera vuelta del día, una nueva (calendario y tiempo).
+        var brief: DayBrief? = null
+        val briefRead = if (prefs?.dayBrief == true) viewModelScope.launch { brief = dayBriefs.forHome() } else null
+        // Tu día de la tarde o de la noche y la ruta con el coche: una sola lectura del calendario.
+        var ahead = NowAhead(null, null)
+        val aheadRead = prefs?.let { viewModelScope.launch { ahead = readAhead(it) } }
+        // Lo copiado caduca al volver, no con el Inicio a la vista: nada se retira bajo el pulgar.
+        clipCheck.value = clock.now()
         viewModelScope.launch {
             // Sin acceso a uso vuelve vacío sin esperar: la placa no se retrasa.
             val byPackage = usageAccess.lastForeground(clock.now() - SEEN_WINDOW_MILLIS)
             // Una ubicación que tarda más sigue llegando después, con la celda de antes mientras tanto.
-            withTimeoutOrNull(NOW_READS_WAIT_MILLIS) { listOfNotNull(place, calls, resolving).joinAll() }
+            withTimeoutOrNull(NOW_READS_WAIT_MILLIS) {
+                listOfNotNull(place, calls, resolving, briefRead, aheadRead).joinAll()
+            }
             val apps = appsRepository.apps.value.orEmpty()
             val at =
                 apps.mapNotNull { app ->
                     byPackage[app.component.packageName]?.let { app.key.toString() to it }
                 }.toMap()
+            // Tu día cambia justo antes que Ahora, con la misma lectura: el pie se mueve una sola vez,
+            // mientras las dos placas esperan invisibles (NowFade). Si su lectura tarda más, no aparece
+            // después bajo el pulgar: ya queda guardada y sale en la próxima vuelta.
+            _dayBrief.value =
+                when {
+                    briefRead == null -> null
+                    briefRead.isCompleted -> brief
+                    else -> _dayBrief.value?.takeIf { dayBriefVisible(zonedNow(), it, dismissedOn = null) }
+                }
+            // Igual que Tu día: si la lectura tarda, no sale después bajo el pulgar.
+            val read = ahead.takeIf { aheadRead?.isCompleted == true }
+            _dayLater.value = read?.later
+            _route.value = read?.route
             seen.update { latestSeen(it, SeenApps(at, generation)) }
+            // La frase de Gemini se pide después, sin esperarla: la placa ya está a la vista con la
+            // plantilla y no cambia bajo el pulgar. La frase sale en la vuelta siguiente.
+            brief?.takeIf { briefRead?.isCompleted == true && settings.prefs.value?.dayBriefNano() == true }
+                ?.let(::writeDayLine)
         }
+    }
+
+    private var dayLineJob: Job? = null
+
+    // Si el Inicio está a la vista (entre onHomeStarted y onHomeStopped): AICore no atiende fuera.
+    private var homeVisible = false
+
+    /**
+     * Pide a Gemini Nano la frase de Tu día ([dayBriefPrompt]) y la guarda validada ([validDayLine])
+     * para la próxima vuelta (decisión D1: al volver, con su interruptor, en primer plano). Espera un
+     * momento a saber si el modelo está, porque `onResume` lo mira justo después de [refreshNow]. Cede
+     * ante la barra ([GeminiTask.DAY_BRIEF] es `yields`) y respeta la cuota de `GeminiNano.generate`;
+     * ni la cuota ni ceder gastan intento, el resto sí (`MAX_DAY_LINE_TRIES` en `core/day`).
+     */
+    private fun writeDayLine(brief: DayBrief) {
+        if (!wantsDayLine(brief) || dayLineJob?.isActive == true) return
+        dayLineJob =
+            viewModelScope.launch {
+                val status =
+                    withTimeoutOrNull(NANO_STATUS_WAIT_MILLIS) {
+                        gemini.status.first { it.availability != NanoAvailability.UNKNOWN }
+                    }
+                if (status?.availability != NanoAvailability.AVAILABLE || !homeVisible) return@launch
+                val zone = ZoneId.systemDefault()
+                val prompt = dayBriefPrompt(brief.facts, brief.date, zone, Locale.getDefault().language)
+                when (val result = gemini.generate(prompt, specOf(GeminiTask.DAY_BRIEF))) {
+                    is NanoResult.Ok ->
+                        dayBriefs.saveLine(
+                            brief,
+                            validDayLine(result.text, brief.facts, brief.date, zone),
+                            counted = true
+                        )
+
+                    is NanoResult.Failed ->
+                        dayBriefs.saveLine(brief, null, counted = result.reason != NanoFailure.QUOTA)
+
+                    NanoResult.Yielded -> Unit
+                }
+            }
+    }
+
+    private val _dayBrief = MutableStateFlow<DayBrief?>(null)
+
+    /**
+     * La placa de Tu día que enseña el Inicio, o `null`. Solo cambia al volver al Inicio, con Ahora
+     * ([refreshNow]), o con un toque del dueño (cerrarla, apagarla): nada se mueve bajo el pulgar,
+     * tampoco cuando pasa su plazo con el Inicio a la vista.
+     */
+    val dayBrief: StateFlow<DayBrief?> = _dayBrief.asStateFlow()
+
+    init {
+        // Apagar Tu día la quita al momento y borra lo guardado (lleva títulos del calendario).
+        // Encenderlo es un toque del dueño: si hoy toca placa, sale ya, sin esperar a otra vuelta.
+        viewModelScope.launch {
+            settings.prefs.filterNotNull().map {
+                it.dayBrief
+            }.distinctUntilChanged().withIndex().collect { (index, on) ->
+                if (!on) {
+                    _dayBrief.value = null
+                    // Al arrancar apagado no hay nada que borrar: se borró al apagarlo.
+                    if (index > 0) dayBriefs.clear()
+                } else if (index > 0) {
+                    _dayBrief.value = dayBriefs.forHome()
+                }
+            }
+        }
+    }
+
+    /** «Ocultar hasta mañana»: la quita y devuelve cómo deshacerlo. */
+    fun dismissDayBrief(): () -> Unit {
+        val shown = _dayBrief.value ?: return {}
+        _dayBrief.value = null
+        viewModelScope.launch { dayBriefs.dismiss(zonedNow().toLocalDate()) }
+        return {
+            _dayBrief.value = shown
+            viewModelScope.launch { dayBriefs.undismiss() }
+        }
+    }
+
+    private fun zonedNow(): ZonedDateTime = Instant.ofEpochMilli(clock.now()).atZone(ZoneId.systemDefault())
+
+    /** Lo leído del calendario al volver para las placas de Ahora que no son la sugerencia. */
+    private class NowAhead(val later: DayLater?, val route: CalendarEvent?)
+
+    // Lo cerrado con la X: solo en memoria, porque vale para esta franja o esta repetición del evento.
+    private val dismissedLater = MutableStateFlow<Set<String>>(emptySet())
+    private val dismissedRoutes = MutableStateFlow<Set<String>>(emptySet())
+
+    private val _dayLater = MutableStateFlow<DayLater?>(null)
+    private val _route = MutableStateFlow<CalendarEvent?>(null)
+
+    /**
+     * Tu día pasada la mañana (`core/now/NowFocus.kt`), o `null`. Como la placa de la mañana, solo
+     * cambia al volver al Inicio ([refreshNow]) o con un toque del dueño.
+     */
+    val dayLater: StateFlow<DayLater?> = _dayLater.asStateFlow()
+
+    /** El evento al que ofrecer la ruta con el coche conectado, o `null`. Cambia al volver al Inicio. */
+    val route: StateFlow<CalendarEvent?> = _route.asStateFlow()
+
+    /**
+     * Lee el calendario una vez, solo si hace falta: Tu día por la tarde o por la noche con su opción,
+     * o la ruta con su opción y el coche elegido conectado. Sin ninguna de las dos, no pregunta nada.
+     */
+    private suspend fun readAhead(prefs: Prefs): NowAhead {
+        val zoned = zonedNow()
+        val nowMillis = zoned.toInstant().toEpochMilli()
+        val phase = dayPhase(zoned)
+        val wantsDay = prefs.dayPhasesOn() && (phase == DayPhase.AFTERNOON || phase == DayPhase.EVENING)
+        val car = prefs.carDevice
+        val wantsRoute = prefs.nowEnabled && prefs.nowRoute && car != null &&
+            bluetoothAudio.all.value.any { it.address == car }
+        if (!wantsDay && !wantsRoute) return NowAhead(null, null)
+        // Hasta el final de mañana: la noche cuenta lo de mañana y la ruta mira tres horas.
+        val until = zoned.toLocalDate().plusDays(2).atStartOfDay(zoned.zone).toInstant().toEpochMilli()
+        val events = glanceSource.queryInstances(nowMillis - ROUTE_LATE_MILLIS, until)
+        val later =
+            if (wantsDay && phase != null) {
+                val alarm = withContext(Dispatchers.IO) { glanceSource.nextClockAlarm()?.at }
+                dayLater(phase, events, alarm, nowMillis, zoned.zone)?.takeIf { it.key !in dismissedLater.value }
+            } else {
+                null
+            }
+        val route = if (wantsRoute) routeEvent(events, nowMillis, dismissedRoutes.value) else null
+        return NowAhead(later, route)
+    }
+
+    /** La X de Tu día de la tarde o de la noche: no vuelve en esta franja. Devuelve cómo deshacerlo. */
+    fun dismissDayLater(): () -> Unit {
+        val shown = _dayLater.value ?: return {}
+        _dayLater.value = null
+        dismissedLater.update { it + shown.key }
+        return {
+            dismissedLater.update { it - shown.key }
+            _dayLater.value = shown
+        }
+    }
+
+    /** La X de la ruta: esta repetición del evento no vuelve. Devuelve cómo deshacerlo. */
+    fun dismissRoute(): () -> Unit {
+        val shown = _route.value ?: return {}
+        val key = routeKey(shown)
+        _route.value = null
+        dismissedRoutes.update { it + key }
+        return {
+            dismissedRoutes.update { it - key }
+            _route.value = shown
+        }
+    }
+
+    // La última copia mirada, por su clave: el texto solo se lee una vez por copia (Android lo avisa).
+    private var lastClipKey: String? = null
+
+    /** Lo copiado entendido y cuándo lo vio el Inicio por primera vez. */
+    private class ClipSeen(val offer: ClipOffer?, val seenAt: Long)
+
+    private val clipSeen = MutableStateFlow<ClipSeen?>(null)
+    private val closedClips = MutableStateFlow<Set<String>>(emptySet())
+
+    // La hora de la última vuelta: con ella caduca lo copiado ([CLIP_OFFER_MILLIS]).
+    private val clipCheck = MutableStateFlow(0L)
+
+    /**
+     * Lo copiado que Ahora ofrece («Ir a…», «Crear evento»), o `null`: con su opción encendida, en su
+     * plazo y sin usar ni descartar. Nunca abre nada solo: hace falta tocar la placa.
+     */
+    val clipOffer: StateFlow<ClipOffer?> =
+        combine(clipSeen, closedClips, clipCheck, settings.prefs) { seen, closed, at, prefs ->
+            seen?.offer?.takeIf {
+                // La copia vista tras la última vuelta (el foco llega después de onResume) cuenta desde que se vio.
+                prefs?.nowEnabled == true && prefs.nowClip &&
+                    clipOfferShown(it, seen.seenAt, maxOf(at, seen.seenAt), closed)
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /**
+     * El Inicio tiene el foco y el portapapeles guarda la copia [key] (su hora; `null` sin nada que
+     * leer). Si es una copia nueva y la opción está encendida, lee el texto con [read] en este hilo,
+     * que es donde lo pide Android, y lo entiende fuera de él. La misma copia no se vuelve a leer.
+     */
+    fun onClipboard(key: String?, read: () -> String?) {
+        val prefs = settings.prefs.value ?: return
+        if (!prefs.nowEnabled || !prefs.nowClip) return
+        if (key == null) {
+            clipSeen.value = null
+            lastClipKey = null
+            return
+        }
+        if (key == lastClipKey) return
+        lastClipKey = key
+        val text = read() ?: return
+        val seenAt = clock.now()
+        viewModelScope.launch {
+            val offer = withContext(Dispatchers.Default) { clipOffer(text, key, zonedNow()) }
+            clipSeen.value = ClipSeen(offer, seenAt)
+        }
+    }
+
+    /** Usada o descartada: esa copia no se vuelve a ofrecer. Devuelve cómo deshacerlo. */
+    fun closeClip(offer: ClipOffer): () -> Unit {
+        closedClips.update { it + offer.key }
+        return { closedClips.update { it - offer.key } }
+    }
+
+    private val whyFlow = MutableStateFlow<WhyLine?>(null)
+
+    /** La frase de Gemini del porqué que enseña la hoja, o `null` sin pedirla (sin opción o sin modelo). */
+    val why: StateFlow<WhyLine?> = whyFlow.asStateFlow()
+
+    private var whyJob: Job? = null
+
+    // Las frases ya dichas por hechos: volver a mantener la misma placa no vuelve a llamar a Nano.
+    private val whyCache = object : LinkedHashMap<String, String?>(WHY_CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String?>?) = size > WHY_CACHE_SIZE
+    }
+
+    /**
+     * Mantener una placa: con «Por qué, con Gemini» y el modelo listo, Gemini Nano dice el porqué en
+     * una frase ([whyPrompt]) validada con [validWhy]. Es un toque del dueño (decisión D1); cede ante
+     * la barra ([GeminiTask.NOW_WHY] es `yields`) y respeta la cuota de `GeminiNano.generate`.
+     */
+    fun explain(subject: WhySubject) {
+        whyJob?.cancel()
+        whyFlow.value = null
+        if (settings.prefs.value?.nowWhyNano() != true) return
+        val facts = whyFacts(subject, clock.now(), ZoneId.systemDefault())
+        val key = facts.joinToString("\n")
+        if (whyCache.containsKey(key)) {
+            whyFlow.value = whyCache[key]?.let { WhyLine.Said(it) } ?: WhyLine.Unsaid
+            return
+        }
+        whyJob =
+            viewModelScope.launch {
+                val status =
+                    withTimeoutOrNull(NANO_STATUS_WAIT_MILLIS) {
+                        gemini.status.first { it.availability != NanoAvailability.UNKNOWN }
+                    }
+                if (status?.availability != NanoAvailability.AVAILABLE) return@launch
+                whyFlow.value = WhyLine.Asking
+                val result = gemini.generate(whyPrompt(facts, Locale.getDefault().language), specOf(GeminiTask.NOW_WHY))
+                whyFlow.value =
+                    when (result) {
+                        is NanoResult.Ok -> {
+                            val line = validWhy(result.text, facts)
+                            whyCache[key] = line
+                            line?.let { WhyLine.Said(it) } ?: WhyLine.Unsaid
+                        }
+
+                        // Un fallo o ceder no se guarda: la próxima vez se vuelve a pedir.
+                        else -> WhyLine.Unsaid
+                    }
+            }
+    }
+
+    /** La hoja del porqué se cierra: lo que se estuviera pidiendo ya no hace falta. */
+    fun closeWhy() {
+        whyJob?.cancel()
+        whyFlow.value = null
     }
 
     // Los triggers de las escenas de las que se ha salido. Solo en memoria: «hasta la próxima vez» es
@@ -1000,6 +1458,13 @@ class HomeViewModel(
      * placa que retirar: sin ella, cada tic volvería a calcular la sugerencia para nada.
      */
     fun onHomeStarted() {
+        homeVisible = true
+        // Se vuelve del editor tras convertir una nota: ahora sí se tacha, con su deshacer a la vista.
+        if (strikeArmed) {
+            strikeReady.value = strikePending
+            strikePending = null
+            strikeArmed = false
+        }
         if (nowClockJob?.isActive == true) return
         nowClockJob =
             viewModelScope.launch {
@@ -1019,6 +1484,12 @@ class HomeViewModel(
      * lectura que hará [refreshNow] al volver.
      */
     fun onHomeStopped() {
+        homeVisible = false
+        if (strikePending != null) strikeArmed = true
+        // Una frase de Tu día a medias se cancela sin gastar intento: se pedirá en otra vuelta.
+        dayLineJob?.cancel()
+        // AICore no atiende fuera de primer plano: el porqué a medias se deja.
+        whyJob?.cancel()
         nowClockJob?.cancel()
         nowClockJob = null
         nowFreshFrom.value = seenRequests + 1
@@ -1044,6 +1515,111 @@ class HomeViewModel(
     /** Abre lo que está en curso por su propia pantalla, con la pausa de su app si la lleva. */
     fun openLive(live: LiveNow, label: String, icon: Bitmap?, send: () -> Boolean): Boolean =
         pause.open(live.packageName, live.user, label, icon, send)
+
+    /**
+     * El mensaje al que ofrecer respuesta rápida, o `null`. Se vuelve a filtrar aquí con las
+     * opciones y el candado de ahora: una app recién excluida u ocultada no espera a otra lectura.
+     * Sin respuestas de la app ni de Android, la placa solo sale si Gemini puede sugerirlas («Sugerir
+     * respuestas»); si no, sería una copia de la notificación.
+     */
+    val message: StateFlow<MessagePlate?> =
+        combine(
+            notificationAccess.message,
+            settings.prefs,
+            appLock.state,
+            gemini.status,
+            replySuggester.state
+        ) { message, prefs, lock, status, _ ->
+            val readable =
+                message?.takeIf {
+                    prefs?.quickRepliesOn() == true &&
+                        mayReadMessages(
+                            appLock.target(it.packageName, it.user),
+                            prefs.notificationAiExcluded,
+                            lock.enabled,
+                            lock.locked,
+                            lock.known
+                        )
+                } ?: return@combine null
+            if (readable.replies.isNotEmpty()) return@combine MessagePlate(readable, readable.replies, null)
+            val nano =
+                prefs?.quickRepliesNano() == true &&
+                    status.availability == NanoAvailability.AVAILABLE &&
+                    readable.conversation.isNotEmpty()
+            if (!nano) return@combine null
+            // Lo guardado sale al momento: volver con el mismo mensaje no vuelve a preguntar.
+            val suggestion = replySuggester.suggestionFor(readable.replyKey)
+            MessagePlate(readable, (suggestion as? ReplySuggestion.Done)?.replies.orEmpty(), suggestion)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    // La firma del resumen al ocultarlo; solo en memoria: ocultar es cosa del momento.
+    private val hiddenDigest = MutableStateFlow<Set<String>?>(null)
+
+    /**
+     * El renglón del resumen de avisos, o `null` (apagado, nada pendiente u oculto). Se vuelve a
+     * filtrar aquí con las opciones y el candado de ahora: una app recién excluida u ocultada no espera
+     * a otra lectura. La frase de Gemini solo sale con su opción encendida y si resume justo estos
+     * avisos; si no, la versión sin Nano ([plainDigest]).
+     */
+    val digest: StateFlow<DigestPlate?> =
+        combine(
+            notificationAccess.digest,
+            settings.prefs,
+            appLock.state,
+            digestWriter.state,
+            hiddenDigest
+        ) { digest, prefs, lock, written, hidden ->
+            if (digest == null || prefs?.notificationDigest != true) return@combine null
+            if (digestHidden(digest.signature, hidden)) return@combine null
+            val items =
+                digest.items.filter {
+                    mayReadMessages(it.target, prefs.notificationAiExcluded, lock.enabled, lock.locked, lock.known)
+                }
+            if (items.isEmpty()) return@combine null
+            val line =
+                written?.line?.takeIf {
+                    prefs.digestNano() && written.signature == digest.signature && items.size == digest.items.size
+                }
+            DigestPlate(line ?: plainDigest(items), digest.signature)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** «Ocultar hasta que llegue algo nuevo». Devuelve cómo deshacerlo, para la barra de deshacer. */
+    fun hideDigest(): () -> Unit {
+        val shown = digest.value ?: return {}
+        val before = hiddenDigest.value
+        hiddenDigest.value = shown.signature
+        return { hiddenDigest.value = before }
+    }
+
+    /** «Sugerir respuestas» (o «Reintentar»): Gemini Nano propone respuestas para [message]. */
+    fun suggestReplies(message: PendingMessage) = replySuggester.suggest(message)
+
+    /** Los envíos que no han salido, para avisar con «Abrir» aunque llegue tarde. */
+    val replyFailures: Flow<PendingMessage> = replySender.failures
+
+    /**
+     * Envía [text] a [message] al acabar [delayMillis], el plazo de la barra de deshacer. Mientras
+     * tanto la placa se va: un segundo toque no puede enviar dos veces.
+     */
+    fun sendReply(message: PendingMessage, text: String, delayMillis: Long) {
+        notificationAccess.hideMessage(message.key, message.postedAt)
+        replySender.schedule(message, text, delayMillis)
+    }
+
+    /** La barra de [message] se fue antes del plazo (otra la sustituyó): ya no se puede deshacer, sale ya. */
+    fun flushReply(message: PendingMessage) = replySender.flush(message)
+
+    /** «Deshacer» de un envío: no sale y la placa vuelve. */
+    fun cancelReply() {
+        replySender.cancel()?.let { notificationAccess.unhideMessage(it.key) }
+    }
+
+    /** La X de la placa: ese mensaje no vuelve hasta que llegue otro de la misma conversación. */
+    fun dismissMessage(message: PendingMessage) = notificationAccess.hideMessage(message.key, message.postedAt)
+
+    /** Abre la conversación por la notificación, con el candado y la pausa de su app si la lleva. */
+    fun openMessage(message: PendingMessage, label: String, icon: Bitmap?, send: () -> Boolean): Boolean =
+        pause.open(message.packageName, message.user, label, icon, send)
 
     /** Descarta la sugerencia y dice qué pasa con ella, para contarlo junto a «Deshacer». */
     fun dismissNow(suggestion: NowSuggestion): NowDismissal {
@@ -1268,7 +1844,12 @@ class HomeViewModel(
                     container.places,
                     container.nearby,
                     container.systemApps,
-                    container.callLog
+                    container.callLog,
+                    container.gemini,
+                    container.replySender,
+                    container.replySuggester,
+                    container.dayBriefs,
+                    container.digestWriter
                 )
             }
         }
@@ -1288,6 +1869,9 @@ class HomeViewModel(
         // Lo que se espera a la ubicación y a las llamadas antes de enseñar Ahora al volver. Lo que
         // tarde más ya no cambia la placa por otra (nextNowView).
         private const val NOW_READS_WAIT_MILLIS = 1_500L
+
+        // Al volver en frío el estado del modelo aún no se sabe: se espera esto a que AICore conteste.
+        private const val NANO_STATUS_WAIT_MILLIS = 3_000L
 
         // Lo que el dueño ha tocado antes del primer cálculo: nada, distinto de cualquier valor real.
         private val NO_OWNER = Any()

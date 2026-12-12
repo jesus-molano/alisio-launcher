@@ -39,12 +39,24 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.day.DayBriefParts
+import dev.jesusmolano.alisio.core.day.DayEvent
+import dev.jesusmolano.alisio.core.day.DayWeather
 import dev.jesusmolano.alisio.core.dock.DOCK_ITEM_SPARE_DP
+import dev.jesusmolano.alisio.core.glance.CalendarEvent
+import dev.jesusmolano.alisio.core.glance.GlanceItem
+import dev.jesusmolano.alisio.core.glance.WeatherKind
+import dev.jesusmolano.alisio.core.now.ClipOffer
+import dev.jesusmolano.alisio.core.now.DayLater
+import dev.jesusmolano.alisio.core.now.DayPhase
 import dev.jesusmolano.alisio.core.now.NearbyKind
 import dev.jesusmolano.alisio.core.now.NowRule
+import dev.jesusmolano.alisio.core.now.NowSlot
 import dev.jesusmolano.alisio.core.now.NowSpot
 import dev.jesusmolano.alisio.core.now.NowSuggestion
+import dev.jesusmolano.alisio.core.now.focusSlot
 import dev.jesusmolano.alisio.core.scene.SceneKind
+import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
 import dev.jesusmolano.alisio.data.contacts.Person
@@ -59,6 +71,7 @@ import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.ClockText
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.formatClock
+import dev.jesusmolano.alisio.ui.components.formatShortTime
 import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.stableStatusBars
@@ -66,6 +79,8 @@ import dev.jesusmolano.alisio.ui.components.wallpaperVeil
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalCalm
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
+import java.time.Instant
+import java.time.ZoneId
 
 // Cuánto se reduce el Inicio: con esto caben a la vez la hora, Ahora, el reproductor, el dock y la
 // píldora en el alto de la ventana de los ajustes.
@@ -83,6 +98,17 @@ private val PreviewMiddleGap = 16.dp
 
 // Lo que le queda al temporizador de muestra de «En curso».
 private const val SAMPLE_LIVE_MILLIS = 12 * 60_000L
+
+// Tu día de muestra: el primer evento dentro de dos horas, en punto; mañana suena a las 7:00.
+private const val SAMPLE_DAY_EVENT_MILLIS = 2 * 60 * 60_000L
+
+// La ruta de muestra va a un evento dentro de 40 minutos; la tarde de Tu día, a uno dentro de 20.
+private const val SAMPLE_ROUTE_MILLIS = 40 * 60_000L
+private const val SAMPLE_DAY_LATER_MILLIS = 20 * 60_000L
+private const val SAMPLE_ROUND_MILLIS = 60 * 60_000L
+private const val SAMPLE_ALARM_HOUR = 7
+private const val SAMPLE_MAX = 16
+private const val SAMPLE_MIN = 8
 
 /**
  * El Inicio en miniatura, para los ajustes: las mismas piezas del Inicio ([NowCard], [PlayerBar],
@@ -105,6 +131,8 @@ private const val SAMPLE_LIVE_MILLIS = 12 * 60_000L
  *   así el pie sigue a la vista cuando los ajustes tapan la parte de abajo. Se lee al dibujar.
  * @param scene la escena que se enseña (la tesela elegida en Ajustes → Escenas), o ninguna: su
  *   pieza del motivo, el orden del pie y, en el coche, [carDock] en lugar del dock.
+ * @param focus la placa de Ahora de la opción que se acaba de tocar: manda en la muestra aunque otra
+ *   de más prioridad esté encendida, para que cada opción se vea al elegirla. Sin ella, [focusSlot].
  * @param bleed lo que la miniatura sigue por debajo de su alto útil, tapado por quien la pone (la
  *   hoja de los ajustes): solo fondo y velo, con el contenido colocado como sin él. Así, en la curva
  *   de las esquinas de la hoja se ve la miniatura y no lo que hay detrás. [modifier] le da el alto con
@@ -125,7 +153,8 @@ fun HomePreview(
     contentOffset: () -> Float = { 0f },
     scene: SceneKind? = null,
     carDock: List<AppEntry> = emptyList(),
-    bleed: Dp = 0.dp
+    bleed: Dp = 0.dp,
+    focus: NowSlot? = null
 ) {
     val context = LocalContext.current
     val description = stringResource(R.string.settings_preview)
@@ -232,10 +261,53 @@ fun HomePreview(
                         }
                     }
                     // Las notas, o una de muestra si aún no hay ninguna: se ve dónde salen al encenderlas.
+                    // Con «Evento o alarma» encendido, la muestra lleva fecha y se ve su icono detrás.
                     if (prefs.homeNotes) {
-                        val sample = stringResource(R.string.settings_preview_note)
-                        val shown = notes.ifEmpty { listOf(HomeNote(id = -1, text = sample, createdAt = 0)) }
-                        NotesLine(shown, onStrike = {}, onOpenLink = {}, interactive = false)
+                        val sampleText =
+                            if (prefs.noteActions) {
+                                R.string.settings_preview_note_agenda
+                            } else {
+                                R.string.settings_preview_note
+                            }
+                        val sample = stringResource(sampleText)
+                        // Con «Entender con Gemini», una segunda muestra que el lector no saca lleva la estrella.
+                        val geminiSample = stringResource(R.string.settings_preview_note_gemini)
+                        val written = remember { System.currentTimeMillis() }
+                        val shown =
+                            notes.ifEmpty {
+                                listOfNotNull(
+                                    HomeNote(id = -1, text = sample, createdAt = written),
+                                    HomeNote(id = -2, text = geminiSample, createdAt = written)
+                                        .takeIf { prefs.noteGemini() }
+                                )
+                            }
+                        NotesLine(
+                            shown,
+                            onStrike = {},
+                            onOpenLink = {},
+                            interactive = false,
+                            agenda = prefs.noteActions,
+                            gemini = prefs.noteGemini()
+                        )
+                    }
+                    // El resumen de avisos con una muestra fija, en frases si Gemini lo escribe: se ve dónde
+                    // sale y cómo se lee cada versión al elegirla.
+                    // Con «Lo pendiente en una placa» y la muestra de respuesta, el resumen va dentro de ella.
+                    val digestInPlate = prefs.pendingOn() && !(prefs.nowEnabled && prefs.liveNow)
+                    if (prefs.notificationDigest && notificationsGranted && !digestInPlate) {
+                        DigestLine(
+                            text =
+                                stringResource(
+                                    if (prefs.digestNano()) {
+                                        R.string.settings_preview_digest_gemini
+                                    } else {
+                                        R.string.settings_preview_digest
+                                    }
+                                ),
+                            onOpen = null,
+                            onHide = {},
+                            interactive = false
+                        )
                     }
                 }
                 Column(
@@ -250,9 +322,23 @@ fun HomePreview(
                     // Ahora o En curso se miden aparte: no cuentan en el pie que queda a la vista al plegar.
                     // Sin tarjeta, la columna mide 0.
                     Column(Modifier.onSizeChanged { nowPx = it.height }) {
+                        val nowMillis = now.toInstant().toEpochMilli()
+                        // Una sola placa, con el mismo orden que el Inicio (focusSlot): en curso >
+                        // responder > ruta > lo copiado > Tu día > la sugerencia. La opción recién
+                        // tocada ([focus]) manda: si no, una de más prioridad la taparía y no se vería.
+                        val samples =
+                            buildSet {
+                                if (prefs.nowEnabled && prefs.liveNow && notificationsGranted) add(NowSlot.LIVE)
+                                if (prefs.quickRepliesOn() && notificationsGranted) add(NowSlot.REPLY)
+                                if (prefs.nowEnabled && prefs.nowRoute) add(NowSlot.ROUTE)
+                                if (prefs.nowEnabled && prefs.nowClip) add(NowSlot.CLIP)
+                                if (prefs.dayBrief) add(NowSlot.DAY)
+                                if (prefs.nowEnabled && sampleApp != null) add(NowSlot.HABIT)
+                            }
+                        val sampleSlot = focus?.takeIf { it in samples } ?: focusSlot(samples, scene)
                         // Con «En curso» encendido, el Inicio pone en el sitio de Ahora lo que está pasando
                         // (HomeScreen hace la misma cuenta): aquí, un temporizador de muestra.
-                        if (prefs.nowEnabled && prefs.liveNow && notificationsGranted) {
+                        if (sampleSlot == NowSlot.LIVE) {
                             LiveCard(
                                 live = sampleLive(now.toInstant().toEpochMilli()),
                                 appLabel = stringResource(R.string.settings_preview_live_app),
@@ -261,7 +347,123 @@ fun HomePreview(
                                 modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
-                        } else if (prefs.nowEnabled && sampleApp != null) {
+                        } else if (sampleSlot == NowSlot.REPLY) {
+                            // Con «Respuestas rápidas», un mensaje de muestra con sus chips en el sitio de
+                            // Ahora: así se ve cuánto sube el pie mientras hay uno sin contestar.
+                            // Con «Sugerir con Gemini» a un toque, el mensaje de muestra sale sin respuestas
+                            // de la app y con «Sugerir respuestas»; al volver al Inicio, ya con las de Gemini.
+                            // Con «También en grupos», la muestra es un grupo: se ve que esa opción ya cuenta.
+                            val sender =
+                                stringResource(
+                                    if (prefs.quickRepliesGroups) {
+                                        R.string.settings_preview_reply_group
+                                    } else {
+                                        R.string.settings_preview_reply_sender
+                                    }
+                                )
+                            val sampleReplies =
+                                listOf(
+                                    stringResource(R.string.settings_preview_reply_1),
+                                    stringResource(R.string.settings_preview_reply_2),
+                                    stringResource(R.string.settings_preview_reply_3)
+                                )
+                            MessageCard(
+                                title = sender,
+                                appLabel = stringResource(R.string.settings_preview_reply_app),
+                                text = stringResource(R.string.settings_preview_reply_text),
+                                replies =
+                                    if (prefs.quickRepliesNano() && !prefs.quickRepliesNanoAuto()) {
+                                        emptyList()
+                                    } else {
+                                        sampleReplies
+                                    },
+                                avatar = null,
+                                appIcon = null,
+                                onOpen = {},
+                                onReply = {},
+                                onDismiss = {},
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
+                                // Con «Lo pendiente en una placa», el resumen de muestra va aquí dentro.
+                                also =
+                                    if (prefs.pendingOn()) {
+                                        stringResource(
+                                            R.string.now_pending_also,
+                                            stringResource(R.string.settings_preview_digest)
+                                        )
+                                    } else {
+                                        null
+                                    }
+                            )
+                            Spacer(Modifier.height(AlisioTokens.PlateGap))
+                        } else if (sampleSlot == NowSlot.ROUTE) {
+                            // La ruta de muestra: un evento con lugar dentro de 40 minutos.
+                            RouteCard(
+                                event =
+                                    CalendarEvent(
+                                        id = -1,
+                                        title = stringResource(R.string.settings_preview_day_brief_event),
+                                        begin = nowMillis + SAMPLE_ROUTE_MILLIS,
+                                        end = nowMillis + SAMPLE_ROUTE_MILLIS * 2,
+                                        allDay = false,
+                                        declined = false,
+                                        location = stringResource(R.string.settings_preview_route_place)
+                                    ),
+                                clockFormat = prefs.clockFormat,
+                                onOpen = {},
+                                onDismiss = {},
+                                onExplain = {},
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                            )
+                            Spacer(Modifier.height(AlisioTokens.PlateGap))
+                        } else if (sampleSlot == NowSlot.CLIP) {
+                            ClipCard(
+                                offer = ClipOffer.Place(
+                                    stringResource(R.string.settings_preview_clip_address),
+                                    key = ""
+                                ),
+                                clockFormat = prefs.clockFormat,
+                                onOpen = {},
+                                onDismiss = {},
+                                onExplain = {},
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                            )
+                            Spacer(Modifier.height(AlisioTokens.PlateGap))
+                        } else if (sampleSlot == NowSlot.DAY && prefs.dayPhasesOn()) {
+                            // Tu día de la tarde: lo que queda, con «en 20 min».
+                            DayLaterCard(
+                                later =
+                                    DayLater(
+                                        phase = DayPhase.AFTERNOON,
+                                        date = now.toLocalDate(),
+                                        first =
+                                            DayEvent(
+                                                stringResource(R.string.settings_preview_day_later_event),
+                                                nowMillis + SAMPLE_DAY_LATER_MILLIS,
+                                                allDay = false
+                                            ),
+                                        count = 2,
+                                        alarmAt = null
+                                    ),
+                                clockFormat = prefs.clockFormat,
+                                onOpen = {},
+                                onDismiss = {},
+                                onExplain = {},
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                            )
+                            Spacer(Modifier.height(AlisioTokens.PlateGap))
+                        } else if (sampleSlot == NowSlot.DAY) {
+                            // Tu día, con datos fijos de muestra y no los reales: se ve dónde sale y cómo se lee.
+                            val sample = sampleDayBrief(prefs, nowMillis)
+                            DayBriefCard(
+                                parts = sample,
+                                clockFormat = prefs.clockFormat,
+                                onOpen = {},
+                                onDismiss = {},
+                                line = if (prefs.dayBriefNano()) sampleDayLine(sample, prefs.clockFormat) else null,
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                            )
+                            Spacer(Modifier.height(AlisioTokens.PlateGap))
+                        } else if (sampleSlot == NowSlot.HABIT && sampleApp != null) {
                             val sample = sampleSuggestion(prefs, sampleApp, now.toInstant().toEpochMilli())
                             NowCard(
                                 suggestion = sample,
@@ -315,6 +517,44 @@ fun HomePreview(
         // Encima de todo y sin hacer nada: los toques no llegan a las piezas, que aquí son un dibujo.
         Box(Modifier.fillMaxSize().pointerInput(Unit) {})
     }
+}
+
+/**
+ * Tu día de ejemplo: dos eventos, el primero dentro de un par de horas, y la alarma de mañana. El
+ * tiempo solo si su pieza está encendida, como en el Inicio.
+ */
+@Composable
+private fun sampleDayBrief(prefs: Prefs, nowMillis: Long): DayBriefParts {
+    val title = stringResource(R.string.settings_preview_day_brief_event)
+    val zone = ZoneId.systemDefault()
+    val firstAt = nowMillis + SAMPLE_DAY_EVENT_MILLIS
+    val alarmAt =
+        Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate().plusDays(1)
+            .atTime(SAMPLE_ALARM_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
+    return DayBriefParts(
+        timedCount = 2,
+        first = DayEvent(title, firstAt - firstAt % SAMPLE_ROUND_MILLIS, allDay = false),
+        allDay = null,
+        weather =
+            DayWeather(WeatherKind.PARTLY_CLOUDY, SAMPLE_MAX, SAMPLE_MIN).takeIf { GlanceItem.WEATHER in prefs.glance },
+        alarmAt = alarmAt,
+        emptyCalendar = false
+    )
+}
+
+/**
+ * La frase de Gemini de ejemplo, con las horas de [sample]: con «Frase de Gemini» encendida se ve
+ * cómo se lee la placa sin la plantilla. Es un texto fijo, no se pide a Nano.
+ */
+@Composable
+private fun sampleDayLine(sample: DayBriefParts, clockFormat: ClockFormat): String? {
+    val first = sample.first ?: return null
+    val alarm = sample.alarmAt ?: return null
+    return stringResource(
+        R.string.settings_preview_day_brief_line,
+        formatShortTime(first.begin, clockFormat),
+        formatShortTime(alarm, clockFormat)
+    )
 }
 
 /** Algo en curso de ejemplo: un temporizador al que le quedan unos minutos. */

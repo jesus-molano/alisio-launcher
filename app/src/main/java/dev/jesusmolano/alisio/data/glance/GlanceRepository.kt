@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = "GlanceRepository"
 private const val PERCENT = 100
@@ -215,26 +216,21 @@ class GlanceRepository(
     private fun enabled(item: GlanceItem): Boolean = prefs.value?.glance?.contains(item) == true
 
     private fun readAlarm() {
-        if (!enabled(GlanceItem.ALARM)) {
-            _data.update { it.copy(alarm = null) }
-            return
-        }
-        val info = alarmManager.nextAlarmClock
-        val creator = info?.showIntent?.creatorPackage
+        val alarm = if (enabled(GlanceItem.ALARM)) nextClockAlarm() else null
+        _data.update { it.copy(alarm = alarm) }
+    }
+
+    /**
+     * La próxima alarma del reloj, sin mirar si su pieza está encendida: la usan la línea bajo la
+     * hora y Tu día. No pide permiso.
+     */
+    fun nextClockAlarm(): NextAlarm? {
+        val info = alarmManager.nextAlarmClock ?: return null
+        val creator = info.showIntent?.creatorPackage
         // Calendarios y automatizaciones también ponen «alarmas»: solo cuenta la del reloj
         // (docs/IDEAS.md §2.5). Sin creador conocido no se puede saber, y no se enseña.
         val fromClock = creator != null && creator in clockPackages()
-        _data.update {
-            it.copy(
-                alarm = if (info != null &&
-                    fromClock
-                ) {
-                    NextAlarm(info.triggerTime, info.showIntent)
-                } else {
-                    null
-                }
-            )
-        }
+        return if (fromClock) NextAlarm(info.triggerTime, info.showIntent) else null
     }
 
     private fun clockPackages(): Set<String> = try {
@@ -251,46 +247,72 @@ class GlanceRepository(
             return
         }
         val now = clock.now()
-        val events =
-            withContext(Dispatchers.IO) {
-                val uri =
-                    CalendarContract.Instances.CONTENT_URI.buildUpon()
-                        .also {
-                            ContentUris.appendId(it, now)
-                            ContentUris.appendId(it, now + GLANCE_WINDOW_MILLIS)
-                        }
-                        .build()
-                try {
-                    appContext.contentResolver.query(
-                        uri,
-                        INSTANCE_COLUMNS,
-                        "${CalendarContract.Instances.VISIBLE} = 1",
-                        null,
-                        "${CalendarContract.Instances.BEGIN} ASC"
-                    )?.use { cursor ->
-                        buildList {
-                            while (cursor.moveToNext()) {
-                                add(
-                                    CalendarEvent(
-                                        id = cursor.getLong(0),
-                                        title = cursor.getString(1).orEmpty(),
-                                        begin = cursor.getLong(2),
-                                        end = cursor.getLong(3),
-                                        allDay = cursor.getInt(4) != 0,
-                                        declined =
-                                            cursor.getInt(5) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED
-                                    )
-                                )
-                            }
-                        }
-                    }.orEmpty()
-                } catch (e: RuntimeException) {
-                    // Permiso retirado entre la comprobación y la consulta, o calendario sin proveedor.
-                    Log.w(TAG, "No se ha podido leer el calendario", e)
-                    emptyList()
-                }
-            }
+        val events = queryInstances(now, now + GLANCE_WINDOW_MILLIS)
         _data.update { it.copy(events = events) }
+    }
+
+    /**
+     * Las repeticiones visibles de los eventos que tocan entre [from] y [to], por hora de inicio. Sin
+     * permiso o sin proveedor de calendario, una lista vacía. La usan la línea bajo la hora y Tu día.
+     */
+    suspend fun queryInstances(from: Long, to: Long): List<CalendarEvent> {
+        if (!calendarPermission()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            val uri =
+                CalendarContract.Instances.CONTENT_URI.buildUpon()
+                    .also {
+                        ContentUris.appendId(it, from)
+                        ContentUris.appendId(it, to)
+                    }
+                    .build()
+            try {
+                appContext.contentResolver.query(
+                    uri,
+                    INSTANCE_COLUMNS,
+                    "${CalendarContract.Instances.VISIBLE} = 1",
+                    null,
+                    "${CalendarContract.Instances.BEGIN} ASC"
+                )?.use { cursor ->
+                    buildList {
+                        while (cursor.moveToNext()) {
+                            add(
+                                CalendarEvent(
+                                    id = cursor.getLong(0),
+                                    title = cursor.getString(1).orEmpty(),
+                                    begin = cursor.getLong(2),
+                                    end = cursor.getLong(3),
+                                    allDay = cursor.getInt(4) != 0,
+                                    declined =
+                                        cursor.getInt(5) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED,
+                                    location = cursor.getString(6).orEmpty().trim()
+                                )
+                            )
+                        }
+                    }
+                }.orEmpty()
+            } catch (e: RuntimeException) {
+                // Permiso retirado entre la comprobación y la consulta, o calendario sin proveedor.
+                Log.w(TAG, "No se ha podido leer el calendario", e)
+                emptyList()
+            }
+        }
+    }
+
+    /** Si Alisio puede leer el calendario ahora mismo. */
+    fun canReadCalendar(): Boolean = calendarPermission()
+
+    /**
+     * El tiempo de hoy para Tu día: lo guardado si la pieza del tiempo está encendida (usa la red con
+     * su interruptor) y, si ha caducado, tras pedir otro como hace [refresh], esperando como mucho
+     * [waitMillis]. La petición corre en el ámbito del repositorio y no se cancela al dejar de esperar:
+     * cortada a medias, `lastFetchAttempt` frenaría la de [refresh] durante diez minutos. La lectura
+     * compartida ([weatherReads]) evita pedirlo dos veces.
+     */
+    suspend fun todayWeather(waitMillis: Long): WeatherReading? {
+        if (!enabled(GlanceItem.WEATHER)) return null
+        val read = scope.launch { refreshWeather() }
+        withTimeoutOrNull(waitMillis) { read.join() }
+        return _data.value.weather
     }
 
     private suspend fun readScreenTime() {
@@ -360,7 +382,8 @@ class GlanceRepository(
                 CalendarContract.Instances.BEGIN,
                 CalendarContract.Instances.END,
                 CalendarContract.Instances.ALL_DAY,
-                CalendarContract.Instances.SELF_ATTENDEE_STATUS
+                CalendarContract.Instances.SELF_ATTENDEE_STATUS,
+                CalendarContract.Instances.EVENT_LOCATION
             )
     }
 }

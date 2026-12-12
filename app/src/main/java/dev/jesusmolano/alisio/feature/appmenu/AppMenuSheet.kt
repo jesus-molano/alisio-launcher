@@ -604,9 +604,12 @@ private fun ColumnScope.MoveStep(move: DockPlacement, onBack: () -> Unit) {
     Spacer(Modifier.height(24.dp))
 }
 
-/** El paso «Isla»: una fila por isla, la actual marcada; tocar otra mueve la app allí. */
+/**
+ * El paso «Isla»: una fila por isla, la actual marcada; tocar otra mueve la app allí. También lo usa
+ * la revisión de «Ordenar con Gemini» (`ZoneSortSheet`) para cambiar la isla propuesta.
+ */
 @Composable
-private fun ColumnScope.ZoneStep(zones: ZoneMove, onPick: (ZoneId) -> Unit, onBack: () -> Unit) {
+internal fun ColumnScope.ZoneStep(zones: ZoneMove, onPick: (ZoneId) -> Unit, onBack: () -> Unit) {
     SheetTitle(stringResource(R.string.appmenu_zone), onBack = onBack)
     Column(
         Modifier

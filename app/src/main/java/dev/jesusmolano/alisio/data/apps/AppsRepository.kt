@@ -24,6 +24,7 @@ import dev.jesusmolano.alisio.core.apps.removalFor
 import dev.jesusmolano.alisio.core.icons.CustomIcon
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
+import dev.jesusmolano.alisio.core.search.AppCategory
 import dev.jesusmolano.alisio.data.db.AppCustom
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import java.util.concurrent.ConcurrentHashMap
@@ -229,7 +230,8 @@ class AppsRepository(
             customIcon = chosen.takeIf { drawn != null },
             suspended = suspended,
             hideFromSuggestions = hideFromSuggestions,
-            removal = removal
+            removal = removal,
+            category = category
         )
     }
 
@@ -461,12 +463,27 @@ class AppsRepository(
                             system = flags and ApplicationInfo.FLAG_SYSTEM != 0,
                             updated = flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0,
                             ownProfile = user == android.os.Process.myUserHandle()
-                        )
+                        ),
+                    category = appCategory(info.applicationInfo.category)
                 )
             }
         }
         .filterNot { it.component.packageName == appContext.packageName }
         .sortedAlphabetically(label = { it.label }, key = { it.key })
+
+    /** La categoría de Android en la de `core`, que no conoce `ApplicationInfo`. */
+    private fun appCategory(category: Int): AppCategory = when (category) {
+        ApplicationInfo.CATEGORY_GAME -> AppCategory.GAME
+        ApplicationInfo.CATEGORY_AUDIO -> AppCategory.AUDIO
+        ApplicationInfo.CATEGORY_VIDEO -> AppCategory.VIDEO
+        ApplicationInfo.CATEGORY_IMAGE -> AppCategory.IMAGE
+        ApplicationInfo.CATEGORY_SOCIAL -> AppCategory.SOCIAL
+        ApplicationInfo.CATEGORY_NEWS -> AppCategory.NEWS
+        ApplicationInfo.CATEGORY_MAPS -> AppCategory.MAPS
+        ApplicationInfo.CATEGORY_PRODUCTIVITY -> AppCategory.PRODUCTIVITY
+        ApplicationInfo.CATEGORY_ACCESSIBILITY -> AppCategory.ACCESSIBILITY
+        else -> AppCategory.UNDEFINED
+    }
 
     /** Hora de la última instalación o actualización: la regla «versión nueva» de Ahora sale de aquí. */
     private fun updatedAt(packageName: String): Long = try {

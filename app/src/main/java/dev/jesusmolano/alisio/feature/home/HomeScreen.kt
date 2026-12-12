@@ -101,14 +101,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -127,9 +130,15 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.TouchTrace
+import dev.jesusmolano.alisio.core.agenda.AgendaCommand
+import dev.jesusmolano.alisio.core.ai.NanoAvailability
+import dev.jesusmolano.alisio.core.ai.NanoFailure
 import dev.jesusmolano.alisio.core.apps.Removal
+import dev.jesusmolano.alisio.core.clip.ClipContent
+import dev.jesusmolano.alisio.core.day.dayBriefParts
 import dev.jesusmolano.alisio.core.dock.DOCK_ITEM_SPARE_DP
 import dev.jesusmolano.alisio.core.dock.MAX_DOCK_SLOTS
 import dev.jesusmolano.alisio.core.dock.dockIconSize
@@ -144,16 +153,19 @@ import dev.jesusmolano.alisio.core.gesture.Haptic
 import dev.jesusmolano.alisio.core.gesture.HomeGestureArbiter
 import dev.jesusmolano.alisio.core.gesture.StartArea
 import dev.jesusmolano.alisio.core.notify.packagesWithDot
-import dev.jesusmolano.alisio.core.now.HABIT_DAYS
+import dev.jesusmolano.alisio.core.now.ClipOffer
 import dev.jesusmolano.alisio.core.now.NearbyKind
 import dev.jesusmolano.alisio.core.now.NowRule
+import dev.jesusmolano.alisio.core.now.NowSlot
 import dev.jesusmolano.alisio.core.now.NowSuggestion
-import dev.jesusmolano.alisio.core.now.PLACE_HABIT_DAYS
+import dev.jesusmolano.alisio.core.now.WhySubject
+import dev.jesusmolano.alisio.core.now.focusSlot
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.search.filterByName
 import dev.jesusmolano.alisio.core.search.moved
 import dev.jesusmolano.alisio.core.text.takeGraphemes
+import dev.jesusmolano.alisio.data.ai.ReplySuggestion
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
 import dev.jesusmolano.alisio.data.apps.toSections
@@ -163,6 +175,7 @@ import dev.jesusmolano.alisio.data.glance.GlanceData
 import dev.jesusmolano.alisio.data.home.StackIcon
 import dev.jesusmolano.alisio.data.home.SwipeTarget
 import dev.jesusmolano.alisio.data.media.LiveNow
+import dev.jesusmolano.alisio.data.media.PendingMessage
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.appmenu.AppMenuSheet
 import dev.jesusmolano.alisio.feature.appmenu.AppUsage
@@ -171,13 +184,21 @@ import dev.jesusmolano.alisio.feature.appmenu.SlotActions
 import dev.jesusmolano.alisio.feature.people.contact
 import dev.jesusmolano.alisio.feature.people.openContact
 import dev.jesusmolano.alisio.feature.search.appLabel
+import dev.jesusmolano.alisio.feature.search.clipboardText
+import dev.jesusmolano.alisio.feature.search.clipboardTextKey
+import dev.jesusmolano.alisio.feature.search.insertEvent
+import dev.jesusmolano.alisio.feature.search.openCalendar
+import dev.jesusmolano.alisio.feature.search.openClip
+import dev.jesusmolano.alisio.feature.search.openRoute
 import dev.jesusmolano.alisio.feature.search.searchHint
+import dev.jesusmolano.alisio.feature.search.setAlarm
 import dev.jesusmolano.alisio.feature.zones.ZonesViewModel
 import dev.jesusmolano.alisio.feature.zones.zoneMove
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPicker
 import dev.jesusmolano.alisio.ui.components.Avatar
+import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ClockText
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.DrawTrail
@@ -210,9 +231,11 @@ import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -235,6 +258,9 @@ private val SwipeMaxLift = 14.dp
 private const val SWIPE_LIFT_RATIO = 0.5f
 
 private const val STACK_GLYPH_LENGTH = 2
+
+// Plazo para deshacer una respuesta rápida antes de que salga; UndoState lo alarga con TalkBack.
+private const val REPLY_UNDO_MILLIS = 4_000L
 private const val TAG = "HomeScreen"
 
 // La pila abierta: cuatro columnas de filo a filo, con sitio para el nombre bajo cada icono.
@@ -298,14 +324,61 @@ fun HomeScreen(
     val now = nowSuggestion?.takeIf { prefs.nowEnabled }
     val liveNow by viewModel.live.collectAsStateWithLifecycle()
     val live = liveNow?.takeIf { prefs.nowEnabled && prefs.liveNow }
-    // La sugerencia cuyo porqué se está leyendo, con la opción de olvidarla.
-    var explaining by remember { mutableStateOf<Pair<NowSuggestion, AppEntry>?>(null) }
+    // El último mensaje sin contestar con sus respuestas; el ViewModel ya mira la opción y el candado.
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    // La placa cuyo porqué se está leyendo, con cómo ocultarla y, si es aprendida, olvidarla.
+    var explaining by remember { mutableStateOf<NowExplaining?>(null) }
+    val why by viewModel.why.collectAsStateWithLifecycle()
+
+    fun explain(subject: WhySubject, title: String, onHide: () -> Unit, onForget: (() -> Unit)? = null) {
+        explaining = NowExplaining(subject, title, onHide, onForget)
+        // Mantener es un toque: con su opción, Gemini dice el porqué (nunca sin tocar).
+        viewModel.explain(subject)
+    }
+    // Las placas de Ahora que no son la sugerencia; el ViewModel ya mira sus opciones al leerlas.
+    val brief by viewModel.dayBrief.collectAsStateWithLifecycle()
+    val briefParts = remember(brief) { brief?.let { dayBriefParts(it.facts) } }
+    val dayLaterRead by viewModel.dayLater.collectAsStateWithLifecycle()
+    val dayLater = dayLaterRead?.takeIf { prefs.dayPhasesOn() }
+    val routeRead by viewModel.route.collectAsStateWithLifecycle()
+    val route = routeRead?.takeIf { prefs.nowEnabled && prefs.nowRoute }
+    val clipOfferRead by viewModel.clipOffer.collectAsStateWithLifecycle()
+    val clipShown = clipOfferRead
+    val digest by viewModel.digest.collectAsStateWithLifecycle()
+    val scene by viewModel.scene.collectAsStateWithLifecycle()
+    // Una sola placa en el sitio de Ahora (focusSlot): en curso > responder > ruta > lo copiado > Tu
+    // día > la sugerencia. La escena Coche deja fuera lo copiado y Tu día.
+    val availableSlots =
+        buildSet {
+            if (live != null) add(NowSlot.LIVE)
+            if (message?.message != null) add(NowSlot.REPLY)
+            if (route != null) add(NowSlot.ROUTE)
+            if (clipShown != null) add(NowSlot.CLIP)
+            if (briefParts != null || dayLater != null) add(NowSlot.DAY)
+            if (now != null) add(NowSlot.HABIT)
+        }
+    // Con la placa ya al día y a la vista, una placa que llega después (un mensaje, lo copiado tras el
+    // foco) no aparta a la que se ve: el pie y Trazo se moverían bajo el pulgar (DISENO §6.1). Espera a
+    // la vuelta siguiente, cuando la placa vuelve a esperar invisible. La de ahora solo se va si deja
+    // de existir (contestada, cerrada, acabada). El primer dibujo no espera.
+    val heldSlot = remember { mutableStateOf<NowSlot?>(null) }
+    val slotDrawn = remember { mutableStateOf(false) }
+    val nextSlot = focusSlot(availableSlots, scene?.kind)
+    val held = heldSlot.value
+    val heldValid = held == null || (held in availableSlots && focusSlot(setOf(held), scene?.kind) == held)
+    val slot = if (slotDrawn.value && nowFresh.value && heldValid) held else nextSlot
+    SideEffect {
+        heldSlot.value = slot
+        slotDrawn.value = true
+    }
+    // Con «Lo pendiente en una placa» y un mensaje que contestar, el resumen va dentro de su placa.
+    val pendingAlso = digest?.text?.takeIf { slot == NowSlot.REPLY && prefs.pendingOn() }
     val nowPlaying by viewModel.player.collectAsStateWithLifecycle()
     val player = nowPlaying?.takeIf { prefs.playerEnabled }
     val lock by viewModel.lock.collectAsStateWithLifecycle()
     val concealedLabel = stringResource(R.string.hidden_lock_concealed)
-    // La escena solo cambia al volver al Inicio (HomeViewModel.scene); su hoja dice por qué y deja salir.
-    val scene by viewModel.scene.collectAsStateWithLifecycle()
+    // La escena (leída arriba, con Ahora) solo cambia al volver al Inicio (HomeViewModel.scene); su
+    // hoja dice por qué y deja salir.
     val carDock by viewModel.carDock.collectAsStateWithLifecycle()
     var sceneShown by remember { mutableStateOf(false) }
     val unread by viewModel.unread.collectAsStateWithLifecycle()
@@ -315,12 +388,46 @@ fun HomeScreen(
         }
     val context = LocalContext.current
     val resources = LocalResources.current
+    // Lo copiado en Ahora: Android solo deja leer el portapapeles con el foco. Cada vez que el Inicio lo
+    // recupera se mira la descripción, que no avisa; el texto solo se lee con una copia nueva.
+    val windowInfo = LocalWindowInfo.current
+    val clipWatched = prefs.nowEnabled && prefs.nowClip
+    LaunchedEffect(clipWatched) {
+        if (!clipWatched) return@LaunchedEffect
+        snapshotFlow { windowInfo.isWindowFocused }.collect { focused ->
+            if (focused) viewModel.onClipboard(context.clipboardTextKey()) { context.clipboardText() }
+        }
+    }
     // Ignorando si se ven: con «Ocultar la barra de estado» (MainActivity) el margen de arriba valdría
     // 0, la hora subiría hasta la cámara y todo el Inicio saltaría unos 40 dp cada vez que la barra
     // asoma al deslizar desde arriba.
     val bars = WindowInsets.systemBarsIgnoringVisibility.asPaddingValues()
     val density = LocalDensity.current
     val undo = LocalUndo.current
+    // Una respuesta que no ha salido (la app ya no la acepta): se avisa con «Abrir» la conversación.
+    // El aviso espera en ReplySender si el plazo venció con el Inicio fuera de la vista.
+    val currentApps by rememberUpdatedState(apps)
+    LaunchedEffect(viewModel) {
+        viewModel.replyFailures.collect { failed ->
+            undo.show(resources.getString(R.string.reply_failed), resources.getString(R.string.reply_open)) {
+                val app = currentApps.orEmpty().firstOrNull { it.component.packageName == failed.packageName }
+                viewModel.openMessage(failed, app?.label ?: failed.title, app?.icon) {
+                    context.sendMessage(failed) || (app != null && viewModel.launch(app))
+                }
+            }
+        }
+    }
+    // La nota convertida se tacha ya con el Inicio en primer plano: el plazo de deshacer empieza a la vista.
+    val strikeLifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel) {
+        strikeLifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            viewModel.noteToStrike.filterNotNull().collect {
+                viewModel.takeNoteToStrike()?.let { note ->
+                    undo.show(resources.getString(R.string.undo_note_struck), viewModel.removeNote(note))
+                }
+            }
+        }
+    }
     val lightWallpaper = rememberLightWallpaper()
     // Alto real del pie (Ahora, reproductor, dock y píldora): el índice de Trazo acaba donde empieza.
     // Se mide en vez de sumar constantes porque el pie crece con la letra del sistema.
@@ -341,6 +448,8 @@ fun HomeScreen(
     var appMenu by remember { mutableStateOf<MenuTarget?>(null) }
     val dockSuggestions by viewModel.dockSuggestions.collectAsStateWithLifecycle()
     val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val nanoStatus by viewModel.nanoStatus.collectAsStateWithLifecycle()
+    val noteGemini by viewModel.noteGemini.collectAsStateWithLifecycle()
     val people by viewModel.people.collectAsStateWithLifecycle()
     val timers by viewModel.timers.collectAsStateWithLifecycle()
     val photos = viewModel.photos.takeIf { prefs.contactPhotos }
@@ -385,6 +494,39 @@ fun HomeScreen(
 
     fun launch(app: AppEntry) {
         if (!viewModel.launch(app)) launchFailed(app.label)
+    }
+
+    // Lo que sale de una nota se confirma en su app: el editor del calendario o la pantalla del reloj
+    // (skipUi = false), porque la nota no enseña antes la fecha ni la hora que se ha entendido. Con
+    // «Tachar la nota al convertirla», solo se tacha si se abrió el editor o el reloj, y con deshacer.
+    fun runNoteAgenda(note: HomeNote, command: AgendaCommand) {
+        val opened =
+            when (command) {
+                is AgendaCommand.Event -> {
+                    context.insertEvent(command, ZoneId.systemDefault()).also { inserted ->
+                        if (inserted) return@also
+                        // Sin editor de eventos, al menos el calendario, como en la barra (runAgenda).
+                        if (context.openCalendar()) {
+                            Toast.makeText(
+                                context,
+                                resources.getString(R.string.search_event_failed),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } else {
+                            launchFailed(resources.getString(R.string.search_calendar_app))
+                        }
+                    }
+                }
+
+                is AgendaCommand.Alarm -> {
+                    val label = command.label.ifEmpty { null }
+                    context.setAlarm(command.hour, command.minute, label, skipUi = false).also { set ->
+                        if (!set) launchFailed(resources.getString(R.string.search_clock_app))
+                    }
+                }
+            }
+        // Se tacha al volver del editor: su deshacer contaría el plazo con el editor delante.
+        if (opened && prefs.noteStrikeOnConvert) viewModel.strikeOnReturn(note)
     }
 
     fun launch(target: SwipeTarget) {
@@ -590,6 +732,8 @@ fun HomeScreen(
         // Recordada: una pieza nueva en cada recomposición impediría saltarse ClockAndDate.
         val musicGlance =
             remember(musicApp) { musicApp?.let { app -> MusicGlance(app.label) { playMusic(app) } } }
+        // Con el resumen dentro de la placa del mensaje (pendingAlso), el renglón bajo la hora calla.
+        val digestText = digest?.text?.takeIf { pendingAlso == null }
         ClockAndDate(
             prefs = prefs,
             glance = glanceData,
@@ -601,6 +745,25 @@ fun HomeScreen(
                 undo.show(resources.getString(R.string.undo_note_struck), viewModel.removeNote(note))
             },
             onOpenLink = { if (!context.openNoteLink(it)) launchFailed(it) },
+            onNoteAgenda = if (prefs.noteActions) ::runNoteAgenda else null,
+            // La estrella solo sale con el interruptor y el modelo en el teléfono; Nano, solo al tocarla.
+            onNoteGemini =
+                if (prefs.noteGemini() && nanoStatus.availability == NanoAvailability.AVAILABLE) {
+                    viewModel::understandNote
+                } else {
+                    null
+                },
+            // Recordado, como la pieza de música: uno nuevo en cada recomposición impediría saltarse ClockAndDate.
+            digest =
+                remember(digestText, onShowNotifications) {
+                    DigestRow(
+                        digestText,
+                        // Baja las notificaciones como el gesto; sin él (sin accesibilidad), no se toca.
+                        onShowNotifications
+                    ) {
+                        undo.show(resources.getString(R.string.undo_digest_hidden), viewModel.hideDigest())
+                    }
+                },
             modifier =
                 Modifier
                     .align(Alignment.TopStart)
@@ -627,7 +790,13 @@ fun HomeScreen(
         ) {
             // Ahora (o lo que está en curso) y el reproductor: con el coche o los auriculares el
             // reproductor va antes (playerFirst); al acabar la escena vuelve el orden de siempre.
+            // En el sitio de Ahora va una sola placa (focusSlot): en curso > responder > ruta > lo
+            // copiado > Tu día > la sugerencia. Tu día, la ruta y la sugerencia cambian con la misma
+            // lectura al volver y esperan invisibles con ella (NowFade): el pie y el índice de Trazo
+            // se mueven una sola vez, nunca bajo el pulgar.
             val nowBlock: @Composable ColumnScope.() -> Unit = {
+                val plate = message
+                val pending = plate?.message
                 // Lo que está en curso va antes que la sugerencia: es lo que importa en este momento.
                 val liveApp = live?.let { current ->
                     apps.orEmpty().firstOrNull {
@@ -635,7 +804,7 @@ fun HomeScreen(
                             current.packageName
                     }
                 }
-                if (live != null) {
+                if (slot == NowSlot.LIVE && live != null) {
                     val label = liveApp?.label ?: live.packageName
                     // Con el candado, una app oculta no se delata aquí: ni su nombre ni su icono.
                     val concealed = lock.conceals(viewModel.lockTarget(live.packageName, live.user))
@@ -653,7 +822,165 @@ fun HomeScreen(
                         modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                     )
                     Spacer(Modifier.height(AlisioTokens.PlateGap))
-                } else {
+                } else if (slot == NowSlot.REPLY && plate != null && pending != null) {
+                    // Un mensaje sin contestar va antes que la sugerencia: se puede actuar sobre él ya.
+                    val messageApp = apps.orEmpty().firstOrNull { it.component.packageName == pending.packageName }
+                    val label = messageApp?.label ?: pending.packageName
+                    MessageCard(
+                        title = pending.title,
+                        appLabel = label,
+                        text = pending.text,
+                        replies = plate.replies,
+                        avatar = pending.avatar,
+                        appIcon = messageApp?.icon,
+                        onOpen = {
+                            val opened =
+                                viewModel.openMessage(pending, label, messageApp?.icon) {
+                                    context.sendMessage(pending) ||
+                                        (messageApp != null && viewModel.launch(messageApp))
+                                }
+                            if (!opened) launchFailed(label)
+                        },
+                        onReply = { reply ->
+                            // El plazo de la barra, alargado si TalkBack lo pide: el envío espera lo mismo.
+                            viewModel.sendReply(pending, reply, undo.timeoutFor(REPLY_UNDO_MILLIS))
+                            undo.show(
+                                resources.getString(R.string.reply_sending, pending.title, reply),
+                                REPLY_UNDO_MILLIS,
+                                viewModel::cancelReply,
+                                // Si otra barra la quita, sin «Deshacer» a la vista el mensaje sale ya.
+                                onReplaced = { viewModel.flushReply(pending) }
+                            )
+                        },
+                        onDismiss = { viewModel.dismissMessage(pending) },
+                        modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
+                        // Sin respuestas de la app ni de Android: Gemini, solo con un toque (o al volver,
+                        // con su opción; eso lo lanza onResume).
+                        suggestion = plate.suggestion.takeIf { plate.replies.isEmpty() },
+                        onSuggest = { viewModel.suggestReplies(pending) },
+                        // Lo pendiente en una sola placa: el resumen viaja aquí y calla bajo la hora.
+                        also = pendingAlso?.let { stringResource(R.string.now_pending_also, it) }
+                    )
+                    Spacer(Modifier.height(AlisioTokens.PlateGap))
+                } else if (slot == NowSlot.ROUTE && route != null) {
+                    val event = route
+                    val hideRoute = {
+                        undo.show(resources.getString(R.string.undo_route_hidden), viewModel.dismissRoute())
+                    }
+                    NowFade(fresh = nowFresh) { fresh ->
+                        RouteCard(
+                            event = event,
+                            clockFormat = prefs.clockFormat,
+                            enabled = fresh,
+                            // Nada se abre solo: la ruta sale con el toque.
+                            onOpen = { if (!context.openRoute(event.location)) launchFailed(event.location) },
+                            onDismiss = hideRoute,
+                            onExplain = {
+                                explain(
+                                    WhySubject.Route(event),
+                                    event.title.ifBlank { resources.getString(R.string.glance_event_untitled) },
+                                    hideRoute
+                                )
+                            },
+                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                        )
+                    }
+                    Spacer(Modifier.height(AlisioTokens.PlateGap))
+                } else if (slot == NowSlot.CLIP && clipShown != null) {
+                    val offer = clipShown
+                    val hideClip = {
+                        undo.show(resources.getString(R.string.undo_clip_hidden), viewModel.closeClip(offer))
+                    }
+                    ClipCard(
+                        offer = offer,
+                        clockFormat = prefs.clockFormat,
+                        onOpen = {
+                            val opened =
+                                when (offer) {
+                                    is ClipOffer.Place -> context.openClip(ClipContent.Address(offer.address), "")
+                                    is ClipOffer.Event -> context.insertEvent(offer.event, ZoneId.systemDefault())
+                                }
+                            // Usada, ya no se ofrece; si no hay quien la abra, se queda para otro intento.
+                            if (opened) {
+                                viewModel.closeClip(
+                                    offer
+                                )
+                            } else {
+                                launchFailed(resources.getString(R.string.now_clip))
+                            }
+                        },
+                        onDismiss = hideClip,
+                        onExplain = {
+                            val title =
+                                when (offer) {
+                                    is ClipOffer.Place -> offer.address
+                                    is ClipOffer.Event -> offer.event.title
+                                }
+                            explain(WhySubject.Clip(offer), title, hideClip)
+                        },
+                        modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                    )
+                    Spacer(Modifier.height(AlisioTokens.PlateGap))
+                } else if (slot == NowSlot.DAY && briefParts != null) {
+                    val hideBrief = {
+                        undo.show(resources.getString(R.string.undo_day_brief_hidden), viewModel.dismissDayBrief())
+                    }
+                    NowFade(fresh = nowFresh) { fresh ->
+                        DayBriefCard(
+                            parts = briefParts,
+                            clockFormat = prefs.clockFormat,
+                            enabled = fresh,
+                            // La frase guardada solo con su opción encendida: apagarla devuelve la plantilla.
+                            line = brief?.line?.takeIf { prefs.dayBriefNano() },
+                            onOpen = {
+                                if (!context.openCalendar()) {
+                                    launchFailed(
+                                        resources.getString(R.string.search_calendar_app)
+                                    )
+                                }
+                            },
+                            onDismiss = hideBrief,
+                            onLongPress = {
+                                explain(
+                                    WhySubject.Day(null),
+                                    resources.getString(R.string.settings_day_brief),
+                                    hideBrief
+                                )
+                            },
+                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                        )
+                    }
+                    Spacer(Modifier.height(AlisioTokens.PlateGap))
+                } else if (slot == NowSlot.DAY && dayLater != null) {
+                    val later = dayLater
+                    val hideLater = {
+                        undo.show(resources.getString(R.string.undo_day_later_hidden), viewModel.dismissDayLater())
+                    }
+                    NowFade(fresh = nowFresh) { fresh ->
+                        DayLaterCard(
+                            later = later,
+                            clockFormat = prefs.clockFormat,
+                            enabled = fresh,
+                            onOpen = {
+                                if (!context.openCalendar()) {
+                                    launchFailed(
+                                        resources.getString(R.string.search_calendar_app)
+                                    )
+                                }
+                            },
+                            onDismiss = hideLater,
+                            onExplain = {
+                                explain(
+                                    WhySubject.Day(later),
+                                    resources.getString(R.string.settings_day_brief),
+                                    hideLater
+                                )
+                            },
+                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                        )
+                    }
+                    Spacer(Modifier.height(AlisioTokens.PlateGap))
+                } else if (slot == NowSlot.HABIT) {
                     now?.let { (suggestion, app) ->
                         val musicArt by viewModel.musicArt.collectAsStateWithLifecycle()
                         val resumesMusic = suggestion.rule == NowRule.MUSIC
@@ -666,6 +993,11 @@ fun HomeScreen(
                             if (person != null && personPhoto.value == null) personPhoto.value = photos?.load(person)
                         }
                         val title = nowTitle(suggestion, app, person?.name)
+                        val hideNow = {
+                            val dismissal = viewModel.dismissNow(suggestion)
+                            val text = if (dismissal.silenced) R.string.undo_now_silenced else R.string.undo_now_hidden
+                            undo.show(resources.getString(text), dismissal.undo)
+                        }
                         // Lo que se busca en el mapa sin un sitio conocido, en el idioma del teléfono.
                         val mapsQuery =
                             stringResource(
@@ -706,22 +1038,26 @@ fun HomeScreen(
                                         else -> launch(app)
                                     }
                                 },
-                                onDismiss = {
-                                    val dismissal = viewModel.dismissNow(suggestion)
-                                    val text =
-                                        if (dismissal.silenced) R.string.undo_now_silenced else R.string.undo_now_hidden
-                                    undo.show(resources.getString(text), dismissal.undo)
+                                onDismiss = hideNow,
+                                // Toda sugerencia explica su porqué; solo lo aprendido se puede olvidar.
+                                // «Reanudar» por los auriculares no se aprende (lleva el dispositivo).
+                                onExplain = {
+                                    val forget =
+                                        if (app != null &&
+                                            suggestion.rule.learned &&
+                                            !(resumesMusic && suggestion.device != null)
+                                        ) {
+                                            {
+                                                undo.show(
+                                                    resources.getString(R.string.undo_now_forgotten, app.label),
+                                                    viewModel.forgetNow(suggestion)
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        }
+                                    explain(WhySubject.Suggested(suggestion, title), title, hideNow, forget)
                                 },
-                                // «Reanudar» por los auriculares no se aprende (lleva el dispositivo): no hay nada que olvidar.
-                                onExplain =
-                                    if (app != null &&
-                                        suggestion.rule.learned &&
-                                        !(resumesMusic && suggestion.device != null)
-                                    ) {
-                                        { explaining = suggestion to app }
-                                    } else {
-                                        null
-                                    },
                                 modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                             )
                         }
@@ -1063,6 +1399,18 @@ fun HomeScreen(
         }
     }
 
+    noteGemini?.let { state ->
+        NoteAgendaSheet(
+            state = state,
+            onRun = { note, command ->
+                viewModel.closeNoteGemini()
+                runNoteAgenda(note, command)
+            },
+            onRetry = viewModel::understandNote,
+            onDismiss = viewModel::closeNoteGemini
+        )
+    }
+
     scene?.takeIf { sceneShown }?.let { shown ->
         SceneSheet(
             scene = shown,
@@ -1079,15 +1427,28 @@ fun HomeScreen(
         )
     }
 
-    explaining?.let { (suggestion, app) ->
+    explaining?.let { shown ->
+        val close = {
+            explaining = null
+            viewModel.closeWhy()
+        }
         NowWhySheet(
-            suggestion = suggestion,
-            app = app,
-            onForget = {
-                explaining = null
-                undo.show(resources.getString(R.string.undo_now_forgotten, app.label), viewModel.forgetNow(suggestion))
+            subject = shown.subject,
+            title = shown.title,
+            why = why,
+            clockFormat = prefs.clockFormat,
+            // Se cierra antes para que se vea la barra de deshacer.
+            onHide = {
+                close()
+                shown.onHide()
             },
-            onDismiss = { explaining = null }
+            onForget = shown.onForget?.let { forget ->
+                {
+                    close()
+                    forget()
+                }
+            },
+            onDismiss = close
         )
     }
 
@@ -1282,6 +1643,9 @@ private fun ClockAndDate(
     notes: List<HomeNote>,
     onStrikeNote: (HomeNote) -> Unit,
     onOpenLink: (String) -> Unit,
+    onNoteAgenda: ((HomeNote, AgendaCommand) -> Unit)?,
+    onNoteGemini: ((HomeNote) -> Unit)?,
+    digest: DigestRow,
     modifier: Modifier = Modifier
 ) {
     val now = rememberNow()
@@ -1299,7 +1663,20 @@ private fun ClockAndDate(
     // El icono se pinta después: encima de la columna, que ocupa todo el ancho, recibe su toque.
     // A todo el ancho: el icono queda en el borde derecho del bloque, que ya deja libre el índice de Trazo.
     Box(modifier.fillMaxWidth()) {
-        ClockDateColumn(prefs, clock, time, date, pieces, notes, onStrikeNote, onOpenLink, noRipple)
+        ClockDateColumn(
+            prefs,
+            clock,
+            time,
+            date,
+            pieces,
+            notes,
+            onStrikeNote,
+            onOpenLink,
+            onNoteAgenda,
+            onNoteGemini,
+            digest,
+            noRipple
+        )
         if (scene != null) SceneBadge(scene, onScene, Modifier.align(Alignment.TopEnd))
     }
 }
@@ -1315,6 +1692,9 @@ private fun ClockDateColumn(
     notes: List<HomeNote>,
     onStrikeNote: (HomeNote) -> Unit,
     onOpenLink: (String) -> Unit,
+    onNoteAgenda: ((HomeNote, AgendaCommand) -> Unit)?,
+    onNoteGemini: ((HomeNote) -> Unit)?,
+    digest: DigestRow,
     noRipple: MutableInteractionSource
 ) {
     val context = LocalContext.current
@@ -1362,9 +1742,24 @@ private fun ClockDateColumn(
         // Las piezas van en su renglón bajo la fecha, más pequeñas: datos de un vistazo, no una lista.
         if (pieces.isNotEmpty()) GlanceLine(pieces, Modifier.padding(bottom = 4.dp))
         // Las notas siguen a la línea, con su misma letra: son lo que el dueño se ha dejado dicho.
-        if (notes.isNotEmpty()) NotesLine(notes, onStrikeNote, onOpenLink)
+        if (notes.isNotEmpty()) {
+            NotesLine(
+                notes,
+                onStrikeNote,
+                onOpenLink,
+                agenda = onNoteAgenda != null,
+                onAgenda = { note, command -> onNoteAgenda?.invoke(note, command) },
+                gemini = onNoteGemini != null,
+                onGemini = { onNoteGemini?.invoke(it) }
+            )
+        }
+        // El resumen de avisos cierra la seña: lo que ha llegado, tras lo que el dueño se ha dejado dicho.
+        digest.text?.let { DigestLine(it, digest.onOpen, digest.onHide) }
     }
 }
+
+/** El renglón del resumen de avisos para [ClockDateColumn]; [text] es `null` sin resumen. */
+private class DigestRow(val text: String?, val onOpen: (() -> Unit)?, val onHide: () -> Unit)
 
 /** La fecha del Inicio («Lunes, 16 de noviembre»), igual en su miniatura. */
 @Composable
@@ -2370,12 +2765,150 @@ internal fun LiveCard(
 }
 
 /**
+ * Respuesta rápida en el sitio de Ahora: quién escribe, la app y el mensaje en una línea, y debajo
+ * las respuestas en chips que se envían con plazo para deshacer. Los chips van en una sola fila que
+ * no se desplaza ni salta de línea (DISENO §5): cada uno encoge con puntos suspensivos y TalkBack
+ * lee la respuesta entera. Esa fila mide siempre 48 dp, así la placa no cambia de alto mientras dura.
+ *
+ * Sin [replies], la fila es la de Gemini ([SuggestChip]): «Sugerir respuestas», mientras piensa, o
+ * por qué no ha dado ninguna; al llegar, sus respuestas ocupan la misma fila sin mover el pie.
+ *
+ * @param avatar la foto del remitente; sin ella, [appIcon] o, sin nada, sus iniciales.
+ * @param suggestion con [replies] vacía, en qué está la petición a Gemini; `null` sin pedir.
+ * @param onSuggest pide respuestas a Gemini (también «Reintentar»).
+ * @param also con «Lo pendiente en una placa», el resumen de los demás avisos bajo los chips (el
+ *   renglón bajo la hora se calla mientras tanto); `null` sin él.
+ */
+@Composable
+internal fun MessageCard(
+    title: String,
+    appLabel: String,
+    text: String?,
+    replies: List<String>,
+    avatar: Bitmap?,
+    appIcon: Bitmap?,
+    onOpen: () -> Unit,
+    onReply: (String) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    suggestion: ReplySuggestion? = null,
+    onSuggest: () -> Unit = {},
+    also: String? = null
+) {
+    val reason = listOfNotNull(appLabel, text).joinToString(stringResource(R.string.list_separator))
+    NowPlate(
+        icon = {
+            when {
+                avatar == null && appIcon != null -> AppIcon(appIcon, AlisioTokens.IconSlot)
+
+                // La foto o, sin foto ni icono de la app, las iniciales de quien escribe.
+                else -> Avatar(title, AlisioTokens.IconSlot, photo = avatar)
+            }
+        },
+        title = title,
+        reason = reason,
+        onOpen = onOpen,
+        modifier = modifier,
+        below = {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    // Mínimo y no fijo: con la letra grande un chip pasa de 48 dp y no se recorta. El alto
+                    // sigue estable entre estados porque los tres usan el mismo Chip.
+                    .heightIn(min = AlisioTokens.MinTouch)
+                    .padding(start = 8.dp, end = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (replies.isEmpty()) {
+                    SuggestChip(suggestion, onSuggest)
+                } else {
+                    replies.forEach { reply ->
+                        Chip(
+                            label = reply,
+                            contentDescription = stringResource(R.string.reply_chip_description, title, reply),
+                            onClick = { onReply(reply) },
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
+                }
+            }
+            // Lo demás pendiente, dentro de la misma placa: un renglón que no se toca (el toque de la
+            // placa ya abre la conversación) y que TalkBack lee como «También pendiente: …».
+            if (also != null) {
+                val spoken = stringResource(R.string.now_pending_also_spoken, also)
+                Text(
+                    text = also,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LocalHomePlate.current.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier =
+                        Modifier
+                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                            .clearAndSetSemantics { contentDescription = spoken }
+                )
+            } else {
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    ) {
+        RoundIconButton(
+            R.drawable.ic_close,
+            stringResource(R.string.reply_dismiss),
+            LocalHomePlate.current.secondary,
+            onDismiss,
+            iconSize = 20.dp
+        )
+    }
+}
+
+/**
+ * El chip de Gemini en la fila de [MessageCard]: «Sugerir respuestas» sin pedir, «pensando» mientras
+ * tanto, «Reintentar» tras un fallo que se arregla esperando un poco y un aviso apagado si Gemini no ha
+ * dado nada que valga o Android lo ha parado por batería (no tiene sentido repetir). TalkBack lee los
+ * cambios sin mover el foco.
+ */
+@Composable
+private fun RowScope.SuggestChip(suggestion: ReplySuggestion?, onSuggest: () -> Unit) {
+    val failed = stringResource(R.string.search_gemini_failed)
+    val retry = stringResource(R.string.search_gemini_retry)
+    val (label, enabled, description) =
+        when {
+            suggestion == null -> Triple(stringResource(R.string.reply_suggest), true, null)
+
+            suggestion == ReplySuggestion.Loading ->
+                Triple(stringResource(R.string.search_gemini_thinking), false, null)
+
+            suggestion is ReplySuggestion.Done -> Triple(stringResource(R.string.reply_suggest_none), false, null)
+
+            (suggestion as ReplySuggestion.Failed).reason == NanoFailure.QUOTA ->
+                Triple(stringResource(R.string.reply_suggest_paused), false, null)
+
+            else -> Triple(retry, true, "$failed. $retry")
+        }
+    Chip(
+        label = label,
+        icon = R.drawable.ic_auto_awesome,
+        contentDescription = description,
+        enabled = enabled,
+        onClick = onSuggest,
+        modifier =
+            Modifier
+                .weight(1f, fill = false)
+                .semantics { liveRegion = LiveRegionMode.Polite }
+    )
+}
+
+/**
  * La placa de Ahora: icono, título y motivo, y al final lo que haga falta (descartar). Mantenerla
  * explica por qué sale, si se puede ([onLongPress]); para TalkBack es una acción con nombre.
+ *
+ * @param below una fila bajo el título, dentro de la placa y fuera de su toque (los chips de
+ *   respuesta de [MessageCard]). Sin ella la placa es la de siempre.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NowPlate(
+internal fun NowPlate(
     icon: @Composable () -> Unit,
     title: String,
     reason: String,
@@ -2383,20 +2916,100 @@ private fun NowPlate(
     modifier: Modifier = Modifier,
     onLongPress: (() -> Unit)? = null,
     enabled: Boolean = true,
+    below: (@Composable () -> Unit)? = null,
     trailing: @Composable () -> Unit = {}
 ) {
     val shape = AlisioTokens.CardShape
-    val spoken = stringResource(R.string.now_description, title, reason)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(LocalHomePlate.current.fill, shape)
+    ) {
+        val spoken = stringResource(R.string.now_description, title, reason)
+        NowPlateRow(icon, onOpen, onLongPress, enabled, onClickLabel = null, trailing) {
+            Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken }) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = AlisioTokens.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = reason,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LocalHomePlate.current.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        below?.invoke()
+    }
+}
+
+/**
+ * La misma placa con un solo texto de hasta [maxLines] renglones en lugar de título y motivo, como
+ * Tu día, que ocupa el sitio de Ahora: comparten material, alto y espaciado con [NowPlate].
+ *
+ * @param spoken lo que lee TalkBack en lugar de [text].
+ * @param onClickLabel lo que hace el toque, para TalkBack.
+ */
+@Composable
+internal fun NowTextPlate(
+    icon: @Composable () -> Unit,
+    text: String,
+    spoken: String,
+    maxLines: Int,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    onClickLabel: String? = null,
+    onLongPress: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    trailing: @Composable () -> Unit = {}
+) {
+    val shape = AlisioTokens.CardShape
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(LocalHomePlate.current.fill, shape)
+    ) {
+        NowPlateRow(icon, onOpen, onLongPress, enabled, onClickLabel, trailing) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = AlisioTokens.Text,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken }
+            )
+        }
+    }
+}
+
+/** La fila tocable de [NowPlate] y [NowTextPlate]: icono, [body] y lo de detrás. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun NowPlateRow(
+    icon: @Composable () -> Unit,
+    onOpen: () -> Unit,
+    onLongPress: (() -> Unit)?,
+    enabled: Boolean,
+    onClickLabel: String?,
+    trailing: @Composable () -> Unit,
+    body: @Composable RowScope.() -> Unit
+) {
     Row(
         modifier =
-            modifier
+            Modifier
                 .fillMaxWidth()
                 .heightIn(min = 68.dp)
-                .clip(shape)
-                .background(LocalHomePlate.current.fill, shape)
                 .combinedClickable(
                     enabled = enabled,
                     role = Role.Button,
+                    onClickLabel = onClickLabel,
                     onLongClickLabel = stringResource(R.string.now_why),
                     onLongClick = onLongPress,
                     onClick = onOpen
@@ -2406,22 +3019,7 @@ private fun NowPlate(
     ) {
         icon()
         Spacer(Modifier.width(AlisioTokens.IconGap))
-        Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken }) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = AlisioTokens.Text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = reason,
-                style = MaterialTheme.typography.bodyMedium,
-                color = LocalHomePlate.current.secondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        body()
         trailing()
     }
 }
@@ -2431,60 +3029,29 @@ private fun NowPlate(
  * de abrir actividades, como con la alarma (`pendingIntentOptions`); si el sistema no lo deja,
  * devuelve `false` y quien llama abre la app por su icono.
  */
-private fun Context.sendLive(live: LiveNow): Boolean {
-    val open = live.open ?: return false
+private fun Context.sendLive(live: LiveNow): Boolean = sendNotificationIntent(live.open)
+
+/** Lo mismo con la conversación de una respuesta rápida. */
+private fun Context.sendMessage(message: PendingMessage): Boolean = sendNotificationIntent(message.open)
+
+private fun Context.sendNotificationIntent(open: PendingIntent?): Boolean {
+    if (open == null) return false
     return try {
         open.send(this, 0, null, null, null, null, pendingIntentOptions())
         true
     } catch (e: PendingIntent.CanceledException) {
-        Log.w("HomeScreen", "Lo que estaba en curso ya no abre nada", e)
+        Log.w("HomeScreen", "La notificación ya no abre nada", e)
         false
     }
 }
 
 /**
- * Por qué sale una sugerencia aprendida y cómo olvidarla en el sitio (docs/IDEAS.md §2.6). Olvidar
- * no borra el historial: la costumbre deja de contar y se vuelve a aprender si se repite.
+ * La hoja del porqué abierta ([NowWhySheet]): de qué placa, su título y cómo corregirla. [onHide] hace
+ * lo mismo que la X de la placa; [onForget] solo existe en lo aprendido.
  */
-@Composable
-private fun NowWhySheet(suggestion: NowSuggestion, app: AppEntry, onForget: () -> Unit, onDismiss: () -> Unit) {
-    AlisioSheet(onDismiss = onDismiss, expanded = false) {
-        SheetTitle(app.label)
-        // Las filas llevan su margen, como en las demás hojas: así su contenido cae en el filo.
-        Column(Modifier.padding(horizontal = AlisioTokens.Outset)) {
-            Note(
-                when (suggestion.rule) {
-                    NowRule.BLUETOOTH ->
-                        pluralStringResource(
-                            R.plurals.now_why_bluetooth,
-                            suggestion.evidence,
-                            suggestion.device.orEmpty(),
-                            suggestion.evidence
-                        )
-
-                    NowRule.MUSIC -> stringResource(R.string.now_why_music, suggestion.evidence, HABIT_DAYS)
-
-                    NowRule.PLACE -> stringResource(R.string.now_why_place, suggestion.evidence, PLACE_HABIT_DAYS)
-
-                    else -> stringResource(R.string.now_why_habit, suggestion.evidence, HABIT_DAYS)
-                }
-            )
-            Spacer(Modifier.height(8.dp))
-            ItemRow(
-                title = AnnotatedString(
-                    stringResource(
-                        if (suggestion.rule == NowRule.BLUETOOTH) {
-                            R.string.now_forget_bluetooth
-                        } else {
-                            R.string.now_forget_habit
-                        }
-                    )
-                ),
-                leadingIcon = R.drawable.ic_restart,
-                subtitle = stringResource(R.string.now_forget_hint),
-                onClick = onForget
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-    }
-}
+private class NowExplaining(
+    val subject: WhySubject,
+    val title: String,
+    val onHide: () -> Unit,
+    val onForget: (() -> Unit)?
+)

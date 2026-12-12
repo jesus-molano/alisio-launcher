@@ -45,10 +45,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -61,9 +63,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.media.timerRemaining
 import dev.jesusmolano.alisio.core.media.trackProgress
 import dev.jesusmolano.alisio.core.notes.VISIBLE_NOTES
+import dev.jesusmolano.alisio.core.notes.needsGemini
+import dev.jesusmolano.alisio.core.notes.noteAgenda
 import dev.jesusmolano.alisio.core.notes.noteDisplay
 import dev.jesusmolano.alisio.core.notes.noteLink
 import dev.jesusmolano.alisio.core.notes.visibleNotes
@@ -77,6 +82,9 @@ import dev.jesusmolano.alisio.data.media.NowPlaying
 import dev.jesusmolano.alisio.feature.people.channelGlyph
 import dev.jesusmolano.alisio.feature.people.channelLabel
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
+import dev.jesusmolano.alisio.feature.search.agendaIcon
+import dev.jesusmolano.alisio.feature.search.agendaSubtitle
+import dev.jesusmolano.alisio.feature.search.timeText
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.Avatar
@@ -92,6 +100,8 @@ import dev.jesusmolano.alisio.ui.components.rememberTicker
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
+import java.time.Instant
+import java.time.ZonedDateTime
 import java.time.format.TextStyle as DateTextStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -127,9 +137,12 @@ private val FavoritesInset = AlisioTokens.Edge - (FavoriteCellWidth - FavoriteSi
 /**
  * Las notas del Inicio bajo la hora (bloque «Seña propia»): las dos más recientes y, si hay más,
  * «+N», que las abre todas. Un toque tacha una nota (con deshacer); si lleva un enlace, el toque lo
- * abre y mantenerla la tacha.
+ * abre y mantenerla la tacha. Con [agenda], una nota que lleva fecha ([noteAgenda]) lleva detrás un
+ * icono que crea su evento o pone su alarma ([onAgenda]); el toque del texto sigue tachándola.
  *
  * @param interactive en la miniatura de los ajustes solo se dibuja.
+ * @param gemini si una nota que el lector no entiende pero parece llevar fecha ([needsGemini]) lleva
+ *   la estrella de «Entender con Gemini» ([onGemini]). Quien llama ya ha mirado el interruptor y el modelo.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -138,8 +151,14 @@ internal fun NotesLine(
     onStrike: (HomeNote) -> Unit,
     onOpenLink: (String) -> Unit,
     modifier: Modifier = Modifier,
-    interactive: Boolean = true
+    interactive: Boolean = true,
+    agenda: Boolean = false,
+    onAgenda: (HomeNote, AgendaCommand) -> Unit = { _, _ -> },
+    gemini: Boolean = false,
+    onGemini: (HomeNote) -> Unit = {}
 ) {
+    // Al minuto: una nota cuyo evento acaba de empezar pierde su icono sin esperar a otra vuelta.
+    val now = rememberNow()
     var expanded by remember { mutableStateOf(false) }
     var striking by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(striking) {
@@ -157,6 +176,21 @@ internal fun NotesLine(
         visible.shown.forEach { note ->
             val link = remember(note.text) { noteLink(note.text) }
             val text = remember(note.text) { noteDisplay(note.text) }
+            val command =
+                remember(note.text, note.createdAt, now, agenda) {
+                    if (!agenda) {
+                        null
+                    } else {
+                        val written = Instant.ofEpochMilli(note.createdAt).atZone(now.zone)
+                        noteAgenda(note.text, written, now)
+                    }
+                }
+            // Solo decide si sale la estrella: Nano no corre hasta que se toca.
+            val asksGemini =
+                remember(note.text, note.createdAt, gemini) {
+                    val written = Instant.ofEpochMilli(note.createdAt).atZone(now.zone)
+                    gemini && needsGemini(note.text, written)
+                }
             val struck = striking == note.id
             Row(
                 Modifier
@@ -202,8 +236,19 @@ internal fun NotesLine(
                     text = text,
                     style = style.copy(textDecoration = if (struck) TextDecoration.LineThrough else null),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    // Sin llenar: el icono de la agenda va pegado al texto y un texto largo se corta antes que él.
+                    modifier = Modifier.weight(1f, fill = false)
                 )
+                if (command != null) {
+                    NoteAgendaIcon(command, now, interactive, noRipple) { onAgenda(note, command) }
+                } else if (asksGemini) {
+                    // Con el texto de la nota: TalkBack diría lo mismo en cada estrella.
+                    val understand = stringResource(R.string.note_understand, text)
+                    NoteTrailingIcon(R.drawable.ic_auto_awesome, understand, interactive, noRipple) {
+                        onGemini(note)
+                    }
+                }
             }
         }
         if (visible.more > 0) {
@@ -230,6 +275,154 @@ internal fun NotesLine(
                         .wrapContentHeight()
             )
         }
+    }
+}
+
+// El resumen cabe en dos renglones: más ya compite con las notas y la hora.
+private const val DIGEST_LINES = 2
+
+/**
+ * El resumen de avisos bajo la hora (docs/DISENO.md §6.1): un renglón con la campana y lo pendiente,
+ * con la letra de las notas y sin caja, como el resto de la seña. Un toque baja las notificaciones
+ * ([onOpen], `null` si el gesto no está disponible: entonces no se toca); mantener lo oculta hasta que
+ * llegue algo nuevo ([onHide]), también como acción de TalkBack, que lee «Pendiente: …».
+ *
+ * @param interactive en la miniatura de los ajustes solo se dibuja.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun DigestLine(
+    text: String,
+    onOpen: (() -> Unit)?,
+    onHide: () -> Unit,
+    modifier: Modifier = Modifier,
+    interactive: Boolean = true
+) {
+    val style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium).onWallpaper()
+    val spoken = stringResource(R.string.digest_spoken, text)
+    val openLabel = stringResource(R.string.digest_open)
+    val hideLabel = stringResource(R.string.digest_hide)
+    val noRipple = remember { MutableInteractionSource() }
+    Row(
+        modifier
+            // Renglón junto, como las notas (AlisioTokens.InfoRow): el dueño eligió esa excepción al toque mínimo.
+            .heightIn(min = AlisioTokens.InfoRow)
+            .then(
+                if (!interactive) {
+                    Modifier
+                } else {
+                    Modifier
+                        .then(
+                            if (onOpen != null) {
+                                Modifier.combinedClickable(
+                                    interactionSource = noRipple,
+                                    indication = null,
+                                    onClickLabel = openLabel,
+                                    onClick = onOpen,
+                                    onLongClickLabel = hideLabel,
+                                    onLongClick = onHide
+                                )
+                            } else {
+                                // Sin el gesto no hay toque: TalkBack no debe anunciar «toca dos veces».
+                                // Mantener sigue ocultando, y para TalkBack queda la acción de abajo.
+                                Modifier.pointerInput(onHide) { detectTapGestures(onLongPress = { onHide() }) }
+                            }
+                        )
+                        .semantics {
+                            contentDescription = spoken
+                            customActions = listOf(
+                                CustomAccessibilityAction(hideLabel) {
+                                    onHide()
+                                    true
+                                }
+                            )
+                        }
+                }
+            ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_notifications),
+            contentDescription = null,
+            tint = AlisioTokens.Text,
+            modifier = Modifier.size(AlisioTokens.GlanceIconSize)
+        )
+        Spacer(Modifier.width(NoteIconGap))
+        Text(
+            text = text,
+            style = style,
+            maxLines = DIGEST_LINES,
+            overflow = TextOverflow.Ellipsis,
+            // TalkBack ya lo lee en la descripción del renglón, con «Pendiente» delante.
+            modifier = Modifier.weight(1f, fill = false).padding(vertical = 2.dp).clearAndSetSemantics {}
+        )
+    }
+}
+
+/**
+ * El icono tras una nota con fecha: el del evento o el de la alarma, a la medida de las piezas de la
+ * línea. Su toque mide 48 dp de ancho; de alto sigue el renglón ([AlisioTokens.InfoRow]). La
+ * descripción dice qué se crea y cuándo, porque el icono solo no lo dice.
+ */
+@Composable
+private fun NoteAgendaIcon(
+    command: AgendaCommand,
+    now: ZonedDateTime,
+    interactive: Boolean,
+    noRipple: MutableInteractionSource,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    // Los textos salen de LocalResources para que un cambio de idioma o de configuración rehaga la descripción.
+    val resources = LocalResources.current
+    val description =
+        remember(command, now.toLocalDate(), resources) {
+            val whenText = context.agendaSubtitle(command, now)
+            when (command) {
+                is AgendaCommand.Event -> resources.getString(R.string.note_make_event, command.title, whenText)
+
+                is AgendaCommand.Alarm ->
+                    resources.getString(
+                        R.string.note_make_alarm,
+                        command.label.ifEmpty { context.timeText(command.hour, command.minute) },
+                        whenText
+                    )
+            }
+        }
+    NoteTrailingIcon(agendaIcon(command), description, interactive, noRipple, onClick)
+}
+
+/**
+ * El hueco tras el texto de una nota: [icon] a la medida de las piezas de la línea, con un toque de
+ * 48 dp de ancho y el alto del renglón ([AlisioTokens.InfoRow]). En la miniatura no se toca ni se lee.
+ */
+@Composable
+private fun NoteTrailingIcon(
+    icon: Int,
+    description: String,
+    interactive: Boolean,
+    noRipple: MutableInteractionSource,
+    onClick: () -> Unit
+) {
+    Box(
+        Modifier
+            .width(AlisioTokens.MinTouch)
+            .heightIn(min = AlisioTokens.InfoRow)
+            .then(
+                if (interactive) {
+                    Modifier.clickable(noRipple, null, role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = description.takeIf { interactive },
+            tint = AlisioTokens.Text,
+            modifier = Modifier.size(AlisioTokens.GlanceIconSize)
+        )
     }
 }
 

@@ -3,7 +3,10 @@ package dev.jesusmolano.alisio.data.zones
 import dev.jesusmolano.alisio.core.zones.AssignmentChange
 import dev.jesusmolano.alisio.core.zones.CustomZone
 import dev.jesusmolano.alisio.core.zones.ZoneId
+import dev.jesusmolano.alisio.core.zones.ZonePlan
+import dev.jesusmolano.alisio.core.zones.ZoneTarget
 import dev.jesusmolano.alisio.core.zones.assignmentChange
+import dev.jesusmolano.alisio.data.db.AppliedSort
 import dev.jesusmolano.alisio.data.db.ZoneAssignment
 import dev.jesusmolano.alisio.data.db.ZoneDao
 import dev.jesusmolano.alisio.data.db.ZoneRow
@@ -85,6 +88,23 @@ class ZonesRepository(private val dao: ZoneDao, private val scope: CoroutineScop
             is AssignmentChange.Assign -> write { dao.assign(ZoneAssignment(appKey, change.zone.encode())) }
             AssignmentChange.Invalid -> Unit
         }
+    }
+
+    /**
+     * Aplica lo revisado de «Ordenar con Gemini»: crea sus islas nuevas y lleva cada app a su isla, en
+     * una sola escritura. Devuelve cómo deshacerlo: las apps vuelven a la isla que tenían y las islas
+     * creadas se borran. Como en [delete], deshacer se encola detrás de la escritura que lo rellena.
+     */
+    fun applyPlan(plan: ZonePlan): () -> Unit {
+        val existing = plan.moves.mapNotNull { (key, target) ->
+            (target as? ZoneTarget.Existing)?.let { ZoneAssignment(key, it.id.encode()) }
+        }
+        val toNew = plan.moves.mapNotNull { (key, target) ->
+            (target as? ZoneTarget.New)?.let { key to it.name }
+        }.toMap()
+        var applied: AppliedSort? = null
+        write { applied = dao.applySort(plan.newZones, existing, toNew) }
+        return { write { applied?.let { dao.undoSort(it) } } }
     }
 
     private fun write(block: suspend () -> Unit) {

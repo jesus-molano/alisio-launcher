@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.os.UserHandle
 import dev.jesusmolano.alisio.core.apps.Removal
 import dev.jesusmolano.alisio.core.icons.CustomIcon
+import dev.jesusmolano.alisio.core.search.AppCategory
 
 /**
  * Una app con icono de inicio, tal como se enseña en todas partes. [label] e [icon] ya llevan lo que
@@ -20,6 +21,7 @@ import dev.jesusmolano.alisio.core.icons.CustomIcon
  * @param hideFromSuggestions el sistema pide no sugerirla (`shouldHideFromSuggestions`): Ahora y
  *   Recientes no la proponen, aunque sigue en todas partes donde se la busca.
  * @param removal lo que el Interior de app ofrece quitar; se calcula al cargar, fuera del hilo principal.
+ * @param category la categoría que declara la app; la lee Nano en «Buscar apps» (`core/search/AppFinder`).
  */
 class AppEntry(
     val key: AppKey,
@@ -34,7 +36,8 @@ class AppEntry(
     val customIcon: CustomIcon? = null,
     val suspended: Boolean = false,
     val hideFromSuggestions: Boolean = false,
-    val removal: Removal = Removal.NONE
+    val removal: Removal = Removal.NONE,
+    val category: AppCategory = AppCategory.UNDEFINED
 ) {
     val renamed: Boolean get() = label != originalLabel
 }

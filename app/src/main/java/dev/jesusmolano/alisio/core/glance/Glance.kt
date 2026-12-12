@@ -85,6 +85,8 @@ fun alarmToShow(alarmAt: Long?, now: Long): Long? = alarmAt?.takeIf { it > now &
  *
  * @param id el de su evento (no el de la repetición): con él se abre en el calendario.
  * @param declined el dueño ha dicho que no va: no es su próximo evento.
+ * @param location el lugar tal como lo escribió el dueño; vacío sin él. Solo lo usa la ruta de Ahora
+ *   (`routeEvent`), que solo sale con su interruptor y el coche conectado.
  */
 data class CalendarEvent(
     val id: Long,
@@ -92,7 +94,8 @@ data class CalendarEvent(
     val begin: Long,
     val end: Long,
     val allDay: Boolean,
-    val declined: Boolean
+    val declined: Boolean,
+    val location: String = ""
 )
 
 /**
