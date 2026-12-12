@@ -1175,6 +1175,8 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 - **Desviación.** Sin teselas: la vista previa es la tarjeta de respuesta tal como sale en la barra, con «Ha leído» solo si la búsqueda está encendida.
 - **Por probar en el S26 (release):** el estado del modelo en Ajustes (y «Bajar» si falta); preguntar en español y que responda en español; «quién ganó ayer el Madrid» con y sin búsqueda; resumir un texto largo copiado; «Seguir en Gemini»; TalkBack lee la respuesta al llegar; la tarjeta con la letra al máximo; que Enter nunca pregunte a Gemini; cuánto tarda la primera respuesta (sin `warmup`).
 
+**Gemini Nano en la release (0.10.1).** En el S26, la 0.10.0 decía «este teléfono no puede usar Gemini Nano» aunque AICore estaba al día. El registro (`GeminiNano`) daba un `NullPointerException` al crear el cliente: R8 quitaba o renombraba piezas de ML Kit que se arman por reflexión al arrancar (registradores de componentes, `LazyInstanceMap` de `com.google.mlkit.common`), y `Generation.getClient()` reventaba en `requireNonNull`. En debug, sin R8, el mismo código veía el modelo. Arreglo: `app/proguard-rules.pro` (enlazado en `build.gradle.kts`) conserva `com.google.mlkit.**`, `com.google.android.gms.internal.mlkit_**` y los `ComponentRegistrar`. Visto en el S26 con la release: «El modelo aún no está» → «Bajar» → listo. El botón «Bajar» no enseña progreso mientras AICore descarga; queda para la tanda de Gemini (decir el motivo real cuando no está y enseñar el progreso).
+
 ## 12. Referencias
 
 - [LauncherApps](https://developer.android.com/reference/android/content/pm/LauncherApps): quién puede leer los accesos directos de otras apps.
