@@ -13,6 +13,15 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.agenda.agendaTakesEnter
 import dev.jesusmolano.alisio.core.agenda.parseAgenda
+import dev.jesusmolano.alisio.core.ai.GeminiTask
+import dev.jesusmolano.alisio.core.ai.Named
+import dev.jesusmolano.alisio.core.ai.NanoFailure
+import dev.jesusmolano.alisio.core.ai.NanoIntent
+import dev.jesusmolano.alisio.core.ai.NanoResult
+import dev.jesusmolano.alisio.core.ai.intentPrompt
+import dev.jesusmolano.alisio.core.ai.parseNanoIntent
+import dev.jesusmolano.alisio.core.ai.resolveName
+import dev.jesusmolano.alisio.core.ai.specOf
 import dev.jesusmolano.alisio.core.calc.Calculation
 import dev.jesusmolano.alisio.core.calc.CurrencyQuery
 import dev.jesusmolano.alisio.core.calc.DatedRates
@@ -44,9 +53,16 @@ import dev.jesusmolano.alisio.core.people.orderedChannels
 import dev.jesusmolano.alisio.core.people.parseChannelPrefix
 import dev.jesusmolano.alisio.core.people.personKey
 import dev.jesusmolano.alisio.core.people.withoutContacts
+import dev.jesusmolano.alisio.core.search.AppFacts
 import dev.jesusmolano.alisio.core.search.IndexItem
 import dev.jesusmolano.alisio.core.search.Usage
+import dev.jesusmolano.alisio.core.search.appCandidates
+import dev.jesusmolano.alisio.core.search.appsKey
+import dev.jesusmolano.alisio.core.search.fewerCandidates
+import dev.jesusmolano.alisio.core.search.findAppsPrompt
+import dev.jesusmolano.alisio.core.search.findAppsQueryKey
 import dev.jesusmolano.alisio.core.search.mostRecentKeys
+import dev.jesusmolano.alisio.core.search.parseAppIds
 import dev.jesusmolano.alisio.core.search.recentApps
 import dev.jesusmolano.alisio.core.search.search
 import dev.jesusmolano.alisio.core.search.toSections
@@ -60,6 +76,7 @@ import dev.jesusmolano.alisio.data.ai.GeminiReply
 import dev.jesusmolano.alisio.data.ai.GeminiRequest
 import dev.jesusmolano.alisio.data.ai.NanoStatus
 import dev.jesusmolano.alisio.data.apps.AppEntry
+import dev.jesusmolano.alisio.data.apps.AppKey
 import dev.jesusmolano.alisio.data.apps.AppsRepository
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
@@ -165,6 +182,77 @@ sealed interface Quick {
      * @param wins si se queda Enter ([musicSearchWins]): «play store» deja Enter a la app Play Store.
      */
     class MusicSearch(val query: String, val destinations: List<MusicDestination>, val wins: Boolean) : Quick
+}
+
+/**
+ * En qué está «Entender con Gemini» para lo escrito en [query]. La pantalla solo lo pinta si [query]
+ * sigue siendo lo escrito.
+ */
+sealed interface IntentReply {
+    val query: String
+
+    data class Loading(override val query: String) : IntentReply
+
+    /** Lo entendido, ya comprobado contra lo escrito; `null` si Nano no ve ninguna acción. */
+    data class Done(override val query: String, val action: IntentAction?) : IntentReply
+
+    data class Failed(override val query: String, val reason: NanoFailure) : IntentReply
+}
+
+/**
+ * Lo que la fila de «Entender con Gemini» ofrece, con los nombres ya buscados en el teléfono
+ * ([resolveName]). Una lista vacía es que no hay nadie o nada con ese nombre; con varias, el dueño
+ * elige. Se vuelve a buscar si cambian los contactos o las apps (al conceder Contactos, por ejemplo).
+ */
+sealed interface IntentAction {
+    /** Una alarma, un evento o un recordatorio: la fila de la agenda de siempre. */
+    data class Agenda(val quick: Quick.Agenda) : IntentAction
+
+    /** @param channel [Channel.WHATSAPP_CALL] si lo escrito nombra WhatsApp; si no, la llamada de siempre. */
+    data class Call(val name: String, val people: List<Person>, val channel: Channel?) : IntentAction
+
+    /** @param channel el canal que nombra lo escrito; `null` para el de cada persona. */
+    data class Message(val name: String, val people: List<Person>, val channel: Channel?, val text: String) :
+        IntentAction
+
+    data class OpenApp(val name: String, val apps: List<AppEntry>) : IntentAction
+}
+
+/**
+ * En qué está «Buscar apps que sirvan» para lo escrito en [query]. La pantalla solo lo pinta si
+ * [query] sigue siendo lo escrito.
+ */
+sealed interface AppsReply {
+    val query: String
+
+    data class Loading(override val query: String) : AppsReply
+
+    /** Las apps que propone Nano, la mejor primero; vacía si ninguna sirve. */
+    data class Done(override val query: String, val apps: List<AppEntry>) : AppsReply
+
+    data class Failed(override val query: String, val reason: NanoFailure) : AppsReply
+}
+
+/** Lo que ha dicho Nano en «Buscar apps» para [query]: las claves, que se buscan en las apps de ahora. */
+private sealed interface Finding {
+    val query: String
+
+    class Asking(override val query: String) : Finding
+
+    class Found(override val query: String, val keys: List<AppKey>) : Finding
+
+    class Failed(override val query: String, val reason: NanoFailure) : Finding
+}
+
+/** Lo que ha dicho Nano para [query], antes de buscar los nombres; [now] es cuándo se leyó. */
+private sealed interface Understanding {
+    val query: String
+
+    class Asking(override val query: String) : Understanding
+
+    class Read(override val query: String, val intent: NanoIntent?, val now: ZonedDateTime) : Understanding
+
+    class Failed(override val query: String, val reason: NanoFailure) : Understanding
 }
 
 /**
@@ -279,10 +367,211 @@ class SearchViewModel(
     fun refreshGemini() = gemini.refresh()
 
     /** Pregunta a Gemini Nano. Solo la llama un toque del dueño; los interruptores los mira la pantalla. */
-    fun askGemini(request: GeminiRequest, locale: Locale, web: Boolean) = gemini.ask(request, locale, web)
+    fun askGemini(request: GeminiRequest, locale: Locale, web: Boolean, fresh: Boolean = false) =
+        gemini.ask(request, locale, web, fresh)
 
-    /** Al cerrar la barra: la próxima vez se abre sin la respuesta de antes. */
-    fun clearGemini() = gemini.clear()
+    /** Si Nano acepta imágenes en este teléfono (`null` si aún no se ha probado). */
+    val geminiImageInput: StateFlow<Boolean?> = gemini.imageInput
+
+    /** Pregunta a Nano por la imagen copiada que lee [load]. Solo con un toque en «Describir» o «Sacar el texto». */
+    fun askGeminiImage(request: GeminiRequest, locale: Locale, load: suspend () -> Bitmap?) =
+        gemini.askImage(request, locale, load)
+
+    private val intentFlow = MutableStateFlow<Understanding?>(null)
+    private var intentJob: Job? = null
+
+    /**
+     * Lo que Gemini ha entendido de una orden, con las personas y las apps ya buscadas; la pantalla
+     * solo lo pinta si es de lo que hay escrito. Se recalcula al cambiar los contactos o las apps: al
+     * conceder Contactos, la fila pasa de pedir el permiso a enseñar a la persona.
+     */
+    val geminiIntent: StateFlow<IntentReply?> =
+        combine(intentFlow, contacts.people, appsRepository.apps) { understanding, people, apps ->
+            when (understanding) {
+                null -> null
+
+                is Understanding.Asking -> IntentReply.Loading(understanding.query)
+
+                is Understanding.Failed -> IntentReply.Failed(understanding.query, understanding.reason)
+
+                is Understanding.Read -> {
+                    val action = understanding.intent?.let { action(it, understanding.now, people, apps) }
+                    IntentReply.Done(understanding.query, action)
+                }
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /**
+     * Pide a Gemini Nano que entienda [query] como una alarma, un evento, un recordatorio, una llamada,
+     * un mensaje o abrir una app ([intentPrompt]) y lo comprueba contra lo escrito con
+     * [parseNanoIntent]. Solo la llama un toque en «Entender con Gemini», nunca Enter; los
+     * interruptores los mira la pantalla. Una petición nueva cancela la anterior.
+     */
+    fun understand(query: String) {
+        intentJob?.cancel()
+        intentFlow.value = Understanding.Asking(query)
+        intentJob =
+            viewModelScope.launch {
+                val result =
+                    gemini.generateCached(GeminiRequest(GeminiTask.INTENT, query), intentPrompt(query, actions = true))
+                // La fecha se lee al llegar la respuesta: con la caché, la misma salida vale otro día.
+                val now = ZonedDateTime.ofInstant(Instant.ofEpochMilli(clock.now()), ZoneId.systemDefault())
+                intentFlow.value =
+                    when (result) {
+                        is NanoResult.Ok -> Understanding.Read(query, parseNanoIntent(result.text, query, now), now)
+
+                        is NanoResult.Failed -> Understanding.Failed(query, result.reason)
+
+                        // Las órdenes de la barra no ceden (specOf); si pasara, es como si estuviera ocupado.
+                        NanoResult.Yielded -> Understanding.Failed(query, NanoFailure.BUSY)
+                    }
+            }
+    }
+
+    /**
+     * Busca en el teléfono los nombres que ha copiado Nano. Las personas, solo entre las que se pueden
+     * llamar o escribir. Las apps, solo entre las visibles: una oculta, en pausa o que el sistema pide
+     * no sugerir no se resuelve nunca, ni con el candado apagado (la búsqueda normal solo la da con su
+     * nombre entero, y una orden no debe saltarse esa regla).
+     */
+    private fun action(
+        intent: NanoIntent,
+        now: ZonedDateTime,
+        people: List<Person>,
+        apps: List<AppEntry>?
+    ): IntentAction = when (intent) {
+        is NanoIntent.Agenda -> IntentAction.Agenda(Quick.Agenda(intent.command, now))
+
+        is NanoIntent.Call ->
+            IntentAction.Call(
+                intent.contact,
+                resolveName(intent.contact, people.map { Named(listOf(it.name), it, it.canCall) }),
+                intent.channel
+            )
+
+        is NanoIntent.Message ->
+            IntentAction.Message(
+                intent.contact,
+                resolveName(intent.contact, people.map { Named(listOf(it.name), it, it.canMessage) }),
+                intent.channel,
+                intent.text
+            )
+
+        is NanoIntent.OpenApp ->
+            IntentAction.OpenApp(
+                intent.name,
+                resolveName(
+                    intent.name,
+                    apps.orEmpty().map { app ->
+                        Named(
+                            listOf(app.label, app.originalLabel).distinct(),
+                            app,
+                            visible = !app.hidden && !app.suspended && !app.hideFromSuggestions
+                        )
+                    }
+                )
+            )
+    }
+
+    private val findingFlow = MutableStateFlow<Finding?>(null)
+    private var findingJob: Job? = null
+
+    /**
+     * Las apps que Nano propone para lo escrito. Se buscan otra vez en las apps de ahora al cambiar la
+     * lista: una app que se oculta, se pone en pausa o se quita mientras tanto deja de salir.
+     */
+    val geminiApps: StateFlow<AppsReply?> =
+        combine(findingFlow, appsRepository.apps) { finding, apps ->
+            when (finding) {
+                null -> null
+
+                is Finding.Asking -> AppsReply.Loading(finding.query)
+
+                is Finding.Failed -> AppsReply.Failed(finding.query, finding.reason)
+
+                is Finding.Found -> {
+                    val byKey = apps.orEmpty().associateBy { it.key }
+                    val found =
+                        finding.keys.mapNotNull { byKey[it] }
+                            .filter { !it.hidden && !it.suspended && !it.hideFromSuggestions }
+                    AppsReply.Done(finding.query, found)
+                }
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /**
+     * Pide a Gemini Nano qué apps instaladas sirven para [query] («algo para editar fotos»). Solo la
+     * llama un toque en «Buscar apps que sirvan», nunca Enter ni el teclado; los interruptores los mira
+     * la pantalla. Nano ve una lista con ids cortos ([appCandidates], sin ocultas ni en pausa) y solo
+     * devuelve ids, que [parseAppIds] comprueba. Antes de pedir se mira la memoria, cuya clave lleva
+     * [appsKey]; si no, la lista se recorta hasta que quepa ([GeminiNano.fits]). Una petición nueva
+     * cancela la anterior.
+     *
+     * @param fresh no mira la memoria: «Reintentar» tras una salida que no se ha podido leer.
+     */
+    fun findApps(query: String, fresh: Boolean = false) {
+        findingJob?.cancel()
+        findingFlow.value = Finding.Asking(query)
+        findingJob =
+            viewModelScope.launch {
+                val apps = appsRepository.apps.value.orEmpty()
+                // El id es la posición en esta foto de la lista: la respuesta se traduce con la misma foto.
+                val facts =
+                    apps.mapIndexed { index, app ->
+                        AppFacts(
+                            id = index,
+                            label = app.label,
+                            packageName = app.component.packageName,
+                            category = app.category,
+                            hidden = app.hidden,
+                            suspended = app.suspended,
+                            unsuggested = app.hideFromSuggestions
+                        )
+                    }
+                var candidates = appCandidates(query, facts)
+                if (candidates.isEmpty()) {
+                    findingFlow.value = Finding.Found(query, emptyList())
+                    return@launch
+                }
+                val request =
+                    GeminiRequest(GeminiTask.FIND_APPS, findAppsQueryKey(query), target = appsKey(facts).toString())
+                val cached = if (fresh) null else gemini.cached(request)
+                val result =
+                    if (cached != null) {
+                        NanoResult.Ok(cached)
+                    } else {
+                        val spec = specOf(GeminiTask.FIND_APPS)
+                        var prompt = findAppsPrompt(query, candidates)
+                        // Solo se recorta si AICore dice que no cabe; si no lo sabe decir, se pide tal cual.
+                        while (gemini.fits(prompt, spec) == false) {
+                            candidates = fewerCandidates(candidates) ?: break
+                            prompt = findAppsPrompt(query, candidates)
+                        }
+                        gemini.generateCached(request, prompt, fresh)
+                    }
+                findingFlow.value =
+                    when (result) {
+                        is NanoResult.Ok ->
+                            parseAppIds(result.text, candidates)
+                                ?.let { ids -> Finding.Found(query, ids.map { apps[it].key }) }
+                                ?: Finding.Failed(query, NanoFailure.NO_ANSWER)
+
+                        is NanoResult.Failed -> Finding.Failed(query, result.reason)
+
+                        // Buscar apps no cede (specOf); si pasara, es como si estuviera ocupado.
+                        NanoResult.Yielded -> Finding.Failed(query, NanoFailure.BUSY)
+                    }
+            }
+    }
+
+    /** Al cerrar la barra: la próxima vez se abre sin la respuesta, la orden ni las apps de antes. */
+    fun clearGemini() {
+        gemini.clear()
+        intentJob?.cancel()
+        intentFlow.value = null
+        findingJob?.cancel()
+        findingFlow.value = null
+    }
 
     private val usage = MutableStateFlow(Usage.NONE)
 
@@ -758,6 +1047,18 @@ class SearchViewModel(
                         "notas", "notes", "sugerencia", "ahora", "suggestion", "en curso", "reproductor", "player",
                         "bluetooth", "apps de cada sitio", "apps for this place", "sitios cercanos",
                         "places nearby", "devolver llamadas", "return calls",
+                        "respuestas rápidas", "quick replies", "responder", "reply", "mensajes", "messages",
+                        "sugerir respuestas", "suggest replies",
+                        "tu día", "your day", "resumen del día", "day summary", "frase de gemini",
+                        "gemini sentence",
+                        "resumen de avisos", "notification summary", "avisos pendientes", "pending notifications",
+                        "resumir con gemini", "summarize with gemini",
+                        // Sin «ruta» ni «mañana» sueltas, que son búsquedas de mapas y de agenda, ni
+                        // «portapapeles», que lleva a Búsqueda.
+                        "más en ahora", "more in now", "lo pendiente", "pending in one card",
+                        "ruta en el coche", "directions in the car", "lo copiado", "what you copied",
+                        "por qué sale", "why it shows", "por qué, con gemini",
+                        "why, with gemini", "tu día a lo largo del día", "your day through the day",
                         // Sin «música» suelta: esta página saldría al buscar una canción o una app de música.
                         "app de música", "music app"
                     )
@@ -796,7 +1097,10 @@ class SearchViewModel(
                         // Sin nombres de apps ni «canción»: esta página saldría al buscar Spotify.
                         "exchange rate", "poner música", "play music", "buscar música", "music search",
                         "gemini", "inteligencia artificial", "artificial intelligence", "clave de la api", "api key",
-                        "resumir", "summarize", "responder aquí", "answer here"
+                        "resumir", "summarize", "responder aquí", "answer here", "entender con gemini",
+                        "understand with gemini", "corregir", "fix text", "traducir", "translate", "reescribir",
+                        "rewrite", "traducir a", "translate to", "imagen copiada", "copied image",
+                        "describir imagen", "describe image", "sacar el texto", "get the text"
                     )
                 ),
                 AlisioPage(
@@ -806,7 +1110,9 @@ class SearchViewModel(
                         "islas propias", "nueva isla", "your islands", "new island", "ajustes de zonas",
                         "nombres en zonas", "zones labels",
                         "apps ocultas", "hidden apps", "ocultar apps", "hide apps",
-                        "huella", "fingerprint", "candado", "app lock"
+                        "huella", "fingerprint", "candado", "app lock",
+                        "ordenar con gemini", "sort with gemini", "ordenar zonas", "sort zones", "ordenar apps",
+                        "sort apps", "deshacer el último orden", "undo the last sort"
                     )
                 ),
                 AlisioPage(
@@ -871,3 +1177,8 @@ class SearchViewModel(
         }
     }
 }
+
+// Quién puede salir en una orden de llamar o de escribir: sin teléfono ni fila de WhatsApp, la fila
+// no tendría por dónde contactar.
+private val Person.canCall: Boolean get() = phone != null || Channel.WHATSAPP_CALL in whatsappRows
+private val Person.canMessage: Boolean get() = phone != null || Channel.WHATSAPP_CHAT in whatsappRows

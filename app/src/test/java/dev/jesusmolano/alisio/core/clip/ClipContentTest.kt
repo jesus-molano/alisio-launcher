@@ -4,6 +4,7 @@ import dev.jesusmolano.alisio.core.clip.ClipContent.Address
 import dev.jesusmolano.alisio.core.clip.ClipContent.Email
 import dev.jesusmolano.alisio.core.clip.ClipContent.LongText
 import dev.jesusmolano.alisio.core.clip.ClipContent.Phone
+import dev.jesusmolano.alisio.core.clip.ClipContent.Sentence
 import dev.jesusmolano.alisio.core.clip.ClipContent.Tracking
 import dev.jesusmolano.alisio.core.clip.ClipContent.Url
 import org.junit.Assert.assertEquals
@@ -193,6 +194,30 @@ class ClipContentTest {
         assertTrue(Phone("612345678", "612 34 56 78").enterSafe)
         assertTrue(Address("Calle Mayor 5").enterSafe)
         assertFalse(LongText(sentence, 14).enterSafe)
+        assertFalse(Sentence("q tal mñn voy").enterSafe)
+    }
+
+    @Test
+    fun `una frase corta solo sale si se pide`() {
+        assertNull(detectClip("q tal mñn voy"))
+        assertEquals(Sentence("q tal mñn voy"), detectClip("  q tal mñn voy \n", sentences = true))
+        assertEquals(Sentence("Nos vemos en la plaza a las 8"), detectClip("Nos vemos en la plaza a las 8", true))
+        // Lo de siempre gana: un enlace, un teléfono o un texto largo no pasan a frase.
+        assertEquals(Url("https://example.com"), detectClip("https://example.com", sentences = true))
+        assertEquals(LongText(sentence, 14), detectClip(sentence, sentences = true))
+    }
+
+    @Test
+    fun `una clave o un codigo no son una frase`() {
+        // Menos de tres palabras con letras.
+        assertNull(detectClip("hola Ana", sentences = true))
+        assertNull(detectClip("Hunter2", sentences = true))
+        // Cinco cifras seguidas: un código de un solo uso.
+        assertNull(detectClip("tu código es 482913 gracias", sentences = true))
+        // Una palabra larga con letras y cifras: un token.
+        assertNull(detectClip("clave de api aB3xY9kLm2", sentences = true))
+        // Un bloque pegado sin las palabras de un texto largo.
+        assertNull(detectClip("palabra ".repeat(4) + "x".repeat(130), sentences = true))
     }
 
     @Test
@@ -204,5 +229,61 @@ class ClipContentTest {
         // Lo que va delante de la «@» no es el sitio: es donde se esconde un nombre conocido.
         assertEquals("otro.example", Url("https://banco.es@otro.example/entrar").host)
         assertEquals("[2001:db8::1]", Url("http://[2001:db8::1]:8080/").host)
+    }
+
+    @Test
+    fun `todo lo que tiene accion en el texto de una imagen, en orden`() {
+        val text =
+            "Llama al 600 123 456 o al +34 911 22 33 44.\n" +
+                "Escribe a ana@example.es y a luis@example.org.\n" +
+                "Más en https://example.com/carta."
+        assertEquals(
+            listOf(
+                Phone("600123456", "600 123 456"),
+                Phone("+34911223344", "+34 911 22 33 44"),
+                Email("ana@example.es"),
+                Email("luis@example.org"),
+                Url("https://example.com/carta")
+            ),
+            findAllInText(text)
+        )
+    }
+
+    @Test
+    fun `en el texto de una imagen, sin repetidos y con tope`() {
+        val text = "ana@example.es\nana@example.es\nhttps://a.example\nhttps://b.example\nhttps://c.example"
+        assertEquals(listOf(Email("ana@example.es"), Url("https://a.example")), findAllInText(text, max = 2))
+        assertEquals(4, findAllInText(text).size)
+    }
+
+    @Test
+    fun `en el texto de una imagen gana la lectura de detectClip`() {
+        // El correo de dentro del enlace no sale aparte: es el enlace.
+        assertEquals(
+            listOf(Url("https://banco.es@otro.example/entrar")),
+            findAllInText("https://banco.es@otro.example/entrar")
+        )
+        // El código del envío no sale además como teléfono.
+        assertEquals(listOf(Tracking(Carrier.DHL, "1234567890")), findAllInText("DHL 1234567890"))
+        // Una dirección en su línea.
+        assertEquals(listOf(Address("Calle Mayor 5, Madrid")), findAllInText("Ticket 23\nCalle Mayor 5, Madrid"))
+    }
+
+    @Test
+    fun `en el texto de una imagen no salen codigos ni fechas`() {
+        // Un código de un solo uso, una fecha y un importe no son teléfonos.
+        assertTrue(findAllInText("Tu código: 482913\nFecha 12-05-2024\nTotal 23,40 €").isEmpty())
+        assertTrue(findAllInText("").isEmpty())
+    }
+
+    @Test
+    fun aSentenceOnlyCountsWhenCopiedRecently() {
+        val now = 100 * 60_000L
+        assertTrue(copiedRecently(now - 60_000L, now))
+        assertTrue(copiedRecently(now - SENTENCE_FRESH_MILLIS, now))
+        assertFalse(copiedRecently(now - SENTENCE_FRESH_MILLIS - 1, now))
+        assertFalse(copiedRecently(null, now))
+        // Un reloj que no cuadra (la copia «del futuro») tampoco cuenta.
+        assertFalse(copiedRecently(now + 1, now))
     }
 }

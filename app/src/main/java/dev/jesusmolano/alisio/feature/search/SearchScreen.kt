@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio.feature.search
 
+import android.content.ClipData
 import android.content.Context
 import android.content.res.Resources
 import android.graphics.Bitmap
@@ -77,8 +78,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -95,12 +98,19 @@ import dev.jesusmolano.alisio.TouchTrace
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.ai.GeminiAnswer
 import dev.jesusmolano.alisio.core.ai.GeminiTask
+import dev.jesusmolano.alisio.core.ai.IMAGE_TASKS
 import dev.jesusmolano.alisio.core.ai.NanoAvailability
+import dev.jesusmolano.alisio.core.ai.REWRITE_TASKS
+import dev.jesusmolano.alisio.core.ai.cleanTranscript
+import dev.jesusmolano.alisio.core.ai.looksLikeCommand
 import dev.jesusmolano.alisio.core.ai.offersGemini
+import dev.jesusmolano.alisio.core.ai.translateTarget
 import dev.jesusmolano.alisio.core.calc.Calculation
 import dev.jesusmolano.alisio.core.clip.Carrier
 import dev.jesusmolano.alisio.core.clip.ClipContent
+import dev.jesusmolano.alisio.core.clip.copiedRecently
 import dev.jesusmolano.alisio.core.clip.detectClip
+import dev.jesusmolano.alisio.core.clip.findAllInText
 import dev.jesusmolano.alisio.core.clip.internationalDigits
 import dev.jesusmolano.alisio.core.extras.ClockCommand
 import dev.jesusmolano.alisio.core.people.Channel
@@ -109,6 +119,7 @@ import dev.jesusmolano.alisio.core.people.personKey
 import dev.jesusmolano.alisio.core.search.FallbackTarget
 import dev.jesusmolano.alisio.core.search.SearchRecents
 import dev.jesusmolano.alisio.core.search.highlightRuns
+import dev.jesusmolano.alisio.core.search.offersFindApps
 import dev.jesusmolano.alisio.core.search.visibleOutputs
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.data.ai.GeminiReply
@@ -140,6 +151,7 @@ import dev.jesusmolano.alisio.ui.components.stableSystemBars
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -185,6 +197,10 @@ fun SearchScreen(
     // Lo que había en el portapapeles al abrir la barra, si tiene acción. Vive solo mientras la barra
     // está abierta: no se guarda ni sobrevive a cerrarla (§5.8).
     var clip by remember { mutableStateOf<ClipContent?>(null) }
+    // Una imagen copiada, conocida solo por su descripción (G4o). La imagen leída al tocar un chip se
+    // guarda aquí para devolverla al portapapeles si se deshace «Copiar»; muere al cerrar la barra.
+    var clipImage by remember { mutableStateOf<ClipImage?>(null) }
+    var imageClip by remember { mutableStateOf<ClipData?>(null) }
     // La acción del portapapeles llega unos fotogramas después de abrir (hace falta el foco de la
     // ventana) y entra junto al campo: si la lista ya se viera, los recientes subirían una fila de
     // golpe. La lista aparece cuando ya se sabe si la hay; la barra entra con su fundido y no se nota.
@@ -231,7 +247,24 @@ fun SearchScreen(
     // Gemini Nano en la barra: con su interruptor y el modelo ya en el teléfono. Pregunta solo al tocar.
     val geminiStatus by viewModel.geminiStatus.collectAsStateWithLifecycle()
     val geminiReply by viewModel.geminiReply.collectAsStateWithLifecycle()
+    val geminiIntent by viewModel.geminiIntent.collectAsStateWithLifecycle()
+    val geminiApps by viewModel.geminiApps.collectAsStateWithLifecycle()
     val geminiOn = prefs.geminiAnswers && geminiStatus.availability == NanoAvailability.AVAILABLE
+    // Los chips de Nano bajo lo copiado (G4g): con su opción, que cuelga del general, y el modelo listo.
+    val clipToolsOn = geminiOn && prefs.clipTools()
+    // La imagen copiada (G4o): con su opción y el modelo listo, salvo que AICore ya haya dicho que
+    // este Nano no acepta imágenes.
+    val geminiImageInput by viewModel.geminiImageInput.collectAsStateWithLifecycle()
+    val clipImagesOn = geminiOn && prefs.clipImages() && geminiImageInput != false
+    // Lo que tiene acción en el texto sacado de la imagen: se mira una vez por respuesta, no al componer.
+    val imageFound =
+        remember(geminiReply) {
+            (geminiReply as? GeminiReply.Done)
+                ?.takeIf { it.request.task == GeminiTask.IMAGE_TEXT }
+                ?.let { cleanTranscript(it.answer.text) }
+                ?.let { findAllInText(it) }
+                .orEmpty()
+        }
     // Una mirada a AICore por apertura, sin bajar nada: el modelo puede haber llegado o irse.
     LaunchedEffect(prefs.geminiAnswers) { if (prefs.geminiAnswers) viewModel.refreshGemini() }
     val geminiApp = remember { context.appLabel(GEMINI_PACKAGE) }
@@ -280,6 +313,23 @@ fun SearchScreen(
         val ordered = viewModel.orderedChannels(person, person.channels(whatsappWithoutRows), source)
         val asked = state.channel?.takeIf { it in ordered } ?: return ordered
         return listOf(asked) + (ordered - asked)
+    }
+
+    // Por dónde sale una llamada de Gemini: WhatsApp si lo escrito lo pide y la persona lo tiene; si
+    // no, la llamada de siempre. Sin teléfono, su chat de WhatsApp y no su llamada: la fila VoIP llama
+    // al primer toque, y lo que sale de Nano nunca marca solo si el dueño no nombró WhatsApp.
+    fun callChannel(person: Person, asked: Channel?): Channel? {
+        val available = person.channels(whatsappWithoutRows)
+        return asked?.takeIf { it in available }
+            ?: Channel.CALL.takeIf { it in available }
+            ?: Channel.WHATSAPP_CHAT.takeIf { it in available }
+    }
+
+    // Por dónde sale un mensaje de Gemini: el canal escrito si la persona lo tiene; si no, el primero
+    // de mensaje en su orden de siempre (el que más usa con ella).
+    fun messageChannel(person: Person, asked: Channel?): Channel? {
+        val messaging = channelsOf(person).filter { it == Channel.SMS || it == Channel.WHATSAPP_CHAT }
+        return asked?.takeIf { it in messaging } ?: messaging.firstOrNull()
     }
 
     // Apagadas en los ajustes, nadie pide fotos y todos los avatares son iniciales.
@@ -333,11 +383,19 @@ fun SearchScreen(
                 // Se lee en el hilo principal, que es donde lo pide Android, y se mira fuera: un
                 // texto largo pasa por varias expresiones regulares y no debe frenar la apertura.
                 val text = context.clipboardText()
+                // La frase corta se pide con la opción y no con el modelo: el estado de AICore puede no
+                // haber llegado aún. Si al final no está, la lista no la enseña (clipShown).
+                // Y solo si es reciente: una frase de hace horas llenaría la barra vacía sin venir a cuento.
+                val sentences =
+                    prefs.clipTools() && copiedRecently(context.clipboardCopiedAt(), SystemClock.elapsedRealtime())
                 clip =
                     text
-                        ?.let { withContext(Dispatchers.Default) { detectClip(it) } }
+                        ?.let { withContext(Dispatchers.Default) { detectClip(it, sentences) } }
                         // Un texto largo solo sirve para preguntar al asistente; sin él no hay fila.
                         ?.takeUnless { it is ClipContent.LongText && assistant == null }
+                // Sin texto, una imagen: solo se mira la descripción, que no dispara el aviso de Android.
+                // Como la frase corta, se pide con la opción y no con el modelo (clipImagesOn).
+                if (text == null && prefs.clipImages()) clipImage = context.clipboardImage()
             } finally {
                 clipChecked = true
             }
@@ -347,9 +405,13 @@ fun SearchScreen(
     // si no, conservaría la posición del elemento que estaba primero antes. Lo mismo cuando llega la
     // acción del portapapeles, que se coloca ahí. Con las claves de `state` menos `minute`: el cambio de
     // minuto solo pone al día la fila de la agenda y no debe subir la lista que se está mirando.
-    LaunchedEffect(query, source, whatsappWithoutRows, quickOptions, rates, clip) { listState.scrollToItem(0) }
+    LaunchedEffect(query, source, whatsappWithoutRows, quickOptions, rates, clip, clipImage) {
+        listState.scrollToItem(0)
+    }
     // La respuesta llega o cambia sin tocar nada: la lista vuelve a ella, junto a la barra.
     LaunchedEffect(geminiReply) { if (geminiReply != null) listState.animateScrollToItem(0) }
+    LaunchedEffect(geminiIntent) { if (geminiIntent != null) listState.animateScrollToItem(0) }
+    LaunchedEffect(geminiApps) { if (geminiApps != null) listState.animateScrollToItem(0) }
     // Al cerrar la barra se olvida la respuesta a la vista: la próxima vez se abre limpia.
     DisposableEffect(Unit) { onDispose { viewModel.clearGemini() } }
 
@@ -388,12 +450,15 @@ fun SearchScreen(
         }
     }
 
-    /** @param direct `false` cuando no se ha tocado el botón del canal: una llamada pasa por el marcador. */
-    fun contact(person: Person, channel: Channel, direct: Boolean = true) {
+    /**
+     * @param direct `false` cuando no se ha tocado el botón del canal: una llamada pasa por el marcador.
+     * @param text el mensaje de una orden entendida por Gemini; se escribe en la app, no se envía.
+     */
+    fun contact(person: Person, channel: Channel, direct: Boolean = true, text: String? = null) {
         // Apuntar va dentro: con pausa o candado, solo cuenta si al final se abre.
         val opened =
             viewModel.openChannel(channel) {
-                context.contact(person, channel, direct).also { if (it) viewModel.recordContact(person, channel) }
+                context.contact(person, channel, direct, text).also { if (it) viewModel.recordContact(person, channel) }
             }
         finish(opened, person.name)
     }
@@ -410,12 +475,63 @@ fun SearchScreen(
         viewModel.askGemini(GeminiRequest(task, input), numberLocale, prefs.geminiWeb)
     }
 
+    // La petición de un chip de lo copiado: Traducir lleva su idioma, que va en la clave de la caché.
+    fun clipRequest(task: GeminiTask, input: String) = GeminiRequest(
+        task,
+        input,
+        if (task == GeminiTask.TRANSLATE) translateTarget(numberLocale.language, prefs.geminiTranslateTo) else ""
+    )
+
+    fun askClip(task: GeminiTask, input: String, fresh: Boolean = false) {
+        viewModel.askGemini(clipRequest(task, input), numberLocale, web = false, fresh = fresh)
+    }
+
     fun continueInGemini(input: String) = finish(context.askAssistant(GEMINI_PACKAGE, input), geminiApp.orEmpty())
 
     fun copyResult(text: String) {
         context.copyToClipboard(text)
         Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
         onClose()
+    }
+
+    // Copia lo arreglado (o lo leído de una imagen) en lugar de lo copiado y cierra antes, para que la
+    // barra de deshacer no tape el campo; deshacer llama a [restore], que vuelve a poner lo de antes y
+    // solo vive en esta lambda. Sin Toast: la barra ya lo dice y Android 13+ enseña su propio aviso.
+    fun copyReplacing(replacement: String, restore: () -> Unit) {
+        context.copyToClipboard(replacement)
+        onClose()
+        undo.show(resources.getString(R.string.undo_clip_replaced), restore)
+    }
+
+    // «Describir» o «Sacar el texto» de la imagen copiada. La imagen se lee solo si hace falta preguntar
+    // (no si la respuesta sale de memoria): la lectura, en el hilo principal, que es donde la pide
+    // Android; la decodificación, fuera (decodeClipImage).
+    fun askImage(task: GeminiTask, image: ClipImage) {
+        viewModel.askGeminiImage(GeminiRequest(task, image.key), numberLocale) {
+            val data = withContext(Dispatchers.Main) { context.readClipboardImage(image) }
+            imageClip = data
+            data?.getItemAt(0)?.uri?.let { context.decodeClipImage(it) }
+        }
+    }
+
+    // Copia algo leído en la imagen en su lugar, con deshacer que devuelve la imagen. Si la imagen ya
+    // no se puede leer para guardarla, se copia sin deshacer, como un resultado.
+    fun copyFromImage(image: ClipImage, text: String) {
+        val original = imageClip ?: context.readClipboardImage(image)
+        if (original == null) {
+            copyResult(text)
+            return
+        }
+        copyReplacing(text) {
+            if (!context.restoreClip(original)) {
+                Toast.makeText(
+                    context,
+                    resources.getString(R.string.search_clip_image_not_restored),
+                    Toast.LENGTH_SHORT
+                )
+                    .show()
+            }
+        }
     }
 
     fun copyCalculation(result: Calculation) = copyResult(result.copied)
@@ -442,7 +558,9 @@ fun SearchScreen(
     }
 
     // Nada de esto se guarda en el historial: el título y la etiqueta son texto del usuario.
-    fun runAgenda(quick: Quick.Agenda) {
+    // [fromGemini]: lo ha entendido Nano. La alarma abre entonces la pantalla del reloj antes de
+    // guardarse (skipUi = false), porque la hora puede venir de palabras sin cifras.
+    fun runAgenda(quick: Quick.Agenda, fromGemini: Boolean = false) {
         when (val command = quick.command) {
             is AgendaCommand.Event -> {
                 if (context.insertEvent(command, quick.now.zone)) {
@@ -460,9 +578,10 @@ fun SearchScreen(
 
             is AgendaCommand.Alarm -> {
                 val label = command.label.ifEmpty { null }
-                val opened = context.setAlarm(command.hour, command.minute, label)
+                val opened = context.setAlarm(command.hour, command.minute, label, skipUi = !fromGemini)
                 // Como la alarma sin nombre: el reloj no enseña su pantalla y el aviso confirma que vale.
-                if (opened) {
+                // Con su pantalla a la vista, el propio reloj ya lo confirma.
+                if (opened && !fromGemini) {
                     val time = context.timeText(command.hour, command.minute)
                     val message =
                         if (label == null) {
@@ -691,25 +810,53 @@ fun SearchScreen(
             ) {
                 // Con reverseLayout el primer elemento es el más cercano a la barra.
                 if (state.query.isBlank()) {
-                    clip?.let { content ->
+                    // Una frase corta solo sirve para los chips de Nano: sin ellos, no hay fila.
+                    clip?.takeUnless { it is ClipContent.Sentence && !clipToolsOn }?.let { content ->
+                        val tools = clipToolsOn && (content is ClipContent.LongText || content is ClipContent.Sentence)
                         item(key = "clipboard") {
-                            ClipRow(
-                                content = content,
-                                assistant = assistant,
-                                assistantIcon = assistantIcon,
-                                whatsappDigits = clipWhatsapp,
-                                whatsappIcon = whatsappIcon,
-                                onClick = { runClip(content) },
-                                onWhatsapp = ::runClipWhatsapp,
-                                onSummarize =
-                                    if (geminiOn && content is ClipContent.LongText) {
-                                        { askGemini(GeminiTask.SUMMARY, content.text) }
-                                    } else {
-                                        null
-                                    }
-                            )
+                            Column {
+                                ClipRow(
+                                    content = content,
+                                    assistant = assistant,
+                                    assistantIcon = assistantIcon,
+                                    whatsappDigits = clipWhatsapp,
+                                    whatsappIcon = whatsappIcon,
+                                    // La fila de una frase corrige: es lo único que hace, y en el teléfono.
+                                    onClick = {
+                                        if (content is ClipContent.Sentence) {
+                                            askClip(GeminiTask.FIX, content.text)
+                                        } else {
+                                            runClip(content)
+                                        }
+                                    },
+                                    onWhatsapp = ::runClipWhatsapp,
+                                    // Con los chips, Resumir es el primero de ellos y el botón redondo sobra.
+                                    onSummarize =
+                                        if (geminiOn && !tools && content is ClipContent.LongText) {
+                                            { askGemini(GeminiTask.SUMMARY, content.text) }
+                                        } else {
+                                            null
+                                        }
+                                )
+                                if (tools) {
+                                    ClipTools(
+                                        text = content.text,
+                                        summarize = content is ClipContent.LongText,
+                                        fixOnRow = content is ClipContent.Sentence,
+                                        onTask = { task ->
+                                            if (task == GeminiTask.SUMMARY) {
+                                                askGemini(task, content.text)
+                                            } else {
+                                                askClip(task, content.text)
+                                            }
+                                        },
+                                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
+                                    )
+                                }
+                            }
                         }
-                        // El resumen, encima de lo copiado: solo si es de este texto.
+                        // El resumen o lo arreglado, encima de lo copiado: solo si es de este texto (y,
+                        // al traducir, del idioma elegido ahora).
                         val summary = GeminiRequest(GeminiTask.SUMMARY, content.text)
                         geminiReply?.takeIf { it.request == summary }?.let { reply ->
                             item(key = "clip-summary") {
@@ -723,6 +870,49 @@ fun SearchScreen(
                                 )
                             }
                         }
+                        geminiReply
+                            ?.takeIf {
+                                tools && it.request.task in REWRITE_TASKS &&
+                                    it.request == clipRequest(it.request.task, content.text)
+                            }
+                            ?.let { reply ->
+                                val task = reply.request.task
+                                item(key = "clip-rewrite") {
+                                    GeminiRewriteCard(
+                                        reply = reply,
+                                        title = rewriteTitle(task, numberLocale.language, reply.request.target),
+                                        onRetry = { askClip(task, content.text) },
+                                        onRetryFresh = { askClip(task, content.text, fresh = true) },
+                                        onCopy = { fixed ->
+                                            copyReplacing(fixed) { context.copyToClipboard(content.text) }
+                                        }
+                                    )
+                                }
+                            }
+                    }
+                    // La imagen copiada (G4o): su fila con los chips y, encima, lo que Nano ha visto y lo
+                    // que tiene acción en su texto. Solo si la respuesta es de esta imagen (su clave).
+                    clipImage?.takeIf { clip == null && clipImagesOn }?.let { image ->
+                        item(key = "clip-image") { ClipImageRow(onTask = { askImage(it, image) }) }
+                        geminiReply?.takeIf { it.request.task in IMAGE_TASKS && it.request.input == image.key }
+                            ?.let { reply ->
+                                if (imageFound.isNotEmpty()) {
+                                    item(key = "clip-image-found") {
+                                        FoundInImage(
+                                            found = imageFound,
+                                            onOpen = ::runClip,
+                                            onCopy = { copyFromImage(image, it.text) }
+                                        )
+                                    }
+                                }
+                                item(key = "clip-image-reply") {
+                                    GeminiImageCard(
+                                        reply = reply,
+                                        onRetry = { askImage(reply.request.task, image) },
+                                        onCopy = { copyFromImage(image, it) }
+                                    )
+                                }
+                            }
                     }
                     recents(state, prefs.searchRecents, photos, onOpen = ::open, onAppMenu = onAppMenu) { person ->
                         PersonActions(person, ::channelsOf, whatsappIcon, ::contact)
@@ -754,6 +944,11 @@ fun SearchScreen(
                         gemini =
                             if (geminiOn) {
                                 val question = state.query.trim()
+                                // Solo cuando ni la cadena Quick ni el cálculo lo han leído: lo que la
+                                // agenda ya entiende no se manda a Nano.
+                                val commandOffered =
+                                    prefs.geminiCommands && state.quick == null && state.calculation == null &&
+                                        looksLikeCommand(question, LocalDate.now())
                                 GeminiSlot(
                                     reply = geminiReply?.takeIf {
                                         it.request ==
@@ -765,7 +960,34 @@ fun SearchScreen(
                                     continueLabel = geminiApp,
                                     onAsk = { askGemini(GeminiTask.ANSWER, question) },
                                     onCopy = { copyResult(it.text) },
-                                    onContinue = { continueInGemini(question) }
+                                    onContinue = { continueInGemini(question) },
+                                    intent = geminiIntent?.takeIf { prefs.geminiCommands && it.query == question },
+                                    intentOffered = commandOffered,
+                                    onUnderstand = { viewModel.understand(question) },
+                                    apps = geminiApps?.takeIf { prefs.findApps() && it.query == question },
+                                    // Una orden («pon alarma a las siete») no busca apps: la entiende Gemini.
+                                    appsOffered =
+                                        prefs.findApps() && offersFindApps(question, state.fallback) &&
+                                            !looksLikeCommand(question, LocalDate.now()),
+                                    onFindApps = { viewModel.findApps(question) },
+                                    // «Reintentar» no mira la memoria: lo guardado puede ser lo que falló.
+                                    onRetryApps = { viewModel.findApps(question, fresh = true) },
+                                    onOpenApp = { open(Target.App(it)) },
+                                    intentHandlers =
+                                        IntentHandlers(
+                                            contactsGranted = contactsGranted,
+                                            photos = photos,
+                                            callChannel = ::callChannel,
+                                            messageChannel = ::messageChannel,
+                                            onAgenda = { runAgenda(it, fromGemini = true) },
+                                            // Lo que sale de Nano nunca marca solo: la llamada abre el
+                                            // marcador (direct = false) y el mensaje queda sin enviar.
+                                            onContact = { person, channel, text ->
+                                                contact(person, channel, direct = false, text = text)
+                                            },
+                                            onOpenApp = { open(Target.App(it)) },
+                                            onAskContacts = onAskContacts
+                                        )
                                 )
                             } else {
                                 null
@@ -1040,6 +1262,32 @@ private fun LazyListScope.results(
     // Encima del respaldo y sin Enter: la respuesta, si ya se ha pedido, o la oferta de pedirla. Con
     // resultados la oferta va arriba del todo (al final de la lista): no aparta la fila de Enter de la barra.
     if (gemini != null) {
+        // La orden entendida va más cerca de la barra que la respuesta: si lo escrito parece una
+        // orden, es lo que más probablemente se quiere. Sin Enter, como todo lo de Gemini.
+        val intent = gemini.intent
+        if (intent != null) {
+            item(key = "gemini-intent") {
+                GeminiIntentRow(
+                    reply = intent,
+                    handlers = gemini.intentHandlers,
+                    onRetry = gemini.onUnderstand,
+                    onAnswer = gemini.onAsk.takeIf { gemini.reply == null && gemini.offered }
+                )
+            }
+        }
+        // Las apps que sirven van antes que la respuesta: si lo escrito describe una app, abrirla es
+        // lo que se quiere. Ni la oferta ni sus filas toman Enter, y solo se piden con un toque.
+        val apps = gemini.apps
+        if (apps != null) {
+            item(key = "gemini-apps") {
+                GeminiAppsResult(
+                    reply = apps,
+                    onOpen = gemini.onOpenApp,
+                    onAppMenu = onAppMenu,
+                    onRetry = gemini.onRetryApps
+                )
+            }
+        }
         val reply = gemini.reply
         if (reply != null) {
             item(key = "gemini-answer") {
@@ -1052,9 +1300,10 @@ private fun LazyListScope.results(
                     onContinue = gemini.onContinue
                 )
             }
-        } else if (gemini.offered && state.fallback) {
-            item(key = "gemini-offer") { GeminiOfferRow(gemini.icon, gemini.onAsk) }
         }
+        // Lo que aún se puede pedir, en una sola pieza (criterio 1 del dueño): tres filas de Gemini
+        // seguidas tapaban el respaldo. Detrás de lo ya pedido, como las filas a las que sustituye.
+        if (state.fallback && gemini.hasOffers) item(key = "gemini-offers") { GeminiOffersFor(gemini) }
     }
     // Encima del respaldo y sin Enter: lo escrito puede ser una pregunta, no una canción.
     state.musicOffer?.let { offer ->
@@ -1144,9 +1393,15 @@ private fun LazyListScope.results(
         // Un evento débil cede Enter a la mejor sección, pero sigue a un toque justo detrás de ella.
         if (sectionIndex == 0 && quick != null && !state.quickFirst) quickRow(quick, onQuick, onMusicIn, enter = false)
     }
-    if (gemini != null && gemini.reply == null && gemini.offered && !state.fallback) {
-        item(key = "gemini-offer") { GeminiOfferRow(gemini.icon, gemini.onAsk) }
+    // Con resultados, arriba del todo (al final de la lista): no aparta la fila de Enter de la barra.
+    if (gemini != null && gemini.hasOffers && !state.fallback) {
+        item(key = "gemini-offers") { GeminiOffersFor(gemini) }
     }
+}
+
+@Composable
+private fun GeminiOffersFor(gemini: GeminiSlot) {
+    GeminiOffers(gemini.icon, gemini.understandOffer, gemini.appsOffer, gemini.askOffer)
 }
 
 /**
@@ -1317,6 +1572,7 @@ private fun ClipRow(
             stringResource(
                 when (content) {
                     is ClipContent.LongText -> R.string.search_do_ask
+                    is ClipContent.Sentence -> R.string.search_gemini_fix
                     is ClipContent.Email -> R.string.search_do_write
                     is ClipContent.Phone -> R.string.search_do_call
                     else -> R.string.search_do_open
@@ -1348,10 +1604,52 @@ private fun ClipRow(
 }
 
 /**
+ * «En la imagen»: lo que tiene acción en el texto que Nano ha sacado de una imagen copiada
+ * (`findAllInText`), con las filas de lo copiado (llamar, escribir, abrir, mapa) y un botón de copiar.
+ * Ninguna es la fila de Enter: lo ha leído Nano y una cifra puede estar mal; por eso la tarjeta de
+ * debajo lo avisa.
+ */
+@Composable
+private fun FoundInImage(found: List<ClipContent>, onOpen: (ClipContent) -> Unit, onCopy: (ClipContent) -> Unit) {
+    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        SectionLabel(stringResource(R.string.search_gemini_in_image))
+        found.forEach { content ->
+            ItemRow(
+                title = AnnotatedString(clipTitle(content, assistant = "")),
+                leadingIcon = content.icon,
+                subtitle = clipSubtitle(content),
+                onClickLabel =
+                    stringResource(
+                        when (content) {
+                            is ClipContent.Email -> R.string.search_do_write
+                            is ClipContent.Phone -> R.string.search_do_call
+                            else -> R.string.search_do_open
+                        }
+                    ),
+                onClick = { onOpen(content) },
+                actions = {
+                    RoundIconButton(
+                        R.drawable.ic_content_copy,
+                        stringResource(R.string.search_copy_item, content.text),
+                        AlisioTokens.TextSecondary,
+                        { onCopy(content) }
+                    )
+                }
+            )
+        }
+    }
+}
+
+/**
  * Lo que la lista de resultados necesita de Gemini para lo escrito.
  *
  * @param reply la respuesta, solo si es de [question]; `null` si no se ha pedido.
  * @param offered si se ofrece preguntarle ([offersGemini]).
+ * @param intent lo entendido como orden, solo si es de [question]; `null` si no se ha pedido.
+ * @param intentOffered si se ofrece «Entender con Gemini» ([looksLikeCommand]).
+ * @param apps las apps que sirven, solo si son de [question]; `null` si no se han pedido.
+ * @param appsOffered si se ofrece «Buscar apps que sirvan» ([offersFindApps]).
+ * @param onRetryApps vuelve a preguntar sin mirar la memoria de respuestas.
  */
 private class GeminiSlot(
     val reply: GeminiReply?,
@@ -1361,8 +1659,23 @@ private class GeminiSlot(
     val continueLabel: String?,
     val onAsk: () -> Unit,
     val onCopy: (GeminiAnswer) -> Unit,
-    val onContinue: () -> Unit
-)
+    val onContinue: () -> Unit,
+    val intent: IntentReply?,
+    val intentOffered: Boolean,
+    val onUnderstand: () -> Unit,
+    val apps: AppsReply?,
+    val appsOffered: Boolean,
+    val onFindApps: () -> Unit,
+    val onRetryApps: () -> Unit,
+    val onOpenApp: (AppEntry) -> Unit,
+    val intentHandlers: IntentHandlers
+) {
+    // Lo que aún se puede pedir: lo ya pedido sale con su resultado y deja de ofrecerse.
+    val understandOffer: (() -> Unit)? get() = onUnderstand.takeIf { intent == null && intentOffered }
+    val appsOffer: (() -> Unit)? get() = onFindApps.takeIf { apps == null && appsOffered }
+    val askOffer: (() -> Unit)? get() = onAsk.takeIf { reply == null && offered }
+    val hasOffers: Boolean get() = understandOffer != null || appsOffer != null || askOffer != null
+}
 
 /** Lo que hará la fila del portapapeles. Un enlace nombra su sitio, para verlo antes de abrirlo. */
 @Composable
@@ -1373,6 +1686,7 @@ private fun clipTitle(content: ClipContent, assistant: String): String = when (c
     is ClipContent.Phone -> stringResource(R.string.search_clip_phone, content.text)
     is ClipContent.Address -> stringResource(R.string.search_clip_address)
     is ClipContent.LongText -> stringResource(R.string.search_clip_ask, assistant)
+    is ClipContent.Sentence -> stringResource(R.string.search_clip_sentence)
 }
 
 /** El segundo renglón: lo copiado, salvo donde el título ya lo dice o no cabe (un texto largo). */
@@ -1384,6 +1698,7 @@ private fun clipSubtitle(content: ClipContent): String? = when (content) {
     is ClipContent.Phone -> null
     is ClipContent.Address -> content.text
     is ClipContent.LongText -> pluralStringResource(R.plurals.search_clip_ask_sub, content.words, content.words)
+    is ClipContent.Sentence -> content.text
 }
 
 private val ClipContent.icon: Int
@@ -1395,6 +1710,7 @@ private val ClipContent.icon: Int
             is ClipContent.Phone -> R.drawable.ic_channel_call
             is ClipContent.Address -> R.drawable.ic_place
             is ClipContent.LongText -> R.drawable.ic_auto_awesome
+            is ClipContent.Sentence -> R.drawable.ic_text_fields
         }
 
 /** El nombre que se enseña de cada transportista. Un S10 se sigue en Correos (`trackingUrl`). */

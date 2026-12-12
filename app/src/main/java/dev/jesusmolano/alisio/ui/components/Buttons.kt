@@ -203,6 +203,7 @@ fun RoundIconButton(
  * @param appIcon icono de una app antes del texto; tiene preferencia sobre [icon].
  * @param contentDescription lo que dice TalkBack en lugar de [label], cuando el texto corto no
  *   basta para saber qué hará («Web» no dice que busca lo escrito).
+ * @param enabled sin su requisito cumplido se atenúa, no responde y TalkBack la anuncia desactivada.
  */
 @Composable
 fun Chip(
@@ -212,6 +213,7 @@ fun Chip(
     appIcon: Bitmap? = null,
     selected: Boolean? = null,
     contentDescription: String? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val shape = AlisioTokens.PillShape
@@ -219,13 +221,30 @@ fun Chip(
     val interactions = remember { MutableInteractionSource() }
     val press =
         if (selected == null) {
-            Modifier.clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
+            Modifier.clickable(
+                interactions,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick
+            )
         } else {
-            Modifier.selectable(selected, interactions, indication = null, role = Role.RadioButton, onClick = onClick)
+            Modifier.selectable(
+                selected,
+                interactions,
+                indication = null,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
         }
     val described = contentDescription?.let { d -> Modifier.semantics { this.contentDescription = d } } ?: Modifier
     Box(
-        modifier.heightIn(min = AlisioTokens.MinTouch).then(press).then(described),
+        modifier
+            .heightIn(min = AlisioTokens.MinTouch)
+            .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
+            .then(press)
+            .then(described),
         contentAlignment = Alignment.Center
     ) {
         Row(

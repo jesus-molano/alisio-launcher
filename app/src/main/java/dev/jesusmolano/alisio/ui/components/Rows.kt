@@ -162,6 +162,8 @@ fun Note(text: String, modifier: Modifier = Modifier) {
  * @param onClickLabel el verbo que TalkBack dice al tocar («Abrir», «Copiar»). Solo en filas sin
  *   [checked] ni [selected], que ya dicen lo que hacen con su papel.
  * @param actions botones propios de la fila, al final: tocar uno no dispara [onClick].
+ * @param readOnly la fila solo enseña algo (lo entendido en una hoja, con su botón aparte): ni se toca
+ *   ni TalkBack la anuncia como botón, y [onClick] no se usa.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -188,12 +190,15 @@ fun ItemRow(
     onClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
-    actions: (@Composable RowScope.() -> Unit)? = null
+    actions: (@Composable RowScope.() -> Unit)? = null,
+    readOnly: Boolean = false
 ) {
     val shape = AlisioTokens.RowShape
     val view = LocalView.current
     val interaction =
         when {
+            readOnly -> Modifier
+
             checked != null ->
                 Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch) { on ->
                     AlisioHaptics.toggle(view, on)

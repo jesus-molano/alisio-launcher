@@ -2,10 +2,13 @@ package dev.jesusmolano.alisio.feature.search
 
 import android.app.SearchManager
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CalendarContract
@@ -16,14 +19,18 @@ import androidx.core.net.toUri
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.agenda.begin
 import dev.jesusmolano.alisio.core.agenda.end
+import dev.jesusmolano.alisio.core.ai.imageTarget
 import dev.jesusmolano.alisio.core.clip.ClipContent
 import dev.jesusmolano.alisio.core.clip.detectClip
 import dev.jesusmolano.alisio.core.extras.ClockCommand
 import dev.jesusmolano.alisio.core.media.MusicSearchTarget
 import dev.jesusmolano.alisio.core.media.searchUrl
 import dev.jesusmolano.alisio.feature.people.waMe
+import java.io.IOException
 import java.time.ZoneId
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val TAG = "Outbound"
 
@@ -126,13 +133,16 @@ internal fun Context.setClock(command: ClockCommand): Boolean = when (command) {
 /**
  * Alarma a esa hora, con [label] como su nombre en el reloj (`EXTRA_MESSAGE`). La etiqueta es texto
  * del usuario: con ella el intent no se escribe en el registro.
+ * [skipUi] en `false` abre la pantalla del reloj en lugar de ponerla en silencio. Lo usa todo lo que
+ * no enseña antes la hora exacta (lo que lee Gemini Nano, las notas), para que el dueño vea qué se
+ * programa antes de guardarlo.
  */
-internal fun Context.setAlarm(hour: Int, minute: Int, label: String?): Boolean {
+internal fun Context.setAlarm(hour: Int, minute: Int, label: String?, skipUi: Boolean = true): Boolean {
     val intent =
         Intent(AlarmClock.ACTION_SET_ALARM)
             .putExtra(AlarmClock.EXTRA_HOUR, hour)
             .putExtra(AlarmClock.EXTRA_MINUTES, minute)
-            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, skipUi)
     if (label != null) intent.putExtra(AlarmClock.EXTRA_MESSAGE, label)
     return open(intent, secret = label != null)
 }
@@ -211,8 +221,22 @@ internal fun Context.openClip(content: ClipContent, assistantPackage: String): B
             is ClipContent.Address -> Intent(Intent.ACTION_VIEW, "geo:0,0?q=${Uri.encode(content.text)}".toUri())
 
             is ClipContent.LongText -> return askAssistant(assistantPackage, content.text)
+
+            // Una frase corta solo se arregla con Nano en la barra (ClipTools): no sale a otra app.
+            is ClipContent.Sentence -> return false
         }
     return open(intent, secret = true)
+}
+
+/**
+ * Abre la ruta hasta [destination] (el lugar de un evento, tal como se escribió). La dirección de
+ * indicaciones de Maps la abre la app de Google Maps ya en modo ruta y, sin ella, el navegador; si
+ * nadie la atiende, el mapa por `geo:` con la búsqueda del sitio. Lleva el lugar en la URI: con `secret`.
+ */
+internal fun Context.openRoute(destination: String): Boolean {
+    val directions = "https://www.google.com/maps/dir/?api=1&destination=${Uri.encode(destination)}".toUri()
+    return open(Intent(Intent.ACTION_VIEW, directions), secret = true) ||
+        open(Intent(Intent.ACTION_VIEW, "geo:0,0?q=${Uri.encode(destination)}".toUri()), secret = true)
 }
 
 /**
@@ -251,6 +275,107 @@ internal fun Context.clipboardText(): String? = try {
 } catch (_: RuntimeException) {
     // Si el sistema niega la lectura (SecurityException), la barra se abre sin esa acción.
     null
+}
+
+/**
+ * La clave de la copia de texto que guarda el portapapeles (la hora en que se copió), mirando solo la
+ * descripción: no dispara el aviso de Android, así que el Inicio puede llamarla cada vez que recupera
+ * el foco y leer el texto ([clipboardText]) solo con una copia nueva. `null` sin texto legible o con lo
+ * marcado como sensible (una contraseña).
+ */
+internal fun Context.clipboardTextKey(): String? = try {
+    getSystemService(ClipboardManager::class.java).primaryClipDescription
+        ?.takeIf { it.hasMimeType("text/*") && it.extras?.getBoolean(EXTRA_IS_SENSITIVE) != true }
+        ?.let { "txt:${it.timestamp}" }
+} catch (_: RuntimeException) {
+    null
+}
+
+/**
+ * Cuándo se copió lo que hay en el portapapeles (`ClipDescription.getTimestamp`, en el reloj de
+ * `SystemClock.elapsedRealtime`), mirando solo la descripción. `null` si no se puede saber.
+ */
+internal fun Context.clipboardCopiedAt(): Long? = try {
+    getSystemService(ClipboardManager::class.java).primaryClipDescription?.timestamp
+} catch (_: RuntimeException) {
+    null
+}
+
+/**
+ * Una imagen en el portapapeles, conocida solo por su descripción: ni sus píxeles ni su dirección.
+ *
+ * @param key distingue esta copia de la siguiente (la hora en que se copió) sin leerla: es la clave de
+ *   la memoria de respuestas de Gemini, para que tocar otra vez el mismo chip no la lea de nuevo.
+ */
+internal data class ClipImage(val key: String)
+
+private fun ClipDescription.isReadableImage(): Boolean =
+    hasMimeType("image/*") && extras?.getBoolean(EXTRA_IS_SENSITIVE) != true
+
+// La hora en que se copió: cambia con cada copia y se lee sin abrir lo copiado.
+private fun ClipDescription.imageKey(): String = "img:$timestamp"
+
+/**
+ * Si lo copiado es una imagen, mirando solo la descripción: no dispara el aviso de Android «Alisio ha
+ * pegado…», así que puede llamarse al abrir la barra. Las imágenes marcadas como sensibles no cuentan.
+ */
+internal fun Context.clipboardImage(): ClipImage? = try {
+    val description = getSystemService(ClipboardManager::class.java).primaryClipDescription
+    if (description != null && description.isReadableImage()) ClipImage(description.imageKey()) else null
+} catch (_: RuntimeException) {
+    null
+}
+
+/**
+ * Lee la imagen copiada (su `ClipData`, con la dirección en el primer elemento). Android avisa al
+ * usuario de esta lectura, así que solo se llama al tocar «Describir» o «Sacar el texto». El `ClipData`
+ * sirve también para devolver la imagen al portapapeles con Deshacer ([restoreClip]). `null` si ya no
+ * está la imagen de [image] (se ha copiado otra cosa desde que se abrió la barra) o el sistema niega
+ * la lectura: así la respuesta nunca es de una imagen distinta de la que guarda su clave.
+ */
+internal fun Context.readClipboardImage(image: ClipImage): ClipData? = try {
+    val clipboard = getSystemService(ClipboardManager::class.java)
+    val description = clipboard.primaryClipDescription
+    if (description != null && description.isReadableImage() && description.imageKey() == image.key) {
+        clipboard.primaryClip?.takeIf { it.itemCount > 0 && it.getItemAt(0).uri != null }
+    } else {
+        null
+    }
+} catch (_: RuntimeException) {
+    null
+}
+
+/**
+ * Decodifica [uri] reducida para que su lado mayor no pase de `IMAGE_MAX_SIDE` ([imageTarget]), fuera
+ * del hilo principal y en memoria normal: Nano lee los píxeles, y un bitmap de hardware no se puede
+ * leer. `null` si no se puede abrir; al registro va solo el tipo del error, no la dirección.
+ */
+internal suspend fun Context.decodeClipImage(uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
+    try {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
+            val (width, height) = imageTarget(info.size.width, info.size.height)
+            decoder.setTargetSize(width, height)
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+    } catch (e: IOException) {
+        Log.w(TAG, "No se ha podido leer la imagen copiada: ${e.javaClass.simpleName}")
+        null
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "No se ha podido leer la imagen copiada: ${e.javaClass.simpleName}")
+        null
+    }
+}
+
+/**
+ * Vuelve a poner [clip] en el portapapeles (Deshacer tras copiar lo leído de una imagen). Android puede
+ * negarlo si la dirección de la imagen era de otra app y su permiso ya ha caducado: devuelve `false`.
+ */
+internal fun Context.restoreClip(clip: ClipData): Boolean = try {
+    getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+    true
+} catch (e: RuntimeException) {
+    Log.w(TAG, "No se ha podido devolver lo copiado: ${e.javaClass.simpleName}")
+    false
 }
 
 /** @param secret el intent lleva algo del usuario (lo copiado): no se escribe en el registro. */

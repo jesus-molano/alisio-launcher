@@ -38,8 +38,11 @@ internal fun whatsappApp(apps: List<AppEntry>?): AppEntry? = apps?.firstOrNull {
  * - Llamada: marca directamente con el permiso `CALL_PHONE`; sin él, o si [direct] es `false`,
  *   abre el marcador con el número puesto.
  * - WhatsApp: abre la fila que WhatsApp dejó en el contacto. Si no hay fila de chat, usa `wa.me`.
+ *
+ * @param text el mensaje ya escrito (una orden de la barra). El SMS lo lleva en `sms_body`. WhatsApp
+ *   solo lo lleva con `wa.me` (sin fila de chat, [carriesText]): la fila del contacto abre el chat vacío.
  */
-internal fun Context.contact(person: Person, channel: Channel, direct: Boolean = true): Boolean {
+internal fun Context.contact(person: Person, channel: Channel, direct: Boolean = true, text: String? = null): Boolean {
     val phone = person.phone
     return when (channel) {
         Channel.CALL -> {
@@ -49,9 +52,16 @@ internal fun Context.contact(person: Person, channel: Channel, direct: Boolean =
             start(Intent(if (canCall) Intent.ACTION_CALL else Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)))
         }
 
-        Channel.SMS -> phone != null && start(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", phone, null)))
+        Channel.SMS -> {
+            val intent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", phone ?: return false, null))
+            if (!text.isNullOrBlank()) intent.putExtra(SMS_BODY, text)
+            start(intent)
+        }
 
         Channel.WHATSAPP_CHAT, Channel.WHATSAPP_CALL, Channel.WHATSAPP_VIDEO -> {
+            // Con texto y sin fila de chat, `wa.me` lo lleva; con fila, el chat se abre vacío (la barra lo avisa).
+            val withText = channel == Channel.WHATSAPP_CHAT && !text.isNullOrBlank() && person.carriesText(channel)
+            if (withText && phone != null) return start(waMe(phone, text))
             val row = person.whatsappRows[channel]
             val opened =
                 row != null &&
@@ -76,9 +86,28 @@ internal fun Context.openContact(person: Person): Boolean = start(
     )
 )
 
-/** `wa.me` solo admite cifras; un número guardado sin prefijo de país puede no encontrar el chat. */
-internal fun waMe(phone: String): Intent =
-    Intent(Intent.ACTION_VIEW, "https://wa.me/${phone.filter(Char::isDigit)}".toUri()).setPackage(WHATSAPP_PACKAGE)
+/**
+ * Si [contact] lleva el texto del mensaje por ese canal. El SMS siempre. El chat de WhatsApp solo sin
+ * fila de chat en el contacto, porque esa fila no admite texto y entonces el chat se abre vacío.
+ */
+internal fun Person.carriesText(channel: Channel): Boolean = when (channel) {
+    Channel.SMS -> true
+    Channel.WHATSAPP_CHAT -> whatsappRows[Channel.WHATSAPP_CHAT] == null
+    else -> false
+}
+
+/**
+ * `wa.me` solo admite cifras; un número guardado sin prefijo de país puede no encontrar el chat.
+ * Con [text], WhatsApp abre el chat con el mensaje escrito, sin enviarlo.
+ */
+internal fun waMe(phone: String, text: String? = null): Intent {
+    val base = "https://wa.me/${phone.filter(Char::isDigit)}"
+    val uri = if (text.isNullOrBlank()) base else "$base?text=${Uri.encode(text)}"
+    return Intent(Intent.ACTION_VIEW, uri.toUri()).setPackage(WHATSAPP_PACKAGE)
+}
+
+/** El extra que las apps de SMS leen como cuerpo del mensaje con `smsto:`; no tiene constante pública. */
+private const val SMS_BODY = "sms_body"
 
 private fun Context.start(intent: Intent): Boolean = try {
     startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
