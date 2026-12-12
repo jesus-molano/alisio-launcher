@@ -2,11 +2,8 @@ package dev.jesusmolano.alisio.data.media
 
 import android.app.Notification
 import android.app.RemoteInput
-import android.content.pm.LauncherApps
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
-import android.os.UserHandle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -17,12 +14,8 @@ import androidx.core.graphics.drawable.toBitmap
 import dev.jesusmolano.alisio.AlisioApp
 import dev.jesusmolano.alisio.core.ai.ChatLine
 import dev.jesusmolano.alisio.core.ai.REPLY_PROMPT_MESSAGES
-import dev.jesusmolano.alisio.core.lock.LockTarget
-import dev.jesusmolano.alisio.core.notify.DigestSignals
 import dev.jesusmolano.alisio.core.notify.MessageSignals
 import dev.jesusmolano.alisio.core.notify.NotificationFacts
-import dev.jesusmolano.alisio.core.notify.countsAsUnread
-import dev.jesusmolano.alisio.core.notify.digestItems
 import dev.jesusmolano.alisio.core.notify.isGroupConversation
 import dev.jesusmolano.alisio.core.notify.looksLikeCode
 import dev.jesusmolano.alisio.core.notify.mayReadMessages
@@ -46,9 +39,6 @@ import dev.jesusmolano.alisio.core.now.chooseLive
  *   de las apps excluidas ni de las que protege el candado (`mayReadMessages`). Con «Sugerir con
  *   Gemini» encendido, del mensaje elegido también los últimos mensajes, que solo lee Gemini Nano en
  *   el teléfono.
- * - «Resumen de avisos»: de lo pendiente, la app, el título y el texto corto, para el renglón bajo la
- *   hora. Solo con Alisio a la vista y con las mismas exclusiones (`digestItems`); con «Resumir con
- *   Gemini», eso mismo lo lee Gemini Nano en el teléfono.
  */
 class AlisioNotificationListener : NotificationListenerService() {
     // Por clave de notificación: así cada aviso cuesta una entrada del mapa, en vez de pedirle al
@@ -73,11 +63,9 @@ class AlisioNotificationListener : NotificationListenerService() {
         }
         access.liveScanner = ::scanLive
         access.messageScanner = ::scanMessages
-        access.digestScanner = ::scanDigest
         publish()
         scanLive()
         scanMessages()
-        scanDigest()
     }
 
     // «En curso» encendido en los ajustes; apagado no se mira el texto de ninguna notificación.
@@ -156,111 +144,16 @@ class AlisioNotificationListener : NotificationListenerService() {
         publish()
         if (sbn.mayBeLive()) scanLive()
         if (sbn.mayBeMessage()) scanMessages()
-        if (sbn.mayChangeDigest()) scanDigest()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null) return
-        val counted = active.remove(sbn.key)?.countsAsUnread() == true
+        active.remove(sbn.key)
         countdowns.remove(sbn.key)
         publish()
         if (sbn.mayBeLive()) scanLive()
         // Contestado o retirado desde otro sitio: la placa no puede seguir ofreciendo responder.
         if (access.message.value?.key == sbn.key) scanMessages()
-        // Leído o retirado: el resumen no puede seguir nombrándolo. Fuera de la vista basta con olvidarlo.
-        if (counted) {
-            if (access.messagesWatched) scanDigest() else access.setDigest(null)
-        }
-    }
-
-    // Con Alisio a la vista, un aviso que cuenta como sin leer cambia el resumen; fuera de ella no se lee
-    // nada, y onResume vuelve a leer al volver.
-    private fun StatusBarNotification.mayChangeDigest(): Boolean = access.messagesWatched && facts().countsAsUnread()
-
-    // El nombre de cada app, por paquete: el resumen agrupa por él y no cambia mientras el servicio vive.
-    private val labels = HashMap<String, String>()
-
-    // Por LauncherApps y con el perfil del aviso: una app solo del perfil de trabajo no está en el
-    // PackageManager del principal y saldría con el nombre del paquete.
-    private fun appLabel(pkg: String, user: UserHandle): String = labels.getOrPut("$pkg@${user.hashCode()}") {
-        try {
-            val info = getSystemService(LauncherApps::class.java).getApplicationInfo(pkg, 0, user)
-            packageManager.getApplicationLabel(info).toString()
-        } catch (_: PackageManager.NameNotFoundException) {
-            pkg
-        } catch (_: SecurityException) {
-            // Un perfil que no es del dueño (o ya no existe): no hay nombre que leer.
-            pkg
-        }
-    }
-
-    /**
-     * Lee los avisos pendientes para el resumen bajo la hora. Con la opción apagada o con Alisio fuera
-     * de la vista no lee nada. Primero descarta las apps excluidas y las del candado, sin mirar su
-     * texto; del resto lee el título y el texto corto, que se quedan en memoria ([digestItems]).
-     */
-    private fun scanDigest() {
-        val prefs = container.settings.prefs.value
-        if (prefs == null || !prefs.notificationDigest || !access.messagesWatched) {
-            access.setDigest(null)
-            return
-        }
-        val notifications =
-            try {
-                activeNotifications.orEmpty()
-            } catch (e: RuntimeException) {
-                Log.w(TAG, "No se han podido leer los avisos", e)
-                return
-            }
-        val lock = container.appLock.state.value
-        val excluded = prefs.notificationAiExcluded
-        val read =
-            notifications.mapNotNull { sbn ->
-                if (sbn.packageName == packageName) return@mapNotNull null
-                val facts = sbn.facts()
-                if (!facts.countsAsUnread()) return@mapNotNull null
-                val target = container.appLock.target(sbn.packageName, sbn.user)
-                if (!mayReadMessages(target, excluded, lock.enabled, lock.locked, lock.known)) return@mapNotNull null
-                sbn.digestSignals(target, facts)
-            }
-        // La conversación de la placa de respuesta ya se ve entera: el resumen no la repite.
-        val shown = access.message.value?.key
-        access.setDigest(
-            digestItems(read, excluded, lock.enabled, lock.locked, lock.known, shown).takeUnless {
-                it.isEmpty
-            }
-        )
-    }
-
-    private fun StatusBarNotification.digestSignals(target: LockTarget, facts: NotificationFacts): DigestSignals {
-        val n = notification
-        val extras = n.extras
-        val style =
-            if (n.category == Notification.CATEGORY_MESSAGE ||
-                extras?.getString(Notification.EXTRA_TEMPLATE) == Notification.MessagingStyle::class.java.name
-            ) {
-                NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
-            } else {
-                null
-            }
-        val isMessage = style != null || n.category == Notification.CATEGORY_MESSAGE
-        val last = style?.messages?.lastOrNull()
-        // En un grupo, el nombre del grupo; en un chat, quién escribe; si no, el título del aviso.
-        val title =
-            (if (style?.isGroupConversation == true) style.conversationTitle else last?.person?.name)?.toString()
-                ?: extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
-        val text = (last?.text ?: extras?.getCharSequence(Notification.EXTRA_TEXT))?.toString()
-        return DigestSignals(
-            key = key,
-            target = target,
-            appLabel = appLabel(packageName, user),
-            title = title?.takeIf { it.isNotBlank() },
-            text = text?.takeIf { it.isNotBlank() },
-            postedAt = postTime,
-            facts = facts,
-            isMessage = isMessage,
-            secret = n.visibility == Notification.VISIBILITY_SECRET
-        )
     }
 
     private val container

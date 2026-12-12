@@ -8,7 +8,6 @@ import android.content.res.Configuration
 import androidx.room.Room
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.data.accessibility.GlobalActions
-import dev.jesusmolano.alisio.data.ai.DigestWriter
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.ai.ReplySuggester
 import dev.jesusmolano.alisio.data.apps.AppCustomRepository
@@ -162,7 +161,6 @@ class AppContainer(context: Context) {
     val currencyRates = CurrencyRatesSource(context, clock, appScope)
     val gemini = GeminiNano(clock, appScope)
     val replySuggester = ReplySuggester(gemini, clock, appScope)
-    val digestWriter = DigestWriter(gemini, clock, appScope)
     val wallpaperRotation = WallpaperRotation(context)
 
     init {
@@ -194,21 +192,6 @@ class AppContainer(context: Context) {
             ) { options, lock -> options to lock }
                 .distinctUntilChanged()
                 .collect { notificationAccess.refreshMessages() }
-        }
-        // El resumen de avisos, igual: apagarlo borra lo leído (y la frase de Gemini), y una app recién
-        // excluida u ocultada sale de él sin esperar. Se lee también al cambiar el mensaje de la placa
-        // de respuesta, que el resumen no repite.
-        appScope.launch {
-            combine(
-                settings.prefs.filterNotNull().map { it.notificationDigest to it.notificationAiExcluded },
-                appLock.state.map { Triple(it.enabled, it.locked, it.known) },
-                notificationAccess.message.map { it?.key }
-            ) { options, lock, shown -> Triple(options, lock, shown) }
-                .distinctUntilChanged()
-                .collect { (options, _, _) ->
-                    if (!options.first) digestWriter.clear()
-                    notificationAccess.refreshDigest()
-                }
         }
         // Con «Sueles abrirla aquí» apagada no queda ninguna celda guardada: ni las de antes de apagarla
         // ni las de una copia cargada. Con nada guardado, la sentencia no cambia nada.

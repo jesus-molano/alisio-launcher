@@ -43,9 +43,6 @@ enum class GeminiTask {
     /** Sugerir respuestas a un mensaje. */
     REPLY,
 
-    /** Resumir los avisos pendientes. */
-    DIGEST,
-
     /** La frase de Tu día. */
     DAY_BRIEF,
 
@@ -100,7 +97,6 @@ private const val IMAGE_DESCRIBE_MAX_OUTPUT = 120
 private const val IMAGE_TEXT_MAX_OUTPUT = 600
 private const val REPLY_MAX_INPUT = 1_000
 private const val REPLY_MAX_OUTPUT = 60
-private const val DIGEST_MAX_INPUT = 3_000
 private const val BRIEF_MAX_INPUT = 2_000
 private const val BRIEF_MAX_OUTPUT = 80
 private const val ZONES_MAX_OUTPUT = 512
@@ -155,9 +151,6 @@ fun specOf(task: GeminiTask): TaskSpec = when (task) {
 
     GeminiTask.REPLY ->
         TaskSpec(REPLY_TEMPERATURE, REPLY_MAX_OUTPUT, REPLY_MAX_INPUT, Output.PLAIN, yields = true)
-
-    GeminiTask.DIGEST ->
-        TaskSpec(BAR_TEMPERATURE, BRIEF_MAX_OUTPUT, DIGEST_MAX_INPUT, Output.PLAIN, yields = true)
 
     GeminiTask.DAY_BRIEF ->
         TaskSpec(BAR_TEMPERATURE, BRIEF_MAX_OUTPUT, BRIEF_MAX_INPUT, Output.PLAIN, yields = true)

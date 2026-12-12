@@ -290,25 +290,6 @@ fun HomePreview(
                             gemini = prefs.noteGemini()
                         )
                     }
-                    // El resumen de avisos con una muestra fija, en frases si Gemini lo escribe: se ve dónde
-                    // sale y cómo se lee cada versión al elegirla.
-                    // Con «Lo pendiente en una placa» y la muestra de respuesta, el resumen va dentro de ella.
-                    val digestInPlate = prefs.pendingOn() && !(prefs.nowEnabled && prefs.liveNow)
-                    if (prefs.notificationDigest && notificationsGranted && !digestInPlate) {
-                        DigestLine(
-                            text =
-                                stringResource(
-                                    if (prefs.digestNano()) {
-                                        R.string.settings_preview_digest_gemini
-                                    } else {
-                                        R.string.settings_preview_digest
-                                    }
-                                ),
-                            onOpen = null,
-                            onHide = {},
-                            interactive = false
-                        )
-                    }
                 }
                 Column(
                     Modifier
@@ -384,17 +365,7 @@ fun HomePreview(
                                 onDismiss = {},
                                 modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
                                 // Con Gemini, las respuestas de muestra son suyas y llevan su ✦.
-                                fromGemini = prefs.quickRepliesNano(),
-                                // Con «Lo pendiente en una placa», el resumen de muestra va aquí dentro.
-                                also =
-                                    if (prefs.pendingOn()) {
-                                        stringResource(
-                                            R.string.now_pending_also,
-                                            stringResource(R.string.settings_preview_digest)
-                                        )
-                                    } else {
-                                        null
-                                    }
+                                fromGemini = prefs.quickRepliesNano()
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
                         } else if (sampleSlot == NowSlot.ROUTE) {

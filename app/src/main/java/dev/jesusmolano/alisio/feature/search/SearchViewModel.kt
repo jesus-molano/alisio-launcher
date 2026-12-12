@@ -1049,10 +1049,9 @@ class SearchViewModel(
                         "places nearby", "devolver llamadas", "return calls",
                         "respuestas rápidas", "quick replies", "responder", "reply", "mensajes", "messages",
                         "tu día", "your day", "resumen del día", "day summary",
-                        "resumen de avisos", "notification summary", "avisos pendientes", "pending notifications",
                         // Sin «ruta» ni «mañana» sueltas, que son búsquedas de mapas y de agenda, ni
                         // «portapapeles», que lleva a Búsqueda.
-                        "más en ahora", "more in now", "lo pendiente", "pending in one card",
+                        "más en ahora", "more in now",
                         "ruta en el coche", "directions in the car", "lo copiado", "what you copied",
                         "por qué sale", "why it shows", "tu día a lo largo del día", "your day through the day",
                         // Sin «música» suelta: esta página saldría al buscar una canción o una app de música.
@@ -1109,8 +1108,8 @@ class SearchViewModel(
                         "translate to", "imagen copiada", "copied image", "describir imagen", "describe image",
                         "sacar el texto", "get the text", "sugerir respuestas", "suggest replies",
                         "frase de gemini", "gemini sentence", "tu día en una frase", "your day in one sentence",
-                        "resumir con gemini", "summarize with gemini", "resumir los avisos",
-                        "summarize notifications", "por qué, con gemini", "why, with gemini",
+                        "resumir con gemini", "summarize with gemini",
+                        "por qué, con gemini", "why, with gemini",
                         "ordenar con gemini", "sort with gemini", "apps que gemini no lee",
                         "apps gemini doesn't read"
                     )

@@ -288,7 +288,6 @@
     <string name="settings_gemini_needs_clipboard">Necesita «Portapapeles», en Búsqueda</string>
     <string name="settings_gemini_needs_now">Necesita «Sugerencia», en Inicio → Ahora</string>
     <string name="settings_gemini_needs_day_brief">Necesita «Tu día», en Inicio</string>
-    <string name="settings_gemini_needs_digest">Necesita «Resumen de avisos», en Inicio</string>
     <string name="settings_gemini_needs_quick_replies">Necesita «Respuestas rápidas», en Inicio</string>
     <string name="settings_gemini_needs_note_actions">Necesita «Evento o alarma desde una nota», en Inicio</string>
     <string name="settings_zones_gemini_note">Se usa con el botón ✦ de Zonas.</string>
@@ -300,7 +299,6 @@
     <string name="settings_gemini_link_messages">Gemini en los mensajes</string>
     <string name="settings_gemini_link_now">Gemini en Ahora</string>
     <string name="settings_gemini_link_day">Gemini en Tu día</string>
-    <string name="settings_gemini_link_digest">Gemini en el resumen</string>
     <string name="settings_gemini_link_notes">Gemini en las notas</string>
     <string name="settings_gemini_link_zones">Gemini en Zonas</string>
     <string name="settings_gemini_note">Trabaja en el teléfono y nada sale de él, salvo «Buscar antes en internet». Algunas funciones también trabajan al volver al Inicio: cada una lo dice.</string>
@@ -314,10 +312,9 @@
     <string name="settings_quick_replies_note">Se lee solo con Alisio a la vista; nada sale del teléfono.</string>
     <string name="settings_quick_replies_gemini_note">Lee los últimos mensajes en el teléfono, solo al tocar.</string>
     <string name="settings_quick_replies_gemini_auto_note">Gasta algo de batería y de la cuota de Gemini de Android.</string>
-    <string name="settings_ai_excluded_note">Ni para respuestas, ni para el resumen, ni para Ahora. Va por app, también en el perfil de trabajo.</string>
+    <string name="settings_ai_excluded_note">Ni para respuestas ni para Ahora. Va por app, también en el perfil de trabajo.</string>
     <string name="settings_now_why_gemini_note">Solo al mantenerla.</string>
     <string name="settings_day_brief_gemini_note">Al volver al Inicio, una vez al día. Si la frase no casa con tu día, se queda la placa de siempre.</string>
-    <string name="settings_digest_gemini_note">Al volver al Inicio, como mucho cada dos minutos. Si falla una cifra o un nombre, se queda el resumen sencillo.</string>
     <string name="settings_icons">Iconos</string>
     <string name="icons_color">A color</string>
     <string name="icons_mono">Monocromo</string>
@@ -602,11 +599,6 @@
     <string name="day_brief_alarm_tomorrow">Alarma mañana %1$s</string>
     <string name="day_brief_empty_day">Nada en el calendario</string>
     <string name="undo_day_brief_hidden">Tu día oculto hasta mañana</string>
-    <!-- Resumen de avisos: el renglón bajo la hora con lo pendiente. -->
-    <string name="digest_spoken">Pendiente: %1$s</string>
-    <string name="digest_open">Ver notificaciones</string>
-    <string name="digest_hide">Ocultar hasta que llegue algo nuevo</string>
-    <string name="undo_digest_hidden">Resumen oculto hasta que llegue algo nuevo</string>
     <string name="glance_weather_range">Máxima %1$d°, mínima %2$d°.</string>
     <string name="glance_weather_spoken">Temperatura %1$d°, %2$s. %3$s</string>
     <string name="glance_weather_query">tiempo %1$s</string>
@@ -794,8 +786,6 @@
     <string name="now_why_clip_text">Lo has copiado hace un momento. Gemini puede trabajar con ello en el teléfono.</string>
     <string name="now_why_clip_image">Has copiado una imagen hace un momento. Gemini puede mirarla en el teléfono.</string>
     <string name="undo_clip_hidden">Lo copiado, oculto</string>
-    <string name="now_pending_also">También: %1$s</string>
-    <string name="now_pending_also_spoken">También pendiente: %1$s</string>
     <string name="day_later_event">%1$s a las %2$s</string>
     <string name="day_later_left">Lo que queda hoy</string>
     <plurals name="day_later_soon">
@@ -854,8 +844,6 @@
     <string name="settings_preview_reply_1">Vale</string>
     <string name="settings_preview_reply_2">Hoy no puedo</string>
     <string name="settings_preview_reply_3">¿A qué hora?</string>
-    <string name="settings_preview_digest">Sam · Banco (2) · Gmail (3)</string>
-    <string name="settings_preview_digest_gemini">Sam quiere quedar esta noche. 2 avisos del banco y 3 correos</string>
     <string name="reply_sending">Enviando a %1$s: «%2$s»</string>
     <string name="reply_failed">No se ha podido enviar</string>
     <string name="reply_open">Abrir</string>
@@ -1014,10 +1002,6 @@
     <string name="settings_preview_day_brief_line">Dentista a las %1$s y otro plan luego. Alarma mañana a las %2$s</string>
     <string name="settings_day_brief_gemini">Tu día en una frase</string>
     <string name="settings_day_brief_gemini_hint">Gemini escribe Tu día en una frase</string>
-    <string name="settings_digest">Resumen de avisos</string>
-    <string name="settings_digest_hint">Una o dos líneas bajo la hora con lo pendiente. Lee el título y el texto de tus notificaciones en el teléfono, solo mientras ves el Inicio. Tócalo para abrirlas; mantenlo para ocultarlo hasta que llegue algo nuevo</string>
-    <string name="settings_digest_gemini">Resumir los avisos</string>
-    <string name="settings_digest_gemini_hint">Dice tus avisos pendientes en una o dos frases</string>
     <string name="settings_favorites_count">%1$d de %2$d</string>
     <string name="settings_favorite_remove">Quitar a %1$s</string>
     <string name="undo_favorite_removed">Quitada de la barra</string>
@@ -1180,8 +1164,6 @@
     <string name="settings_now_call_back">Devolver llamadas</string>
     <string name="settings_now_call_back_hint">Lee el registro de llamadas al abrir Alisio y propone llamar a un contacto que te ha llamado sin respuesta en las últimas 2 horas. Nunca sale del teléfono.</string>
     <string name="settings_section_now_more">Más en Ahora</string>
-    <string name="settings_now_pending">Lo pendiente en una placa</string>
-    <string name="settings_now_pending_hint">Con un mensaje que contestar, el resumen de avisos va dentro de su placa en lugar de bajo la hora. Necesita Respuestas rápidas y el resumen de avisos</string>
     <string name="settings_now_day_phases">Tu día a lo largo del día</string>
     <string name="settings_now_day_phases_hint">Pasada la mañana, Tu día enseña lo que queda hoy («Gimnasio a las 19:00 · En 20 min») y, desde las 20:00, lo de mañana («Mañana, alarma a las 7:20»). Lee el calendario al volver al Inicio</string>
     <string name="settings_now_route">Ruta en el coche</string>

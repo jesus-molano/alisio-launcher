@@ -43,7 +43,6 @@ import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.db.HomeNote
 import dev.jesusmolano.alisio.feature.home.ClipCard
 import dev.jesusmolano.alisio.feature.home.DayBriefCard
-import dev.jesusmolano.alisio.feature.home.DigestLine
 import dev.jesusmolano.alisio.feature.home.GeminiWhy
 import dev.jesusmolano.alisio.feature.home.MessageCard
 import dev.jesusmolano.alisio.feature.home.NotesLine
@@ -308,14 +307,12 @@ private fun BlockGap() {
 }
 
 /**
- * Ahora y Tu día con Gemini: el porqué al mantener una placa, Tu día en una frase y el resumen de
- * avisos. Cada una cuelga de su opción del Inicio; sin ella, la fila «Necesita…» abre Inicio.
+ * Ahora y Tu día con Gemini: el porqué al mantener una placa y Tu día en una frase. Cada una cuelga de su opción del Inicio; sin ella, la fila «Necesita…» abre Inicio.
  */
 @Composable
 private fun NowGeminiBlocks(context: SettingsContext, onOpenHome: (HomeAnchor?) -> Unit) {
     val prefs = context.prefs
     val settings = context.settings
-    val access = context.access
     if (!prefs.nowEnabled) {
         RequirementRow(R.string.settings_gemini_needs_now, { onOpenHome(null) }, R.string.settings_open)
     }
@@ -345,27 +342,6 @@ private fun NowGeminiBlocks(context: SettingsContext, onOpenHome: (HomeAnchor?) 
     )
     DayBriefExample(context)
     Note(stringResource(R.string.settings_day_brief_gemini_note))
-    BlockGap()
-    // El resumen lee las notificaciones: sin el acceso se pide aquí mismo, como en Inicio.
-    when {
-        !access.notifications -> RequirementRow(R.string.settings_needs_notifications, access.onNotifications)
-
-        !prefs.notificationDigest -> RequirementRow(
-            R.string.settings_gemini_needs_digest,
-            { onOpenHome(HomeAnchor.DIGEST) },
-            R.string.settings_open
-        )
-    }
-    DependentSwitch(
-        title = R.string.settings_digest_gemini,
-        icon = R.drawable.ic_notifications,
-        on = prefs.notificationDigestGemini,
-        met = access.notifications && prefs.notificationDigest && prefs.geminiAnswers,
-        onToggle = { settings.toggleNotificationDigestGemini() },
-        subtitle = stringResource(R.string.settings_digest_gemini_hint)
-    )
-    DigestExample(context)
-    Note(stringResource(R.string.settings_digest_gemini_note))
 }
 
 /**
@@ -517,15 +493,6 @@ private fun DayBriefExample(context: SettingsContext) {
             line = line.ifEmpty { null },
             modifier = HomeExampleModifier
         )
-    }
-}
-
-/** El renglón del resumen de avisos bajo la hora, con la frase de muestra de Gemini. */
-@Composable
-private fun DigestExample(context: SettingsContext) {
-    val text = stringResource(R.string.settings_preview_digest_gemini)
-    SettingsExample(text, backdrop = ExampleBackdrop.HOME, dim = context.prefs.wallpaperDim) {
-        DigestLine(text = text, onOpen = null, onHide = {}, modifier = HomeExampleModifier, interactive = false)
     }
 }
 
@@ -701,8 +668,7 @@ private fun SampleLine(name: String, checked: Boolean) {
 }
 
 /**
- * «Apps que Gemini no lee»: sus avisos no llegan nunca a Gemini, ni para responder ni para el resumen
- * ni para Ahora. La hoja deja marcar varias; las ocultas no salen en ella para no delatarlas.
+ * «Apps que Gemini no lee»: sus avisos no llegan nunca a Gemini, ni para responder ni para Ahora. La hoja deja marcar varias; las ocultas no salen en ella para no delatarlas.
  */
 @Composable
 private fun ExcludedApps(context: SettingsContext) {

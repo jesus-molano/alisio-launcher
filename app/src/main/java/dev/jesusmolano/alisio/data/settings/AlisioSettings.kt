@@ -141,13 +141,6 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   (decisión D1 del dueño): en primer plano, una vez al día, y sale en la vuelta siguiente; hasta
  *   entonces, o si la frase no casa con los hechos, la plantilla. Depende de [dayBrief] y del general
  *   [geminiAnswers]; apagado de serie y no viaja en la copia.
- * @param notificationDigest «Resumen de avisos»: un renglón bajo la hora con lo pendiente («Sam ·
- *   Gmail (3)»). Lee el título y el texto de los avisos, en memoria y solo con el Inicio a la vista:
- *   apagado de serie y no viaja en la copia. Usa el acceso a notificaciones.
- * @param notificationDigestGemini si, al volver al Inicio con avisos nuevos, Gemini Nano lo dice en una
- *   o dos frases (decisión D1 del dueño): en primer plano, como mucho cada dos minutos y solo si han
- *   cambiado; hasta entonces, o si la frase no casa con los avisos, la versión sin Nano. Depende de
- *   [notificationDigest] y del general [geminiAnswers]; apagado de serie y no viaja en la copia.
  * @param phoneCommands si la barra entiende órdenes para el teléfono («linterna», «brillo 40»).
  * @param naturalAgenda si la barra entiende eventos y alarmas con nombre («mañana 9 dentista»,
  *   «alarma 7:30 gimnasio»).
@@ -217,8 +210,6 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   dónde comer (o repostar). Para dar el nombre pregunta a OpenStreetMap por la zona de ~300 m.
  * @param nowCallBack «Devolver llamadas»: Ahora lee el registro de llamadas al abrir el Inicio y
  *   propone llamar a un contacto con una llamada perdida o rechazada de las últimas dos horas.
- * @param nowPending «Lo pendiente en una placa»: con un mensaje que contestar, el resumen de avisos va
- *   dentro de su placa en lugar de en el renglón bajo la hora. Cuelga de las respuestas y del resumen.
  * @param nowDayPhases «Tu día a lo largo del día»: pasada la mañana, la placa cuenta lo que queda hoy
  *   y, desde las 20:00, lo de mañana. Cuelga de [dayBrief] y lee el calendario al volver al Inicio.
  * @param nowRoute «Ruta al conectar el coche»: con el coche elegido conectado y un evento con lugar en
@@ -281,8 +272,6 @@ data class Prefs(
     val noteStrikeOnConvert: Boolean = false,
     val dayBrief: Boolean = false,
     val dayBriefGemini: Boolean = false,
-    val notificationDigest: Boolean = false,
-    val notificationDigestGemini: Boolean = false,
     val phoneCommands: Boolean = true,
     val naturalAgenda: Boolean = true,
     val inlineAnswers: Boolean = true,
@@ -332,7 +321,6 @@ data class Prefs(
     val nowNearby: Boolean = false,
     val nowCallBack: Boolean = false,
     // Ahora con más vida (N17): cada idea con su interruptor, apagada de serie.
-    val nowPending: Boolean = false,
     val nowDayPhases: Boolean = false,
     val nowRoute: Boolean = false,
     val nowClip: Boolean = false,
@@ -355,18 +343,12 @@ data class Prefs(
      * UNKNOWN. Cada una se suma aquí detrás del interruptor general. Las notas no llaman a Nano al
      * volver (solo con un toque), pero necesitan saber si está para enseñar «Entender con Gemini»; las
      * respuestas rápidas, para ofrecer «Sugerir respuestas» y, con su opción, pedirlas al volver; Tu
-     * día y el resumen de avisos, para pedir su frase al volver; el porqué de Ahora, para saber si
+     * día, para pedir su frase al volver; el porqué de Ahora, para saber si
      * puede pedirlo al mantener la placa (nunca al volver); lo copiado en el Inicio, para ofrecer sus
      * chips solo con el modelo listo.
      */
     fun usesNanoOnHome(): Boolean =
-        noteGemini() || quickRepliesNano() || dayBriefNano() || digestNano() || nowWhyNano() || nowClipToolsOn()
-
-    /**
-     * Si el resumen de avisos pide su frase a Gemini Nano al volver al Inicio: cuelga del resumen y del
-     * general de Gemini. Falta, además, que el modelo esté en el teléfono.
-     */
-    fun digestNano(): Boolean = notificationDigest && geminiAnswers && notificationDigestGemini
+        noteGemini() || quickRepliesNano() || dayBriefNano() || nowWhyNano() || nowClipToolsOn()
 
     /**
      * Si Tu día pide su frase a Gemini Nano al volver al Inicio: cuelga de Tu día y del general de
@@ -382,9 +364,6 @@ data class Prefs(
 
     /** Si Tu día cambia con la franja del día: cuelga de Tu día, que sale aunque Ahora esté apagado. */
     fun dayPhasesOn(): Boolean = dayBrief && nowDayPhases
-
-    /** Si el resumen de avisos va dentro de la placa del mensaje: cuelga de los dos. */
-    fun pendingOn(): Boolean = quickRepliesOn() && notificationDigest && nowPending
 
     /**
      * Si una nota que el lector no entiende ofrece «Entender con Gemini»: cuelga de las notas, de su
@@ -439,7 +418,6 @@ data class Prefs(
         if (nowClipToolsOn()) add(GeminiFeature.NOW_CLIP_TOOLS)
         if (nowWhyNano()) add(GeminiFeature.NOW_WHY)
         if (dayBriefNano()) add(GeminiFeature.DAY_BRIEF)
-        if (digestNano()) add(GeminiFeature.DIGEST)
         if (quickRepliesNano()) add(GeminiFeature.QUICK_REPLIES)
         if (quickRepliesNanoAuto()) add(GeminiFeature.QUICK_REPLIES_AUTO)
         if (noteGemini()) add(GeminiFeature.NOTES)
@@ -542,8 +520,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         noteStrikeOnConvert = stored[NOTE_STRIKE_ON_CONVERT] ?: false,
         dayBrief = stored[DAY_BRIEF] ?: false,
         dayBriefGemini = stored[DAY_BRIEF_GEMINI] ?: false,
-        notificationDigest = stored[NOTIFICATION_DIGEST] ?: false,
-        notificationDigestGemini = stored[NOTIFICATION_DIGEST_GEMINI] ?: false,
         phoneCommands = stored[PHONE_COMMANDS] ?: true,
         naturalAgenda = stored[NATURAL_AGENDA] ?: true,
         inlineAnswers = stored[INLINE_ANSWERS] ?: true,
@@ -587,7 +563,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         nowPlace = stored[NOW_PLACE] ?: false,
         nowNearby = stored[NOW_NEARBY] ?: false,
         nowCallBack = stored[NOW_CALL_BACK] ?: false,
-        nowPending = stored[NOW_PENDING] ?: false,
         nowDayPhases = stored[NOW_DAY_PHASES] ?: false,
         nowRoute = stored[NOW_ROUTE] ?: false,
         nowClip = stored[NOW_CLIP] ?: false,
@@ -819,8 +794,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun toggleDayBriefGemini() = write { it[DAY_BRIEF_GEMINI] = !(it[DAY_BRIEF_GEMINI] ?: false) }
 
-    fun toggleNowPending() = write { it[NOW_PENDING] = !(it[NOW_PENDING] ?: false) }
-
     fun toggleNowDayPhases() = write { it[NOW_DAY_PHASES] = !(it[NOW_DAY_PHASES] ?: false) }
 
     fun setNowRoute(on: Boolean) = write { it[NOW_ROUTE] = on }
@@ -830,11 +803,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     fun toggleNowWhyGemini() = write { it[NOW_WHY_GEMINI] = !(it[NOW_WHY_GEMINI] ?: false) }
 
     fun toggleNowClipTools() = write { it[NOW_CLIP_TOOLS] = !(it[NOW_CLIP_TOOLS] ?: false) }
-
-    fun toggleNotificationDigest() = write { it[NOTIFICATION_DIGEST] = !(it[NOTIFICATION_DIGEST] ?: false) }
-
-    fun toggleNotificationDigestGemini() =
-        write { it[NOTIFICATION_DIGEST_GEMINI] = !(it[NOTIFICATION_DIGEST_GEMINI] ?: false) }
 
     fun togglePhoneCommands() = write { it[PHONE_COMMANDS] = !(it[PHONE_COMMANDS] ?: true) }
 
@@ -1126,7 +1094,10 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val TRACE_RAIL = text("trace_rail")
         val ONBOARDING_SKIPPED = bool("onboarding_skipped")
         val WELCOME_DONE = bool("welcome_done")
-        val RETIRED_KEYS = setOf("expense_template")
+
+        // Opciones quitadas: lo guardado en el teléfono se queda sin leer, pero no sale en la copia.
+        val RETIRED_KEYS =
+            setOf("expense_template", "notification_digest", "notification_digest_gemini", "now_pending")
 
         val LIVE_NOW = bool("live_now")
         val QUICK_REPLIES = bool("quick_replies")
@@ -1152,8 +1123,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val NOTE_STRIKE_ON_CONVERT = bool("note_strike_on_convert")
         val DAY_BRIEF = bool("day_brief")
         val DAY_BRIEF_GEMINI = bool("day_brief_gemini")
-        val NOTIFICATION_DIGEST = bool("notification_digest")
-        val NOTIFICATION_DIGEST_GEMINI = bool("notification_digest_gemini")
         val PHONE_COMMANDS = bool("phone_commands")
         val NATURAL_AGENDA = bool("natural_agenda")
         val INLINE_ANSWERS = bool("inline_answers")
@@ -1205,7 +1174,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val NOW_CALL_BACK = bool("now_call_back")
 
         // Ahora con más vida (N17).
-        val NOW_PENDING = bool("now_pending")
         val NOW_DAY_PHASES = bool("now_day_phases")
         val NOW_ROUTE = bool("now_route")
         val NOW_CLIP = bool("now_clip")
@@ -1218,15 +1186,13 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         // reglas de Ahora que usan ubicación o llamadas: cada una se enciende en este teléfono con su
         // interruptor (PLAN §7), y una copia las encendería sin tocarlo si el permiso ya está dado.
         // Las respuestas rápidas leen el texto de los mensajes: igual. La lista de excluidas sí viaja.
-        // Tu día lee el calendario y el resumen de avisos el texto de los avisos: igual. Y las imágenes
+        // Tu día lee el calendario: igual. Y las imágenes
         // copiadas, que Nano mira en este teléfono.
         val DEVICE_KEYS =
             setOf(
                 GEMINI_CLIP_IMAGES.name,
                 DAY_BRIEF.name,
                 DAY_BRIEF_GEMINI.name,
-                NOTIFICATION_DIGEST.name,
-                NOTIFICATION_DIGEST_GEMINI.name,
                 WELCOME_DONE.name,
                 ONBOARDING_SKIPPED.name,
                 HIDDEN_LOCK_KEY,

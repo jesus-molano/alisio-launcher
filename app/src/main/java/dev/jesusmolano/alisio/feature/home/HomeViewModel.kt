@@ -37,9 +37,7 @@ import dev.jesusmolano.alisio.core.media.hiddenAfter
 import dev.jesusmolano.alisio.core.media.musicKey
 import dev.jesusmolano.alisio.core.media.musicPieceDelay
 import dev.jesusmolano.alisio.core.notes.noteNanoAgenda
-import dev.jesusmolano.alisio.core.notify.digestHidden
 import dev.jesusmolano.alisio.core.notify.mayReadMessages
-import dev.jesusmolano.alisio.core.notify.plainDigest
 import dev.jesusmolano.alisio.core.now.CallRecord
 import dev.jesusmolano.alisio.core.now.ClipOffer
 import dev.jesusmolano.alisio.core.now.ConnectedAudio
@@ -90,7 +88,6 @@ import dev.jesusmolano.alisio.core.scene.headphonesSince
 import dev.jesusmolano.alisio.core.search.Usage
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.core.zones.ZoneId as IslandId
-import dev.jesusmolano.alisio.data.ai.DigestWriter
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.ai.NanoStatus
 import dev.jesusmolano.alisio.data.ai.ReplySuggester
@@ -243,14 +240,6 @@ sealed interface WhyLine {
 // Las frases del porqué que se recuerdan: una por placa mantenida, en memoria.
 private const val WHY_CACHE_SIZE = 8
 
-/**
- * El renglón del resumen de avisos bajo la hora (G4n).
- *
- * @param text lo que se lee: la frase de Gemini si casa con estos avisos, o la versión sin Nano.
- * @param signature los avisos que resume: «Ocultar hasta que llegue algo nuevo» la guarda.
- */
-class DigestPlate(val text: String, val signature: Set<String>)
-
 /** Las apps del dock, las de las pilas incluidas, en su orden y sin repetir paquete. */
 fun List<DockSlot>.dockApps(): List<AppEntry> = flatMap { slot ->
     when (slot) {
@@ -295,8 +284,7 @@ class HomeViewModel(
     private val gemini: GeminiNano,
     private val replySender: ReplySender,
     private val replySuggester: ReplySuggester,
-    private val dayBriefs: DayBriefRepository,
-    private val digestWriter: DigestWriter
+    private val dayBriefs: DayBriefRepository
 ) : ViewModel() {
     /** La app de música por defecto; la usan la pieza «Música» y la sugerencia «Reanudar». */
     val musicApp: StateFlow<AppEntry?> = music.app
@@ -1587,45 +1575,6 @@ class HomeViewModel(
             MessagePlate(readable, (suggestion as? ReplySuggestion.Done)?.replies.orEmpty(), suggestion)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    // La firma del resumen al ocultarlo; solo en memoria: ocultar es cosa del momento.
-    private val hiddenDigest = MutableStateFlow<Set<String>?>(null)
-
-    /**
-     * El renglón del resumen de avisos, o `null` (apagado, nada pendiente u oculto). Se vuelve a
-     * filtrar aquí con las opciones y el candado de ahora: una app recién excluida u ocultada no espera
-     * a otra lectura. La frase de Gemini solo sale con su opción encendida y si resume justo estos
-     * avisos; si no, la versión sin Nano ([plainDigest]).
-     */
-    val digest: StateFlow<DigestPlate?> =
-        combine(
-            notificationAccess.digest,
-            settings.prefs,
-            appLock.state,
-            digestWriter.state,
-            hiddenDigest
-        ) { digest, prefs, lock, written, hidden ->
-            if (digest == null || prefs?.notificationDigest != true) return@combine null
-            if (digestHidden(digest.signature, hidden)) return@combine null
-            val items =
-                digest.items.filter {
-                    mayReadMessages(it.target, prefs.notificationAiExcluded, lock.enabled, lock.locked, lock.known)
-                }
-            if (items.isEmpty()) return@combine null
-            val line =
-                written?.line?.takeIf {
-                    prefs.digestNano() && written.signature == digest.signature && items.size == digest.items.size
-                }
-            DigestPlate(line ?: plainDigest(items), digest.signature)
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    /** «Ocultar hasta que llegue algo nuevo». Devuelve cómo deshacerlo, para la barra de deshacer. */
-    fun hideDigest(): () -> Unit {
-        val shown = digest.value ?: return {}
-        val before = hiddenDigest.value
-        hiddenDigest.value = shown.signature
-        return { hiddenDigest.value = before }
-    }
-
     /** «Sugerir respuestas» (o «Reintentar»): Gemini Nano propone respuestas para [message]. */
     fun suggestReplies(message: PendingMessage) = replySuggester.suggest(message)
 
@@ -1878,8 +1827,7 @@ class HomeViewModel(
                     container.gemini,
                     container.replySender,
                     container.replySuggester,
-                    container.dayBriefs,
-                    container.digestWriter
+                    container.dayBriefs
                 )
             }
         }

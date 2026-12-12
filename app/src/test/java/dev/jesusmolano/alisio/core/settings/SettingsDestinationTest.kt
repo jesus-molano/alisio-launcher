@@ -212,7 +212,7 @@ class SettingsDestinationTest {
 
     @Test
     fun `listo, el resumen cuenta las funciones encendidas`() {
-        val on = setOf(GeminiFeature.WEB, GeminiFeature.ZONES, GeminiFeature.DIGEST)
+        val on = setOf(GeminiFeature.WEB, GeminiFeature.ZONES, GeminiFeature.DAY_BRIEF)
         assertEquals(GeminiSummary.Ready(3), geminiSummary(enabled = true, ready = true, on = on))
         assertEquals(GeminiSummary.Ready(0), geminiSummary(enabled = true, ready = true, on = emptySet()))
     }

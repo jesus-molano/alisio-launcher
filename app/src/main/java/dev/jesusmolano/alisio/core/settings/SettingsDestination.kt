@@ -52,7 +52,7 @@ enum class GeminiSection { TOP, BAR, CLIP, NOW, MESSAGES, NOTES, ZONES, PRIVACY 
  * Los grupos de la página Inicio a los que lleva una fila «Necesita…» del panel de Gemini: la página
  * abre con ese grupo a la vista, porque la opción que falta suele quedar bajo la miniatura.
  */
-enum class HomeAnchor { MESSAGES, DAY_BRIEF, DIGEST, NOTES }
+enum class HomeAnchor { MESSAGES, DAY_BRIEF, NOTES }
 
 /** Cada función de Gemini Nano con interruptor propio, en la sección del panel donde va. */
 enum class GeminiFeature(val section: GeminiSection) {
@@ -64,7 +64,6 @@ enum class GeminiFeature(val section: GeminiSection) {
     NOW_CLIP_TOOLS(GeminiSection.CLIP),
     NOW_WHY(GeminiSection.NOW),
     DAY_BRIEF(GeminiSection.NOW),
-    DIGEST(GeminiSection.NOW),
     QUICK_REPLIES(GeminiSection.MESSAGES),
     QUICK_REPLIES_AUTO(GeminiSection.MESSAGES),
     NOTES(GeminiSection.NOTES),

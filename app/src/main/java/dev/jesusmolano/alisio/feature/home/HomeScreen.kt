@@ -357,7 +357,6 @@ fun HomeScreen(
     val route = routeRead?.takeIf { prefs.nowEnabled && prefs.nowRoute }
     val clipOfferRead by viewModel.clipOffer.collectAsStateWithLifecycle()
     val clipShown = clipOfferRead
-    val digest by viewModel.digest.collectAsStateWithLifecycle()
     val scene by viewModel.scene.collectAsStateWithLifecycle()
     // Una sola placa en el sitio de Ahora (focusSlot): en curso > responder > ruta > lo copiado > Tu
     // día > la sugerencia. La escena Coche deja fuera lo copiado y Tu día.
@@ -387,8 +386,6 @@ fun HomeScreen(
         heldSlot.value = slot
         slotDrawn.value = true
     }
-    // Con «Lo pendiente en una placa» y un mensaje que contestar, el resumen va dentro de su placa.
-    val pendingAlso = digest?.text?.takeIf { slot == NowSlot.REPLY && prefs.pendingOn() }
     val nowPlaying by viewModel.player.collectAsStateWithLifecycle()
     val player = nowPlaying?.takeIf { prefs.playerEnabled }
     val lock by viewModel.lock.collectAsStateWithLifecycle()
@@ -756,8 +753,6 @@ fun HomeScreen(
         // Recordada: una pieza nueva en cada recomposición impediría saltarse ClockAndDate.
         val musicGlance =
             remember(musicApp) { musicApp?.let { app -> MusicGlance(app.label) { playMusic(app) } } }
-        // Con el resumen dentro de la placa del mensaje (pendingAlso), el renglón bajo la hora calla.
-        val digestText = digest?.text?.takeIf { pendingAlso == null }
         ClockAndDate(
             prefs = prefs,
             glance = glanceData,
@@ -776,17 +771,6 @@ fun HomeScreen(
                     viewModel::understandNote
                 } else {
                     null
-                },
-            // Recordado, como la pieza de música: uno nuevo en cada recomposición impediría saltarse ClockAndDate.
-            digest =
-                remember(digestText, onShowNotifications) {
-                    DigestRow(
-                        digestText,
-                        // Baja las notificaciones como el gesto; sin él (sin accesibilidad), no se toca.
-                        onShowNotifications
-                    ) {
-                        undo.show(resources.getString(R.string.undo_digest_hidden), viewModel.hideDigest())
-                    }
                 },
             modifier =
                 Modifier
@@ -882,8 +866,6 @@ fun HomeScreen(
                         // con su opción; eso lo lanza onResume).
                         suggestion = plate.suggestion.takeIf { plate.replies.isEmpty() },
                         onSuggest = { viewModel.suggestReplies(pending) },
-                        // Lo pendiente en una sola placa: el resumen viaja aquí y calla bajo la hora.
-                        also = pendingAlso?.let { stringResource(R.string.now_pending_also, it) },
                         fromGemini = plate.fromGemini
                     )
                     Spacer(Modifier.height(AlisioTokens.PlateGap))
@@ -1702,7 +1684,6 @@ private fun ClockAndDate(
     onOpenLink: (String) -> Unit,
     onNoteAgenda: ((HomeNote, AgendaCommand) -> Unit)?,
     onNoteGemini: ((HomeNote) -> Unit)?,
-    digest: DigestRow,
     modifier: Modifier = Modifier
 ) {
     val now = rememberNow()
@@ -1731,7 +1712,6 @@ private fun ClockAndDate(
             onOpenLink,
             onNoteAgenda,
             onNoteGemini,
-            digest,
             noRipple
         )
         if (scene != null) SceneBadge(scene, onScene, Modifier.align(Alignment.TopEnd))
@@ -1751,7 +1731,6 @@ private fun ClockDateColumn(
     onOpenLink: (String) -> Unit,
     onNoteAgenda: ((HomeNote, AgendaCommand) -> Unit)?,
     onNoteGemini: ((HomeNote) -> Unit)?,
-    digest: DigestRow,
     noRipple: MutableInteractionSource
 ) {
     val context = LocalContext.current
@@ -1810,13 +1789,8 @@ private fun ClockDateColumn(
                 onGemini = { onNoteGemini?.invoke(it) }
             )
         }
-        // El resumen de avisos cierra la seña: lo que ha llegado, tras lo que el dueño se ha dejado dicho.
-        digest.text?.let { DigestLine(it, digest.onOpen, digest.onHide) }
     }
 }
-
-/** El renglón del resumen de avisos para [ClockDateColumn]; [text] es `null` sin resumen. */
-private class DigestRow(val text: String?, val onOpen: (() -> Unit)?, val onHide: () -> Unit)
 
 /** La fecha del Inicio («Lunes, 16 de noviembre»), igual en su miniatura. */
 @Composable
@@ -2833,8 +2807,6 @@ internal fun LiveCard(
  * @param avatar la foto del remitente; sin ella, [appIcon] o, sin nada, sus iniciales.
  * @param suggestion con [replies] vacía, en qué está la petición a Gemini; `null` sin pedir.
  * @param onSuggest pide respuestas a Gemini (también «Reintentar»).
- * @param also con «Lo pendiente en una placa», el resumen de los demás avisos bajo los chips (el
- *   renglón bajo la hora se calla mientras tanto); `null` sin él.
  * @param fromGemini [replies] las ha escrito Gemini, no la app ni Android.
  */
 @Composable
@@ -2851,7 +2823,6 @@ internal fun MessageCard(
     modifier: Modifier = Modifier,
     suggestion: ReplySuggestion? = null,
     onSuggest: () -> Unit = {},
-    also: String? = null,
     fromGemini: Boolean = false
 ) {
     val reason = listOfNotNull(appLabel, text).joinToString(stringResource(R.string.list_separator))
@@ -2895,24 +2866,7 @@ internal fun MessageCard(
                     }
                 }
             }
-            // Lo demás pendiente, dentro de la misma placa: un renglón que no se toca (el toque de la
-            // placa ya abre la conversación) y que TalkBack lee como «También pendiente: …».
-            if (also != null) {
-                val spoken = stringResource(R.string.now_pending_also_spoken, also)
-                Text(
-                    text = also,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = LocalHomePlate.current.secondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier =
-                        Modifier
-                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                            .clearAndSetSemantics { contentDescription = spoken }
-                )
-            } else {
-                Spacer(Modifier.height(8.dp))
-            }
+            Spacer(Modifier.height(8.dp))
         }
     ) {
         RoundIconButton(

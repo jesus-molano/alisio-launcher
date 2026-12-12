@@ -207,19 +207,6 @@ internal fun HomePage(
         )
     }
 
-    // Tras Tu día: también sale bajo la hora y lee datos del teléfono con su interruptor.
-    AnchoredGroup(HomeAnchor.DIGEST, requesters, stringResource(R.string.settings_digest)) {
-        DigestOption(context)
-        GeminiLink(
-            R.string.settings_gemini_link_digest,
-            GeminiSection.NOW,
-            listOf(GeminiFeature.DIGEST),
-            prefs,
-            gemini,
-            onOpenGemini
-        )
-    }
-
     AnchoredGroup(HomeAnchor.NOTES, requesters, stringResource(R.string.settings_section_notes)) {
         NotesOption(context)
         NoteActionsOption(context)
@@ -432,17 +419,6 @@ private fun NowMoreOptions(context: SettingsContext) {
     val settings = context.settings
     val access = context.access
     DependentSwitch(
-        title = R.string.settings_now_pending,
-        icon = R.drawable.ic_notifications,
-        on = prefs.nowPending,
-        met = access.notifications && prefs.quickRepliesOn() && prefs.notificationDigest,
-        onToggle = {
-            context.focusNow(NowSlot.REPLY)
-            settings.toggleNowPending()
-        },
-        subtitle = stringResource(R.string.settings_now_pending_hint)
-    )
-    DependentSwitch(
         title = R.string.settings_now_day_phases,
         icon = R.drawable.ic_schedule,
         on = prefs.nowDayPhases,
@@ -514,25 +490,6 @@ private fun DayBriefOption(context: SettingsContext) {
             context.settings.setDayBrief(!on)
             if (!on && !access.calendar) access.onCalendar()
         }
-    )
-}
-
-/**
- * «Resumen de avisos»: un renglón bajo la hora con lo pendiente. Lee las notificaciones, así que sin
- * ese acceso queda apagado (lo pide Ahora o Mensajes, más arriba). Funciona sin Gemini; resumirlo con
- * Gemini está en el panel de Gemini. La miniatura enseña la muestra.
- */
-@Composable
-private fun DigestOption(context: SettingsContext) {
-    val prefs = context.prefs
-    val met = context.access.notifications
-    DependentSwitch(
-        title = R.string.settings_digest,
-        icon = R.drawable.ic_notifications,
-        on = prefs.notificationDigest,
-        met = met,
-        onToggle = { context.settings.toggleNotificationDigest() },
-        subtitle = stringResource(R.string.settings_digest_hint)
     )
 }
 

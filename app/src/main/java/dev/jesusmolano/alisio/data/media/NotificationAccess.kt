@@ -8,7 +8,6 @@ import android.graphics.Bitmap
 import android.os.UserHandle
 import dev.jesusmolano.alisio.core.ai.ChatLine
 import dev.jesusmolano.alisio.core.ai.ReplyKey
-import dev.jesusmolano.alisio.core.notify.Digest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,11 +91,7 @@ class NotificationAccess(context: Context) {
         val granted = isGranted()
         _granted.value = granted
         // Al retirar el acceso el servicio no siempre avisa: los puntos no pueden quedarse puestos.
-        if (!granted) {
-            _unread.value = emptyMap()
-            // Tampoco el resumen: diría avisos que Alisio ya no tiene derecho a leer.
-            _digest.value = null
-        }
+        if (!granted) _unread.value = emptyMap()
     }
 
     internal fun setUnread(counts: Map<String, Int>) {
@@ -183,37 +178,13 @@ class NotificationAccess(context: Context) {
         if (scanner != null) scanner() else _message.value = null
     }
 
-    private val _digest = MutableStateFlow<Digest?>(null)
-
-    /**
-     * Los avisos pendientes agrupados para el resumen bajo la hora (docs/PLAN.md §8, G4n), o `null`.
-     * Solo se leen con «Resumen de avisos» encendido y con Alisio a la vista; apagado, el servicio no
-     * mira el texto de ningún aviso para esto.
-     */
-    val digest: StateFlow<Digest?> = _digest.asStateFlow()
-
-    // Lo pone el servicio mientras está enlazado: vuelve a leer los avisos activos para el resumen.
-    internal var digestScanner: (() -> Unit)? = null
-
-    internal fun setDigest(value: Digest?) {
-        _digest.value = value
-    }
-
-    /** Al volver al Inicio o al cambiar la opción: lee otra vez los avisos para el resumen. */
-    fun refreshDigest() {
-        val scanner = digestScanner
-        if (scanner != null) scanner() else _digest.value = null
-    }
-
     internal fun onListenerDisconnected() {
         _unread.value = emptyMap()
         _live.value = null
         _timers.value = emptyMap()
         _message.value = null
-        _digest.value = null
         liveScanner = null
         messageScanner = null
-        digestScanner = null
         refresh()
     }
 

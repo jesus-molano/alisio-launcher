@@ -288,7 +288,6 @@
     <string name="settings_gemini_needs_clipboard">Needs “Clipboard”, in Search</string>
     <string name="settings_gemini_needs_now">Needs “Suggestion”, in Home → Now</string>
     <string name="settings_gemini_needs_day_brief">Needs “Your day”, in Home</string>
-    <string name="settings_gemini_needs_digest">Needs “Notification summary”, in Home</string>
     <string name="settings_gemini_needs_quick_replies">Needs “Quick replies”, in Home</string>
     <string name="settings_gemini_needs_note_actions">Needs “Event or alarm from a note”, in Home</string>
     <string name="settings_zones_gemini_note">Use it from the ✦ button in Zones.</string>
@@ -300,7 +299,6 @@
     <string name="settings_gemini_link_messages">Gemini in messages</string>
     <string name="settings_gemini_link_now">Gemini in Now</string>
     <string name="settings_gemini_link_day">Gemini in Your day</string>
-    <string name="settings_gemini_link_digest">Gemini in the summary</string>
     <string name="settings_gemini_link_notes">Gemini in notes</string>
     <string name="settings_gemini_link_zones">Gemini in Zones</string>
     <string name="settings_gemini_note">It works on the phone and nothing leaves it, except “Search the internet first”. Some features also work when you return Home: each one says so.</string>
@@ -314,10 +312,9 @@
     <string name="settings_quick_replies_note">Read only while Alisio is on screen; nothing leaves the phone.</string>
     <string name="settings_quick_replies_gemini_note">It reads the last messages on the phone, only when you tap.</string>
     <string name="settings_quick_replies_gemini_auto_note">Uses a little battery and Android\'s Gemini quota.</string>
-    <string name="settings_ai_excluded_note">Not for replies, summaries or Now. It goes by app, work profile included.</string>
+    <string name="settings_ai_excluded_note">Not for replies or Now. It goes by app, work profile included.</string>
     <string name="settings_now_why_gemini_note">Only when you hold it.</string>
     <string name="settings_day_brief_gemini_note">When you return Home, once a day. If the sentence doesn\'t match your day, the plain card stays.</string>
-    <string name="settings_digest_gemini_note">When you return Home, at most every two minutes. If it gets a number or a name wrong, the plain summary stays.</string>
     <string name="settings_icons">Icons</string>
     <string name="icons_color">Color</string>
     <string name="icons_mono">Monochrome</string>
@@ -607,11 +604,6 @@
     <string name="day_brief_alarm_tomorrow">Alarm tomorrow %1$s</string>
     <string name="day_brief_empty_day">Nothing on the calendar</string>
     <string name="undo_day_brief_hidden">Your day hidden until tomorrow</string>
-    <!-- Resumen de avisos: el renglón bajo la hora con lo pendiente. -->
-    <string name="digest_spoken">Pending: %1$s</string>
-    <string name="digest_open">Show notifications</string>
-    <string name="digest_hide">Hide until something new</string>
-    <string name="undo_digest_hidden">Summary hidden until something new arrives</string>
     <string name="glance_temperature" translatable="false">%1$d°</string>
     <string name="glance_weather_range">High %1$d°, low %2$d°.</string>
     <string name="glance_weather_spoken">Temperature %1$d°, %2$s. %3$s</string>
@@ -801,8 +793,6 @@
     <string name="now_why_clip_text">You copied it a moment ago. Gemini can work with it on the phone.</string>
     <string name="now_why_clip_image">You copied an image a moment ago. Gemini can look at it on the phone.</string>
     <string name="undo_clip_hidden">Copied item hidden</string>
-    <string name="now_pending_also">Also: %1$s</string>
-    <string name="now_pending_also_spoken">Also pending: %1$s</string>
     <string name="day_later_event">%1$s at %2$s</string>
     <string name="day_later_left">What\'s left today</string>
     <plurals name="day_later_soon">
@@ -855,8 +845,6 @@
     <string name="settings_preview_reply_1">Sure</string>
     <string name="settings_preview_reply_2">Can\'t today</string>
     <string name="settings_preview_reply_3">What time?</string>
-    <string name="settings_preview_digest">Sam · Bank (2) · Gmail (3)</string>
-    <string name="settings_preview_digest_gemini">Sam wants to meet tonight. 2 messages from the bank and 3 emails</string>
     <string name="reply_sending">Sending to %1$s: \"%2$s\"</string>
     <string name="reply_failed">Couldn\'t send</string>
     <string name="reply_open">Open</string>
@@ -1015,10 +1003,6 @@
     <string name="settings_preview_day_brief_line">Dentist at %1$s, one more plan later. Alarm tomorrow at %2$s</string>
     <string name="settings_day_brief_gemini">Your day in one sentence</string>
     <string name="settings_day_brief_gemini_hint">Gemini writes Your day as one sentence</string>
-    <string name="settings_digest">Notification summary</string>
-    <string name="settings_digest_hint">One or two lines under the clock with what is pending. Reads the title and text of your notifications on this phone, only while you see Home. Tap to open them; hold to hide until something new arrives</string>
-    <string name="settings_digest_gemini">Summarize notifications</string>
-    <string name="settings_digest_gemini_hint">Says your pending notifications in one or two sentences</string>
     <string name="settings_favorites_count">%1$d of %2$d</string>
     <string name="settings_favorite_remove">Remove %1$s</string>
     <string name="undo_favorite_removed">Removed from the search bar</string>
@@ -1180,8 +1164,6 @@
     <string name="settings_now_call_back">Return calls</string>
     <string name="settings_now_call_back_hint">Reads the call log when you open Alisio and suggests calling back a contact you missed in the last 2 hours. It never leaves the phone.</string>
     <string name="settings_section_now_more">More in Now</string>
-    <string name="settings_now_pending">Pending in one card</string>
-    <string name="settings_now_pending_hint">With a message to answer, the notification summary goes inside its card instead of under the clock. Needs Quick replies and the notification summary</string>
     <string name="settings_now_day_phases">Your day through the day</string>
     <string name="settings_now_day_phases_hint">After the morning, Your day shows what\'s left today (“Gym at 19:00 · In 20 min”) and, from 20:00, tomorrow (“Tomorrow, alarm at 7:20”). Reads the calendar when you come back to Home</string>
     <string name="settings_now_route">Directions in the car</string>

@@ -132,7 +132,7 @@ class GeminiTest {
     fun `cede ante la barra solo el trabajo del Inicio y de Zonas`() {
         val yielding = GeminiTask.entries.filter { specOf(it).yields }
         assertEquals(
-            listOf(GeminiTask.REPLY, GeminiTask.DIGEST, GeminiTask.DAY_BRIEF, GeminiTask.ZONES, GeminiTask.NOW_WHY),
+            listOf(GeminiTask.REPLY, GeminiTask.DAY_BRIEF, GeminiTask.ZONES, GeminiTask.NOW_WHY),
             yielding
         )
         assertEquals(1, specOf(GeminiTask.ANSWER).busyRetries)

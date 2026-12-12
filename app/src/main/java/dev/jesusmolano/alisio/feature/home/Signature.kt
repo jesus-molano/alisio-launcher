@@ -50,7 +50,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -275,87 +274,6 @@ internal fun NotesLine(
                         .wrapContentHeight()
             )
         }
-    }
-}
-
-// El resumen cabe en dos renglones: más ya compite con las notas y la hora.
-private const val DIGEST_LINES = 2
-
-/**
- * El resumen de avisos bajo la hora (docs/DISENO.md §6.1): un renglón con la campana y lo pendiente,
- * con la letra de las notas y sin caja, como el resto de la seña. Un toque baja las notificaciones
- * ([onOpen], `null` si el gesto no está disponible: entonces no se toca); mantener lo oculta hasta que
- * llegue algo nuevo ([onHide]), también como acción de TalkBack, que lee «Pendiente: …».
- *
- * @param interactive en la miniatura de los ajustes solo se dibuja.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun DigestLine(
-    text: String,
-    onOpen: (() -> Unit)?,
-    onHide: () -> Unit,
-    modifier: Modifier = Modifier,
-    interactive: Boolean = true
-) {
-    val style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium).onWallpaper()
-    val spoken = stringResource(R.string.digest_spoken, text)
-    val openLabel = stringResource(R.string.digest_open)
-    val hideLabel = stringResource(R.string.digest_hide)
-    val noRipple = remember { MutableInteractionSource() }
-    Row(
-        modifier
-            // Renglón junto, como las notas (AlisioTokens.InfoRow): el dueño eligió esa excepción al toque mínimo.
-            .heightIn(min = AlisioTokens.InfoRow)
-            .then(
-                if (!interactive) {
-                    Modifier
-                } else {
-                    Modifier
-                        .then(
-                            if (onOpen != null) {
-                                Modifier.combinedClickable(
-                                    interactionSource = noRipple,
-                                    indication = null,
-                                    onClickLabel = openLabel,
-                                    onClick = onOpen,
-                                    onLongClickLabel = hideLabel,
-                                    onLongClick = onHide
-                                )
-                            } else {
-                                // Sin el gesto no hay toque: TalkBack no debe anunciar «toca dos veces».
-                                // Mantener sigue ocultando, y para TalkBack queda la acción de abajo.
-                                Modifier.pointerInput(onHide) { detectTapGestures(onLongPress = { onHide() }) }
-                            }
-                        )
-                        .semantics {
-                            contentDescription = spoken
-                            customActions = listOf(
-                                CustomAccessibilityAction(hideLabel) {
-                                    onHide()
-                                    true
-                                }
-                            )
-                        }
-                }
-            ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_notifications),
-            contentDescription = null,
-            tint = AlisioTokens.Text,
-            modifier = Modifier.size(AlisioTokens.GlanceIconSize)
-        )
-        Spacer(Modifier.width(NoteIconGap))
-        Text(
-            text = text,
-            style = style,
-            maxLines = DIGEST_LINES,
-            overflow = TextOverflow.Ellipsis,
-            // TalkBack ya lo lee en la descripción del renglón, con «Pendiente» delante.
-            modifier = Modifier.weight(1f, fill = false).padding(vertical = 2.dp).clearAndSetSemantics {}
-        )
     }
 }
 

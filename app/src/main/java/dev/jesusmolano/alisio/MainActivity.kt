@@ -885,9 +885,6 @@ class MainActivity : ComponentActivity() {
         // app o de Android; las de Gemini van aparte, abajo). Mientras se ve Alisio, un mensaje nuevo también.
         (application as AlisioApp).container.notificationAccess.messagesWatched = true
         (application as AlisioApp).container.notificationAccess.refreshMessages()
-        // Los avisos pendientes para el resumen bajo la hora, solo con su opción encendida. Va tras los
-        // mensajes: el resumen no repite la conversación que ya enseña la placa de respuesta.
-        (application as AlisioApp).container.notificationAccess.refreshDigest()
         // Lo mismo con el acceso a uso.
         (application as AlisioApp).container.usageAccess.refresh()
         // Y con el servicio de accesibilidad, que se activa y se desactiva en los ajustes del sistema.
@@ -902,12 +899,6 @@ class MainActivity : ComponentActivity() {
         if (container.settings.prefs.value?.quickRepliesNanoAuto() == true) {
             val access = container.notificationAccess
             container.replySuggester.autoSuggest(access.message.value) { access.messagesWatched }
-        }
-        // El resumen en frases, solo con «Resumir con Gemini» encendido (D1): en primer plano, solo si
-        // los avisos han cambiado y como mucho cada dos minutos (DigestWriter).
-        if (container.settings.prefs.value?.digestNano() == true) {
-            val access = container.notificationAccess
-            container.digestWriter.refresh(access.digest.value) { access.messagesWatched }
         }
         writeSettingsGranted = container.phoneControls.canWriteSettings()
         dndGranted = container.phoneControls.dndGranted()
@@ -950,8 +941,6 @@ class MainActivity : ComponentActivity() {
         (application as AlisioApp).container.notificationAccess.messagesWatched = false
         // Una sugerencia de respuestas a medias se cancela: AICore no atiende en segundo plano.
         (application as AlisioApp).container.replySuggester.cancel()
-        // Igual el resumen en frases: se vuelve a pedir en otra vuelta.
-        (application as AlisioApp).container.digestWriter.cancel()
         // Al volver, la placa de Ahora espera invisible al cálculo nuevo de onResume (refreshNow).
         homeViewModel.onHomeStopped()
         // El orden de Zonas por lotes, igual: para con lo ya leído.
