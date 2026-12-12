@@ -19,6 +19,46 @@ class RecentAppsTest {
     private val apps = listOf("insta", "x", "whatsapp", "spark", "maps", "nunca").associateWith { it.uppercase() }
 
     @Test
+    fun `una quitada de Recientes deja su sitio a la siguiente`() {
+        assertEquals(
+            listOf("X", "WHATSAPP", "SPARK", "MAPS"),
+            recentApps(
+                openings,
+                apps,
+                dockKeys = emptySet(),
+                skipDock = false,
+                limit = 4,
+                removedSince = mapOf("insta" to 95L)
+            )
+        )
+    }
+
+    @Test
+    fun `una quitada vuelve al abrirla otra vez`() {
+        val reopened = openings + ("insta" to listOf(10L, 90L, 120L))
+        assertEquals(
+            listOf("INSTA", "X"),
+            recentApps(
+                reopened,
+                apps,
+                dockKeys = emptySet(),
+                skipDock = false,
+                limit = 2,
+                removedSince = mapOf("insta" to 95L)
+            )
+        )
+    }
+
+    @Test
+    fun `openedSince solo recorta las claves quitadas`() {
+        val kept = openings.openedSince(mapOf("insta" to 50L, "x" to 85L))
+        assertEquals(listOf(90L), kept["insta"])
+        assertFalse("x" in kept)
+        assertEquals(listOf(70L), kept["whatsapp"])
+        assertEquals(openings, openings.openedSince(emptyMap()))
+    }
+
+    @Test
     fun `de la mas reciente a la mas antigua y hasta el limite`() {
         assertEquals(
             listOf("INSTA", "X", "WHATSAPP", "SPARK"),

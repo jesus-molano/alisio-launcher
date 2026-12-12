@@ -125,7 +125,7 @@ class AppContainer(context: Context) {
             appScope,
             settings.iconStyle,
             settings.iconShape,
-            settings.iconScale,
+            settings.iconRenderScale,
             settings.packFallback,
             settings.monoTint,
             iconAccent.asStateFlow(),

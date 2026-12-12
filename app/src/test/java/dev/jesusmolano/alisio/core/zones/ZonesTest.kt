@@ -202,6 +202,71 @@ class ZonesTest {
     }
 
     @Test
+    fun `de la A a la Z el uso no recoloca las apps de una isla`() {
+        val frecency = mapOf(spotify.key to 9.0, claude.key to 1.0)
+        val byUsage = buildZones(input(frecency = frecency))
+        val alphabetical =
+            buildZones(
+                ZoneInput(
+                    apps = all,
+                    dockApps = listOf(claude.key, spotify.key),
+                    frecency = frecency,
+                    order = ZoneOrder.ALPHABETICAL
+                )
+            )
+
+        assertEquals(listOf("Spotify", "Claude"), byUsage.labels(ZoneId.Daily))
+        assertEquals(listOf("Claude", "Spotify"), alphabetical.labels(ZoneId.Daily))
+        assertEquals(listOf(claude, spotify), orderZoneApps(listOf(spotify, claude), ZoneOrder.ALPHABETICAL, frecency))
+    }
+
+    @Test
+    fun `el orden guardado que no se reconoce es por uso`() {
+        assertEquals(ZoneOrder.ALPHABETICAL, ZoneOrder.parse("alphabetical"))
+        assertEquals(ZoneOrder.USAGE, ZoneOrder.parse(null))
+        assertEquals(ZoneOrder.USAGE, ZoneOrder.parse("otro"))
+    }
+
+    @Test
+    fun `por uso para Gemini aunque las islas vayan de la A a la Z`() {
+        val input =
+            ZoneInput(
+                apps = all,
+                assignments = mapOf(zoom.key to ZoneId.Dev, abaco.key to ZoneId.Dev),
+                frecency = mapOf(zoom.key to 9.0),
+                order = ZoneOrder.ALPHABETICAL
+            )
+
+        assertEquals(listOf("Ábaco", "Zoom"), buildZones(input).labels(ZoneId.Dev))
+        assertEquals(listOf("Zoom", "Ábaco"), buildZones(input.byUsage()).labels(ZoneId.Dev))
+    }
+
+    @Test
+    fun `las islas fijas renombradas llevan su nombre`() {
+        val zones =
+            buildZones(
+                ZoneInput(
+                    apps = all,
+                    dockApps = listOf(claude.key),
+                    fixedNames = mapOf(ZoneId.Dev to "Código", ZoneId.Rest to "Lo demás")
+                )
+            )
+
+        assertEquals("Código", zones.first { it.id == ZoneId.Dev }.name)
+        assertEquals("Lo demás", zones.first { it.id == ZoneId.Rest }.name)
+        assertNull(zones.first { it.id == ZoneId.Daily }.name)
+    }
+
+    @Test
+    fun `Dev vacia se oculta si se pide, pero con apps sale siempre`() {
+        val hidden = buildZones(ZoneInput(apps = all, emptyDev = false))
+        val withApps = buildZones(ZoneInput(apps = all, assignments = mapOf(gym.key to ZoneId.Dev), emptyDev = false))
+
+        assertFalse(hidden.any { it.id == ZoneId.Dev })
+        assertEquals(listOf("Gimnasio"), withApps.labels(ZoneId.Dev))
+    }
+
+    @Test
     fun `la clave guardada de cada isla se vuelve a leer`() {
         val ids = listOf(ZoneId.Daily, ZoneId.Stack(3), ZoneId.Dev, ZoneId.Custom(12), ZoneId.System, ZoneId.Rest)
 

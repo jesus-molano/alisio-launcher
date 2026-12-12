@@ -68,6 +68,9 @@ import dev.jesusmolano.alisio.core.time.ClockSize
 import dev.jesusmolano.alisio.core.time.ClockWeight
 import dev.jesusmolano.alisio.core.time.DateStyle
 import dev.jesusmolano.alisio.core.trace.TraceRail
+import dev.jesusmolano.alisio.core.zones.RENAMABLE_ZONES
+import dev.jesusmolano.alisio.core.zones.ZoneId
+import dev.jesusmolano.alisio.core.zones.ZoneOrder
 import java.io.IOException
 import kotlin.reflect.KClass
 import kotlinx.coroutines.CoroutineScope
@@ -106,6 +109,12 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   mantener, pellizcar). De serie, lo de siempre: bloquear, notificaciones, ajustes y Zonas. Bloquear
  *   y notificaciones solo tienen efecto con el servicio de accesibilidad activado.
  * @param zonesLabels si Zonas enseña el nombre debajo de cada icono.
+ * @param zonesPlate la opacidad de las islas de Zonas; `null` sigue a la de las placas del Inicio
+ *   ([plateOpacity]). De serie, sólida, como siempre.
+ * @param zonesIconScale el tamaño de los iconos en Zonas; `null` es el de [iconScale].
+ * @param zonesOrder cómo se ordenan las apps dentro de cada isla: por uso (de serie) o de la A a la Z.
+ * @param zonesEmptyDev si Dev sale en Zonas aunque esté vacía; con apps sale siempre.
+ * @param zoneNames el nombre propio de las islas fijas que el dueño ha renombrado (`RENAMABLE_ZONES`).
  * @param zonesGemini si Zonas ofrece «Ordenar con Gemini»: Nano propone una isla para cada app de
  *   Resto y nada cambia hasta revisarlo y aplicarlo. Depende de [geminiAnswers]; apagado de serie
  *   porque cambia dónde están las apps, aunque solo con un toque y sin salir del teléfono.
@@ -208,10 +217,16 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param searchRecents qué recientes enseña la barra con el campo vacío.
  * @param recentsSkipDock si las apps del dock no salen en esos recientes: ya están a un toque.
  * @param searchKeyboardOnOpen si la barra pide el teclado al abrirse; apagado, lo saca tocar el campo.
+ * @param searchHideKeyboardOnScroll si desplazar los resultados hacia los de arriba esconde el
+ *   teclado, para ver más; tocar el campo lo vuelve a sacar.
+ * @param searchVeil si la barra deja ver el fondo de pantalla a través de un velo
+ *   (`AlisioTokens.SearchVeil`); apagado, su fondo es opaco.
  * @param searchAppOptions si la barra hace más que abrir una app: el botón ⋮ de cada fila de app, que
  *   abre su Interior, y las órdenes «desinstalar X» e «info X».
  * @param searchAppShortcuts si bajo la mejor app salen sus accesos propios en chips; aparte del botón
  *   ⋮ para poder quitar uno y dejar el otro.
+ * @param searchDial si un teléfono escrito en la barra sale como fila «Llamar al …» con Enter, que
+ *   abre el marcador; apagada, Enter vuelve a ser preguntar o buscar en la web.
  * @param drawInitial si dibujar una letra en una zona vacía del Inicio abre la app o la persona más
  *   usada con esa inicial.
  * @param hideStatusBar si Alisio oculta la barra de estado; se ve un momento al deslizar desde arriba.
@@ -277,6 +292,11 @@ data class Prefs(
     val dockGestures: Boolean = true,
     val gestureActions: HomeGestureActions = HomeGestureActions(),
     val zonesLabels: Boolean = true,
+    val zonesPlate: PlateOpacity? = PlateOpacity.SOLID,
+    val zonesIconScale: IconScale? = null,
+    val zonesOrder: ZoneOrder = ZoneOrder.USAGE,
+    val zonesEmptyDev: Boolean = true,
+    val zoneNames: Map<ZoneId, String> = emptyMap(),
     val zonesGemini: Boolean = false,
     val zonesGeminiManual: Boolean = false,
     val zonesGeminiNew: Boolean = true,
@@ -335,8 +355,11 @@ data class Prefs(
     val searchRecents: SearchRecents = SearchRecents.APPS_AND_PEOPLE,
     val recentsSkipDock: Boolean = false,
     val searchKeyboardOnOpen: Boolean = true,
+    val searchHideKeyboardOnScroll: Boolean = false,
+    val searchVeil: Boolean = false,
     val searchAppOptions: Boolean = true,
     val searchAppShortcuts: Boolean = true,
+    val searchDial: Boolean = true,
     // Apagado de serie: reconocer una letra abre una app al momento, y un arco o un deslizar curvo
     // podría tomarse por letra (IDEAS §0, que no se abra nada sin querer).
     val drawInitial: Boolean = false,
@@ -441,6 +464,12 @@ data class Prefs(
     /** Si Zonas ofrece «Ordenar con Gemini»: cuelga del general. Falta, además, que el modelo esté. */
     fun zonesSort(): Boolean = geminiAnswers && zonesGemini
 
+    /** La opacidad con la que se pintan las islas de Zonas: la suya o, sin ella, la del Inicio. */
+    fun zonesPlateOpacity(): PlateOpacity = zonesPlate ?: plateOpacity
+
+    /** El tamaño de los iconos en Zonas: el suyo o, sin él, el de todos. */
+    fun zonesIconSize(): IconScale = zonesIconScale ?: iconScale
+
     /**
      * Si se ofrecen respuestas rápidas: van en el sitio de Ahora, así que sin Ahora no tienen dónde
      * salir. No cuelgan de Gemini: las respuestas sin Nano salen de la app o de Android.
@@ -543,6 +572,21 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         dockGestures = stored[DOCK_GESTURES] ?: true,
         gestureActions = storedGestureActions(stored),
         zonesLabels = stored[ZONES_LABELS] ?: true,
+        // Sin valor, sólida (lo de siempre); FOLLOW_HOME_PLATE es seguir al Inicio.
+        zonesPlate =
+            when (val plate = stored[ZONES_PLATE]) {
+                null -> PlateOpacity.SOLID
+                FOLLOW_HOME_PLATE -> null
+                else -> PlateOpacity.entries.getOrElse(plate) { PlateOpacity.SOLID }
+            },
+        zonesIconScale = stored[ZONES_ICON_SCALE]?.let { id -> IconScale.entries.firstOrNull { it.id == id } },
+        zonesOrder = ZoneOrder.parse(stored[ZONES_ORDER]),
+        zonesEmptyDev = stored[ZONES_EMPTY_DEV] ?: true,
+        zoneNames =
+            RENAMABLE_ZONES.mapNotNull { zone ->
+                stored[zoneNameKey(zone)]?.takeIf { it.isNotBlank() }?.let { zone to it }
+            }
+                .toMap(),
         zonesGemini = stored[ZONES_GEMINI] ?: false,
         zonesGeminiManual = stored[ZONES_GEMINI_MANUAL] ?: false,
         zonesGeminiNew = stored[ZONES_GEMINI_NEW] ?: true,
@@ -600,8 +644,11 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         searchRecents = SearchRecents.parse(stored[SEARCH_RECENTS]),
         recentsSkipDock = stored[RECENTS_SKIP_DOCK] ?: false,
         searchKeyboardOnOpen = stored[SEARCH_KEYBOARD_ON_OPEN] ?: true,
+        searchHideKeyboardOnScroll = stored[SEARCH_HIDE_KEYBOARD_ON_SCROLL] ?: false,
+        searchVeil = stored[SEARCH_VEIL] ?: false,
         searchAppOptions = stored[SEARCH_APP_OPTIONS] ?: true,
         searchAppShortcuts = stored[SEARCH_APP_SHORTCUTS] ?: true,
+        searchDial = stored[SEARCH_DIAL] ?: true,
         drawInitial = stored[DRAW_INITIAL] ?: false,
         liveIcons = stored[LIVE_ICONS] ?: false,
         hideStatusBar = stored[HIDE_STATUS_BAR] ?: false,
@@ -694,12 +741,18 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun setIconShape(shape: IconShape) = write { it[ICON_SHAPE] = shape.id }
 
-    // Tamaño de los iconos. Aparte de [prefs] por lo mismo que la forma: los bitmaps se dibujan a su
-    // lado, así que cambiarlo vuelve a dibujar las apps, y nada más debe hacerlo.
-    val iconScale: StateFlow<IconScale?> =
-        prefs.map { it?.iconScale }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, null)
-
     fun setIconScale(scale: IconScale) = write { it[ICON_SCALE] = scale.id }
+
+    /**
+     * La escala a la que se dibujan los bitmaps de las apps: la mayor entre la de todos y la de Zonas
+     * (`Prefs.zonesIconSize`), para que Zonas con iconos más grandes no los amplíe borrosos. Aparte de
+     * [prefs], como la forma: cambiarla vuelve a dibujar las apps, y nada más debe hacerlo.
+     */
+    val iconRenderScale: StateFlow<IconScale?> =
+        prefs
+            .map { prefs -> prefs?.let { maxOf(it.iconScale, it.zonesIconSize(), compareBy(IconScale::factor)) } }
+            .distinctUntilChanged()
+            .stateIn(scope, SharingStarted.Eagerly, null)
 
     // Apps fuera del paquete de iconos. Aparte de [prefs] por lo mismo: cambia el dibujo de las apps.
     val packFallback: StateFlow<PackFallback?> =
@@ -845,6 +898,25 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun toggleZonesLabels() = write { it[ZONES_LABELS] = !(it[ZONES_LABELS] ?: true) }
 
+    /** La opacidad de las islas; `null` las hace seguir a las placas del Inicio. */
+    fun setZonesPlate(opacity: PlateOpacity?) = write { it[ZONES_PLATE] = opacity?.ordinal ?: FOLLOW_HOME_PLATE }
+
+    /** El tamaño de los iconos en Zonas; `null` vuelve al de todos. */
+    fun setZonesIconScale(scale: IconScale?) = write {
+        if (scale == null) it.remove(ZONES_ICON_SCALE) else it[ZONES_ICON_SCALE] = scale.id
+    }
+
+    fun setZonesOrder(order: ZoneOrder) = write { it[ZONES_ORDER] = order.id }
+
+    fun setZonesEmptyDev(shown: Boolean) = write { it[ZONES_EMPTY_DEV] = shown }
+
+    /** Renombra una isla fija; un nombre en blanco le devuelve el de serie. Las demás islas no se tocan. */
+    fun setZoneName(zone: ZoneId, name: String) {
+        if (zone !in RENAMABLE_ZONES) return
+        val clean = name.trim()
+        write { if (clean.isEmpty()) it.remove(zoneNameKey(zone)) else it[zoneNameKey(zone)] = clean }
+    }
+
     fun toggleZonesGemini() = write { it[ZONES_GEMINI] = !(it[ZONES_GEMINI] ?: false) }
 
     fun setZonesGeminiManual(on: Boolean) = write { it[ZONES_GEMINI_MANUAL] = on }
@@ -970,9 +1042,17 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun toggleSearchKeyboardOnOpen() = write { it[SEARCH_KEYBOARD_ON_OPEN] = !(it[SEARCH_KEYBOARD_ON_OPEN] ?: true) }
 
+    fun toggleSearchHideKeyboardOnScroll() = write {
+        it[SEARCH_HIDE_KEYBOARD_ON_SCROLL] = !(it[SEARCH_HIDE_KEYBOARD_ON_SCROLL] ?: false)
+    }
+
+    fun toggleSearchVeil() = write { it[SEARCH_VEIL] = !(it[SEARCH_VEIL] ?: false) }
+
     fun toggleSearchAppOptions() = write { it[SEARCH_APP_OPTIONS] = !(it[SEARCH_APP_OPTIONS] ?: true) }
 
     fun toggleSearchAppShortcuts() = write { it[SEARCH_APP_SHORTCUTS] = !(it[SEARCH_APP_SHORTCUTS] ?: true) }
+
+    fun toggleSearchDial() = write { it[SEARCH_DIAL] = !(it[SEARCH_DIAL] ?: true) }
 
     // Sin guardar vale apagado, como al leerlo: con «?: true» el primer toque no la encendía.
     fun toggleDrawInitial() = write { it[DRAW_INITIAL] = !(it[DRAW_INITIAL] ?: false) }
@@ -1247,6 +1327,25 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val DOCK_GESTURES = bool("dock_gestures")
         val ZONES_PINCH = bool("zones_pinch")
         val ZONES_LABELS = bool("zones_labels")
+        val ZONES_PLATE = whole("zones_plate")
+        val ZONES_ICON_SCALE = text("zones_icon_scale")
+        val ZONES_ORDER = text("zones_order")
+        val ZONES_EMPTY_DEV = bool("zones_empty_dev")
+        private val ZONE_NAME_DAILY = text("zone_name_daily")
+        private val ZONE_NAME_DEV = text("zone_name_dev")
+        private val ZONE_NAME_SYSTEM = text("zone_name_system")
+        private val ZONE_NAME_REST = text("zone_name_rest")
+
+        // Lo que guarda ZONES_PLATE cuando las islas siguen a las placas del Inicio.
+        private const val FOLLOW_HOME_PLATE = -1
+
+        /** La clave del nombre propio de una isla fija; solo se llama con una de `RENAMABLE_ZONES`. */
+        private fun zoneNameKey(zone: ZoneId) = when (zone) {
+            ZoneId.Daily -> ZONE_NAME_DAILY
+            ZoneId.Dev -> ZONE_NAME_DEV
+            ZoneId.System -> ZONE_NAME_SYSTEM
+            else -> ZONE_NAME_REST
+        }
         val ZONES_GEMINI = bool("zones_gemini")
         val ZONES_GEMINI_MANUAL = bool("zones_gemini_manual")
         val ZONES_GEMINI_NEW = bool("zones_gemini_new")
@@ -1323,8 +1422,11 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val SEARCH_RECENTS = text("search_recents")
         val RECENTS_SKIP_DOCK = bool("recents_skip_dock")
         val SEARCH_KEYBOARD_ON_OPEN = bool("search_keyboard_on_open")
+        val SEARCH_HIDE_KEYBOARD_ON_SCROLL = bool("search_hide_keyboard_on_scroll")
+        val SEARCH_VEIL = bool("search_veil")
         val SEARCH_APP_OPTIONS = bool("search_app_options")
         val SEARCH_APP_SHORTCUTS = bool("search_app_shortcuts")
+        val SEARCH_DIAL = bool("search_dial")
         val DRAW_INITIAL = bool("draw_initial")
         val LIVE_ICONS = bool("live_icons")
         val HIDE_STATUS_BAR = bool("hide_status_bar")

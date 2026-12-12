@@ -12,6 +12,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CalendarContract
+import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.telephony.TelephonyManager
 import android.util.Log
@@ -25,6 +26,7 @@ import dev.jesusmolano.alisio.core.clip.detectClip
 import dev.jesusmolano.alisio.core.extras.ClockCommand
 import dev.jesusmolano.alisio.core.media.MusicSearchTarget
 import dev.jesusmolano.alisio.core.media.searchUrl
+import dev.jesusmolano.alisio.data.settings.SystemSetting
 import dev.jesusmolano.alisio.feature.people.waMe
 import java.io.IOException
 import java.time.ZoneId
@@ -91,7 +93,9 @@ internal fun Context.openPlayStoreApp(packageName: String): Boolean {
         open(Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$id".toUri()))
 }
 
-internal fun Context.openSetting(action: String): Boolean = open(Intent(action))
+/** Abre el ajuste; si este teléfono no atiende su acción, prueba la de respaldo ([SystemSetting.fallback]). */
+internal fun Context.openSetting(setting: SystemSetting): Boolean =
+    open(Intent(setting.action)) || setting.fallback?.let { open(Intent(it)) } == true
 
 internal fun Context.copyToClipboard(text: String) {
     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text))
@@ -227,6 +231,21 @@ internal fun Context.openClip(content: ClipContent, assistantPackage: String): B
         }
     return open(intent, secret = true)
 }
+
+/** Abre la app de SMS con [number] puesto, sin texto: el mensaje se escribe y se envía allí. Con `secret`. */
+internal fun Context.messageNumber(number: String): Boolean =
+    open(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null)), secret = true)
+
+/**
+ * Abre la app de Contactos con un contacto nuevo que ya lleva [number]: el dueño pone el nombre y
+ * guarda allí. No necesita permiso de escritura. El número va en un extra: con `secret`.
+ */
+internal fun Context.addContact(number: String): Boolean = open(
+    Intent(ContactsContract.Intents.Insert.ACTION)
+        .setType(ContactsContract.RawContacts.CONTENT_TYPE)
+        .putExtra(ContactsContract.Intents.Insert.PHONE, number),
+    secret = true
+)
 
 /**
  * Abre la ruta hasta [destination] (el lugar de un evento, tal como se escribió). La dirección de

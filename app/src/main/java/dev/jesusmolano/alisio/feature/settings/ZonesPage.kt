@@ -35,6 +35,7 @@ import dev.jesusmolano.alisio.ui.components.AppPickerSheet
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.Note
+import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
@@ -58,7 +59,7 @@ internal fun ZonesPage(
     // Isla propia que se está creando o cambiando en su hoja.
     var editing by remember { mutableStateOf<ZoneEdit?>(null) }
 
-    // Sin miniatura: las teselas de nombres hacen de vista previa, y «Ver Zonas» enseña el resultado.
+    // Sin miniatura: cada opción lleva sus teselas con una isla real, y «Ver Zonas» enseña el resultado.
     SettingsGroup(stringResource(R.string.settings_zones), first = true) {
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_zones_open)),
@@ -67,6 +68,14 @@ internal fun ZonesPage(
         )
         SubLabel(stringResource(R.string.settings_zones_labels))
         ZonesLabelChoices(context)
+        SubLabel(stringResource(R.string.settings_zones_plate))
+        ZonesPlateChoices(context, zones)
+        SubLabel(stringResource(R.string.settings_zones_icon_size))
+        ZonesIconSizeChoices(context, zones)
+        SubLabel(stringResource(R.string.settings_zones_order))
+        ZonesOrderChoices(context, zones)
+        SubLabel(stringResource(R.string.settings_zones_empty_dev))
+        ZonesEmptyDevChoices(context, zones)
     }
 
     SettingsGroup(stringResource(R.string.settings_islands)) {
@@ -92,8 +101,9 @@ internal fun ZonesPage(
 @Composable
 private fun Islands(zones: ZoneSettings, onEdit: (ZoneEdit) -> Unit) {
     val editLabel = stringResource(R.string.settings_island_edit)
-    zones.islands.forEach { island ->
+    zones.islands.forEachIndexed { index, island ->
         val name = island.name.orEmpty()
+        val custom = island.id as? ZoneId.Custom
         ItemRow(
             title = AnnotatedString(name),
             // Su primera app la hace reconocible; vacía, el dibujo de Zonas.
@@ -101,8 +111,17 @@ private fun Islands(zones: ZoneSettings, onEdit: (ZoneEdit) -> Unit) {
             leadingIcon = R.drawable.ic_zones,
             subtitle = pluralStringResource(R.plurals.zone_apps, island.apps.size, island.apps.size),
             onClickLabel = editLabel,
-            onClick = { (island.id as? ZoneId.Custom)?.let { onEdit(ZoneEdit.Existing(it.id, name)) } },
+            onClick = { custom?.let { onEdit(ZoneEdit.Existing(it.id, name)) } },
             actions = {
+                // Subir de puesto, como las piezas de Ahora: la lista misma es la vista previa del orden.
+                if (index > 0 && custom != null) {
+                    RoundIconButton(
+                        R.drawable.ic_arrow_upward,
+                        stringResource(R.string.settings_glance_raise, name),
+                        AlisioTokens.TextSecondary,
+                        onClick = { zones.editor.raiseZone(custom.id) }
+                    )
+                }
                 Icon(
                     painter = painterResource(R.drawable.ic_edit),
                     contentDescription = null,
@@ -226,7 +245,8 @@ private fun ZonesGeminiOptions(
     val prefs = context.prefs
     val editor = zones.editor
     val status by gemini.status.collectAsStateWithLifecycle()
-    val devName = zoneName(ZoneId.Dev, null)
+    val zonesState by editor.state.collectAsStateWithLifecycle()
+    val devName = zoneName(ZoneId.Dev, zonesState?.fixedName(ZoneId.Dev))
     val kindNames = zoneKindNames()
     // Atenuada, la fila dice por qué; lista, para qué sirve.
     val subtitle =

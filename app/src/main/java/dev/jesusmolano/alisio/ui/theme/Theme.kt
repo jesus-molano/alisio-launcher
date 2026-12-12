@@ -40,6 +40,7 @@ import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.GRAPHITE_BACKGROUND
 import dev.jesusmolano.alisio.core.theme.PlateDensity
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
+import dev.jesusmolano.alisio.core.theme.SEARCH_VEIL_ALPHA
 import dev.jesusmolano.alisio.core.theme.SurfaceTone
 import dev.jesusmolano.alisio.core.theme.WALLPAPER_ACCENT
 import dev.jesusmolano.alisio.core.theme.chosenAccent
@@ -70,7 +71,8 @@ data class AlisioSurfaces(
     val fill: Color,
     val plate: Color,
     val zonesVeil: Color,
-    val scrim: Color
+    val scrim: Color,
+    val searchVeil: Color
 ) {
     companion object {
         /** Las superficies de [tone], teñidas con [tintAccent] si llega ([surfaceColors]). */
@@ -85,7 +87,8 @@ data class AlisioSurfaces(
                 fill = AlisioTokens.Text.copy(alpha = if (tone == SurfaceTone.BLACK) 0.08f else 0.06f),
                 plate = surface.copy(alpha = 0.86f),
                 zonesVeil = background.copy(alpha = 0.70f),
-                scrim = background.copy(alpha = 0.86f)
+                scrim = background.copy(alpha = 0.86f),
+                searchVeil = background.copy(alpha = SEARCH_VEIL_ALPHA)
             )
         }
     }
@@ -206,6 +209,11 @@ object AlisioTokens {
     val ZonesVeil: Color
         @Composable @ReadOnlyComposable
         get() = LocalSurfaces.current.zonesVeil
+
+    /** Velo de la barra sobre el fondo de pantalla (`Prefs.searchVeil`); sin él, la barra lleva [Background]. */
+    val SearchVeil: Color
+        @Composable @ReadOnlyComposable
+        get() = LocalSurfaces.current.searchVeil
 
     /** Velo de Trazo abierto: tapa el Inicio mientras dura el gesto. */
     val Scrim: Color

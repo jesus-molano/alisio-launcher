@@ -32,6 +32,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 // Lo que tarda en irse la barra si no se toca.
 private const val UNDO_MILLIS = 6_000L
+
+// Un aviso sin acción solo hay que leerlo: dura menos que uno que se puede deshacer.
+private const val INFORM_MILLIS = 4_000L
 private val UndoBarHeight = 56.dp
 
 /**
@@ -86,9 +89,15 @@ class UndoState internal constructor(
      */
     fun show(message: String, action: String, onAction: () -> Unit) = show(message, action, onAction, UNDO_MILLIS)
 
+    /**
+     * La misma barra solo para informar, sin acción: un fallo o una confirmación que no se puede
+     * deshacer. Sustituye a los Toast del sistema para que todos los avisos tengan el estilo de Alisio.
+     */
+    fun inform(message: String) = show(message, null, {}, INFORM_MILLIS)
+
     private fun show(
         message: String,
-        action: String,
+        action: String?,
         onAction: () -> Unit,
         millis: Long,
         onReplaced: (() -> Unit)? = null
@@ -97,7 +106,13 @@ class UndoState internal constructor(
         replaced = onReplaced
         showing =
             scope.launch {
-                val timeout = timeoutFor(millis)
+                val timeout =
+                    if (action == null) {
+                        // Sin botón no hace falta el tiempo extra de los controles por conmutador.
+                        accessibility?.calculateRecommendedTimeoutMillis(millis, containsText = true) ?: millis
+                    } else {
+                        timeoutFor(millis)
+                    }
                 val result =
                     withTimeoutOrNull(timeout) {
                         host.showSnackbar(message, action, duration = SnackbarDuration.Indefinite)

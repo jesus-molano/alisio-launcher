@@ -13,6 +13,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import dev.jesusmolano.alisio.core.search.moved
 import dev.jesusmolano.alisio.core.zones.ZoneId
 import kotlinx.coroutines.flow.Flow
 
@@ -69,12 +70,16 @@ data class StackItem(val slot: Int, @ColumnInfo(name = "app_key") val appKey: St
 /**
  * Algo aprendido que el dueño ha pedido olvidar en el sitio donde se ve (docs/IDEAS.md §2.6): lo
  * anterior a [since] deja de contar para esa decisión, sin borrar el historial. [kind] es la regla de
- * Ahora (`NowRule.id`) o [KIND_CHANNEL] para el canal aprendido de una persona; [key], su app o persona.
+ * Ahora (`NowRule.id`), [KIND_CHANNEL] para el canal aprendido de una persona o [KIND_RECENT] para
+ * algo quitado de Recientes en la barra; [key], su app o persona.
  */
 @Entity(tableName = "forgotten", primaryKeys = ["kind", "key"])
 data class Forgotten(val kind: String, val key: String, val since: Long) {
     companion object {
         const val KIND_CHANNEL = "channel"
+
+        /** Clave de app (`AppKey`) o de persona (`personKey`): no se pisan, la de persona lleva su prefijo. */
+        const val KIND_RECENT = "recent"
     }
 }
 
@@ -375,6 +380,37 @@ interface ZoneDao {
 
     @Query("DELETE FROM zone WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("SELECT * FROM zone ORDER BY position, id")
+    suspend fun zoneRows(): List<ZoneRow>
+
+    @Query("UPDATE zone SET position = :position WHERE id = :id")
+    suspend fun place(id: Long, position: Int)
+
+    /**
+     * Sube la isla [id] un puesto. Vuelve a numerar todas de 0 en adelante: tras deshacer un borrado
+     * dos islas pueden compartir puesto, y cambiar solo dos números no las separaría.
+     */
+    @Transaction
+    suspend fun raise(id: Long) {
+        val rows = zoneRows()
+        val index = rows.indexOfFirst { it.id == id }
+        if (index <= 0) return
+        rows.moved(index, index - 1).forEachIndexed { position, row ->
+            if (row.position != position) place(row.id, position)
+        }
+    }
+
+    /** Baja la isla [id] un puesto, con la misma renumeración que [raise]. */
+    @Transaction
+    suspend fun lower(id: Long) {
+        val rows = zoneRows()
+        val index = rows.indexOfFirst { it.id == id }
+        if (index < 0 || index >= rows.lastIndex) return
+        rows.moved(index, index + 1).forEachIndexed { position, row ->
+            if (row.position != position) place(row.id, position)
+        }
+    }
 
     @Query("SELECT * FROM zone_assignment")
     fun assignments(): Flow<List<ZoneAssignment>>

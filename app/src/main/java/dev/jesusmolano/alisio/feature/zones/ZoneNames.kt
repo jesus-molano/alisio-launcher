@@ -1,15 +1,20 @@
 package dev.jesusmolano.alisio.feature.zones
 
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -32,8 +37,13 @@ import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.TitleTextField
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
 
-/** El nombre de una isla: el suyo si es una pila o una isla propia; si no, el de la interfaz. */
+/**
+ * El nombre de una isla: el suyo si es una pila, una isla propia o una fija renombrada
+ * (`Prefs.zoneNames`); si no, el de la interfaz.
+ */
 @Composable
 fun zoneName(id: ZoneId, name: String?): String = name ?: stringResource(
     when (id) {
@@ -63,11 +73,76 @@ fun zoneMove(state: ZonesState?, app: AppEntry, onMove: (ZoneId) -> Unit): ZoneM
     return ZoneMove(current, choices, onMove)
 }
 
-/** Qué isla propia se está creando o cambiando. */
+/** Qué isla se está creando o cambiando. */
 sealed interface ZoneEdit {
     data object New : ZoneEdit
 
     class Existing(val id: Long, val name: String) : ZoneEdit
+
+    /** Diario, Dev, Sistema o Resto: solo se renombran. [name] es el propio, `null` con el de serie. */
+    class Fixed(val id: ZoneId, val name: String?) : ZoneEdit
+}
+
+// Lo que espera el nombre sin cambiar antes de guardarse: escribir «Viajes» es una escritura, no seis.
+private const val RENAME_DEBOUNCE_MILLIS = 400L
+
+/**
+ * Guarda [name] con [save] cuando lleva un rato sin cambiar y, si quedó algo sin guardar, al cerrar
+ * la hoja. Cada escritura recalcula todas las islas, así que no se guarda en cada tecla.
+ *
+ * @param saved el último nombre guardado: lo que ya coincide no se vuelve a escribir.
+ */
+@OptIn(FlowPreview::class)
+@Composable
+private fun SaveNameWhenSettled(key: Any, name: () -> String, saved: String, save: (String) -> Unit) {
+    var last by remember(key) { mutableStateOf(saved) }
+    val currentSave by rememberUpdatedState(save)
+    val currentName by rememberUpdatedState(name)
+    LaunchedEffect(key) {
+        snapshotFlow { currentName() }
+            .debounce(RENAME_DEBOUNCE_MILLIS)
+            .collect { typed ->
+                if (typed != last) {
+                    last = typed
+                    currentSave(typed)
+                }
+            }
+    }
+    DisposableEffect(key) {
+        onDispose {
+            val typed = currentName()
+            if (typed != last) currentSave(typed)
+        }
+    }
+}
+
+/**
+ * Hoja de una isla fija: solo su nombre, como título editable. En blanco, o con «Nombre de serie»,
+ * vuelve el de la interfaz. Se guarda sola, como el de una isla propia.
+ */
+@Composable
+private fun FixedZoneSheet(edit: ZoneEdit.Fixed, viewModel: ZonesViewModel, onDismiss: () -> Unit) {
+    val default = zoneName(edit.id, null)
+    var name by remember(edit) { mutableStateOf(edit.name.orEmpty()) }
+    SaveNameWhenSettled(edit, { name }, edit.name.orEmpty()) { viewModel.renameFixedZone(edit.id, it) }
+    AlisioSheet(onDismiss = onDismiss, expanded = false) {
+        val focusManager = LocalFocusManager.current
+        TitleTextField(
+            value = name,
+            onValueChange = { name = it },
+            placeholder = default,
+            onEnter = { focusManager.clearFocus() }
+        )
+        if (name.isNotBlank()) {
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.zone_name_default, default)),
+                leadingIcon = R.drawable.ic_undo,
+                secondary = true,
+                onClick = { name = "" }
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+    }
 }
 
 /**
@@ -80,14 +155,23 @@ sealed interface ZoneEdit {
  */
 @Composable
 fun ZoneEditSheet(edit: ZoneEdit, viewModel: ZonesViewModel, onDismiss: () -> Unit) {
+    if (edit is ZoneEdit.Fixed) {
+        FixedZoneSheet(edit, viewModel, onDismiss)
+        return
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val undo = LocalUndo.current
     val resources = LocalResources.current
     val existing = edit as? ZoneEdit.Existing
-    // El nombre se edita en local y se guarda en cada cambio: releerlo de la base movería el cursor.
+    // El nombre se edita en local: releerlo de la base movería el cursor.
     var name by remember(edit) { mutableStateOf(existing?.name.orEmpty()) }
     // `null` mientras la isla nueva no existe.
     var id by remember(edit) { mutableStateOf(existing?.id) }
+    // Una isla nueva se crea con su nombre: hasta entonces no hay nada que renombrar. Un nombre en
+    // blanco no se guarda (`ZonesRepository.rename`): la isla conserva el último que tuvo.
+    SaveNameWhenSettled(edit, { name }, existing?.name.orEmpty()) { typed ->
+        id?.let { viewModel.renameZone(it, typed) }
+    }
     // Las islas que había al pulsar «Crear»: la que aparezca después es la nueva. `createZone` no
     // devuelve su id porque escribe en otro hilo.
     var before by remember(edit) { mutableStateOf<Set<Long>?>(null) }
@@ -119,11 +203,7 @@ fun ZoneEditSheet(edit: ZoneEdit, viewModel: ZonesViewModel, onDismiss: () -> Un
 
         TitleTextField(
             value = name,
-            onValueChange = { typed ->
-                name = typed
-                // Un nombre en blanco no se guarda: la isla conserva el último que tuvo.
-                id?.let { viewModel.renameZone(it, typed) }
-            },
+            onValueChange = { name = it },
             placeholder = stringResource(R.string.zone_name_hint),
             modifier = Modifier.focusRequester(focus),
             onEnter = if (zone == null) ({ create() }) else null
@@ -153,7 +233,13 @@ fun ZoneEditSheet(edit: ZoneEdit, viewModel: ZonesViewModel, onDismiss: () -> Un
                     val saved = current.custom.firstOrNull { it.id == zone }?.name ?: name
                     undo.show(resources.getString(R.string.undo_zone_deleted, saved), viewModel.deleteZone(zone))
                     onDismiss()
-                }
+                },
+                // La primera de las propias ya está arriba del todo y la última, abajo del todo.
+                onRaise = { viewModel.raiseZone(zone) }.takeIf { current.custom.indexOfFirst { it.id == zone } > 0 },
+                onLower =
+                    { viewModel.lowerZone(zone) }.takeIf {
+                        current.custom.indexOfFirst { it.id == zone } in 0 until current.custom.lastIndex
+                    }
             )
         }
     }
@@ -170,7 +256,9 @@ private fun ColumnScope.ZoneApps(
     zone: Long,
     state: ZonesState,
     onToggle: (AppEntry, Boolean) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onRaise: (() -> Unit)?,
+    onLower: (() -> Unit)?
 ) {
     val target = ZoneId.Custom(zone)
     val members =
@@ -194,6 +282,21 @@ private fun ColumnScope.ZoneApps(
         modifier = Modifier.weight(1f),
         multiple = true,
         pinned = {
+            // Subir o bajar de puesto, uno cada vez, como las piezas de Ahora: con varios toques llega al extremo.
+            if (onRaise != null) {
+                ItemRow(
+                    title = AnnotatedString(stringResource(R.string.zone_raise)),
+                    leadingIcon = R.drawable.ic_arrow_upward,
+                    onClick = onRaise
+                )
+            }
+            if (onLower != null) {
+                ItemRow(
+                    title = AnnotatedString(stringResource(R.string.zone_lower)),
+                    leadingIcon = R.drawable.ic_arrow_downward,
+                    onClick = onLower
+                )
+            }
             // Lo que borra va aparte, en el color secundario, y se puede deshacer.
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.zone_delete)),

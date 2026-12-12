@@ -41,6 +41,24 @@ class SurfacesTest {
     }
 
     @Test
+    fun searchVeilKeepsTextReadableOverAWhiteWallpaper() {
+        val white = 0xFFFFFFFF.toInt()
+        for (tone in SurfaceTone.entries) {
+            for (accent in palette + listOf<Int?>(null)) {
+                val veiled = searchVeilOver(white, surfaceColors(tone, accent).background)
+                assertTrue(contrastRatio(textSecondary, veiled) >= 4.5)
+                assertTrue(contrastRatio(text, veiled) >= 7.0)
+            }
+        }
+    }
+
+    @Test
+    fun searchVeilLetsTheWallpaperShowThrough() {
+        val white = 0xFFFFFFFF.toInt()
+        assertNotEquals(GRAPHITE_BACKGROUND, searchVeilOver(white, GRAPHITE_BACKGROUND))
+    }
+
+    @Test
     fun lightMonochromeIsTheClassicOne() {
         assertEquals(MonoColors(text, MONO_SURFACE), monoColors(MonoTint.LIGHT, palette[1]))
     }

@@ -21,6 +21,7 @@ import dev.jesusmolano.alisio.core.zones.ZoneApp
 import dev.jesusmolano.alisio.core.zones.ZoneId
 import dev.jesusmolano.alisio.core.zones.ZoneInput
 import dev.jesusmolano.alisio.core.zones.ZoneKind
+import dev.jesusmolano.alisio.core.zones.ZoneOrder
 import dev.jesusmolano.alisio.core.zones.ZonePlan
 import dev.jesusmolano.alisio.core.zones.ZoneResolver
 import dev.jesusmolano.alisio.core.zones.ZoneStack
@@ -30,6 +31,7 @@ import dev.jesusmolano.alisio.core.zones.finishPlan
 import dev.jesusmolano.alisio.core.zones.kindIslands
 import dev.jesusmolano.alisio.core.zones.kindPlan
 import dev.jesusmolano.alisio.core.zones.moveTargets
+import dev.jesusmolano.alisio.core.zones.orderZoneApps
 import dev.jesusmolano.alisio.core.zones.parseConfirmed
 import dev.jesusmolano.alisio.core.zones.parseKinds
 import dev.jesusmolano.alisio.core.zones.sortApps
@@ -49,6 +51,7 @@ import dev.jesusmolano.alisio.data.history.LaunchHistory
 import dev.jesusmolano.alisio.data.home.HomeConfigRepository
 import dev.jesusmolano.alisio.data.home.SlotConfig
 import dev.jesusmolano.alisio.data.pause.LaunchPause
+import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.usage.UsageAccess
 import dev.jesusmolano.alisio.data.zones.ZonesRepository
 import kotlinx.coroutines.Dispatchers
@@ -58,12 +61,16 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** Una isla lista para pintar: sus claves ya son apps instaladas. [name] solo en pilas e islas propias. */
+/**
+ * Una isla lista para pintar: sus claves ya son apps instaladas. [name] en pilas, islas propias y
+ * fijas renombradas; sin él, el de serie (`zoneName`).
+ */
 class ZoneView(val id: ZoneId, val name: String?, val apps: List<AppEntry>)
 
 /**
@@ -85,7 +92,16 @@ class ZonesState(
 
     /** Las islas de destino de «Ordenar con Gemini», con sus apps más usadas (`sortIslands`). */
     fun islandsForSort(devName: String): List<SortIsland> =
-        sortIslands(custom, devName, buildZones(input, resolver), hidden)
+        sortIslands(custom, devName, buildZones(input.byUsage(), resolver), hidden)
+
+    /** El nombre propio de una isla fija renombrada; `null` si lleva el de serie. */
+    fun fixedName(id: ZoneId): String? = input.fixedNames[id]
+
+    /** [apps] en el orden [order], con la frecencia de esta apertura: la vista previa de Ajustes → Zonas. */
+    fun ordered(apps: List<AppEntry>, order: ZoneOrder): List<AppEntry> {
+        val byKey = apps.associateBy { it.key.toString() }
+        return orderZoneApps(apps.map { it.toZoneApp() }, order, input.frecency).mapNotNull { byKey[it.key] }
+    }
 
     fun zoneOf(app: AppEntry): ZoneId = resolver.zoneOf(app.toZoneApp())
 
@@ -100,6 +116,12 @@ class ZonesState(
 }
 
 private fun AppEntry.toZoneApp() = ZoneApp(key.toString(), label, component.packageName)
+
+/** Las preferencias de Zonas que cambian el reparto de las islas. */
+private data class ZoneOptions(val order: ZoneOrder, val names: Map<ZoneId, String>, val emptyDev: Boolean)
+
+/** Lo guardado: las islas propias, las asignaciones a mano y las opciones. */
+private data class Stored(val custom: List<CustomZone>, val assignments: Map<String, ZoneId>, val options: ZoneOptions)
 
 // Una propuesta completa vale un día si no cambian las apps ni las islas (`sortKey`).
 private const val SORT_CACHE_MILLIS = 24 * 60 * 60_000L
@@ -189,7 +211,8 @@ class ZonesViewModel(
     private val systemApps: SystemApps,
     private val pause: LaunchPause,
     private val clock: Clock,
-    private val gemini: GeminiNano
+    private val gemini: GeminiNano,
+    private val settings: AlisioSettings
 ) : ViewModel() {
     // Sube cada vez que Zonas se abre.
     private val opened = MutableStateFlow(0)
@@ -206,9 +229,15 @@ class ZonesViewModel(
     private val systemPackages =
         combine(appsRepository.apps, opened) { _, _ -> systemApps.packages() }.flowOn(Dispatchers.IO)
 
+    // Solo lo de Zonas que cambia el reparto: el resto de preferencias no recalcula las islas.
+    private val options =
+        settings.prefs
+            .map { prefs -> prefs?.let { ZoneOptions(it.zonesOrder, it.zoneNames, it.zonesEmptyDev) } }
+            .distinctUntilChanged()
+
     private val stored =
-        combine(zones.custom, zones.assignments) { custom, assignments ->
-            if (custom == null || assignments == null) null else custom to assignments
+        combine(zones.custom, zones.assignments, options) { custom, assignments, options ->
+            if (custom == null || assignments == null || options == null) null else Stored(custom, assignments, options)
         }
 
     /** `null` hasta tener las apps, el dock y lo guardado: pintar antes enseñaría todo en Resto un instante. */
@@ -221,7 +250,7 @@ class ZonesViewModel(
                 frecency
             ->
             if (apps == null || dock == null || stored == null) return@combine null
-            val (custom, assignments) = stored
+            val (custom, assignments, options) = stored
             val input =
                 ZoneInput(
                     // Una app oculta no está en ninguna isla, tampoco en Diario: solo se llega a ella buscándola.
@@ -234,7 +263,10 @@ class ZonesViewModel(
                     custom = custom,
                     assignments = assignments,
                     systemPackages = system,
-                    frecency = frecency
+                    frecency = frecency,
+                    order = options.order,
+                    fixedNames = options.names,
+                    emptyDev = options.emptyDev
                 )
             val resolver = ZoneResolver(input)
             val byKey = apps.associateBy { it.key.toString() }
@@ -264,6 +296,8 @@ class ZonesViewModel(
         launched
     }
 
+    fun openAppInfo(app: AppEntry): Boolean = appsRepository.openDetails(app)
+
     /** Lleva [app] a la isla [target]; a una isla del dock que no es la suya no hace nada. */
     fun move(app: AppEntry, target: ZoneId) {
         val default = state.value?.defaultZone(app) ?: return
@@ -273,6 +307,15 @@ class ZonesViewModel(
     fun createZone(name: String) = zones.create(name)
 
     fun renameZone(id: Long, name: String) = zones.rename(id, name)
+
+    /** Renombra Diario, Dev, Sistema o Resto; en blanco vuelve el nombre de serie. */
+    fun renameFixedZone(id: ZoneId, name: String) = settings.setZoneName(id, name)
+
+    /** Sube una isla propia un puesto. */
+    fun raiseZone(id: Long) = zones.raise(id)
+
+    /** Baja una isla propia un puesto. */
+    fun lowerZone(id: Long) = zones.lower(id)
 
     fun deleteZone(id: Long) = zones.delete(id)
 
@@ -466,7 +509,8 @@ class ZonesViewModel(
                     container.systemApps,
                     container.launchPause,
                     container.clock,
-                    container.gemini
+                    container.gemini,
+                    container.settings
                 )
             }
         }

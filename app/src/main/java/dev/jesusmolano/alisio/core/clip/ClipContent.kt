@@ -250,6 +250,12 @@ private fun email(text: String): ClipContent.Email? {
 private fun tracking(text: String): ClipContent.Tracking? =
     detectShipment(text)?.let { ClipContent.Tracking(it.carrier, it.code) }
 
+/**
+ * [text] entero leído como teléfono, con las mismas reglas que lo copiado: lo usa también lo escrito
+ * en la barra (`dialable`), para que «600 12 34 56» se lea igual copiado que tecleado.
+ */
+fun detectPhone(text: String): ClipContent.Phone? = phone(text.trim())
+
 private fun phone(text: String): ClipContent.Phone? {
     if (!PHONE.matches(text)) return null
     val digits = text.count(Char::isDigit)

@@ -178,6 +178,7 @@ class ZoneMove(val current: ZoneId, val choices: List<ZoneChoice>, val onMove: (
  * @param onUnpin quita un acceso fijado a Alisio; `null` si desde aquí no se ofrece.
  * @param onUninstall pide al sistema desinstalar la app; `null` si no se puede (del sistema u otro perfil).
  * @param startAtZone la hoja se abre ya en el paso de elegir isla; atrás lleva a lo principal.
+ * @param onRemoveRecent quita la app de Recientes de la barra; solo cuando la hoja sale de ahí.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -200,7 +201,8 @@ fun AppMenuSheet(
     actions: AppActions,
     onUninstall: (() -> Unit)?,
     onDismiss: () -> Unit,
-    startAtZone: Boolean = false
+    startAtZone: Boolean = false,
+    onRemoveRecent: (() -> Unit)? = null
 ) {
     // El segundo paso que ocupa la hoja, si hay alguno: nunca una hoja sobre otra.
     var step by remember { mutableStateOf(if (startAtZone) MenuStep.ZONE else MenuStep.MAIN) }
@@ -252,7 +254,7 @@ fun AppMenuSheet(
 
             MenuStep.MAIN -> MainStep(
                 app, usage, actions, onGrantHomeRole, own, icons, onOpenShortcut, onUnpin, gesturesEnabled, target,
-                zones, dock, slot, look, onUninstall, onDismiss, onStep = { step = it }
+                zones, dock, slot, look, onUninstall, onDismiss, onRemoveRecent, onStep = { step = it }
             )
         }
     }
@@ -284,6 +286,7 @@ private fun MainStep(
     look: AppLook,
     onUninstall: (() -> Unit)?,
     onDismiss: () -> Unit,
+    onRemoveRecent: (() -> Unit)?,
     onStep: (MenuStep) -> Unit
 ) {
     // Mientras se lee el instalador no se ofrece Play: mejor que aparezca tarde que ofrecer una ficha vacía.
@@ -392,6 +395,15 @@ private fun MainStep(
         }
         // La zona de quitar, sin etiqueta y aparte: ocultar, la pausa y vaciar el hueco se pueden deshacer.
         Spacer(Modifier.height(AlisioTokens.GroupGap))
+        // Lo más leve de la zona de quitar, y lo primero: solo la esconde de Recientes hasta que se abra.
+        if (onRemoveRecent != null) {
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.appmenu_remove_recent)),
+                leadingIcon = R.drawable.ic_close,
+                subtitle = stringResource(R.string.appmenu_remove_recent_hint),
+                onClick = onRemoveRecent
+            )
+        }
         HideRow(app, onHide = { look.onHide(app, it) })
         ItemRow(
             title = AnnotatedString(stringResource(R.string.appmenu_pause)),

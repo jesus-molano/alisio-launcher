@@ -104,6 +104,14 @@ internal fun SearchPage(
         KeyboardChoices(prefs.searchKeyboardOnOpen) { show ->
             if (show != prefs.searchKeyboardOnOpen) settings.toggleSearchKeyboardOnOpen()
         }
+        SubLabel(stringResource(R.string.settings_search_keyboard_scroll))
+        ScrollKeyboardChoices(prefs.searchHideKeyboardOnScroll) { hide ->
+            if (hide != prefs.searchHideKeyboardOnScroll) settings.toggleSearchHideKeyboardOnScroll()
+        }
+        SubLabel(stringResource(R.string.settings_search_backdrop))
+        BackdropChoices(prefs.searchVeil) { veil ->
+            if (veil != prefs.searchVeil) settings.toggleSearchVeil()
+        }
         SubLabel(stringResource(R.string.settings_search_recents))
         RecentsChoices(prefs.searchRecents, settings::setSearchRecents)
         ItemRow(
@@ -196,6 +204,7 @@ internal fun SearchPage(
 
     SettingsGroup(stringResource(R.string.settings_section_commands)) {
         AppOptionsOption(context)
+        DialOption(context)
         PhoneCommandsOption(context)
         AgendaOption(context)
         MusicSearchOption(context)
@@ -461,6 +470,72 @@ private fun KeyboardChoices(current: Boolean, onChoose: (Boolean) -> Unit) {
     }
 }
 
+/**
+ * Si desplazar los resultados esconde el teclado. Las teselas dibujan la barra con resultados: con el
+ * teclado debajo y pocas filas a la vista, o sin él y la lista hasta el pie.
+ */
+@Composable
+private fun ScrollKeyboardChoices(current: Boolean, onChoose: (Boolean) -> Unit) {
+    ChoiceRow(2) { tile ->
+        listOf(false, true).forEach { hide ->
+            PreviewChoice(
+                label =
+                    stringResource(
+                        if (hide) R.string.search_keyboard_scroll_hide else R.string.search_keyboard_scroll_stay
+                    ),
+                selected = hide == current,
+                onClick = { onChoose(hide) },
+                modifier = tile,
+                previewHeight = RecentsPreviewHeight,
+                backdrop = Modifier.background(AlisioTokens.Background)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().height(RecentsPreviewHeight),
+                    verticalArrangement = Arrangement.spacedBy(MiniGap, Alignment.Bottom)
+                ) {
+                    // Sin teclado caben el doble de filas: es lo que se gana al esconderlo.
+                    repeat(if (hide) MINI_ROWS * 2 else MINI_ROWS) { MiniRecentRow(MiniRowShape) }
+                    MiniField()
+                    if (!hide) MiniKeyboard()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * El fondo de la barra: opaco o con velo. Las dos teselas dibujan la barra vacía a escala sobre las
+ * franjas de muestra con los colores del fondo de pantalla ([rememberSampleStripes]), que el velo deja
+ * entrever y el opaco tapa: pintar el fondo real pediría un permiso.
+ */
+@Composable
+private fun BackdropChoices(current: Boolean, onChoose: (Boolean) -> Unit) {
+    val stripes = rememberSampleStripes()
+    ChoiceRow(2) { tile ->
+        listOf(false, true).forEach { veil ->
+            PreviewChoice(
+                label = stringResource(if (veil) R.string.search_backdrop_veil else R.string.search_backdrop_opaque),
+                selected = veil == current,
+                onClick = { onChoose(veil) },
+                modifier = tile,
+                previewHeight = RecentsPreviewHeight,
+                backdrop =
+                    Modifier
+                        .sampleStripes(stripes)
+                        .background(if (veil) AlisioTokens.SearchVeil else AlisioTokens.Background)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().height(RecentsPreviewHeight),
+                    verticalArrangement = Arrangement.spacedBy(MiniGap, Alignment.Bottom)
+                ) {
+                    repeat(MINI_ROWS) { MiniRecentRow(MiniRowShape) }
+                    MiniField()
+                }
+            }
+        }
+    }
+}
+
 /** El teclado en miniatura: unas filas de teclas. */
 @Composable
 private fun MiniKeyboard() {
@@ -582,6 +657,42 @@ private fun AppOptionsOption(context: SettingsContext) {
 
 // La app del ejemplo de las acciones de app: sus accesos son los que enseñan los chips.
 private const val SAMPLE_PACKAGE = "com.android.chrome"
+
+/**
+ * Teléfono escrito: un número tecleado sale como fila del marcador con Enter. El ejemplo enseña la
+ * fila que lleva Enter al escribir un número con lo elegido: la del marcador, o la de buscar en la
+ * web, que es la que queda con la opción apagada.
+ */
+@Composable
+private fun DialOption(context: SettingsContext) {
+    val dial = context.prefs.searchDial
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_search_dial)),
+        leadingIcon = R.drawable.ic_channel_call,
+        subtitle = stringResource(R.string.settings_search_dial_hint),
+        subtitleLines = Int.MAX_VALUE,
+        checked = dial,
+        onClick = { context.settings.toggleSearchDial() }
+    )
+    val number = stringResource(R.string.settings_search_dial_sample)
+    SettingsExample(description = stringResource(R.string.settings_search_dial_preview, number)) {
+        if (dial) {
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.search_clip_phone, number)),
+                leadingIcon = R.drawable.ic_channel_call,
+                enterTarget = true,
+                onClick = {}
+            )
+        } else {
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.search_ask_web, number)),
+                leadingIcon = R.drawable.ic_search,
+                enterTarget = true,
+                onClick = {}
+            )
+        }
+    }
+}
 
 /**
  * El ejemplo de lo que la barra ofrece al copiar algo: tres filas tal como salen en ella (un enlace,

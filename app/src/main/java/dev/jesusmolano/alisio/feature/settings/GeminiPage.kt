@@ -246,7 +246,7 @@ internal fun GeminiPage(
             onToggle = { settings.toggleZonesGemini() },
             subtitle = stringResource(R.string.settings_zones_gemini_hint)
         )
-        ZonesSortPreview(context.apps)
+        ZonesSortPreview(context.apps, prefs.zoneNames[ZoneId.Rest])
         SubLabel(stringResource(R.string.settings_zones_gemini_scope))
         ChoiceRow(2) { tile ->
             PreviewChoice(
@@ -546,10 +546,12 @@ private class PreviewSort(
  * del teléfono de la misma categoría ([PreviewIslands]), y debajo una app de otra categoría que va a una
  * isla que ya existe. Nunca
  * enseña una oculta, en pausa o que no se sugiere, como `FindAppsPreview`. No pregunta a Nano.
+ *
+ * @param restName el nombre que el dueño ha dado a Resto (`Prefs.zoneNames`), si lo ha renombrado.
  */
 @Composable
-private fun ZonesSortPreview(apps: List<AppEntry>) {
-    val rest = zoneName(ZoneId.Rest, null)
+private fun ZonesSortPreview(apps: List<AppEntry>, restName: String?) {
+    val rest = zoneName(ZoneId.Rest, restName)
     // Las apps salen agrupadas por su categoría de Play y la isla lleva el nombre de esa categoría:
     // con apps cualquiera («Viajes» con un gestor de contraseñas) el ejemplo parece un fallo de Gemini.
     val picked =

@@ -60,6 +60,24 @@ data class ZoneStack(val slot: Int, val name: String, val appKeys: List<String>)
 /** Isla propia, con el nombre que le ha puesto el usuario. */
 data class CustomZone(val id: Long, val name: String)
 
+/** Cómo se ordenan las apps dentro de cada isla (`Prefs.zonesOrder`). Resto va siempre de la A a la Z. */
+enum class ZoneOrder(val id: String) {
+    /** De más a menos frecencia: lo de siempre. */
+    USAGE("usage"),
+
+    /** De la A a la Z: cada app se queda en su sitio aunque se use más o menos. */
+    ALPHABETICAL("alphabetical")
+    ;
+
+    companion object {
+        /** Lo que no se reconoce (o falta) es [USAGE]. */
+        fun parse(id: String?): ZoneOrder = entries.firstOrNull { it.id == id } ?: USAGE
+    }
+}
+
+/** Las islas fijas que el dueño puede renombrar: las pilas ya tienen el nombre que les da el dock. */
+val RENAMABLE_ZONES: List<ZoneId> = listOf(ZoneId.Daily, ZoneId.Dev, ZoneId.System, ZoneId.Rest)
+
 /**
  * @param dockApps claves de las apps sueltas del dock.
  * @param stacks las pilas del dock, en el orden de sus huecos.
@@ -67,6 +85,9 @@ data class CustomZone(val id: Long, val name: String)
  * @param assignments isla elegida a mano por clave de app.
  * @param systemPackages paquetes de Ajustes y de las apps predeterminadas del sistema.
  * @param frecency frecencia por clave de app, ya calculada para este momento.
+ * @param order cómo se ordenan las apps dentro de cada isla, salvo Resto.
+ * @param fixedNames el nombre propio de las islas fijas renombradas ([RENAMABLE_ZONES]).
+ * @param emptyDev si Dev sale aunque no tenga apps; con apps sale siempre, para no perderlas de vista.
  */
 class ZoneInput(
     val apps: List<ZoneApp>,
@@ -75,10 +96,37 @@ class ZoneInput(
     val custom: List<CustomZone> = emptyList(),
     val assignments: Map<String, ZoneId> = emptyMap(),
     val systemPackages: Set<String> = emptySet(),
-    val frecency: Map<String, Double> = emptyMap()
-)
+    val frecency: Map<String, Double> = emptyMap(),
+    val order: ZoneOrder = ZoneOrder.USAGE,
+    val fixedNames: Map<ZoneId, String> = emptyMap(),
+    val emptyDev: Boolean = true
+) {
+    /**
+     * La misma entrada con las islas ordenadas por uso: «Ordenar con Gemini» describe cada isla con
+     * sus apps más usadas (`sortIslands`), se vean como se vean.
+     */
+    fun byUsage(): ZoneInput = if (order == ZoneOrder.USAGE) {
+        this
+    } else {
+        ZoneInput(
+            apps,
+            dockApps,
+            stacks,
+            custom,
+            assignments,
+            systemPackages,
+            frecency,
+            ZoneOrder.USAGE,
+            fixedNames,
+            emptyDev
+        )
+    }
+}
 
-/** Una isla con sus apps ya ordenadas. [name] solo lo llevan las pilas y las islas propias. */
+/**
+ * Una isla con sus apps ya ordenadas. [name] lo llevan las pilas, las islas propias y las fijas que
+ * el dueño ha renombrado; sin él, la interfaz pone el nombre de serie.
+ */
 data class Zone(val id: ZoneId, val name: String?, val apps: List<ZoneApp>)
 
 /** Decide en qué isla va cada app. Cada app está en una sola isla. */
@@ -114,35 +162,40 @@ class ZoneResolver(private val input: ZoneInput) {
 
 /**
  * Reparte las apps en islas. El orden de las islas es fijo (§5.7: no cambian de sitio solas): Diario,
- * las pilas, Dev, las propias, Sistema y Resto. Dev, las pilas y las propias salen aunque estén
- * vacías, porque son un sitio donde soltar apps. Diario y Sistema vacías solo salen si a alguna app
+ * las pilas, Dev, las propias, Sistema y Resto. Dev (si [ZoneInput.emptyDev]), las pilas y las propias
+ * salen aunque estén vacías, porque son un sitio donde soltar apps. Diario y Sistema vacías solo salen si a alguna app
  * le tocan por defecto: esa app está en otra isla por una asignación a mano, y la única forma de
  * olvidarla es llevarla de vuelta (`assignmentChange` da `Clear` solo para la isla por defecto).
- * Dentro de cada isla se ordena por frecencia; Resto va de la A a la Z.
+ * Dentro de cada isla se ordena según [ZoneInput.order]; Resto va siempre de la A a la Z. Con
+ * [ZoneInput.emptyDev] apagado, Dev vacía no sale.
  */
 fun buildZones(input: ZoneInput, resolver: ZoneResolver = ZoneResolver(input)): List<Zone> {
     val byZone = input.apps.groupBy(resolver::zoneOf)
     val defaults = input.apps.mapTo(HashSet(), resolver::defaultZone)
 
-    fun zone(id: ZoneId, name: String? = null) = Zone(id, name, byZone[id].orEmpty().byFrecency(input.frecency))
+    fun zone(id: ZoneId, name: String? = input.fixedNames[id]) =
+        Zone(id, name, orderZoneApps(byZone[id].orEmpty(), input.order, input.frecency))
 
     fun fixed(id: ZoneId) = zone(id).takeIf { it.apps.isNotEmpty() || id in defaults }
 
     return buildList {
         fixed(ZoneId.Daily)?.let(::add)
         input.stacks.forEach { add(zone(ZoneId.Stack(it.slot), it.name)) }
-        add(zone(ZoneId.Dev))
+        zone(ZoneId.Dev).takeIf { input.emptyDev || it.apps.isNotEmpty() }?.let(::add)
         input.custom.forEach { add(zone(ZoneId.Custom(it.id), it.name)) }
         fixed(ZoneId.System)?.let(::add)
-        add(Zone(ZoneId.Rest, null, byZone[ZoneId.Rest].orEmpty().alphabetically()))
+        add(Zone(ZoneId.Rest, input.fixedNames[ZoneId.Rest], byZone[ZoneId.Rest].orEmpty().alphabetically()))
     }
 }
 
-/** De más a menos frecencia; en empate (lo habitual en apps sin abrir), de la A a la Z. */
-private fun List<ZoneApp>.byFrecency(frecency: Map<String, Double>): List<ZoneApp> =
-    alphabetically().sortedByDescending {
-        frecency[it.key] ?: 0.0
-    }
+/**
+ * Las apps de una isla en el orden [order]. Por uso, de más a menos frecencia y, en empate (lo
+ * habitual en apps sin abrir), de la A a la Z. Lo usan las islas y la vista previa de Ajustes → Zonas.
+ */
+fun orderZoneApps(apps: List<ZoneApp>, order: ZoneOrder, frecency: Map<String, Double>): List<ZoneApp> = when (order) {
+    ZoneOrder.USAGE -> apps.alphabetically().sortedByDescending { frecency[it.key] ?: 0.0 }
+    ZoneOrder.ALPHABETICAL -> apps.alphabetically()
+}
 
 private fun List<ZoneApp>.alphabetically(): List<ZoneApp> =
     sortedWith(compareBy({ normalize(it.label) }, { it.label }, { it.key }))

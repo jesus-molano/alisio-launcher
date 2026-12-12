@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio.data.settings
 
+import android.content.Intent
 import android.provider.Settings
 import androidx.annotation.StringRes
 import dev.jesusmolano.alisio.R
@@ -10,16 +11,26 @@ import dev.jesusmolano.alisio.core.command.PhoneSettingId
  *
  * @param commandId el [PhoneSettingId] de la orden del teléfono que ya abre este ajuste: con esa
  *   orden escrita, la barra no lo enseña otra vez.
+ * @param fallback acción que se prueba si el teléfono no atiende [action]: varias acciones no son
+ *   públicas o no existen en todas las versiones, y así se llega al menos a la pantalla que la contiene.
  */
 class SystemSetting(
     val action: String,
     @param:StringRes val label: Int,
     synonyms: String,
-    val commandId: String? = null
+    val commandId: String? = null,
+    val fallback: String? = null
 ) {
     val key: String get() = "setting:$action"
     val synonyms: List<String> = synonyms.split(',').map(String::trim).filter(String::isNotEmpty)
 }
+
+// Acciones que la app de Ajustes de AOSP exporta pero `Settings` no declara públicas.
+private const val NOTIFICATION_SETTINGS = "android.settings.NOTIFICATION_SETTINGS"
+private const val TETHER_SETTINGS = "android.settings.TETHER_SETTINGS"
+
+// Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS, escrita a mano porque no existe en Android 12 (minSdk).
+private const val ALL_APPS_NOTIFICATION_SETTINGS = "android.settings.ALL_APPS_NOTIFICATION_SETTINGS"
 
 /**
  * Lista fija de §5.3: intents de `Settings`. El nombre sale en el idioma del sistema; los sinónimos
@@ -47,6 +58,25 @@ val SYSTEM_SETTINGS: List<SystemSetting> =
             PhoneSettingId.DISPLAY
         ),
         SystemSetting(
+            Settings.ACTION_NIGHT_DISPLAY_SETTINGS,
+            R.string.setting_night_light,
+            "luz nocturna, filtro de luz azul, protector de vista, night light, blue light, eye comfort",
+            // One UI puede no atender la acción de AOSP: su protector de vista está en Pantalla.
+            fallback = Settings.ACTION_DISPLAY_SETTINGS
+        ),
+        SystemSetting(
+            Intent.ACTION_SET_WALLPAPER,
+            R.string.setting_wallpaper,
+            "fondo de pantalla, fondo, wallpaper, background"
+        ),
+        SystemSetting(
+            NOTIFICATION_SETTINGS,
+            R.string.setting_notifications,
+            "notificaciones, avisos, no molestar, notifications, do not disturb",
+            // La lista de apps con notificaciones es pública desde Android 12L.
+            fallback = ALL_APPS_NOTIFICATION_SETTINGS
+        ),
+        SystemSetting(
             Settings.ACTION_SOUND_SETTINGS,
             R.string.setting_sound,
             "sonido, volumen, vibración, tono, sound, volume, ringtone"
@@ -55,6 +85,12 @@ val SYSTEM_SETTINGS: List<SystemSetting> =
             Settings.ACTION_BATTERY_SAVER_SETTINGS,
             R.string.setting_battery,
             "batería, ahorro de energía, carga, battery, power saving, charging"
+        ),
+        SystemSetting(
+            Intent.ACTION_POWER_USAGE_SUMMARY,
+            R.string.setting_battery_usage,
+            "uso de la batería, consumo de batería, qué gasta batería, battery usage, power usage",
+            fallback = Settings.ACTION_BATTERY_SAVER_SETTINGS
         ),
         SystemSetting(
             Settings.ACTION_INTERNAL_STORAGE_SETTINGS,
@@ -124,6 +160,23 @@ val SYSTEM_SETTINGS: List<SystemSetting> =
             R.string.setting_airplane,
             "modo avión, modo vuelo, airplane mode, flight mode",
             PhoneSettingId.AIRPLANE
+        ),
+        SystemSetting(
+            TETHER_SETTINGS,
+            R.string.setting_hotspot,
+            "zona wifi, punto de acceso, compartir conexión, módem, anclaje, hotspot, tethering",
+            // Si la pantalla de compartir conexión no está expuesta, la de redes la contiene.
+            fallback = Settings.ACTION_WIRELESS_SETTINGS
+        ),
+        SystemSetting(
+            Settings.ACTION_CAST_SETTINGS,
+            R.string.setting_cast,
+            "enviar pantalla, transmitir, smart view, chromecast, cast, screen mirroring"
+        ),
+        SystemSetting(
+            Settings.ACTION_SYNC_SETTINGS,
+            R.string.setting_accounts,
+            "cuentas, sincronización, cuenta de google, accounts, sync, google account"
         ),
         SystemSetting(Settings.ACTION_NFC_SETTINGS, R.string.setting_nfc, "nfc, pago sin contacto, contactless"),
         SystemSetting(Settings.ACTION_VPN_SETTINGS, R.string.setting_vpn, "vpn"),

@@ -27,13 +27,16 @@ import kotlinx.coroutines.withContext
  * @param phone su teléfono principal, o el primero que tenga.
  * @param whatsappRows fila de `ContactsContract.Data` que WhatsApp añade para cada canal suyo.
  * @param photoUri dirección de su foto pequeña, si tiene; la lee [ContactPhotos] cuando hace falta.
+ * @param phones todos sus teléfonos, con [phone] entre ellos: la barra encuentra a la persona por
+ *   cualquiera de ellos, no solo por el principal.
  */
 class Person(
     val lookupKey: String,
     val name: String,
     val phone: String?,
     val whatsappRows: Map<Channel, Long>,
-    val photoUri: String? = null
+    val photoUri: String? = null,
+    val phones: List<String> = listOfNotNull(phone)
 ) {
     /**
      * Canales disponibles: los de WhatsApp que tengan fila en este contacto, más llamada y SMS si
@@ -112,6 +115,7 @@ class ContactsRepository(context: Context, private val scope: CoroutineScope) {
         class Draft(val name: String, val photoUri: String?) {
             var phone: String? = null
             var primaryPhone = false
+            val phones = LinkedHashSet<String>()
             val whatsapp = HashMap<Channel, Long>()
         }
 
@@ -144,6 +148,7 @@ class ContactsRepository(context: Context, private val scope: CoroutineScope) {
                 } else {
                     val number = it.getString(COLUMN_DATA)?.takeIf(String::isNotBlank) ?: continue
                     val primary = it.getInt(COLUMN_PRIMARY) != 0
+                    draft.phones += number
                     if (draft.phone == null || (primary && !draft.primaryPhone)) {
                         draft.phone = number
                         draft.primaryPhone = primary
@@ -154,7 +159,7 @@ class ContactsRepository(context: Context, private val scope: CoroutineScope) {
         val people =
             drafts
                 .map { (lookupKey, draft) ->
-                    Person(lookupKey, draft.name, draft.phone, draft.whatsapp, draft.photoUri)
+                    Person(lookupKey, draft.name, draft.phone, draft.whatsapp, draft.photoUri, draft.phones.toList())
                 }
                 .filter { it.phone != null || it.whatsappRows.isNotEmpty() }
         // Solo recuentos: sirve para saber si WhatsApp sigue dejando sus filas (riesgo de §9).

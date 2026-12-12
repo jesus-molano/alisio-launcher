@@ -1556,6 +1556,12 @@ class HomeViewModel(
     fun forgetNow(suggestion: NowSuggestion): () -> Unit = forgotten.forget(suggestion.rule.id, suggestion.appKey)
 
     /**
+     * Quita [app] de Recientes en la barra hasta que se vuelva a abrir; el historial no se borra (la
+     * barra filtra con `openedSince`). Devuelve cómo deshacerlo.
+     */
+    fun removeRecent(app: AppEntry): () -> Unit = forgotten.forget(Forgotten.KIND_RECENT, app.key.toString())
+
+    /**
      * Contacta por [channel] con [action]. Los canales de WhatsApp pasan por la puerta de WhatsApp
      * (`LaunchPause.open`, perfil principal, donde se abre el intent): con la app oculta y el
      * candado encendido, el canal de una persona pide la huella como abrir la app.

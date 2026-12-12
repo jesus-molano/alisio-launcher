@@ -290,16 +290,23 @@ private val StackCellWidth = DockIconSize + 24.dp
 
 /**
  * La app cuyo Interior se abre: [slot] es su hueco del dock, o `null` si no sale del dock (una pila,
- * Trazo, Zonas o la barra). Con [startAtZone], la hoja empieza en el paso de elegir isla.
+ * Trazo, Zonas o la barra). Con [startAtZone], la hoja empieza en el paso de elegir isla; con
+ * [fromRecents] (Recientes de la barra), ofrece quitarla de ahí.
  */
-private class MenuTarget(val key: String, val slot: Int?, val startAtZone: Boolean = false)
+private class MenuTarget(
+    val key: String,
+    val slot: Int?,
+    val startAtZone: Boolean = false,
+    val fromRecents: Boolean = false
+)
 
 /**
  * Interior de app que pide otra pantalla (la barra o Zonas) y abre el Inicio, que tiene la hoja.
  *
  * @param toZone empieza en el paso de elegir isla, para la acción «Mover a otra isla» de Zonas.
+ * @param fromRecents la pide una fila de Recientes de la barra: la hoja ofrece «Quitar de Recientes».
  */
-data class AppMenuRequest(val key: String, val toZone: Boolean = false)
+data class AppMenuRequest(val key: String, val toZone: Boolean = false, val fromRecents: Boolean = false)
 
 /**
  * Inicio de §6: reloj y fecha arriba; abajo, el dock y la píldora de la barra. Cada hueco del dock
@@ -530,7 +537,13 @@ fun HomeScreen(
     // datos y sus acciones, como el de una app de una pila.
     LaunchedEffect(menuRequest) {
         if (menuRequest != null) {
-            appMenu = MenuTarget(menuRequest.key, slot = null, startAtZone = menuRequest.toZone)
+            appMenu =
+                MenuTarget(
+                    menuRequest.key,
+                    slot = null,
+                    startAtZone = menuRequest.toZone,
+                    fromRecents = menuRequest.fromRecents
+                )
             onMenuRequestTaken()
         }
     }
@@ -541,11 +554,19 @@ fun HomeScreen(
     val canLock = onLockScreen != null
 
     fun launchFailed(label: String) {
-        Toast.makeText(context, resources.getString(R.string.app_launch_failed, label), Toast.LENGTH_SHORT).show()
+        undo.inform(resources.getString(R.string.app_launch_failed, label))
+    }
+
+    // Con una app, el fallo ofrece su ficha del sistema: ahí se ve si está desactivada o suspendida.
+    fun appFailed(app: AppEntry) {
+        undo.show(
+            resources.getString(R.string.app_launch_failed, app.label),
+            resources.getString(R.string.appmenu_quick_info)
+        ) { viewModel.openAppInfo(app) }
     }
 
     fun launch(app: AppEntry) {
-        if (!viewModel.launch(app)) launchFailed(app.label)
+        if (!viewModel.launch(app)) appFailed(app)
     }
 
     // Lo que sale de una nota se confirma en su app: el editor del calendario o la pantalla del reloj
@@ -557,7 +578,8 @@ fun HomeScreen(
                 is AgendaCommand.Event -> {
                     context.insertEvent(command, ZoneId.systemDefault()).also { inserted ->
                         if (inserted) return@also
-                        // Sin editor de eventos, al menos el calendario, como en la barra (runAgenda).
+                        // Sin editor de eventos, al menos el calendario, como en la barra (runAgenda). Toast
+                        // y no la barra de Alisio: el aviso tiene que verse encima del calendario.
                         if (context.openCalendar()) {
                             Toast.makeText(
                                 context,
@@ -581,8 +603,13 @@ fun HomeScreen(
         if (opened && prefs.noteStrikeOnConvert) viewModel.strikeOnReturn(note)
     }
 
+    // Un acceso directo que falla también lleva a la ficha de su app.
     fun launch(target: SwipeTarget) {
-        if (!viewModel.launch(target)) launchFailed(target.label)
+        if (viewModel.launch(target)) return
+        when (target) {
+            is SwipeTarget.App -> appFailed(target.app)
+            is SwipeTarget.Shortcut -> appFailed(target.shortcut.app)
+        }
     }
 
     // Reanudar la música puede tardar hasta 1,5 s sin nada que ver: la vibración dice que el toque
@@ -590,7 +617,7 @@ fun HomeScreen(
     fun playMusic(app: AppEntry) {
         AlisioHaptics.done(view)
         viewModel.playMusic(app, stillShown = { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }) {
-            launchFailed(app.label)
+            appFailed(app)
         }
     }
 
@@ -1802,18 +1829,31 @@ fun HomeScreen(
                         {
                             appMenu = null
                             if (!viewModel.uninstall(app)) {
-                                Toast.makeText(
-                                    context,
+                                // La ficha también deja desinstalar, o dice por qué no se puede.
+                                undo.show(
                                     resources.getString(R.string.appmenu_uninstall_failed, app.label),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                    resources.getString(R.string.appmenu_quick_info)
+                                ) { viewModel.openAppInfo(app) }
                             }
                         }
                     } else {
                         null
                     },
                 onDismiss = { appMenu = null },
-                startAtZone = menu.startAtZone
+                startAtZone = menu.startAtZone,
+                // La hoja se cierra para que se vea la barra de deshacer; la barra sigue abierta debajo.
+                onRemoveRecent =
+                    if (menu.fromRecents) {
+                        {
+                            appMenu = null
+                            undo.show(
+                                resources.getString(R.string.undo_recent_removed, app.label),
+                                viewModel.removeRecent(app)
+                            )
+                        }
+                    } else {
+                        null
+                    }
             )
         }
     }

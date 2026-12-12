@@ -1,6 +1,5 @@
 package dev.jesusmolano.alisio.feature.zones
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -37,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -79,10 +80,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.ai.NanoAvailability
+import dev.jesusmolano.alisio.core.notify.UnreadStyle
+import dev.jesusmolano.alisio.core.notify.unreadCountFor
 import dev.jesusmolano.alisio.core.scene.hideableAtNight
 import dev.jesusmolano.alisio.core.trace.TraceRail
 import dev.jesusmolano.alisio.core.zones.AssignmentChange
 import dev.jesusmolano.alisio.core.zones.Pinch
+import dev.jesusmolano.alisio.core.zones.RENAMABLE_ZONES
 import dev.jesusmolano.alisio.core.zones.ZoneId
 import dev.jesusmolano.alisio.core.zones.assignmentChange
 import dev.jesusmolano.alisio.core.zones.packZones
@@ -96,6 +100,7 @@ import dev.jesusmolano.alisio.feature.home.RestMinPitch
 import dev.jesusmolano.alisio.feature.home.Trace
 import dev.jesusmolano.alisio.feature.home.TraceRailWidth
 import dev.jesusmolano.alisio.ui.components.AppIcon
+import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.IconLabel
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
@@ -105,6 +110,8 @@ import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.components.selectedTileSegment
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
+import dev.jesusmolano.alisio.ui.theme.LocalIconScale
 import dev.jesusmolano.alisio.ui.theme.appIconSize
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import kotlin.math.roundToInt
@@ -203,6 +210,8 @@ private class Geometry {
  *   puede arrastrar.
  * @param hiddenIslands las islas que la escena Noche oculta. Ocultar no es bloquear: sus apps siguen
  *   en la barra y en Trazo, y Diario, Sistema y Resto nunca se ocultan (`hideableAtNight`).
+ * @param unread los avisos sin leer que se enseñan, por paquete: los mismos que el dock
+ *   (`unreadShown`, ya con `Prefs.unreadDots` y los silenciados aplicados).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -214,7 +223,31 @@ fun ZonesScreen(
     onAppMenu: (AppEntry) -> Unit,
     onMoveApp: (AppEntry) -> Unit,
     modifier: Modifier = Modifier,
-    hiddenIslands: Set<ZoneId> = emptySet()
+    hiddenIslands: Set<ZoneId> = emptySet(),
+    unread: Map<String, Int> = emptyMap()
+) {
+    // Zonas tiene su propio tamaño de icono y su opacidad de placa; la placa y su gris secundario
+    // salen de `homePlate`, así que con la translúcida el texto se lee igual que en el Inicio.
+    CompositionLocalProvider(
+        LocalIconScale provides prefs.zonesIconSize(),
+        LocalHomePlate provides AlisioTokens.homePlate(prefs.zonesPlateOpacity())
+    ) {
+        ZonesContent(viewModel, prefs, onClose, onOpenSettings, onAppMenu, onMoveApp, modifier, hiddenIslands, unread)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ZonesContent(
+    viewModel: ZonesViewModel,
+    prefs: Prefs,
+    onClose: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onAppMenu: (AppEntry) -> Unit,
+    onMoveApp: (AppEntry) -> Unit,
+    modifier: Modifier,
+    hiddenIslands: Set<ZoneId>,
+    unread: Map<String, Int>
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -233,8 +266,9 @@ fun ZonesScreen(
     val sort by viewModel.sort.collectAsStateWithLifecycle()
     val nano by viewModel.nanoStatus.collectAsStateWithLifecycle()
     val undo = LocalUndo.current
-    val devName = zoneName(ZoneId.Dev, null)
+    val devName = zoneName(ZoneId.Dev, state?.fixedName(ZoneId.Dev))
     val kindNames = zoneKindNames()
+    val unreadNumber = prefs.unreadStyle == UnreadStyle.COUNT
 
     LaunchedEffect(Unit) { viewModel.onOpened() }
     // El estado del modelo sigue en UNKNOWN hasta que alguien lo mira: sin esto el botón no saldría
@@ -245,10 +279,13 @@ fun ZonesScreen(
     }
     val onSort = startSort.takeIf { prefs.zonesSort() && nano.availability == NanoAvailability.AVAILABLE }
 
+    // El fallo ofrece la ficha del sistema: ahí se ve si la app está desactivada o suspendida.
     fun launch(app: AppEntry) {
         if (!viewModel.launch(app)) {
-            Toast.makeText(context, resources.getString(R.string.app_launch_failed, app.label), Toast.LENGTH_SHORT)
-                .show()
+            undo.show(
+                resources.getString(R.string.app_launch_failed, app.label),
+                resources.getString(R.string.appmenu_quick_info)
+            ) { viewModel.openAppInfo(app) }
         }
     }
 
@@ -342,8 +379,18 @@ fun ZonesScreen(
                                     viewModel.move(picked.app, target)
                                 }
 
-                                // Soltada sobre una isla que no la admite: no se mueve, y se nota.
-                                target != null && target != picked.from -> AlisioHaptics.limit(view)
+                                // Soltada en Diario o en una pila: no se mueve, porque ahí solo se entra
+                                // desde el dock (`assignmentChange`). Se nota y se dice por dónde se hace.
+                                target != null && target != picked.from -> {
+                                    AlisioHaptics.limit(view)
+                                    val app = picked.app
+                                    if (target == ZoneId.Daily || target is ZoneId.Stack) {
+                                        undo.show(
+                                            resources.getString(R.string.zones_drop_dock),
+                                            resources.getString(R.string.zones_drop_dock_action)
+                                        ) { openMenu(app) }
+                                    }
+                                }
 
                                 !picked.moved -> openMenu(picked.app)
                             }
@@ -410,10 +457,16 @@ fun ZonesScreen(
                             showLabels = prefs.zonesLabels,
                             drag = dragging,
                             geometry = geometry,
+                            unread = unread,
+                            unreadNumber = unreadNumber,
                             onLaunch = ::launch,
                             onMenu = onAppMenu,
                             onMove = onMoveApp,
-                            onEdit = { id, name -> editing = ZoneEdit.Existing(id, name) },
+                            onEdit = { editing = it },
+                            onRaise = viewModel::raiseZone,
+                            raisable = zone.id != state?.custom?.firstOrNull()?.let { ZoneId.Custom(it.id) },
+                            onLower = viewModel::lowerZone,
+                            lowerable = zone.id != state?.custom?.lastOrNull()?.let { ZoneId.Custom(it.id) },
                             modifier = Modifier.weight(span.toFloat()).fillMaxHeight()
                         )
                     }
@@ -427,7 +480,7 @@ fun ZonesScreen(
                 // fondo de la isla se compone con el de sus filas.
                 item(key = REST_TITLE_KEY) {
                     RestPart("title", top = true, bottom = false, dragging, geometry) {
-                        IslandTitle(zoneName(ZoneId.Rest, null))
+                        FixedIslandTitle(ZoneId.Rest, rest.name) { editing = it }
                     }
                 }
                 if (restRows.isEmpty()) {
@@ -448,6 +501,8 @@ fun ZonesScreen(
                                 showLabels = prefs.zonesLabels,
                                 drag = dragging,
                                 geometry = geometry,
+                                unread = unread,
+                                unreadNumber = unreadNumber,
                                 onLaunch = ::launch,
                                 onMenu = onAppMenu,
                                 onMove = onMoveApp
@@ -580,7 +635,8 @@ private fun Modifier.islandSurface(
     val blocked = drag != null && zone != drag.from && !drag.accepts(zone)
     return this
         .alpha(if (blocked) AlisioTokens.DISABLED_ALPHA else 1f)
-        .islandPlate(shape, AlisioTokens.Plate)
+        // La opacidad elegida para Zonas (`Prefs.zonesPlateOpacity`), que ZonesScreen pone en LocalHomePlate.
+        .islandPlate(shape, LocalHomePlate.current.fill)
         .ring(hovered)
 }
 
@@ -588,12 +644,19 @@ private fun Modifier.islandSurface(
  * La placa de una isla: la de Zonas y la de una isla nueva en la revisión de «Ordenar con Gemini»
  * (`NewIslandCard`), para que se reconozca como isla.
  *
- * @param fill el relleno: [AlisioTokens.Plate] sobre el fondo de pantalla; dentro de una hoja, que ya
+ * @param fill el relleno: la placa de Zonas (`LocalHomePlate`) sobre el fondo de pantalla; dentro de una hoja, que ya
  *   es opaca, [AlisioTokens.Fill] (docs/DISENO.md §2.4).
  */
 internal fun Modifier.islandPlate(shape: Shape, fill: Color): Modifier = background(fill, shape)
 
-/** Una isla que no es Resto: su nombre y sus apps en tantas columnas como ocupa de ancho. */
+/**
+ * Una isla que no es Resto: su nombre y sus apps en tantas columnas como ocupa de ancho.
+ *
+ * @param onRaise sube una isla propia un puesto; con TalkBack es una acción de su nombre.
+ * @param raisable la isla no es ya la primera de las propias.
+ * @param onLower baja una isla propia un puesto; también es una acción de TalkBack de su nombre.
+ * @param lowerable la isla no es ya la última de las propias.
+ */
 @Composable
 private fun Island(
     zone: ZoneView,
@@ -601,10 +664,16 @@ private fun Island(
     showLabels: Boolean,
     drag: DragState?,
     geometry: Geometry,
+    unread: Map<String, Int>,
+    unreadNumber: Boolean,
     onLaunch: (AppEntry) -> Unit,
     onMenu: (AppEntry) -> Unit,
     onMove: (AppEntry) -> Unit,
-    onEdit: (Long, String) -> Unit,
+    onEdit: (ZoneEdit) -> Unit,
+    onRaise: (Long) -> Unit,
+    raisable: Boolean,
+    onLower: (Long) -> Unit,
+    lowerable: Boolean,
     modifier: Modifier = Modifier
 ) {
     val name = zoneName(zone.id, zone.name)
@@ -618,29 +687,80 @@ private fun Island(
             .padding(bottom = IslandBottom)
     ) {
         val custom = zone.id as? ZoneId.Custom
-        if (custom == null) {
-            IslandTitle(name)
-        } else {
-            // El nombre de una isla propia es también su botón: tocarlo la renombra o la borra.
-            val description = stringResource(R.string.zone_edit, name)
-            IslandTitle(
-                name = name,
-                editable = true,
-                modifier =
-                    Modifier
-                        .clip(IslandShape)
-                        .clickable(role = Role.Button) { onEdit(custom.id, name) }
-                        .semantics { contentDescription = description }
-            )
+        when {
+            custom != null -> {
+                // El nombre de una isla propia es también su botón: tocarlo la renombra o la borra.
+                val description = stringResource(R.string.zone_edit, name)
+                val raiseLabel = stringResource(R.string.zone_raise)
+                val lowerLabel = stringResource(R.string.zone_lower)
+                IslandTitle(
+                    name = name,
+                    editable = true,
+                    modifier =
+                        Modifier
+                            .clip(IslandShape)
+                            .clickable(role = Role.Button) { onEdit(ZoneEdit.Existing(custom.id, name)) }
+                            .semantics {
+                                contentDescription = description
+                                val actions =
+                                    listOfNotNull(
+                                        CustomAccessibilityAction(raiseLabel) {
+                                            onRaise(custom.id)
+                                            true
+                                        }.takeIf { raisable },
+                                        CustomAccessibilityAction(lowerLabel) {
+                                            onLower(custom.id)
+                                            true
+                                        }.takeIf { lowerable }
+                                    )
+                                if (actions.isNotEmpty()) customActions = actions
+                            }
+                )
+            }
+
+            zone.id in RENAMABLE_ZONES -> FixedIslandTitle(zone.id, zone.name, onEdit)
+
+            // Las pilas se renombran en su hoja del dock.
+            else -> IslandTitle(name)
         }
         if (zone.apps.isEmpty()) {
             EmptyIsland()
         } else {
             zone.apps.chunked(span).forEach { rowApps ->
-                CellRow { Cells(rowApps, span, zone.id, showLabels, drag, geometry, onLaunch, onMenu, onMove) }
+                CellRow {
+                    Cells(
+                        rowApps,
+                        span,
+                        zone.id,
+                        showLabels,
+                        drag,
+                        geometry,
+                        unread,
+                        unreadNumber,
+                        onLaunch,
+                        onMenu,
+                        onMove
+                    )
+                }
             }
         }
     }
+}
+
+/** El nombre tocable de Diario, Dev, Sistema o Resto: abre la hoja que lo renombra. */
+@Composable
+private fun FixedIslandTitle(id: ZoneId, name: String?, onEdit: (ZoneEdit) -> Unit) {
+    val shown = zoneName(id, name)
+    val description = stringResource(R.string.zone_rename, shown)
+    IslandTitle(
+        name = shown,
+        editable = true,
+        modifier =
+            Modifier
+                .clip(IslandShape)
+                .clickable(role = Role.Button) { onEdit(ZoneEdit.Fixed(id, name)) }
+                .semantics { contentDescription = description }
+    )
 }
 
 /** Una fila de apps de una isla, con el primer icono y el último a la misma distancia del borde. */
@@ -662,6 +782,8 @@ private fun IslandTitle(name: String, modifier: Modifier = Modifier, editable: B
         Text(
             text = name,
             style = AlisioTokens.SectionLabel,
+            // El gris de la placa elegida: sobre la translúcida el de siempre no se lee (`homePlate`).
+            color = LocalHomePlate.current.secondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false).semantics { heading() }
@@ -672,7 +794,7 @@ private fun IslandTitle(name: String, modifier: Modifier = Modifier, editable: B
             Icon(
                 painter = painterResource(R.drawable.ic_edit),
                 contentDescription = null,
-                tint = AlisioTokens.TextSecondary,
+                tint = LocalHomePlate.current.secondary,
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -689,7 +811,7 @@ private fun EmptyIsland() {
         Text(
             text = stringResource(R.string.zone_empty),
             style = MaterialTheme.typography.bodyMedium,
-            color = AlisioTokens.TextSecondary
+            color = LocalHomePlate.current.secondary
         )
     }
 }
@@ -740,6 +862,8 @@ private fun RowScope.Cells(
     showLabels: Boolean,
     drag: DragState?,
     geometry: Geometry,
+    unread: Map<String, Int>,
+    unreadNumber: Boolean,
     onLaunch: (AppEntry) -> Unit,
     onMenu: (AppEntry) -> Unit,
     onMove: (AppEntry) -> Unit
@@ -752,6 +876,8 @@ private fun RowScope.Cells(
             showLabel = showLabels,
             picked = drag?.app?.key == app.key,
             geometry = geometry,
+            unread = unreadCountFor(listOf(app.component.packageName), unread),
+            unreadNumber = unreadNumber,
             onClick = { onLaunch(app) },
             onMenu = { onMenu(app) },
             onMove = { onMove(app) },
@@ -773,11 +899,20 @@ private fun AppCell(
     showLabel: Boolean,
     picked: Boolean,
     geometry: Geometry,
+    unread: Int,
+    unreadNumber: Boolean,
     onClick: () -> Unit,
     onMenu: () -> Unit,
     onMove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // El punto no se lee solo: como en el dock, lo dice la descripción, con el número si se ve.
+    val spoken =
+        when {
+            unread <= 0 -> app.label
+            unreadNumber -> pluralStringResource(R.plurals.dock_unread_count, unread, app.label, unread)
+            else -> stringResource(R.string.dock_unread, app.label)
+        }
     val key = app.key.toString()
     val owner = remember { Any() }
     // Al cambiar de isla, el icono nuevo puede registrarse antes de que el viejo se retire: solo
@@ -801,8 +936,8 @@ private fun AppCell(
                 // Sin caja de pulsado: responde el icono, que encoge como en el dock.
                 .clickable(interactions, indication = null, onClick = onClick)
                 .semantics {
-                    // Con los nombres a la vista, el del icono ya lo lee su texto.
-                    if (!showLabel) contentDescription = app.label
+                    // Con los nombres a la vista y sin avisos, el del icono ya lo lee su texto.
+                    if (!showLabel || unread > 0) contentDescription = spoken
                     customActions =
                         listOf(
                             CustomAccessibilityAction(moveLabel) {
@@ -819,14 +954,18 @@ private fun AppCell(
                 .alpha(if (picked) AlisioTokens.DISABLED_ALPHA else 1f)
                 // Más aire debajo que encima: el nombre de la isla ya trae el suyo, y entre filas
                 // el nombre de una app no debe pegarse al icono de la siguiente.
-                .padding(top = 4.dp, bottom = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+                .padding(top = 4.dp, bottom = 12.dp)
     ) {
-        AppIcon(app.icon, appIconSize(), Modifier.pressScale(interactions))
-        if (showLabel) {
-            Spacer(Modifier.height(AlisioTokens.IconLabelGap))
-            IconLabel(app.label)
-        }
+        // El mismo icono que el dock: su punto o número de no leído según `Prefs.unreadStyle`.
+        DockIcon(
+            label = app.label,
+            showLabel = showLabel,
+            modifier = Modifier.fillMaxWidth(),
+            size = appIconSize(),
+            unread = unread > 0,
+            unreadCount = unread.takeIf { unreadNumber },
+            iconModifier = Modifier.pressScale(interactions)
+        ) { AppIcon(app.icon, appIconSize()) }
     }
 }
 

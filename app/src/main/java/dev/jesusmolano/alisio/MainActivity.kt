@@ -55,6 +55,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.jesusmolano.alisio.core.ai.GeminiTask
 import dev.jesusmolano.alisio.core.icons.CustomIcon
 import dev.jesusmolano.alisio.core.lock.LockAction
+import dev.jesusmolano.alisio.core.notify.unreadShown
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.settings.GeminiSection
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
@@ -246,6 +247,9 @@ class MainActivity : ComponentActivity() {
      * (al volver de un selector del sistema): la barra vive en la composición, no aquí.
      */
     private var pendingUndo by mutableStateOf<Pair<String, () -> Unit>?>(null)
+
+    // Lo mismo sin nada que deshacer: un aviso de la actividad que sale en la misma píldora.
+    private var pendingNotice by mutableStateOf<String?>(null)
 
     // Las apps que faltan tras cargar una copia, con cómo deshacerla.
     private var backupMissing by mutableStateOf<BackupResult?>(null)
@@ -583,6 +587,12 @@ class MainActivity : ComponentActivity() {
                                 exit = AlisioMotion.screenExit()
                             ) {
                                 BackFollowLayer(back, Layer.ZONES) {
+                                    // Los mismos avisos que el dock (HomeScreen): Zonas marca las mismas apps.
+                                    val unread by homeViewModel.unread.collectAsStateWithLifecycle()
+                                    val zonesUnread =
+                                        remember(unread, prefs.unreadDots, prefs.unreadMuted) {
+                                            if (prefs.unreadDots) unreadShown(unread, prefs.unreadMuted) else emptyMap()
+                                        }
                                     ZonesScreen(
                                         viewModel = zonesViewModel,
                                         prefs = prefs,
@@ -591,7 +601,8 @@ class MainActivity : ComponentActivity() {
                                         onOpenSettings = { openSettings() },
                                         onAppMenu = { menuRequest = AppMenuRequest(it.key.toString()) },
                                         onMoveApp = { menuRequest = AppMenuRequest(it.key.toString(), toZone = true) },
-                                        hiddenIslands = if (calm) nightHidden(prefs) else emptySet()
+                                        hiddenIslands = if (calm) nightHidden(prefs) else emptySet(),
+                                        unread = zonesUnread
                                     )
                                 }
                             }
@@ -608,6 +619,9 @@ class MainActivity : ComponentActivity() {
                                             onAskContacts = ::askContacts,
                                             onClose = { searchOpen = false },
                                             onAppMenu = { menuRequest = AppMenuRequest(it.key.toString()) },
+                                            onRecentAppMenu = {
+                                                menuRequest = AppMenuRequest(it.key.toString(), fromRecents = true)
+                                            },
                                             prefs = prefs,
                                             fromClip = searchFromClip,
                                             clipTask = searchClipTask,
@@ -708,9 +722,7 @@ class MainActivity : ComponentActivity() {
                                             today = today,
                                             onOpen = {
                                                 if (!container.launchPause.confirm()) {
-                                                    val message = getString(R.string.app_launch_failed, pause.label)
-                                                    Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT)
-                                                        .show()
+                                                    undo.inform(getString(R.string.app_launch_failed, pause.label))
                                                 }
                                             },
                                             onCancel = container.launchPause::cancel
@@ -730,6 +742,12 @@ class MainActivity : ComponentActivity() {
                                 pendingUndo?.let { (message, action) ->
                                     pendingUndo = null
                                     undo.show(message, action)
+                                }
+                            }
+                            LaunchedEffect(pendingNotice) {
+                                pendingNotice?.let { message ->
+                                    pendingNotice = null
+                                    undo.inform(message)
                                 }
                             }
                             backupMissing?.let { result ->
@@ -982,15 +1000,10 @@ class MainActivity : ComponentActivity() {
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     lock.authenticated(request)
+                    // El fallo va a la píldora de Alisio, como cualquier app que no se abre (DISENO §4.8).
+                    // La petición solo lleva el nombre, no la app: por eso sin «Ficha».
                     if (!request.onUnlocked()) {
-                        request.label?.let {
-                            Toast.makeText(
-                                this@MainActivity,
-                                getString(R.string.app_launch_failed, it),
-                                Toast.LENGTH_SHORT
-                            )
-                                .show()
-                        }
+                        request.label?.let { pendingNotice = getString(R.string.app_launch_failed, it) }
                     }
                 }
 

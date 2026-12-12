@@ -104,6 +104,10 @@
     <string name="settings_search_app_shortcuts">Shortcuts of the best match</string>
     <string name="settings_search_app_shortcuts_hint">When you type the name of an app, up to three of its shortcuts show below it</string>
     <string name="settings_search_app_options_preview">An app in the bar as it shows with these options</string>
+    <string name="settings_search_dial">Typed phone number</string>
+    <string name="settings_search_dial_hint">When you type a phone number, Enter opens the dialer with it; it never calls on its own. Off, Enter asks or searches the web</string>
+    <string name="settings_search_dial_sample">600 12 34 56</string>
+    <string name="settings_search_dial_preview">What Enter does when you type %1$s</string>
     <string name="settings_search_app_options_sample_tab">New tab</string>
     <string name="settings_search_app_options_sample_incognito">New Incognito tab</string>
     <string name="appmenu_in_dock">In the dock</string>
@@ -414,6 +418,12 @@
     <string name="settings_search_keyboard">Keyboard on open</string>
     <string name="search_keyboard_open">Right away</string>
     <string name="search_keyboard_tap">On tapping the field</string>
+    <string name="settings_search_keyboard_scroll">Keyboard while scrolling</string>
+    <string name="search_keyboard_scroll_stay">Stays</string>
+    <string name="search_keyboard_scroll_hide">Hides</string>
+    <string name="settings_search_backdrop">Bar background</string>
+    <string name="search_backdrop_opaque">Opaque</string>
+    <string name="search_backdrop_veil">Veil</string>
     <string name="search_section_recents">Recent</string>
     <string name="search_section_apps" translatable="false">Apps</string>
     <string name="search_section_shortcuts">App actions</string>
@@ -481,6 +491,13 @@
     <string name="setting_vpn" translatable="false">VPN</string>
     <string name="setting_developer">Developer options</string>
     <string name="setting_about">About phone</string>
+    <string name="setting_night_light">Night light</string>
+    <string name="setting_wallpaper">Wallpaper</string>
+    <string name="setting_notifications">Notifications</string>
+    <string name="setting_battery_usage">Battery usage</string>
+    <string name="setting_hotspot">Hotspot and tethering</string>
+    <string name="setting_cast">Cast</string>
+    <string name="setting_accounts">Accounts</string>
 
     <string name="zones_title">Zones</string>
     <string name="zones_hint">Hold an app to move it or see its options</string>
@@ -494,6 +511,23 @@
     <string name="zone_name_hint">Island name</string>
     <string name="zone_create">Create</string>
     <string name="zone_delete">Delete island</string>
+    <string name="zone_raise">Move island up</string>
+    <string name="zone_lower">Move island down</string>
+    <string name="zone_rename">Rename island %1$s</string>
+    <string name="zone_name_default">Use the default name, %1$s</string>
+    <string name="zones_drop_dock">Apps go into the dock from their options</string>
+    <string name="zones_drop_dock_action">Options</string>
+    <string name="settings_zones_plate">Islands</string>
+    <string name="settings_zones_plate_home">Like Home</string>
+    <string name="settings_zones_icon_size">Icon size in Zones</string>
+    <string name="settings_zones_icon_size_same">Like Icons</string>
+    <string name="settings_zones_order">Order in each island</string>
+    <string name="zones_order_usage">By use</string>
+    <string name="zones_order_alphabetical">A to Z</string>
+    <string name="settings_zones_empty_dev">Empty Dev island</string>
+    <string name="settings_zones_empty_dev_shown">Show</string>
+    <string name="settings_zones_empty_dev_hidden">Hide</string>
+    <string name="settings_zones_empty_dev_note">With apps inside, Dev always shows.</string>
     <plurals name="zone_apps">
         <item quantity="one">%1$d app</item>
         <item quantity="other">%1$d apps</item>
@@ -838,6 +872,22 @@
     <!-- Olvidar en el sitio (docs/IDEAS.md §2.6). -->
     <string name="learned_forget">Forget</string>
     <string name="undo_channel_forgotten">Forgot the usual channel for %1$s</string>
+    <string name="person_favorite">Favorite in the search bar</string>
+    <string name="person_favorite_add">Add to favorites</string>
+    <string name="person_favorite_remove">Remove from favorites</string>
+    <string name="person_copy_number">Copy number</string>
+    <string name="person_number_copied">Number copied</string>
+    <string name="person_share">Share contact</string>
+    <string name="person_favorites_full">You already have %1$d favorites: remove one first</string>
+    <string name="undo_person_favorite_added">%1$s, in favorites</string>
+    <string name="undo_person_favorite_removed">%1$s, out of favorites</string>
+    <string name="undo_recent_removed">Removed from Recent: %1$s</string>
+    <string name="appmenu_remove_recent">Remove from Recent</string>
+    <string name="appmenu_remove_recent_hint">It comes back when you open it again</string>
+    <string name="recent_person_remove_hint">They come back when you contact them again</string>
+    <string name="search_person_menu">More options</string>
+    <string name="search_dial_owner">%1$s’s number</string>
+    <string name="search_dial_add_contact">Add %1$s to contacts</string>
     <string name="now_why">Why it shows</string>
     <string name="now_why_habit">Days like today when you opened it around this time: %1$d of the last %2$d.</string>
     <plurals name="now_why_bluetooth">

@@ -629,7 +629,7 @@ private fun PlateDensityChoices(current: PlateDensity, opacity: PlateOpacity, on
  * alternados con gris. Sobre un fondo liso no se vería cuánto tapa una placa.
  */
 @Composable
-private fun rememberSampleStripes(): List<Color> {
+internal fun rememberSampleStripes(): List<Color> {
     val wallpaperColors = rememberWallpaperColors()
     return remember(wallpaperColors) {
         val colors = wallpaperColors.map { Color(it) }.ifEmpty { AlisioTokens.Accents }
@@ -638,7 +638,7 @@ private fun rememberSampleStripes(): List<Color> {
 }
 
 /** Franjas verticales de igual ancho con [colors], de izquierda a derecha: el fondo de muestra. */
-private fun Modifier.sampleStripes(colors: List<Color>): Modifier = drawBehind {
+internal fun Modifier.sampleStripes(colors: List<Color>): Modifier = drawBehind {
     val step = size.width / colors.size
     colors.forEachIndexed { index, color ->
         // Un píxel de más para que no quede una raya del fondo entre dos franjas al redondear.

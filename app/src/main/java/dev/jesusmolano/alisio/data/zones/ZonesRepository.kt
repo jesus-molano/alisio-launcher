@@ -48,6 +48,12 @@ class ZonesRepository(private val dao: ZoneDao, private val scope: CoroutineScop
         if (clean.isNotEmpty()) write { dao.rename(id, clean) }
     }
 
+    /** Sube la isla un puesto entre las propias; la primera se queda donde está. */
+    fun raise(id: Long) = write { dao.raise(id) }
+
+    /** Baja la isla un puesto entre las propias; la última se queda donde está. */
+    fun lower(id: Long) = write { dao.lower(id) }
+
     /**
      * Borra la isla y lo asignado a ella: sus apps vuelven a la isla que les toca sin asignación
      * (Resto, salvo las del dock y las de Sistema). Primero las asignaciones: si el proceso muere

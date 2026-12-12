@@ -72,6 +72,9 @@ fun rememberContactPhoto(person: Person, photos: ContactPhotos?): Bitmap? {
  * @param onBack vuelve a los resultados sin contactar.
  * @param onOpenContact abre su ficha en la app de Contactos.
  * @param photo su foto para el avatar; sin ella van las iniciales.
+ * @param favorite si ya es una de las favoritas de la barra; con [onToggleFavorite] la tarjeta lo cambia.
+ * @param onCopyNumber copia su teléfono; `null` si no tiene.
+ * @param onShare comparte su ficha como vCard con otra app.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -84,7 +87,11 @@ fun PersonCard(
     onBack: () -> Unit,
     onOpenContact: () -> Unit,
     modifier: Modifier = Modifier,
-    photo: Bitmap? = null
+    photo: Bitmap? = null,
+    favorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
+    onCopyNumber: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null
 ) {
     val main = channels.firstOrNull()
     Column(modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Outset)) {
@@ -148,6 +155,29 @@ fun PersonCard(
                         onClick = { onContact(channel) },
                         icon = channelGlyph(channel)
                     )
+                }
+            }
+        }
+        // Lo que se hace con la persona sin contactarla, detrás de los canales y sin relleno de color:
+        // los canales siguen siendo lo principal de la tarjeta.
+        if (onToggleFavorite != null || onCopyNumber != null || onShare != null) {
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                onToggleFavorite?.let { toggle ->
+                    TextAction(
+                        text =
+                            stringResource(
+                                if (favorite) R.string.person_favorite_remove else R.string.person_favorite_add
+                            ),
+                        onClick = toggle,
+                        secondary = true
+                    )
+                }
+                onCopyNumber?.let { copy ->
+                    TextAction(stringResource(R.string.person_copy_number), onClick = copy, secondary = true)
+                }
+                onShare?.let { share ->
+                    TextAction(stringResource(R.string.person_share), onClick = share, secondary = true)
                 }
             }
         }

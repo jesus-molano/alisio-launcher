@@ -32,6 +32,7 @@ import dev.jesusmolano.alisio.core.calc.convertCurrency
 import dev.jesusmolano.alisio.core.calc.convertUnits
 import dev.jesusmolano.alisio.core.calc.parseCurrencyQuery
 import dev.jesusmolano.alisio.core.calc.percentAnswer
+import dev.jesusmolano.alisio.core.clip.ClipContent
 import dev.jesusmolano.alisio.core.command.PhoneCommand
 import dev.jesusmolano.alisio.core.command.hasMusicPrefix
 import dev.jesusmolano.alisio.core.command.isMusicCommand
@@ -60,11 +61,14 @@ import dev.jesusmolano.alisio.core.search.IndexItem
 import dev.jesusmolano.alisio.core.search.Usage
 import dev.jesusmolano.alisio.core.search.appCandidates
 import dev.jesusmolano.alisio.core.search.appsKey
+import dev.jesusmolano.alisio.core.search.dialable
 import dev.jesusmolano.alisio.core.search.fewerCandidates
 import dev.jesusmolano.alisio.core.search.findAppsPrompt
 import dev.jesusmolano.alisio.core.search.findAppsQueryKey
 import dev.jesusmolano.alisio.core.search.mostRecentKeys
 import dev.jesusmolano.alisio.core.search.namesApp
+import dev.jesusmolano.alisio.core.search.openedSince
+import dev.jesusmolano.alisio.core.search.ownersOf
 import dev.jesusmolano.alisio.core.search.parseAppCommand
 import dev.jesusmolano.alisio.core.search.parseAppIds
 import dev.jesusmolano.alisio.core.search.recentApps
@@ -121,6 +125,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Lo que un resultado abre. */
 sealed interface Target {
@@ -189,6 +194,15 @@ sealed interface Quick {
 
     /** Desinstalar una app o abrir su ficha del sistema («desinstalar spotify», «info spotify»). */
     class AppAction(val verb: AppVerb, val app: AppEntry) : Quick
+
+    /**
+     * Un teléfono escrito («600 12 34 56»): Enter abre el marcador con él, nunca llama solo.
+     *
+     * @param owners las personas de la agenda que lo tienen; con una sola, la fila dice de quién es.
+     */
+    class Dial(val phone: ClipContent.Phone, val owners: List<Person>) : Quick {
+        val owner: Person? get() = owners.singleOrNull()
+    }
 }
 
 /**
@@ -331,6 +345,8 @@ class QuickOptions(
     val musicSearch: Boolean,
     // Las órdenes sobre una app («desinstalar X», «info X»), con «Acciones de app en la barra».
     val appActions: Boolean = false,
+    // Un teléfono escrito como fila del marcador (`Prefs.searchDial`): quita Enter al respaldo.
+    val dial: Boolean = true,
     // El idioma de las cifras del cálculo: el de la configuración, el mismo que usan las respuestas
     // (`answerText`). Con la app y el sistema en idiomas distintos, `Locale.getDefault()` podría no serlo.
     val numberLocale: Locale = Locale.getDefault()
@@ -362,7 +378,8 @@ class SearchViewModel(
     private val text: (Int) -> String,
     private val playsFromSearch: (packageName: String) -> Boolean,
     dock: Flow<List<SlotConfig>?>,
-    recentsSkipDock: Flow<Boolean>
+    recentsSkipDock: Flow<Boolean>,
+    private val toggleFavoriteKey: (String) -> Boolean
 ) : ViewModel() {
     /** Los tipos de cambio guardados; la pantalla los pasa a [search] y vuelve a buscar si cambian. */
     val rates: StateFlow<DatedRates?> = currencyRates.rates
@@ -672,20 +689,42 @@ class SearchViewModel(
                 settingItems
         }
 
+    // Lo quitado a mano de Recientes, por clave de app o de persona, y desde cuándo.
+    private val removedRecents = forgotten.marks.map { forgotten.marksOf(Forgotten.KIND_RECENT) }.distinctUntilChanged()
+
     private val recents =
-        combine(appsRepository.apps, history.openings, dock, recentsSkipDock) { apps, openings, slots, skipDock ->
+        combine(appsRepository.apps, history.openings, dock, recentsSkipDock, removedRecents) {
+                apps,
+                openings,
+                slots,
+                skipDock,
+                removed
+            ->
             // Una app oculta no sale en Recientes aunque se haya abierto, ni una que el sistema pide no
             // sugerir (docs/IDEAS.md §2.8).
             val byKey =
                 apps.orEmpty().filterNot { it.hidden || it.hideFromSuggestions }.associateBy { it.key.toString() }
-            recentApps(openings, byKey, slots.orEmpty().dockAppKeys(), skipDock, RECENT_APPS)
+            recentApps(openings, byKey, slots.orEmpty().dockAppKeys(), skipDock, RECENT_APPS, removed)
         }
 
     private val recentPeople =
-        combine(contacts.people, history.openings) { people, openings ->
+        combine(contacts.people, history.openings, removedRecents) { people, openings, removed ->
             val byKey = people.associateBy { personKey(it.lookupKey) }
-            openingsByPerson(openings).mostRecentKeys().mapNotNull(byKey::get).take(RECENT_PEOPLE)
+            openingsByPerson(openings).openedSince(removed).mostRecentKeys().mapNotNull(byKey::get).take(RECENT_PEOPLE)
         }
+
+    /**
+     * Quita a [person] de las personas recientes hasta que se la vuelva a contactar, sin tocar su
+     * historial ni su puesto en la búsqueda. Devuelve cómo deshacerlo. Las apps se quitan desde el
+     * Interior (`HomeViewModel.removeRecent`).
+     */
+    fun removeRecent(person: Person): () -> Unit = forgotten.forget(Forgotten.KIND_RECENT, personKey(person.lookupKey))
+
+    /**
+     * Pone o quita a [person] de las favoritas de la barra. `false` si ya hay cinco y no cabe otra
+     * (`AlisioSettings.toggleFavorite`).
+     */
+    fun toggleFavorite(person: Person): Boolean = toggleFavoriteKey(personKey(person.lookupKey))
 
     // Del perfil principal, como la app de música por defecto (`MusicStarter.app`). Si cada destino
     // sabe poner lo pedido se pregunta aquí, fuera del hilo principal: son consultas al sistema.
@@ -714,9 +753,21 @@ class SearchViewModel(
             )
 
     /**
-     * Busca en el momento, sin pasar por un flujo: la pantalla lo llama en cada tecla con el texto
-     * que tiene el campo, así Enter y los resultados nunca van una letra por detrás (§5.3: cada
-     * tecla recorre el índice entero).
+     * [search] fuera del hilo principal, para cada tecla: recorre el índice entero (§5.3) y con una
+     * agenda grande no debe frenar la interfaz. La pantalla sigue enseñando el resultado anterior
+     * hasta que llega este, y Enter no lo espera: si aún no es el de lo escrito, llama a [search].
+     */
+    suspend fun searchInBackground(
+        query: String,
+        source: SearchSource,
+        options: QuickOptions,
+        rates: DatedRates?,
+        hasChannel: (Person, Channel) -> Boolean
+    ): SearchState = withContext(Dispatchers.Default) { search(query, source, options, rates, hasChannel) }
+
+    /**
+     * Busca en el momento, sin pasar por un flujo. Solo lee, así que vale en cualquier hilo: la pantalla
+     * lo llama al abrir y en Enter si el resultado de [searchInBackground] va una letra por detrás.
      */
     fun search(
         query: String,
@@ -751,18 +802,30 @@ class SearchViewModel(
                 )
             }
         }
-        val calculation = calculate(query, NumberSymbols.of(options.numberLocale))
+        val calculated = calculate(query, NumberSymbols.of(options.numberLocale))
+        // Un teléfono tecleado tal cual («+34600123456») no es una cuenta aunque se pueda leer como tal.
+        val dial = if (options.dial) dialable(query, calculated != null) else null
+        val calculation = calculated.takeIf { dial == null }
         // Una conversión de divisas escrita con el interruptor encendido: la pantalla pide los tipos
-        // con [requestRates]. Buscar solo lee: la pantalla llama a [search] durante la composición.
+        // con [requestRates]. Buscar solo lee: [search] corre en el hilo principal o fuera de él.
         val currency =
             if (calculation == null && options.answers && options.currency) parseCurrencyQuery(query) else null
         // Una operación gana a todo: lo que se lee como cuenta no se interpreta además como orden.
         // La agenda va la última: «alarma 7:30» sin etiqueta sigue siendo del reloj, y las órdenes
         // del teléfono son frases cerradas que nunca llevan fecha. Las respuestas van justo antes
         // que ella: «días hasta 25 dic» no es un evento llamado «días hasta» (docs/PLAN.md, fase 7).
+        // Quién tiene el teléfono escrito: sale en Personas, aunque su nombre no se parezca a lo escrito.
+        val owners =
+            if (dial == null) {
+                emptyList()
+            } else {
+                ownersOf(dial.number, source.index.mapNotNull { (it.payload as? Target.Contact)?.person }) { it.phones }
+            }
+        // El teléfono va primero: solo lleva cifras y separadores, así que ninguna otra orden lo lee.
         val quick =
             if (calculation == null) {
-                parseClockCommand(query)?.let(Quick::Clock)
+                dial?.let { Quick.Dial(it, owners) }
+                    ?: parseClockCommand(query)?.let(Quick::Clock)
                     ?: parsePhoneCommand(query)?.takeIf { options.phone }?.let(Quick::Phone)
                     ?: appAction(query, options, source)
                     ?: music.app.value?.takeIf { isMusicCommand(query) }?.let(Quick::Music)
@@ -774,11 +837,19 @@ class SearchViewModel(
         // La orden ya abre su ajuste: «wifi» no enseña además la fila del ajuste Wi‑Fi. Se quita antes
         // de repartir en secciones para que no ocupe el sitio de otro ajuste.
         val repeated = (quick as? Quick.Phone)?.command?.settingId
-        val sections =
+        val found =
             search(source.index, query, source.usage)
                 .withoutRepeated(repeated) { (it.item.payload as? Target.Setting)?.setting?.commandId }
                 .toSections(sectionOf = { sectionOf(it.item.payload) }, limitOf = Section::limit)
                 .map { (section, hits) -> section to hits.map { Result(it.item.payload, it.positions) } }
+        // Los dueños del número ocupan Personas, sin letras en acento: no coincide el nombre, sino el número.
+        val sections =
+            if (owners.isEmpty()) {
+                found
+            } else {
+                val people = owners.take(Section.PEOPLE.limit).map { Result(Target.Contact(it), IntArray(0)) }
+                listOf(Section.PEOPLE to people) + found.filterNot { it.first == Section.PEOPLE }
+            }
         // La búsqueda de música va la última de la cadena: «pon wifi» o «pon alarma 7» ya son otra
         // orden, y «pon mañana 9 dentista» lo suele tomar antes la agenda como evento «pon dentista».
         // Necesita las secciones para saber si deja Enter al mejor resultado.
@@ -1217,7 +1288,8 @@ class SearchViewModel(
                     context::supportsPlayFromSearch,
                     container.homeConfig.dock,
                     // Sin leer aún las preferencias vale su valor de serie: Recientes no espera al disco.
-                    container.settings.prefs.map { it?.recentsSkipDock ?: false }.distinctUntilChanged()
+                    container.settings.prefs.map { it?.recentsSkipDock ?: false }.distinctUntilChanged(),
+                    container.settings::toggleFavorite
                 )
             }
         }

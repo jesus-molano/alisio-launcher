@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.res.Resources
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import android.widget.Toast
@@ -116,6 +117,7 @@ import dev.jesusmolano.alisio.core.clip.findAllInText
 import dev.jesusmolano.alisio.core.clip.internationalDigits
 import dev.jesusmolano.alisio.core.extras.ClockCommand
 import dev.jesusmolano.alisio.core.people.Channel
+import dev.jesusmolano.alisio.core.people.MAX_FAVORITES
 import dev.jesusmolano.alisio.core.people.initials
 import dev.jesusmolano.alisio.core.people.personKey
 import dev.jesusmolano.alisio.core.search.AppVerb
@@ -139,10 +141,12 @@ import dev.jesusmolano.alisio.feature.home.FavoritesRow
 import dev.jesusmolano.alisio.feature.home.favoritePeople
 import dev.jesusmolano.alisio.feature.people.ChannelButton
 import dev.jesusmolano.alisio.feature.people.PersonCard
+import dev.jesusmolano.alisio.feature.people.RecentPersonSheet
 import dev.jesusmolano.alisio.feature.people.WHATSAPP_PACKAGE
 import dev.jesusmolano.alisio.feature.people.contact
 import dev.jesusmolano.alisio.feature.people.openContact
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
+import dev.jesusmolano.alisio.feature.people.shareContact
 import dev.jesusmolano.alisio.feature.settings.icon
 import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ItemRow
@@ -168,6 +172,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private val CloseDrag = 64.dp
 
+// Lo que hay que desplazar los resultados para que el teclado se esconda: un roce no lo quita.
+private val HideKeyboardDrag = 32.dp
+
+// Una búsqueda que tarda un fotograma o más se apunta en logcat (TouchTrace).
+private const val SLOW_SEARCH_MILLIS = 16L
+
 private const val ROW_CHANNELS = 3
 
 // Los accesos propios que caben bajo la mejor app sin apartar la fila de Enter de la barra.
@@ -186,6 +196,7 @@ private const val IME_WAIT_MILLIS = 2_000L
  * @param onAskContacts pide los permisos de contactos y de llamada.
  * @param onOpenZones abre Zonas, que sale como resultado y, con el campo vacío, como botón.
  * @param onAppMenu abre el Interior de una app, al mantenerla pulsada.
+ * @param onRecentAppMenu lo mismo desde Recientes: el Interior ofrece además quitarla de ahí.
  * @param fromClip la abre la placa de lo copiado de Ahora: lee lo copiado aunque «Portapapeles» esté
  *   apagado y da fila a una frase aunque ya no sea reciente, porque el dueño acaba de pedirlo.
  * @param clipTask el chip de esa placa que se tocó: la barra lanza su tarea en cuanto puede.
@@ -202,7 +213,8 @@ fun SearchScreen(
     prefs: Prefs,
     modifier: Modifier = Modifier,
     fromClip: Boolean = false,
-    clipTask: GeminiTask? = null
+    clipTask: GeminiTask? = null,
+    onRecentAppMenu: (AppEntry) -> Unit = onAppMenu
 ) {
     val source by viewModel.source.collectAsStateWithLifecycle()
     // El texto vive aquí, no en un flujo: si volviera con retraso, el campo perdería letras y el cursor.
@@ -295,6 +307,7 @@ fun SearchScreen(
             prefs.currencyRates,
             prefs.musicSearch,
             prefs.searchAppOptions,
+            prefs.searchDial,
             numberLocale
         ) {
             QuickOptions(
@@ -305,6 +318,7 @@ fun SearchScreen(
                 currency = prefs.currencyRates,
                 musicSearch = prefs.musicSearch,
                 appActions = prefs.searchAppOptions,
+                dial = prefs.searchDial,
                 numberLocale = numberLocale
             )
         }
@@ -312,13 +326,37 @@ fun SearchScreen(
     // La fila de la agenda dice «hoy», «mañana» o «ya ha pasado» según la hora en que se leyó: con la
     // barra abierta se vuelve a leer cada minuto para que no se quede atrás.
     val minute = rememberNow()
-    val state =
-        // Con los tipos de cambio en la clave: la primera conversión sale en cuanto llegan, sin otra tecla.
-        remember(query, source, whatsappWithoutRows, quickOptions, minute, rates) {
-            viewModel.search(query, source, quickOptions, rates) { person, channel ->
-                channel in person.channels(whatsappWithoutRows)
-            }
-        }
+    val hasChannel: (Person, Channel) -> Boolean = { person, channel ->
+        channel in person.channels(whatsappWithoutRows)
+    }
+    // Con los tipos de cambio en la clave: la primera conversión sale en cuanto llegan, sin otra tecla.
+    val searchKey = listOf(query, source, whatsappWithoutRows, quickOptions, minute, rates)
+    // El resultado y la clave con la que se buscó. Al abrir se busca aquí mismo, con el campo vacío,
+    // para que los recientes estén desde el primer fotograma; cada tecla busca después fuera del hilo
+    // principal y, mientras tanto, se sigue viendo el resultado anterior en lugar de una lista vacía.
+    var searched by remember {
+        mutableStateOf(searchKey to viewModel.search(query, source, quickOptions, rates, hasChannel))
+    }
+    LaunchedEffect(searchKey) {
+        if (searched.first == searchKey) return@LaunchedEffect
+        val startedAt = SystemClock.uptimeMillis()
+        val result = viewModel.searchInBackground(query, source, quickOptions, rates, hasChannel)
+        val took = SystemClock.uptimeMillis() - startedAt
+        // Solo las lentas, para medir con la agenda real si el índice necesita atajos. Sin lo escrito:
+        // el registro no debe guardar lo que el dueño busca.
+        if (took >= SLOW_SEARCH_MILLIS) TouchTrace.mark("búsqueda lenta (${query.length} letras)", took)
+        searched = searchKey to result
+    }
+    val state = searched.second
+
+    // Lo que abre Enter, siempre con lo que tiene el campo ahora (se lee al llamarla, no al componer):
+    // si su resultado aún no ha llegado, se busca ya, en el hilo principal (§5.3: Enter nunca va una
+    // letra por detrás).
+    fun freshState(): SearchState {
+        val key = listOf(query, source, whatsappWithoutRows, quickOptions, minute, rates)
+        val last = searched
+        return if (last.first == key) last.second else viewModel.search(query, source, quickOptions, rates, hasChannel)
+    }
     // La petición de tipos es un efecto: va aquí y no dentro de `search`, que se ejecuta al componer.
     LaunchedEffect(state.needsRates) {
         if (state.needsRates) viewModel.requestRates()
@@ -326,9 +364,9 @@ fun SearchScreen(
     val scope = rememberCoroutineScope()
 
     // Con un canal delante del nombre («wa laura»), ese canal es el primero: el del botón y el de Enter.
-    fun channelsOf(person: Person): List<Channel> {
+    fun channelsOf(person: Person, from: SearchState = state): List<Channel> {
         val ordered = viewModel.orderedChannels(person, person.channels(whatsappWithoutRows), source)
-        val asked = state.channel?.takeIf { it in ordered } ?: return ordered
+        val asked = from.channel?.takeIf { it in ordered } ?: return ordered
         return listOf(asked) + (ordered - asked)
     }
 
@@ -375,6 +413,9 @@ fun SearchScreen(
     val card = selected?.takeIf { cardChannels.isNotEmpty() }
 
     BackHandler(enabled = selected != null) { selectedKey = null }
+
+    // La persona de Recientes cuyo menú está abierto (al mantenerla pulsada).
+    var recentMenu by remember { mutableStateOf<Person?>(null) }
 
     val keyboard = LocalSoftwareKeyboardController.current
     val imeVisible by rememberUpdatedState(WindowInsets.isImeVisible)
@@ -434,8 +475,9 @@ fun SearchScreen(
     // Al cambiar los resultados la lista vuelve al que está pegado a la barra, que es el que abre Enter;
     // si no, conservaría la posición del elemento que estaba primero antes. Lo mismo cuando llega la
     // acción del portapapeles, que se coloca ahí. Con las claves de `state` menos `minute`: el cambio de
-    // minuto solo pone al día la fila de la agenda y no debe subir la lista que se está mirando.
-    LaunchedEffect(query, source, whatsappWithoutRows, quickOptions, rates, clip, clipImage) {
+    // minuto solo pone al día la fila de la agenda y no debe subir la lista que se está mirando. Con
+    // `state.query` y no `query`: los resultados de lo escrito llegan un poco después de la tecla.
+    LaunchedEffect(state.query, source, whatsappWithoutRows, quickOptions, rates, clip, clipImage) {
         listState.scrollToItem(0)
     }
     // La respuesta llega o cambia sin tocar nada: la lista vuelve a ella, junto a la barra.
@@ -445,22 +487,28 @@ fun SearchScreen(
     // Al cerrar la barra se olvida la respuesta a la vista: la próxima vez se abre limpia.
     DisposableEffect(Unit) { onDispose { viewModel.clearGemini() } }
 
-    fun finish(opened: Boolean, failureLabel: String) {
+    // Un fallo se avisa en la barra de Alisio. Con [app], el aviso ofrece su ficha del sistema, que es
+    // donde se ve si está desactivada, suspendida o sin permiso.
+    fun finish(opened: Boolean, failureLabel: String, app: AppEntry? = null) {
         if (opened) {
             onClose()
+            return
+        }
+        val message = resources.getString(R.string.app_launch_failed, failureLabel)
+        if (app == null) {
+            undo.inform(message)
         } else {
-            Toast.makeText(context, resources.getString(R.string.app_launch_failed, failureLabel), Toast.LENGTH_SHORT)
-                .show()
+            undo.show(message, resources.getString(R.string.appmenu_quick_info)) { viewModel.openAppInfo(app) }
         }
     }
 
     fun open(target: Target) = when (target) {
-        is Target.App -> finish(viewModel.launch(target), target.app.label)
+        is Target.App -> finish(viewModel.launch(target), target.app.label, target.app)
 
         is Target.Shortcut -> finish(viewModel.launch(target), target.shortcut.label)
 
         is Target.Setting -> {
-            val opened = context.openSetting(target.setting.action)
+            val opened = context.openSetting(target.setting)
             if (opened) viewModel.record(target)
             finish(opened, target.label)
         }
@@ -492,6 +540,41 @@ fun SearchScreen(
             }
         finish(opened, person.name)
     }
+
+    fun isFavorite(person: Person) = personKey(person.lookupKey) in prefs.favoritePeople
+
+    // Con las cinco ocupadas no entra otra: se dice al dedo y con un aviso, sin abrir los ajustes.
+    fun toggleFavorite(person: Person) {
+        val was = isFavorite(person)
+        if (!viewModel.toggleFavorite(person)) {
+            AlisioHaptics.limit(view)
+            undo.inform(resources.getString(R.string.person_favorites_full, MAX_FAVORITES))
+            return
+        }
+        val message = if (was) R.string.undo_person_favorite_removed else R.string.undo_person_favorite_added
+        undo.show(resources.getString(message, person.name)) { viewModel.toggleFavorite(person) }
+    }
+
+    // Desde Android 13 el sistema ya confirma lo copiado con su propio aviso: uno de Alisio lo doblaría.
+    fun copied(message: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) undo.inform(message)
+    }
+
+    // Como copiar un resultado ([copied]): se cierra, porque lo copiado es para pegarlo en otra app.
+    fun copyNumber(person: Person) {
+        val phone = person.phone ?: return
+        context.copyToClipboard(phone)
+        copied(resources.getString(R.string.person_number_copied))
+        onClose()
+    }
+
+    // Como abrir su ficha: sale a otra app (el selector), así que la barra se cierra si se abre.
+    fun sharePerson(person: Person) =
+        finish(context.shareContact(person, resources.getString(R.string.person_share)), person.name)
+
+    // Un teléfono escrito: el marcador (Enter), SMS, WhatsApp y añadirlo a la agenda. Ninguno envía nada.
+    fun dialWhatsapp(phone: ClipContent.Phone): String? =
+        if (whatsappInstalled) internationalDigits(phone.text, context.phoneCountryIso()) else null
 
     fun fallback(query: String) {
         if (assistant != null) {
@@ -525,7 +608,7 @@ fun SearchScreen(
 
     fun copyResult(text: String) {
         context.copyToClipboard(text)
-        Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
+        copied(copiedMessage)
         onClose()
     }
 
@@ -578,12 +661,7 @@ fun SearchScreen(
         }
         copyReplacing(text) {
             if (!context.restoreClip(original)) {
-                Toast.makeText(
-                    context,
-                    resources.getString(R.string.search_clip_image_not_restored),
-                    Toast.LENGTH_SHORT
-                )
-                    .show()
+                undo.inform(resources.getString(R.string.search_clip_image_not_restored))
             }
         }
     }
@@ -622,6 +700,8 @@ fun SearchScreen(
                     return
                 }
                 // Sin editor de eventos, al menos el calendario, y se dice que hay que crearlo a mano.
+                // Es el único Toast de la barra: el aviso tiene que verse encima del calendario, y la
+                // barra de Alisio se queda detrás, en el Inicio.
                 val opened = context.openCalendar()
                 if (opened) {
                     Toast.makeText(context, resources.getString(R.string.search_event_failed), Toast.LENGTH_LONG)
@@ -643,7 +723,7 @@ fun SearchScreen(
                         } else {
                             resources.getString(R.string.search_alarm_label_set, time, label)
                         }
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    undo.inform(message)
                 }
                 finish(opened, resources.getString(R.string.search_clock_app))
             }
@@ -661,8 +741,7 @@ fun SearchScreen(
                             is ClockCommand.Alarm -> R.string.search_alarm_set
                             is ClockCommand.Timer -> R.string.search_timer_set
                         }
-                    val message = resources.getString(done, context.clockValue(quick.command))
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    undo.inform(resources.getString(done, context.clockValue(quick.command)))
                 }
                 finish(opened, resources.getString(R.string.search_clock_app))
             }
@@ -682,21 +761,24 @@ fun SearchScreen(
                         if (viewModel.uninstall(quick.app)) {
                             onClose()
                         } else {
-                            Toast.makeText(
-                                context,
+                            // La ficha también deja desinstalar, o dice por qué no se puede.
+                            undo.show(
                                 resources.getString(R.string.appmenu_uninstall_failed, quick.app.label),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                                resources.getString(R.string.appmenu_quick_info)
+                            ) { viewModel.openAppInfo(quick.app) }
                         }
 
                     AppVerb.INFO -> finish(viewModel.openAppInfo(quick.app), quick.app.label)
                 }
 
+            // El marcador, como un teléfono copiado (`openClip`): nunca llama sin pasar por él.
+            is Quick.Dial -> finish(context.openClip(quick.phone, prefs.assistantPackage), quick.phone.text)
+
             is Quick.Note -> {
-                viewModel.addNote(quick.text)
-                // La nota se ve al cerrarse la barra, bajo la hora: el aviso solo confirma que se guardó.
-                Toast.makeText(context, resources.getString(R.string.note_saved), Toast.LENGTH_SHORT).show()
+                val undoNote = viewModel.addNote(quick.text)
+                // La nota se ve al cerrarse la barra, bajo la hora; el aviso deja quitarla si salió mal.
                 onClose()
+                if (undoNote != null) undo.show(resources.getString(R.string.note_saved), undoNote)
             }
 
             // La barra se cierra en el acto: lo que suene se verá en el reproductor del Inicio.
@@ -706,11 +788,10 @@ fun SearchScreen(
                     quick.app,
                     stillShown = { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
                 ) {
-                    Toast.makeText(
-                        context,
+                    undo.show(
                         resources.getString(R.string.app_launch_failed, quick.app.label),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                        resources.getString(R.string.appmenu_quick_info)
+                    ) { viewModel.openAppInfo(quick.app) }
                 }
                 onClose()
             }
@@ -720,22 +801,16 @@ fun SearchScreen(
                     when (val result = viewModel.runPhone(quick.command)) {
                         // Hecho sin salir: se dice cómo ha quedado, porque la barra se cierra enseguida.
                         is PhoneResult.Done -> {
-                            Toast.makeText(
-                                context,
-                                resources.phoneDone(quick.command, result.on),
-                                Toast.LENGTH_SHORT
-                            ).show()
                             onClose()
+                            undo.inform(resources.phoneDone(quick.command, result.on))
                         }
 
                         PhoneResult.Opened -> onClose()
 
                         PhoneResult.Failed ->
-                            Toast.makeText(
-                                context,
-                                resources.getString(R.string.phone_failed, resources.phoneTitle(quick.command)),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            undo.inform(
+                                resources.getString(R.string.phone_failed, resources.phoneTitle(quick.command))
+                            )
                     }
                 }
             }
@@ -766,12 +841,14 @@ fun SearchScreen(
     // Enter no hace nada solo con la barra vacía y sin nada copiado que pueda ejecutar. Lo usan la
     // vibración de onEnter y la acción de TalkBack del campo, que así no se separan. Un texto largo
     // no cuenta: mandarlo al asistente pide un toque en su fila (ClipContent.enterSafe).
-    val enterActs = card != null || state.query.isNotBlank() || clip?.enterSafe == true
+    // Con `query` y no con el resultado, que puede ir una letra por detrás mientras se busca.
+    val enterActs = card != null || query.isNotBlank() || clip?.enterSafe == true
 
     fun onEnter() {
-        val calculation = state.calculation
-        val quick = state.quick
-        val best = state.best
+        val current = freshState()
+        val calculation = current.calculation
+        val quick = current.quick
+        val best = current.best
         val copied = clip
         // Enter siempre responde al dedo: «hecho» si hay algo que hacer y «límite» donde no hace nada.
         if (enterActs) AlisioHaptics.done(view) else AlisioHaptics.limit(view)
@@ -781,31 +858,36 @@ fun SearchScreen(
 
             calculation != null -> copyCalculation(calculation)
 
-            quick != null && state.quickFirst -> runQuick(quick)
+            quick != null && current.quickFirst -> runQuick(quick)
 
             // Con la barra vacía lo único destacado es la acción del portapapeles.
-            state.query.isBlank() -> if (copied != null && copied.enterSafe) runClip(copied)
+            current.query.isBlank() -> if (copied != null && copied.enterSafe) runClip(copied)
 
             best != null && best.target is Target.Contact -> {
                 val person = best.target.person
-                val main = channelsOf(person).firstOrNull()
+                val main = channelsOf(person, current).firstOrNull()
                 if (main != null) contact(person, main, direct = false) else open(best.target)
             }
 
             best != null -> open(best.target)
 
-            state.query.isNotBlank() -> fallback(state.query)
+            current.query.isNotBlank() -> fallback(current.query)
         }
     }
 
     val closeDragPx = with(LocalDensity.current) { CloseDrag.toPx() }
     val currentOnClose by rememberUpdatedState(onClose)
     val pull = remember(closeDragPx, view, scope) { PullToClose(closeDragPx, view, scope) { currentOnClose() } }
+    val hideKeyboardPx = with(LocalDensity.current) { HideKeyboardDrag.toPx() }
+    val hidesKeyboard by rememberUpdatedState(prefs.searchHideKeyboardOnScroll)
     // Deslizar hacia abajo cierra la barra, igual que deslizar hacia arriba la abre. Sobre la lista
     // solo cuenta lo que ella ya no puede desplazar; el gesto termina en cada fling.
     val closeOnPullDown =
-        remember(pull) {
+        remember(pull, hideKeyboardPx, keyboard) {
             object : NestedScrollConnection {
+                // Lo que la lista ha subido hacia los resultados de arriba en este gesto.
+                var scrolledUp = 0f
+
                 // Volver hacia arriba deshace primero lo ya arrastrado, antes de desplazar la lista.
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                     if (source != NestedScrollSource.UserInput || available.y >= 0) return Offset.Zero
@@ -814,11 +896,18 @@ fun SearchScreen(
 
                 // Lo usado se devuelve: si no, el efecto de estirar de la lista también lo recibe.
                 override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    // Solo cuenta lo que la lista se ha desplazado de verdad: con pocos resultados el mismo
+                    // gesto es el de cerrar, y esconder el teclado haría saltar la barra bajo el dedo.
+                    if (hidesKeyboard && source == NestedScrollSource.UserInput && consumed.y > 0) {
+                        scrolledUp += consumed.y
+                        if (scrolledUp > hideKeyboardPx && imeVisible) keyboard?.hide()
+                    }
                     if (source != NestedScrollSource.UserInput || available.y <= 0) return Offset.Zero
                     return Offset(0f, pull.pull(available.y))
                 }
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
+                    scrolledUp = 0f
                     pull.release()
                     return Velocity.Zero
                 }
@@ -830,7 +919,9 @@ fun SearchScreen(
             .fillMaxSize()
             // Antes del fondo: la barra entera baja con el dedo, como con el gesto atrás.
             .followProgress { pull.progress }
-            .background(AlisioTokens.Background)
+            // Con el velo se ve el fondo de pantalla: el Inicio se desvanece con la barra abierta
+            // (HomeScreen, contentAlpha), así que detrás no asoman ni el reloj ni el dock.
+            .background(if (prefs.searchVeil) AlisioTokens.SearchVeil else AlisioTokens.Background)
             .nestedScroll(closeOnPullDown)
             // Fuera de la lista. De paso, la barra se queda los toques: no llegan al Inicio de debajo.
             .pointerInput(pull) {
@@ -862,7 +953,11 @@ fun SearchScreen(
                     onContact = { contact(card, it) },
                     onBack = { selectedKey = null },
                     onOpenContact = { finish(context.openContact(card), card.name) },
-                    photo = rememberContactPhoto(card, photos)
+                    photo = rememberContactPhoto(card, photos),
+                    favorite = isFavorite(card),
+                    onToggleFavorite = { toggleFavorite(card) },
+                    onCopyNumber = if (card.phone != null) ({ copyNumber(card) }) else null,
+                    onShare = { sharePerson(card) }
                 )
             }
         } else {
@@ -981,7 +1076,8 @@ fun SearchScreen(
                         prefs.searchRecents,
                         photos,
                         onOpen = ::open,
-                        onAppMenu = onAppMenu,
+                        onAppMenu = onRecentAppMenu,
+                        onPersonMenu = { recentMenu = it },
                         appOptions = prefs.searchAppOptions
                     ) { person ->
                         PersonActions(person, ::channelsOf, whatsappIcon, ::contact)
@@ -1064,10 +1160,54 @@ fun SearchScreen(
                             },
                         appOptions = prefs.searchAppOptions,
                         appShortcuts = prefs.searchAppShortcuts,
-                        shortcutsOf = { app -> indexShortcuts.ownedBy(app) }
+                        shortcutsOf = { app -> indexShortcuts.ownedBy(app) },
+                        dial =
+                            DialHandlers(
+                                whatsappDigits = ::dialWhatsapp,
+                                whatsappIcon = whatsappIcon,
+                                onSms = { finish(context.messageNumber(it.number), it.text) },
+                                onWhatsapp = ::runClipWhatsapp,
+                                onAddContact = { finish(context.addContact(it.number), it.text) }
+                            )
                     ) { person -> PersonActions(person, ::channelsOf, whatsappIcon, ::contact) }
                 }
             }
+        }
+        recentMenu?.let { person ->
+            // La hoja se cierra antes de cada acción: abierta taparía la barra de deshacer.
+            RecentPersonSheet(
+                person = person,
+                favorite = isFavorite(person),
+                onToggleFavorite = {
+                    recentMenu = null
+                    toggleFavorite(person)
+                },
+                onCopyNumber =
+                    if (person.phone != null) {
+                        {
+                            recentMenu = null
+                            copyNumber(person)
+                        }
+                    } else {
+                        null
+                    },
+                onShare = {
+                    recentMenu = null
+                    sharePerson(person)
+                },
+                onOpenContact = {
+                    recentMenu = null
+                    finish(context.openContact(person), person.name)
+                },
+                onRemove = {
+                    recentMenu = null
+                    undo.show(
+                        resources.getString(R.string.undo_recent_removed, person.name),
+                        viewModel.removeRecent(person)
+                    )
+                },
+                onDismiss = { recentMenu = null }
+            )
         }
         // Las personas favoritas, solo con el campo vacío: salen al abrir la barra y no ocupan el Inicio.
         // Un toque abre su tarjeta con los canales, como al buscarla; un roce no llama a nadie.
@@ -1243,13 +1383,17 @@ private fun SearchSource.appIcon(packageName: String): Bitmap? = index.firstNotN
     (item.payload as? Target.App)?.app?.takeIf { it.component.packageName == packageName }?.icon
 }
 
-/** Lo que la barra enseña con el campo vacío; [mode] dice si salen las apps, las personas o nada. */
+/**
+ * Lo que la barra enseña con el campo vacío; [mode] dice si salen las apps, las personas o nada.
+ * Mantener una persona abre [onPersonMenu], donde se la quita de Recientes.
+ */
 private fun LazyListScope.recents(
     state: SearchState,
     mode: SearchRecents,
     photos: ContactPhotos?,
     onOpen: (Target) -> Unit,
     onAppMenu: (AppEntry) -> Unit,
+    onPersonMenu: (Person) -> Unit,
     appOptions: Boolean,
     personActions: @Composable RowScope.(Person) -> Unit
 ) {
@@ -1274,6 +1418,8 @@ private fun LazyListScope.recents(
             icon = rememberContactPhoto(person, photos),
             avatarName = person.name,
             actions = { personActions(person) },
+            onLongClick = { onPersonMenu(person) },
+            onLongClickLabel = stringResource(R.string.search_person_menu),
             onClick = { onOpen(Target.Contact(person)) }
         )
     }
@@ -1296,6 +1442,7 @@ private fun LazyListScope.results(
     appOptions: Boolean,
     appShortcuts: Boolean,
     shortcutsOf: (AppEntry) -> List<ShortcutEntry>,
+    dial: DialHandlers,
     personActions: @Composable RowScope.(Person) -> Unit
 ) {
     val quick = state.quick
@@ -1314,7 +1461,7 @@ private fun LazyListScope.results(
         } else {
             emptyList()
         }
-    if (quick != null && state.quickFirst) quickRow(quick, onQuick, onMusicIn)
+    if (quick != null && state.quickFirst) quickRow(quick, onQuick, onMusicIn, dial = dial)
     state.calculation?.let { result ->
         item(key = "calc") {
             ItemRow(
@@ -1503,7 +1650,9 @@ private fun LazyListScope.results(
             )
         }
         // Un evento débil cede Enter a la mejor sección, pero sigue a un toque justo detrás de ella.
-        if (sectionIndex == 0 && quick != null && !state.quickFirst) quickRow(quick, onQuick, onMusicIn, enter = false)
+        if (sectionIndex == 0 && quick != null && !state.quickFirst) {
+            quickRow(quick, onQuick, onMusicIn, enter = false, dial = dial)
+        }
     }
     // Con resultados, arriba del todo (al final de la lista): no aparta la fila de Enter de la barra.
     if (gemini != null && gemini.hasOffers && !state.fallback) {
@@ -1533,7 +1682,8 @@ private fun LazyListScope.quickRow(
     quick: Quick,
     onQuick: (Quick) -> Unit,
     onMusicIn: (Quick.MusicSearch, MusicDestination) -> Unit,
-    enter: Boolean = true
+    enter: Boolean = true,
+    dial: DialHandlers? = null
 ) {
     item(key = "quick") {
         val context = LocalContext.current
@@ -1623,8 +1773,71 @@ private fun LazyListScope.quickRow(
                     onClick = { onQuick(quick) }
                 )
             }
+
+            is Quick.Dial -> DialRow(quick, dial, onCall = { onQuick(quick) })
         }
     }
+}
+
+/**
+ * Lo que hace falta para las acciones de un teléfono escrito, además de llamar (que es Enter).
+ *
+ * @param whatsappDigits las cifras para `wa.me`, o `null` sin WhatsApp o sin prefijo de país seguro
+ *   (`internationalDigits`): entonces no sale su botón, como con un teléfono copiado.
+ */
+private class DialHandlers(
+    val whatsappDigits: (ClipContent.Phone) -> String?,
+    val whatsappIcon: Bitmap?,
+    val onSms: (ClipContent.Phone) -> Unit,
+    val onWhatsapp: (String) -> Unit,
+    val onAddContact: (ClipContent.Phone) -> Unit
+)
+
+/**
+ * La fila de un teléfono escrito: «Llamar al …» con Enter (abre el marcador) y, a la derecha, SMS,
+ * WhatsApp si se puede y, si no es de nadie de la agenda, añadirlo a contactos. Si es de una sola
+ * persona, el subtítulo dice de quién; su fila sale además en Personas.
+ */
+@Composable
+private fun DialRow(quick: Quick.Dial, dial: DialHandlers?, onCall: () -> Unit) {
+    val phone = quick.phone
+    val digits = dial?.whatsappDigits?.invoke(phone)
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.search_clip_phone, phone.text.trim())),
+        leadingIcon = R.drawable.ic_channel_call,
+        subtitle = quick.owner?.let { stringResource(R.string.search_dial_owner, it.name) },
+        enterTarget = true,
+        stateDescription = enterState(),
+        onClickLabel = stringResource(R.string.search_do_call),
+        onClick = onCall,
+        actions =
+            dial?.let { handlers ->
+                {
+                    RoundIconButton(
+                        R.drawable.ic_channel_sms,
+                        stringResource(R.string.channel_sms_to, phone.text.trim()),
+                        AlisioTokens.TextSecondary,
+                        { handlers.onSms(phone) }
+                    )
+                    if (digits != null) {
+                        ChannelButton(
+                            channel = Channel.WHATSAPP_CHAT,
+                            personName = phone.text.trim(),
+                            onClick = { handlers.onWhatsapp(digits) },
+                            whatsappIcon = handlers.whatsappIcon
+                        )
+                    }
+                    if (quick.owners.isEmpty()) {
+                        RoundIconButton(
+                            R.drawable.ic_add,
+                            stringResource(R.string.search_dial_add_contact, phone.text.trim()),
+                            AlisioTokens.TextSecondary,
+                            { handlers.onAddContact(phone) }
+                        )
+                    }
+                }
+            }
+    )
 }
 
 /**

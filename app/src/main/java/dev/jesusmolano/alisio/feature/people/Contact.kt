@@ -1,6 +1,7 @@
 package dev.jesusmolano.alisio.feature.people
 
 import android.Manifest
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -85,6 +86,22 @@ internal fun Context.openContact(person: Person): Boolean = start(
         Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_LOOKUP_URI, person.lookupKey)
     )
 )
+
+/**
+ * Comparte la persona como vCard con el selector del sistema. Va la URI del proveedor de Contactos
+ * con permiso de lectura de un solo uso, no los datos: la app que la recibe lee la ficha entera.
+ */
+internal fun Context.shareContact(person: Person, title: String): Boolean {
+    val vcard = Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_VCARD_URI, person.lookupKey)
+    val send =
+        Intent(Intent.ACTION_SEND)
+            .setType(ContactsContract.Contacts.CONTENT_VCARD_TYPE)
+            .putExtra(Intent.EXTRA_STREAM, vcard)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    // Con ClipData el selector pasa el permiso a la app elegida; solo con el extra podría no hacerlo.
+    send.clipData = ClipData.newRawUri(null, vcard)
+    return start(Intent.createChooser(send, title))
+}
 
 /**
  * Si [contact] lleva el texto del mensaje por ese canal. El SMS siempre. El chat de WhatsApp solo sin

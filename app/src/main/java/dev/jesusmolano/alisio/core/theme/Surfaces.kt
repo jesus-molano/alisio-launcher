@@ -38,6 +38,17 @@ private const val BLACK_BACKGROUND = 0xFF000000.toInt()
 // Un escalón por debajo de Grafito: la hoja aún se separa del fondo negro sin encender el panel.
 private const val BLACK_SURFACE = 0xFF0D0E10.toInt()
 
+/**
+ * Alfa del fondo opaco en el velo de la barra (`Prefs.searchVeil`). Es el mínimo, con margen, con el
+ * que el texto secundario de la barra se lee a 4,5:1 sobre un fondo de pantalla blanco con cualquier
+ * tono y tinte ([searchVeilOver]). La barra no sabe qué fondo hay detrás: Android no deja leerlo sin
+ * permiso, así que vale para el peor caso. El velo de Zonas (0,70) no basta: sus filas van en placas.
+ */
+const val SEARCH_VEIL_ALPHA = 0.88f
+
+/** El color que queda con el velo de la barra sobre [wallpaper]: [background] a [SEARCH_VEIL_ALPHA]. */
+fun searchVeilOver(wallpaper: Int, background: Int): Int = mixArgb(wallpaper, background, SEARCH_VEIL_ALPHA)
+
 /** Cuánto acento lleva la superficie teñida: lo justo para notarse sin pasar a «acento decorativo». */
 const val SURFACE_TINT = 0.08f
 
