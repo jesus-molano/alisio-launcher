@@ -3,50 +3,21 @@ package dev.jesusmolano.alisio.feature.search
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Process
-import androidx.annotation.ArrayRes
-import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.jesusmolano.alisio.AppContainer
-import dev.jesusmolano.alisio.R
-import dev.jesusmolano.alisio.core.agenda.AgendaCommand
-import dev.jesusmolano.alisio.core.agenda.agendaTakesEnter
-import dev.jesusmolano.alisio.core.agenda.parseAgenda
 import dev.jesusmolano.alisio.core.ai.GeminiTask
-import dev.jesusmolano.alisio.core.ai.Named
 import dev.jesusmolano.alisio.core.ai.NanoFailure
 import dev.jesusmolano.alisio.core.ai.NanoIntent
 import dev.jesusmolano.alisio.core.ai.NanoResult
 import dev.jesusmolano.alisio.core.ai.intentPrompt
 import dev.jesusmolano.alisio.core.ai.parseNanoIntent
-import dev.jesusmolano.alisio.core.ai.resolveName
 import dev.jesusmolano.alisio.core.ai.specOf
-import dev.jesusmolano.alisio.core.apps.Removal
-import dev.jesusmolano.alisio.core.calc.Calculation
-import dev.jesusmolano.alisio.core.calc.CurrencyQuery
 import dev.jesusmolano.alisio.core.calc.DatedRates
-import dev.jesusmolano.alisio.core.calc.NumberSymbols
-import dev.jesusmolano.alisio.core.calc.calculate
-import dev.jesusmolano.alisio.core.calc.convertCurrency
-import dev.jesusmolano.alisio.core.calc.convertUnits
-import dev.jesusmolano.alisio.core.calc.parseCurrencyQuery
-import dev.jesusmolano.alisio.core.calc.percentAnswer
-import dev.jesusmolano.alisio.core.clip.ClipContent
 import dev.jesusmolano.alisio.core.command.PhoneCommand
-import dev.jesusmolano.alisio.core.command.hasMusicPrefix
-import dev.jesusmolano.alisio.core.command.isMusicCommand
-import dev.jesusmolano.alisio.core.command.musicSearchWins
-import dev.jesusmolano.alisio.core.command.parseMusicSearch
-import dev.jesusmolano.alisio.core.command.parsePhoneCommand
-import dev.jesusmolano.alisio.core.command.settingId
-import dev.jesusmolano.alisio.core.extras.ClockCommand
-import dev.jesusmolano.alisio.core.extras.parseClockCommand
-import dev.jesusmolano.alisio.core.media.MusicSearchTarget
-import dev.jesusmolano.alisio.core.media.musicOffer
-import dev.jesusmolano.alisio.core.notes.parseNoteCommand
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.MainChannel
 import dev.jesusmolano.alisio.core.people.channelKey
@@ -54,35 +25,19 @@ import dev.jesusmolano.alisio.core.people.forgetChannels
 import dev.jesusmolano.alisio.core.people.mainChannel
 import dev.jesusmolano.alisio.core.people.openingsByPerson
 import dev.jesusmolano.alisio.core.people.orderedChannels
-import dev.jesusmolano.alisio.core.people.parseChannelPrefix
 import dev.jesusmolano.alisio.core.people.personKey
-import dev.jesusmolano.alisio.core.people.withoutContacts
 import dev.jesusmolano.alisio.core.search.AppFacts
-import dev.jesusmolano.alisio.core.search.AppVerb
-import dev.jesusmolano.alisio.core.search.IndexItem
 import dev.jesusmolano.alisio.core.search.Usage
 import dev.jesusmolano.alisio.core.search.appCandidates
 import dev.jesusmolano.alisio.core.search.appsKey
-import dev.jesusmolano.alisio.core.search.dialable
 import dev.jesusmolano.alisio.core.search.fewerCandidates
 import dev.jesusmolano.alisio.core.search.findAppsPrompt
 import dev.jesusmolano.alisio.core.search.findAppsQueryKey
 import dev.jesusmolano.alisio.core.search.mostRecentKeys
-import dev.jesusmolano.alisio.core.search.namesApp
 import dev.jesusmolano.alisio.core.search.openedSince
-import dev.jesusmolano.alisio.core.search.ownersOf
-import dev.jesusmolano.alisio.core.search.parseAppCommand
 import dev.jesusmolano.alisio.core.search.parseAppIds
 import dev.jesusmolano.alisio.core.search.recentApps
-import dev.jesusmolano.alisio.core.search.search
-import dev.jesusmolano.alisio.core.search.toSections
-import dev.jesusmolano.alisio.core.search.withoutRepeated
-import dev.jesusmolano.alisio.core.settings.SETTING_GROUPS
-import dev.jesusmolano.alisio.core.settings.SETTING_OPTIONS
-import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.time.Clock
-import dev.jesusmolano.alisio.core.time.daysUntil
-import dev.jesusmolano.alisio.core.time.timeIn
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.ai.GeminiReply
 import dev.jesusmolano.alisio.data.ai.GeminiRequest
@@ -90,7 +45,6 @@ import dev.jesusmolano.alisio.data.ai.NanoStatus
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.AppKey
 import dev.jesusmolano.alisio.data.apps.AppsRepository
-import dev.jesusmolano.alisio.data.apps.ShortcutEntry
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.data.contacts.Person
@@ -104,22 +58,13 @@ import dev.jesusmolano.alisio.data.media.MusicStarter
 import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
 import dev.jesusmolano.alisio.data.pause.LaunchPause
-import dev.jesusmolano.alisio.data.settings.SYSTEM_SETTINGS
-import dev.jesusmolano.alisio.data.settings.SystemSetting
 import dev.jesusmolano.alisio.data.system.PhoneControls
 import dev.jesusmolano.alisio.data.system.PhoneResult
 import dev.jesusmolano.alisio.feature.people.WHATSAPP_FALLBACK_LABEL
 import dev.jesusmolano.alisio.feature.people.WHATSAPP_PACKAGE
 import dev.jesusmolano.alisio.feature.people.opensWhatsApp
 import dev.jesusmolano.alisio.feature.people.whatsappApp
-import dev.jesusmolano.alisio.feature.settings.SETTING_GROUPS_NOT_SEARCHED
-import dev.jesusmolano.alisio.feature.settings.SETTING_GROUP_TITLES
-import dev.jesusmolano.alisio.feature.settings.SETTING_OPTION_TITLES
-import dev.jesusmolano.alisio.feature.settings.SETTING_PAGE_SYNONYMS
 import dev.jesusmolano.alisio.feature.settings.SettingTexts
-import dev.jesusmolano.alisio.feature.settings.settingSynonyms
-import dev.jesusmolano.alisio.feature.settings.settingTitle
-import dev.jesusmolano.alisio.feature.settings.title
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -138,141 +83,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** Lo que un resultado abre. */
-sealed interface Target {
-    class App(val app: AppEntry) : Target
-
-    class Shortcut(val shortcut: ShortcutEntry) : Target
-
-    class Setting(val setting: SystemSetting, val label: String) : Target
-
-    /** Una persona de la agenda: abre su tarjeta, donde se elige el canal. */
-    class Contact(val person: Person) : Target
-
-    /**
-     * Los ajustes del propio Alisio: su portada, una de sus secciones o una opción o un grupo de ellas.
-     *
-     * @param section de dónde es: «Ajustes de Alisio» para una sección, «Página › Grupo» para una opción.
-     * @param focus la opción o el grupo del registro (`core/settings/SettingOption.kt`) que la página
-     *   lleva a la vista y resalta; `null` abre la página arriba.
-     */
-    class AlisioSettings(
-        val label: String,
-        val page: SettingsDestination,
-        val section: String?,
-        val focus: String? = null
-    ) : Target
-
-    /** Zonas, la vista de islas con todas las apps. */
-    class Zones(val label: String) : Target
-}
-
-enum class Section(val limit: Int) {
-    PEOPLE(4),
-    APPS(6),
-    SHORTCUTS(4),
-    SETTINGS(3)
-}
-
-/** @param matched el sinónimo que coincidió en vez del nombre ([SearchHit.matched]), para decirlo. */
-class Result(val target: Target, val positions: IntArray, val matched: String? = null)
-
-/** Lo que lo escrito pide hacer en vez de buscar (§5.8). */
-sealed interface Quick {
-    /** Poner una alarma o un temporizador. */
-    class Clock(val command: ClockCommand) : Quick
-
-    /** Guardar una nota en el Inicio («+ comprar pan»). */
-    class Note(val text: String) : Quick
-
-    /** Una orden para el teléfono («linterna», «brillo 40»). */
-    class Phone(val command: PhoneCommand) : Quick
-
-    /** Poner la app de música por defecto («música», «music»). */
-    class Music(val app: AppEntry) : Quick
-
-    /**
-     * Un evento o una alarma con nombre («mañana 9 dentista», «alarma 7:30 gimnasio»). [now] es el
-     * momento en que se leyó: con él la fila dice «mañana» o «ya ha pasado» sin volver a leer el reloj.
-     */
-    class Agenda(val command: AgendaCommand, val now: ZonedDateTime) : Quick {
-        /** Un evento con un número suelto por hora («mañana 9 dentista») puede ser otra cosa. */
-        val strong: Boolean get() = (command as? AgendaCommand.Event)?.strong ?: true
-    }
-
-    /** Una respuesta al momento («10 km en millas», «hora en tokio»); [query] es lo escrito. */
-    class Answer(val answer: InlineAnswer, val query: String) : Quick
-
-    /**
-     * Buscar [query] en la app de música y ponerlo («pon godsmack»). Se pone en el primero de
-     * [destinations]; los demás se ofrecen como botones.
-     *
-     * @param wins si se queda Enter ([musicSearchWins]): «play store» deja Enter a la app Play Store.
-     */
-    class MusicSearch(val query: String, val destinations: List<MusicDestination>, val wins: Boolean) : Quick
-
-    /** Desinstalar una app o abrir su ficha del sistema («desinstalar spotify», «info spotify»). */
-    class AppAction(val verb: AppVerb, val app: AppEntry) : Quick
-
-    /**
-     * Un teléfono escrito («600 12 34 56»): Enter abre el marcador con él, nunca llama solo.
-     *
-     * @param owners las personas de la agenda que lo tienen; con una sola, la fila dice de quién es.
-     */
-    class Dial(val phone: ClipContent.Phone, val owners: List<Person>) : Quick {
-        val owner: Person? get() = owners.singleOrNull()
-    }
-}
-
-/**
- * En qué está «Entender con Gemini» para lo escrito en [query]. La pantalla solo lo pinta si [query]
- * sigue siendo lo escrito.
- */
-sealed interface IntentReply {
-    val query: String
-
-    data class Loading(override val query: String) : IntentReply
-
-    /** Lo entendido, ya comprobado contra lo escrito; `null` si Nano no ve ninguna acción. */
-    data class Done(override val query: String, val action: IntentAction?) : IntentReply
-
-    data class Failed(override val query: String, val reason: NanoFailure) : IntentReply
-}
-
-/**
- * Lo que la fila de «Entender con Gemini» ofrece, con los nombres ya buscados en el teléfono
- * ([resolveName]). Una lista vacía es que no hay nadie o nada con ese nombre; con varias, el dueño
- * elige. Se vuelve a buscar si cambian los contactos o las apps (al conceder Contactos, por ejemplo).
- */
-sealed interface IntentAction {
-    /** Una alarma, un evento o un recordatorio: la fila de la agenda de siempre. */
-    data class Agenda(val quick: Quick.Agenda) : IntentAction
-
-    /** @param channel [Channel.WHATSAPP_CALL] si lo escrito nombra WhatsApp; si no, la llamada de siempre. */
-    data class Call(val name: String, val people: List<Person>, val channel: Channel?) : IntentAction
-
-    /** @param channel el canal que nombra lo escrito; `null` para el de cada persona. */
-    data class Message(val name: String, val people: List<Person>, val channel: Channel?, val text: String) :
-        IntentAction
-
-    data class OpenApp(val name: String, val apps: List<AppEntry>) : IntentAction
-}
-
-/**
- * En qué está «Buscar apps que sirvan» para lo escrito en [query]. La pantalla solo lo pinta si
- * [query] sigue siendo lo escrito.
- */
-sealed interface AppsReply {
-    val query: String
-
-    data class Loading(override val query: String) : AppsReply
-
-    /** Las apps que propone Nano, la mejor primero; vacía si ninguna sirve. */
-    data class Done(override val query: String, val apps: List<AppEntry>) : AppsReply
-
-    data class Failed(override val query: String, val reason: NanoFailure) : AppsReply
-}
 
 /** Lo que ha dicho Nano en «Buscar apps» para [query]: las claves, que se buscan en las apps de ahora. */
 private sealed interface Finding {
@@ -295,91 +105,6 @@ private sealed interface Understanding {
 
     class Failed(override val query: String, val reason: NanoFailure) : Understanding
 }
-
-/**
- * Dónde se puede buscar música ([MusicSearchTarget]) y la app instalada que lo abre.
- *
- * @param playsFromSearch si la app sabe poner directamente lo pedido (`MEDIA_PLAY_FROM_SEARCH`);
- *   si no, se abre su búsqueda.
- */
-class MusicDestination(val target: MusicSearchTarget, val app: AppEntry, val playsFromSearch: Boolean = false)
-
-/**
- * Lo que pinta la barra.
- *
- * @param sections por orden de cercanía a la barra: la primera es la del mejor resultado, y dentro
- *   de cada una el primero es el mejor.
- * @param calculation resultado si lo escrito es una operación; entonces es lo que abre Enter.
- * @param quick alarma o temporizador que lo escrito pide, si no es una operación.
- * @param recents apps abiertas hace menos; solo se enseñan con la barra vacía.
- * @param recentPeople personas contactadas hace menos; también solo con la barra vacía.
- * @param channel el canal pedido delante del nombre («wa laura»): va primero en cada persona.
- * @param musicOffer poner lo escrito en la app de música cuando nada lo encuentra ([musicOffer]):
- *   sale junto al respaldo, sin quitarle Enter.
- */
-class SearchState(
-    val query: String = "",
-    val sections: List<Pair<Section, List<Result>>> = emptyList(),
-    val calculation: Calculation? = null,
-    val quick: Quick? = null,
-    val recents: List<AppEntry> = emptyList(),
-    val recentPeople: List<Person> = emptyList(),
-    val channel: Channel? = null,
-    val needsRates: Boolean = false,
-    val musicOffer: Quick.MusicSearch? = null
-) {
-    /**
-     * Si [quick] es lo que abre Enter: la alarma y el temporizador empiezan por su palabra, la nota
-     * por «+», las órdenes sobre una app por su verbo y las del teléfono y las respuestas al momento
-     * son la frase entera; todas son inequívocas. La agenda decide con [agendaTakesEnter] y la
-     * búsqueda de música con su `wins`.
-     */
-    val quickFirst: Boolean
-        get() =
-            when (quick) {
-                null -> false
-                is Quick.Agenda -> agendaTakesEnter(quick.strong, sections.isNotEmpty())
-                is Quick.MusicSearch -> quick.wins
-                else -> true
-            }
-
-    /** El resultado que abre Enter, si no hay cálculo ni manda [quick]. */
-    val best: Result?
-        get() = if (calculation == null && !quickFirst) sections.firstOrNull()?.second?.firstOrNull() else null
-
-    /** Si sale la fila de respaldo («Preguntar a…»): hay algo escrito y nada lo encuentra ni se queda Enter. */
-    val fallback: Boolean get() = query.isNotBlank() && calculation == null && sections.isEmpty() && !quickFirst
-}
-
-/**
- * Qué entiende la barra además de buscar, según los ajustes: notas, órdenes para el teléfono,
- * eventos o alarmas con nombre, respuestas al momento y, dentro de ellas, divisas (con red), y
- * poner música por búsqueda.
- */
-class QuickOptions(
-    val notes: Boolean,
-    val phone: Boolean,
-    val agenda: Boolean,
-    val answers: Boolean,
-    val currency: Boolean,
-    val musicSearch: Boolean,
-    // Las órdenes sobre una app («desinstalar X», «info X»), con «Acciones de app en la barra».
-    val appActions: Boolean = false,
-    // Un teléfono escrito como fila del marcador (`Prefs.searchDial`): quita Enter al respaldo.
-    val dial: Boolean = true,
-    // El idioma de las cifras del cálculo: el de la configuración, el mismo que usan las respuestas
-    // (`answerText`). Con la app y el sistema en idiomas distintos, `Locale.getDefault()` podría no serlo.
-    val numberLocale: Locale = Locale.getDefault()
-)
-
-/** @param music dónde buscar música, con la app de música por defecto delante ([musicDestinations]). */
-class SearchSource(
-    val index: List<IndexItem<Target>>,
-    val usage: Usage,
-    val recents: List<AppEntry>,
-    val recentPeople: List<Person>,
-    val music: List<MusicDestination>
-)
 
 class SearchViewModel(
     private val appsRepository: AppsRepository,
@@ -443,7 +168,7 @@ class SearchViewModel(
                 is Understanding.Failed -> IntentReply.Failed(understanding.query, understanding.reason)
 
                 is Understanding.Read -> {
-                    val action = understanding.intent?.let { action(it, understanding.now, people, apps) }
+                    val action = understanding.intent?.let { intentAction(it, understanding.now, people, apps) }
                     IntentReply.Done(understanding.query, action)
                 }
             }
@@ -474,51 +199,6 @@ class SearchViewModel(
                         NanoResult.Yielded -> Understanding.Failed(query, NanoFailure.BUSY)
                     }
             }
-    }
-
-    /**
-     * Busca en el teléfono los nombres que ha copiado Nano. Las personas, solo entre las que se pueden
-     * llamar o escribir. Las apps, solo entre las visibles: una oculta, en pausa o que el sistema pide
-     * no sugerir no se resuelve nunca, ni con el candado apagado (la búsqueda normal solo la da con su
-     * nombre entero, y una orden no debe saltarse esa regla).
-     */
-    private fun action(
-        intent: NanoIntent,
-        now: ZonedDateTime,
-        people: List<Person>,
-        apps: List<AppEntry>?
-    ): IntentAction = when (intent) {
-        is NanoIntent.Agenda -> IntentAction.Agenda(Quick.Agenda(intent.command, now))
-
-        is NanoIntent.Call ->
-            IntentAction.Call(
-                intent.contact,
-                resolveName(intent.contact, people.map { Named(listOf(it.name), it, it.canCall) }),
-                intent.channel
-            )
-
-        is NanoIntent.Message ->
-            IntentAction.Message(
-                intent.contact,
-                resolveName(intent.contact, people.map { Named(listOf(it.name), it, it.canMessage) }),
-                intent.channel,
-                intent.text
-            )
-
-        is NanoIntent.OpenApp ->
-            IntentAction.OpenApp(
-                intent.name,
-                resolveName(
-                    intent.name,
-                    apps.orEmpty().map { app ->
-                        Named(
-                            listOf(app.label, app.originalLabel).distinct(),
-                            app,
-                            visible = !app.hidden && !app.suspended && !app.hideFromSuggestions
-                        )
-                    }
-                )
-            )
     }
 
     private val findingFlow = MutableStateFlow<Finding?>(null)
@@ -625,98 +305,7 @@ class SearchViewModel(
 
     // Los nombres van resueltos dentro del índice y este ViewModel sobrevive a un cambio de idioma
     // del sistema: se vuelven a pedir cada vez que cambia `AppContainer.locales`.
-    private val settingItems = locales.map { settingItems() }
-
-    private fun settingItems(): List<IndexItem<Target>> {
-        val zonesLabel = text(R.string.zones_title)
-        return SYSTEM_SETTINGS.map { setting ->
-            val label = text(setting.label)
-            IndexItem<Target>(setting.key, label, Target.Setting(setting, label), setting.synonyms, SETTING_WEIGHT)
-        } +
-            alisioSettingItems() +
-            // Zonas hace de cajón de apps: se encuentra también por los nombres de siempre.
-            IndexItem<Target>(
-                key = ZONES_KEY,
-                label = zonesLabel,
-                payload = Target.Zones(zonesLabel),
-                synonyms =
-                    listOf("zonas", "zones", "islas", "islands", "todas las apps", "all apps", "cajón", "drawer"),
-                weight = SETTING_WEIGHT
-            )
-    }
-
-    /**
-     * Los ajustes de Alisio en la barra: cada página, cada opción del registro y cada grupo con
-     * título. Todo sale de `core/settings/SettingOption.kt` y de los títulos de sus filas, en los dos
-     * idiomas ([settingTexts]): una opción nueva se encuentra sin tocar este archivo.
-     */
-    private fun alisioSettingItems(): List<IndexItem<Target>> {
-        val alisioSettingsLabel = text(R.string.settings_title)
-        val pathFormat = text(R.string.settings_search_path)
-
-        // Lo escrito en el otro idioma también encuentra: el título traducido cuenta como sinónimo.
-        fun synonyms(label: String, @StringRes title: Int?, @ArrayRes array: Int?): List<String> =
-            (title?.let(settingTexts::strings).orEmpty() + array?.let(settingTexts::arrays).orEmpty())
-                .filter { it != label }
-                .distinct()
-
-        // Una opción que se llama como su página («Ahora» enciende Ahora) no sale aparte: serían dos
-        // resultados iguales. Sus sinónimos pasan a la página, que ya la tiene arriba.
-        val (namedLikePage, ownOptions) =
-            SETTING_OPTIONS.partition { text(SETTING_OPTION_TITLES.getValue(it.id)) == text(it.destination.title()) }
-
-        val pages =
-            SettingsDestination.entries.map { page ->
-                val label = text(page.title())
-                val cover = page == SettingsDestination.COVER
-                val folded =
-                    namedLikePage
-                        .filter { it.destination == page }
-                        .flatMap { option -> settingSynonyms(option.id)?.let(settingTexts::arrays).orEmpty() }
-                IndexItem<Target>(
-                    key = alisioSettingsKey(page),
-                    label = label,
-                    payload = Target.AlisioSettings(label, page, alisioSettingsLabel.takeIf { !cover }),
-                    synonyms = (synonyms(label, page.title(), SETTING_PAGE_SYNONYMS[page]) + folded).distinct(),
-                    weight = SETTING_WEIGHT
-                )
-            }
-
-        fun item(id: String, page: SettingsDestination, label: String, path: String, @ArrayRes array: Int?) =
-            IndexItem<Target>(
-                key = alisioSettingsKey(page, id),
-                label = label,
-                payload = Target.AlisioSettings(label, page, path, id),
-                synonyms = synonyms(label, settingTitle(id), array),
-                weight = OPTION_WEIGHT
-            )
-
-        val options =
-            ownOptions.map { option ->
-                val label = text(SETTING_OPTION_TITLES.getValue(option.id))
-                val pageLabel = text(option.destination.title())
-                // Un grupo que se llama como su opción no se repite: «Iconos › Forma › Forma» no dice más.
-                val group = SETTING_GROUP_TITLES[option.group]?.let(text)?.takeIf { it != label }
-                val path = group?.let { pathFormat.format(pageLabel, it) } ?: pageLabel
-                item(option.id, option.destination, label, path, settingSynonyms(option.id))
-            }
-        // Las opciones de cada grupo por su nombre ya normalizado, para no repetir un grupo que se llama
-        // como una de sus filas.
-        val optionLabels =
-            ownOptions.zip(options).groupBy({ it.first.group }, { it.second.normalized })
-        // Los grupos con título son un resultado más («Teclado» lleva a sus dos filas), salvo los que
-        // ya salen como una opción del mismo nombre, los de la portada, que ya es una página, y los que
-        // se llaman como una búsqueda de otra cosa: Intro abriría Ajustes en vez de la web o el asistente.
-        val groups =
-            SETTING_GROUPS
-                .filter { it.destination != SettingsDestination.COVER && it.id !in SETTING_GROUPS_NOT_SEARCHED }
-                .mapNotNull { group ->
-                    val label = SETTING_GROUP_TITLES[group.id]?.let(text) ?: return@mapNotNull null
-                    item(group.id, group.destination, label, text(group.destination.title()), null)
-                        .takeIf { it.normalized !in optionLabels[group.id].orEmpty() }
-                }
-        return pages + options + groups
-    }
+    private val settingItems = locales.map { settingIndexItems(text, settingTexts) }
 
     // Solo si está encendido: desbloquear no debe rehacer el índice.
     private val lockOn = appLock.state.map { it.enabled }.distinctUntilChanged()
@@ -729,46 +318,7 @@ class SearchViewModel(
             settingItems,
             lockOn
         ) { apps, shortcuts, people, settingItems, lockOn ->
-            // Una conversación con alguien de la agenda es esa persona: solo sale su tarjeta. Las demás
-            // conversaciones (un grupo, alguien sin guardar) van con las personas, no con las acciones.
-            val (conversations, actions) = shortcuts.partition { it.isConversation }
-            // Con el candado, los accesos directos de una app oculta se tratan como ella: solo salen
-            // con su nombre entero. Si no, una búsqueda a medias delataría la app escondida.
-            fun exact(shortcut: ShortcutEntry) = lockOn && shortcut.app.hidden
-            people.map { IndexItem<Target>(personKey(it.lookupKey), it.name, Target.Contact(it)) } +
-                conversations
-                    .withoutContacts(people.map { it.name }) { it.label }
-                    .map {
-                        IndexItem<Target>(
-                            it.key,
-                            it.label,
-                            Target.Shortcut(it),
-                            weight = CONVERSATION_WEIGHT,
-                            exactOnly = exact(it)
-                        )
-                    } +
-                apps.orEmpty().map { app ->
-                    // El nombre de la app sigue encontrándola aunque se vea con otro. Una oculta solo sale con
-                    // uno de los dos nombres entero.
-                    IndexItem<Target>(
-                        key = app.key.toString(),
-                        label = app.label,
-                        payload = Target.App(app),
-                        synonyms = if (app.renamed) listOf(app.originalLabel) else emptyList(),
-                        exactOnly = app.hidden,
-                        synonymsAreNames = true
-                    )
-                } +
-                actions.map {
-                    IndexItem<Target>(
-                        it.key,
-                        it.label,
-                        Target.Shortcut(it),
-                        weight = SHORTCUT_WEIGHT,
-                        exactOnly = exact(it)
-                    )
-                } +
-                settingItems
+            indexItems(apps, shortcuts, people, settingItems, lockOn)
         }
 
     // Lo quitado a mano de Recientes, por clave de app o de persona, y desde cuándo.
@@ -857,143 +407,7 @@ class SearchViewModel(
         options: QuickOptions,
         rates: DatedRates?,
         hasChannel: (Person, Channel) -> Boolean
-    ): SearchState {
-        // «+ texto» es una nota antes que cualquier otra cosa: el «+» del principio no busca nada.
-        if (options.notes) {
-            parseNoteCommand(query)?.let { note ->
-                return SearchState(query, quick = Quick.Note(note), recents = source.recents)
-            }
-        }
-        // «wa laura»: solo las personas que tienen ese canal, buscadas por lo que va detrás del verbo.
-        // Si nadie lo tiene, lo escrito se busca tal cual (puede ser una app que empieza así).
-        parseChannelPrefix(query)?.let { prefix ->
-            val people =
-                search(source.index, prefix.name, source.usage)
-                    .filter { hit ->
-                        val person = (hit.item.payload as? Target.Contact)?.person
-                        person != null && hasChannel(person, prefix.channel)
-                    }
-                    .take(Section.PEOPLE.limit)
-                    .map { Result(it.item.payload, it.positions) }
-            if (people.isNotEmpty()) {
-                return SearchState(
-                    query,
-                    listOf(Section.PEOPLE to people),
-                    recents = source.recents,
-                    channel = prefix.channel
-                )
-            }
-        }
-        val calculated = calculate(query, NumberSymbols.of(options.numberLocale))
-        // Un teléfono tecleado tal cual («+34600123456») no es una cuenta aunque se pueda leer como tal.
-        val dial = if (options.dial) dialable(query, calculated != null) else null
-        val calculation = calculated.takeIf { dial == null }
-        // Una conversión de divisas escrita con el interruptor encendido: la pantalla pide los tipos
-        // con [requestRates]. Buscar solo lee: [search] corre en el hilo principal o fuera de él.
-        val currency =
-            if (calculation == null && options.answers && options.currency) parseCurrencyQuery(query) else null
-        // Una operación gana a todo: lo que se lee como cuenta no se interpreta además como orden.
-        // La agenda va la última: «alarma 7:30» sin etiqueta sigue siendo del reloj, y las órdenes
-        // del teléfono son frases cerradas que nunca llevan fecha. Las respuestas van justo antes
-        // que ella: «días hasta 25 dic» no es un evento llamado «días hasta» (docs/PLAN.md, fase 7).
-        // Quién tiene el teléfono escrito: sale en Personas, aunque su nombre no se parezca a lo escrito.
-        val owners =
-            if (dial == null) {
-                emptyList()
-            } else {
-                ownersOf(dial.number, source.index.mapNotNull { (it.payload as? Target.Contact)?.person }) { it.phones }
-            }
-        // El teléfono va primero: solo lleva cifras y separadores, así que ninguna otra orden lo lee.
-        val quick =
-            if (calculation == null) {
-                dial?.let { Quick.Dial(it, owners) }
-                    ?: parseClockCommand(query)?.let(Quick::Clock)
-                    ?: parsePhoneCommand(query)?.takeIf { options.phone }?.let(Quick::Phone)
-                    ?: appAction(query, options, source)
-                    ?: music.app.value?.takeIf { isMusicCommand(query) }?.let(Quick::Music)
-                    ?: answer(query, options, currency, rates)?.let { Quick.Answer(it, query) }
-                    ?: if (options.agenda) agenda(query) else null
-            } else {
-                null
-            }
-        // La orden ya abre su ajuste: «wifi» no enseña además la fila del ajuste Wi‑Fi. Se quita antes
-        // de repartir en secciones para que no ocupe el sitio de otro ajuste.
-        val repeated = (quick as? Quick.Phone)?.command?.settingId
-        val found =
-            search(source.index, query, source.usage)
-                .withoutRepeated(repeated) { (it.item.payload as? Target.Setting)?.setting?.commandId }
-                .toSections(sectionOf = { sectionOf(it.item.payload) }, limitOf = Section::limit)
-                .map { (section, hits) -> section to hits.map { Result(it.item.payload, it.positions, it.matched) } }
-        // Los dueños del número ocupan Personas, sin letras en acento: no coincide el nombre, sino el número.
-        val sections =
-            if (owners.isEmpty()) {
-                found
-            } else {
-                val people = owners.take(Section.PEOPLE.limit).map { Result(Target.Contact(it), IntArray(0)) }
-                listOf(Section.PEOPLE to people) + found.filterNot { it.first == Section.PEOPLE }
-            }
-        // La búsqueda de música va la última de la cadena: «pon wifi» o «pon alarma 7» ya son otra
-        // orden, y «pon mañana 9 dentista» lo suele tomar antes la agenda como evento «pon dentista».
-        // Necesita las secciones para saber si deja Enter al mejor resultado.
-        val musicSearch =
-            if (calculation == null && quick == null) musicSearch(query, options, source, sections) else null
-        // Sin prefijo y sin nada más que enseñar, se ofrece igual, pero sin Enter (lo escrito puede ser
-        // una pregunta para el respaldo). Con prefijo, si `parseMusicSearch` la ha rechazado, es otra
-        // orden escrita a medias («pon alarma 7»), no música. Tampoco mientras se esperan los tipos de
-        // cambio: la fila sería la conversión en cuanto lleguen.
-        val offer =
-            if (calculation == null && quick == null && musicSearch == null && currency == null) {
-                musicOffer(
-                    query,
-                    options.musicSearch,
-                    nothingElse = sections.isEmpty() && !hasMusicPrefix(query),
-                    hasDestination = source.music.isNotEmpty()
-                )
-                    ?.let { Quick.MusicSearch(it, source.music, wins = false) }
-            } else {
-                null
-            }
-        return SearchState(
-            query,
-            sections,
-            calculation,
-            quick ?: musicSearch,
-            source.recents,
-            source.recentPeople,
-            needsRates = currency != null,
-            musicOffer = offer
-        )
-    }
-
-    /**
-     * Lee «desinstalar spotify» o «info spotify» si la opción está encendida. Solo con una app que lo
-     * escrito nombre entera o por su principio ([namesApp]): la fila se queda Enter, y unas letras
-     * sueltas podrían señalar otra. Sin nada que quitar ([Removal.NONE]) no hay fila de desinstalar.
-     */
-    private fun appAction(query: String, options: QuickOptions, source: SearchSource): Quick.AppAction? {
-        if (!options.appActions) return null
-        val command = parseAppCommand(query) ?: return null
-        val app =
-            search(source.index, command.name, source.usage)
-                .firstNotNullOfOrNull { (it.item.payload as? Target.App)?.app }
-                ?.takeIf { namesApp(command.name, listOf(it.label, it.originalLabel)) }
-                ?: return null
-        if (command.verb == AppVerb.UNINSTALL && app.removal == Removal.NONE) return null
-        return Quick.AppAction(command.verb, app)
-    }
-
-    /** Lee «pon godsmack» si la opción está encendida y hay dónde ponerlo. */
-    private fun musicSearch(
-        query: String,
-        options: QuickOptions,
-        source: SearchSource,
-        sections: List<Pair<Section, List<Result>>>
-    ): Quick.MusicSearch? {
-        if (!options.musicSearch || source.music.isEmpty()) return null
-        val text = parseMusicSearch(query) { rest -> options.agenda && agenda(rest) != null } ?: return null
-        val bestTitle = sections.firstOrNull()?.second?.firstOrNull()?.target?.title
-        return Quick.MusicSearch(text, source.music, wins = musicSearchWins(query, bestTitle))
-    }
+    ): SearchState = searchNow(query, source, options, rates, hasChannel, { music.app.value }, clock)
 
     /**
      * Pide los tipos de cambio si han caducado ([CurrencyRatesSource.request]). La llama la pantalla
@@ -1001,34 +415,6 @@ class SearchViewModel(
      * cambia y la pantalla vuelve a buscar.
      */
     fun requestRates() = currencyRates.request()
-
-    /**
-     * Lee lo escrito como respuesta al momento. Las unidades van antes que las divisas: «libra» es
-     * las dos cosas y la otra mitad decide («10 libras a kg» frente a «10 libras a euros»).
-     */
-    private fun answer(
-        query: String,
-        options: QuickOptions,
-        currency: CurrencyQuery?,
-        rates: DatedRates?
-    ): InlineAnswer? {
-        if (!options.answers) return null
-        convertUnits(query)?.let { return InlineAnswer.Units(it) }
-        percentAnswer(query)?.let { return InlineAnswer.Percent(it) }
-        // Sin tipos todavía no hay fila; lo demás se sigue leyendo, aunque una divisa nunca es una hora.
-        if (currency != null && rates != null) {
-            convertCurrency(currency, rates.rates)?.let { return InlineAnswer.Money(it, rates.date) }
-        }
-        val now = Instant.ofEpochMilli(clock.now())
-        timeIn(query, now)?.let { return InlineAnswer.Time(it) }
-        return daysUntil(query, now.atZone(ZoneId.systemDefault()).toLocalDate())?.let(InlineAnswer::Days)
-    }
-
-    /** Lee lo escrito como evento o alarma con nombre, con la hora y la zona de ahora. */
-    private fun agenda(query: String): Quick.Agenda? {
-        val now = ZonedDateTime.ofInstant(Instant.ofEpochMilli(clock.now()), ZoneId.systemDefault())
-        return parseAgenda(query, now)?.let { Quick.Agenda(it, now) }
-    }
 
     /** Guarda una nota para el Inicio. */
     fun addNote(text: String) = notes.add(text)
@@ -1159,44 +545,9 @@ class SearchViewModel(
         is Target.Contact -> Unit
     }
 
-    private fun sectionOf(target: Target) = when (target) {
-        is Target.App -> Section.APPS
-
-        is Target.Shortcut -> if (target.shortcut.isConversation) Section.PEOPLE else Section.SHORTCUTS
-
-        is Target.Setting -> Section.SETTINGS
-
-        is Target.AlisioSettings -> Section.SETTINGS
-
-        // Es donde están las apps, no un ajuste: sale con ellas.
-        is Target.Zones -> Section.APPS
-
-        is Target.Contact -> Section.PEOPLE
-    }
-
     companion object {
         private const val RECENT_APPS = 4
         private const val RECENT_PEOPLE = 3
-        private const val ALISIO_SETTINGS_KEY = "setting:alisio"
-        private const val ZONES_KEY = "alisio:zones"
-
-        /**
-         * La portada conserva la clave de siempre, para no perder su historial; cada sección añade la
-         * suya, y cada opción o grupo ([focus]) la suya tras la de su página.
-         */
-        private fun alisioSettingsKey(page: SettingsDestination, focus: String? = null): String {
-            val pageKey =
-                if (page == SettingsDestination.COVER) ALISIO_SETTINGS_KEY else ALISIO_SETTINGS_KEY + ":" + page.id
-            return if (focus == null) pageKey else "$ALISIO_SETTINGS_KEY:${page.id}:$focus"
-        }
-
-        // Por debajo de 1 para que, a igual coincidencia, ganen la app y la persona de la agenda.
-        private const val CONVERSATION_WEIGHT = 0.95
-        private const val SHORTCUT_WEIGHT = 0.85
-        private const val SETTING_WEIGHT = 0.8
-
-        // Una opción de Alisio va tras su página: si lo escrito nombra la página, sale ella antes.
-        private const val OPTION_WEIGHT = 0.75
 
         fun factory(container: AppContainer, context: Context): ViewModelProvider.Factory = viewModelFactory {
             initializer {
@@ -1227,8 +578,3 @@ class SearchViewModel(
         }
     }
 }
-
-// Quién puede salir en una orden de llamar o de escribir: sin teléfono ni fila de WhatsApp, la fila
-// no tendría por dónde contactar.
-private val Person.canCall: Boolean get() = phone != null || Channel.WHATSAPP_CALL in whatsappRows
-private val Person.canMessage: Boolean get() = phone != null || Channel.WHATSAPP_CHAT in whatsappRows
