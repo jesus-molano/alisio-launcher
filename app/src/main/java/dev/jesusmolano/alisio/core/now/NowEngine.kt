@@ -147,7 +147,7 @@ class NowFeedback(val dismissals: Int, val lastDismissedAt: Long) {
  * @param calls el registro de llamadas de las últimas horas; vacío con «Devolver llamadas» apagado.
  * @param audioKeys las apps que cuentan como de música o audio (`countsAsMusic`), al menos entre las
  *   aprendidas con el dispositivo conectado. Con uno que no es el coche, la regla de Bluetooth solo
- *   propone estas y la app de música por defecto ([music]).
+ *   propone la app de música por defecto ([music]) o, sin ella, una de estas.
  */
 data class NowInput(
     val now: Long,
@@ -369,9 +369,10 @@ private fun bluetooth(input: NowInput): NowSuggestion? {
             cases >= BLUETOOTH_MIN_CASES &&
                 key in installed &&
                 // Con unos cascos, lo abierto al conectar puede ser casualidad (un WhatsApp que entró
-                // a la vez): solo la música o el audio tienen que ver con ellos. En el coche vale todo,
-                // también Maps.
-                (connected.car || key in input.audioKeys || key == input.music?.appKey) &&
+                // a la vez): solo la música tiene que ver con ellos, y si hay app de música por defecto,
+                // solo esa; otra de audio abierta más veces (Spotify) no la sustituye. En el coche vale
+                // todo, también Maps.
+                (connected.car || input.music?.let { key == it.appKey } ?: (key in input.audioKeys)) &&
                 // Abierta ya en esta conexión, desde Alisio o desde fuera, no hay nada que proponer.
                 !input.usedSince(key, connected.since) &&
                 // El coche suele poner la música él solo al conectar, sin abrir la app.

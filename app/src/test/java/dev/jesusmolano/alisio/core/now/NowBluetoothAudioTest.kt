@@ -16,7 +16,7 @@ class NowBluetoothAudioTest {
     // Miércoles 11 de noviembre de 2026, 09:00.
     private val now = LocalDateTime.of(2026, 11, 11, 9, 0).toInstant(zone).toEpochMilli()
     private val minute = 60_000L
-    private val apps = listOf(NowApp("whatsapp", 0), NowApp("ytmusic", 0), NowApp("maps", 0))
+    private val apps = listOf(NowApp("whatsapp", 0), NowApp("ytmusic", 0), NowApp("maps", 0), NowApp("spotify", 0))
     private val buds = ConnectedAudio("Powerbeats Pro", now - minute)
     private val car = ConnectedAudio("Coche", now - minute, car = true)
 
@@ -71,6 +71,21 @@ class NowBluetoothAudioTest {
             "ytmusic",
             suggest(input(buds, mapOf("ytmusic" to 4), audioKeys = emptySet(), music = music))?.appKey
         )
+    }
+
+    @Test
+    fun `con los cascos y app de musica por defecto no se propone otra de audio`() {
+        // Lo visto en el S26: Spotify se abría más con los Powerbeats, pero la música elegida es YT Music.
+        val music = NowMusic("ytmusic", starts = emptyList(), playing = false)
+        val audio = setOf("ytmusic", "spotify")
+        assertEquals(
+            "ytmusic",
+            suggest(input(buds, mapOf("spotify" to 9, "ytmusic" to 3), audioKeys = audio, music = music))?.appKey
+        )
+        // Sin YT Music aprendida con los cascos no hay propuesta: Spotify no ocupa su sitio.
+        assertNull(suggest(input(buds, mapOf("spotify" to 9), audioKeys = audio, music = music)))
+        // Sin app de música por defecto vale cualquiera de audio.
+        assertEquals("spotify", suggest(input(buds, mapOf("spotify" to 9), audioKeys = audio))?.appKey)
     }
 
     @Test
