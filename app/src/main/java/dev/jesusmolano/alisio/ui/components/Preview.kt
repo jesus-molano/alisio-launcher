@@ -26,13 +26,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -110,6 +114,9 @@ fun Modifier.selectedTileSegment(
  *   nombre de un estilo propio); [onLongClickLabel] es lo que TalkBack ofrece como acción.
  * @param selectFeedback si elegirla vibra con `AlisioHaptics.select`. Apagado cuando la tesela da
  *   su propia vibración de muestra (las de Vibración), para que no suenen dos.
+ * @param caption el valor real bajo el nombre («17 %», «52 dp»): lo que el dibujo no deja medir.
+ * @param previewAlignment dónde se coloca el dibujo en su área. Con `BottomCenter` las muestras de
+ *   una fila comparten la línea de base y se comparan sus altos (densidad, tamaño, placas).
  * @param preview el resultado de elegir esta opción, a escala.
  */
 @Composable
@@ -124,6 +131,8 @@ fun PreviewChoice(
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     selectFeedback: Boolean = true,
+    caption: String? = null,
+    previewAlignment: Alignment = Alignment.Center,
     preview: @Composable BoxScope.() -> Unit
 ) {
     val shape = AlisioTokens.CardShape
@@ -164,7 +173,7 @@ fun PreviewChoice(
     ) {
         Box(
             Modifier.fillMaxWidth().heightIn(min = previewHeight),
-            contentAlignment = Alignment.Center,
+            contentAlignment = previewAlignment,
             content = preview
         )
         Spacer(Modifier.height(AlisioTokens.ControlPadding))
@@ -177,6 +186,46 @@ fun PreviewChoice(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (caption != null) {
+            Text(
+                text = caption,
+                style = MaterialTheme.typography.labelSmall,
+                // Sobre un fondo propio, en claro como el nombre.
+                color = if (backdrop != null) AlisioTokens.Text else AlisioTokens.TextSecondary,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+private const val REFERENCE_ALPHA = 0.4f
+private val ReferenceStroke = 1.dp
+private val ReferenceDash = 3.dp
+
+/**
+ * El contorno discontinuo del tamaño Normal, centrado detrás de una muestra de tamaño (Iconos, Zonas,
+ * Densidad): sin una medida fija al lado, un icono algo mayor o menor no se distingue. No ocupa sitio
+ * en el diseño: se dibuja detrás del contenido y puede salirse de él.
+ *
+ * @param size el lado del tamaño Normal, a la escala de la muestra.
+ */
+@Composable
+fun Modifier.referenceOutline(size: Dp, shape: Shape = AlisioTokens.CardShape): Modifier {
+    val color = AlisioTokens.TextSecondary.copy(alpha = REFERENCE_ALPHA)
+    return drawBehind {
+        val side = size.toPx()
+        val stroke = ReferenceStroke.toPx()
+        val dash = ReferenceDash.toPx()
+        val outline = shape.createOutline(Size(side, side), layoutDirection, this)
+        translate(left = (this.size.width - side) / 2, top = (this.size.height - side) / 2) {
+            drawOutline(
+                outline = outline,
+                color = color,
+                style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash)))
+            )
+        }
     }
 }
 

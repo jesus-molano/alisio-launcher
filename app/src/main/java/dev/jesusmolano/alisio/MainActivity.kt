@@ -100,8 +100,10 @@ import dev.jesusmolano.alisio.ui.components.ImageTarget
 import dev.jesusmolano.alisio.ui.components.LocalPickImage
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.UndoBar
+import dev.jesusmolano.alisio.ui.components.canReadWallpaperImage
 import dev.jesusmolano.alisio.ui.components.rememberBackFollow
 import dev.jesusmolano.alisio.ui.components.rememberUndoState
+import dev.jesusmolano.alisio.ui.components.wallpaperImageAccessIntent
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTheme
@@ -274,6 +276,7 @@ class MainActivity : ComponentActivity() {
 
     // Los dos permisos de las órdenes de la barra se dan en pantallas del sistema: se miran al volver.
     private var writeSettingsGranted by mutableStateOf(false)
+    private var wallpaperImageGranted by mutableStateOf(false)
     private var dndGranted by mutableStateOf(false)
 
     /**
@@ -904,11 +907,16 @@ class MainActivity : ComponentActivity() {
             onUsage = ::openUsageAccess,
             accessibility = accessibilityEnabled,
             // Activado, el aviso ya se leyó: se va directo a donde se desactiva.
-            onAccessibility = { if (accessibilityEnabled) openAccessibilitySettings() else onAccessibilityNotice() },
+            onAccessibility = {
+                val stalled = container.globalActions.stalled()
+                if (accessibilityEnabled || stalled) openAccessibilitySettings() else onAccessibilityNotice()
+            },
             writeSettings = writeSettingsGranted,
             onWriteSettings = { openSystemScreen(container.phoneControls.writeSettingsIntent()) },
             doNotDisturb = dndGranted,
             onDoNotDisturb = { openSystemScreen(container.phoneControls.dndAccessIntent()) },
+            wallpaperImage = wallpaperImageGranted,
+            onWallpaperImage = { openSystemScreen(wallpaperImageAccessIntent(this)) },
             placeLocation = placeGranted,
             preciseLocation = preciseGranted,
             onPlaceLocation = { onGranted ->
@@ -957,6 +965,7 @@ class MainActivity : ComponentActivity() {
         }
         writeSettingsGranted = container.phoneControls.canWriteSettings()
         dndGranted = container.phoneControls.dndGranted()
+        wallpaperImageGranted = canReadWallpaperImage()
         val holdsRole = holdsHomeRole()
         if (holdsRole && !isDefaultHome) homeViewModel.onHomeRoleGranted()
         // One UI puede dar el papel de inicio a otra app (al instalar un launcher, tras una

@@ -5,6 +5,7 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -393,21 +394,38 @@ internal fun NowPlate(
     ) {
         val spoken = stringResource(R.string.now_description, title, reason)
         NowPlateRow(icon, onOpen, onLongPress, enabled, onClickLabel = null, trailing) {
-            Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken }) {
+            val titleText = @Composable { textModifier: Modifier ->
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = AlisioTokens.Text,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = textModifier
                 )
+            }
+            val reasonText = @Composable { textModifier: Modifier ->
                 Text(
                     text = reason,
                     style = MaterialTheme.typography.bodyMedium,
                     color = LocalHomePlate.current.secondary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = textModifier
                 )
+            }
+            val semantics = Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken }
+            // Compacta: el motivo sigue al título en la misma línea, y la placa cabe en 48 dp.
+            if (LocalHomePlate.current.compact) {
+                Row(semantics, horizontalArrangement = Arrangement.spacedBy(AlisioTokens.ControlPadding)) {
+                    titleText(Modifier.weight(1f, fill = false).alignByBaseline())
+                    reasonText(Modifier.weight(1f, fill = false).alignByBaseline())
+                }
+            } else {
+                Column(semantics) {
+                    titleText(Modifier)
+                    reasonText(Modifier)
+                }
             }
         }
         below?.invoke()

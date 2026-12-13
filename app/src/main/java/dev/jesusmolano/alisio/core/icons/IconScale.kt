@@ -10,11 +10,12 @@ const val APP_ICON_DP = 52
  * [factor] multiplica cada lado de icono que depende de él (dock, Zonas y Trazo).
  */
 enum class IconScale(val id: String, val factor: Float) {
-    COMPACT("compact", 0.88f),
+    // 42 dp y 64 dp con el lado de serie: un salto que se ve, no un par de píxeles.
+    COMPACT("compact", 0.80f),
 
     /** El tamaño de siempre. */
     NORMAL("normal", 1f),
-    LARGE("large", 1.12f)
+    LARGE("large", 1.24f)
     ;
 
     /**

@@ -91,21 +91,25 @@ internal fun pauseRingOutset(iconSize: Dp): Dp = iconSize * ((RING_RADIUS - 1f) 
  * El anillo de la cuenta atrás alrededor de un icono, sin ocupar sitio: quien lo usa deja
  * [pauseRingOutset] de aire. [fraction] (de 1 a 0) se lee al dibujar, así el anillo se vacía sin
  * recomponer la pausa. Va en el acento porque el dueño lo elige (docs/DISENO.md §2.5).
+ *
+ * @param minStroke el trazo más fino que se acepta: en un icono pequeño (la muestra de los ajustes)
+ *   la proporción daría un aro que apenas se ve.
  */
-internal fun Modifier.pauseRing(fraction: () -> Float, track: Color, color: Color): Modifier = drawBehind {
-    val stroke = size.minDimension * RING_STROKE
-    val radius = size.minDimension / 2f * RING_RADIUS
-    drawCircle(track, radius, style = Stroke(stroke))
-    drawArc(
-        color = color,
-        startAngle = -90f,
-        sweepAngle = 360f * fraction(),
-        useCenter = false,
-        topLeft = center - Offset(radius, radius),
-        size = Size(radius * 2f, radius * 2f),
-        style = Stroke(stroke, cap = StrokeCap.Round)
-    )
-}
+internal fun Modifier.pauseRing(fraction: () -> Float, track: Color, color: Color, minStroke: Dp = 0.dp): Modifier =
+    drawBehind {
+        val stroke = maxOf(size.minDimension * RING_STROKE, minStroke.toPx())
+        val radius = size.minDimension / 2f * RING_RADIUS
+        drawCircle(track, radius, style = Stroke(stroke))
+        drawArc(
+            color = color,
+            startAngle = -90f,
+            sweepAngle = 360f * fraction(),
+            useCenter = false,
+            topLeft = center - Offset(radius, radius),
+            size = Size(radius * 2f, radius * 2f),
+            style = Stroke(stroke, cap = StrokeCap.Round)
+        )
+    }
 
 /**
  * La pausa antes de abrir una app elegida en los ajustes: su icono, una cuenta atrás y dos salidas.

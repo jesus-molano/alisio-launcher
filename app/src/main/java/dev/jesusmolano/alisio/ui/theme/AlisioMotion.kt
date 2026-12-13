@@ -15,6 +15,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
@@ -43,8 +44,8 @@ val LocalAnimationsOn = staticCompositionLocalOf { true }
  * decisión del dueño lleva un fondo que se mueve y demostraciones en bucle.
  *
  * Dos estilos ([MotionStyle], `Prefs.motion`): Sereno, el de serie, con curvas sin rebote; y Expresivo,
- * que cambia Standard y Screen por un muelle con un rebote leve y sube más al entrar. Fast, Exit y
- * Follow son los mismos en los dos: una salida o un pulsado con rebote se leerían como un fallo.
+ * algo más pausado, que sube más al entrar y lo hace con un muelle de rebote leve ([move]) y un rebote
+ * al soltar un icono ([release]). Alfas, alturas y rellenos nunca rebotan en ninguno de los dos.
  *
  * Compose ya multiplica estas duraciones por la escala de animaciones del sistema: con las
  * animaciones desactivadas valen 0.
@@ -53,9 +54,23 @@ object AlisioMotion {
     private val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     private val Leave = CubicBezierEasing(0.3f, 0f, 1f, 1f)
 
-    // Expresivo: amortiguado a 0,8 rebasa el destino en torno a un 1,5 % y vuelve; se nota sin bailar.
-    private const val SPRING_DAMPING = 0.8f
+    // Expresivo: el muelle solo mueve la posición y la escala de lo que entra ([move]). Amortiguado a
+    // 0,72 rebasa un 4 % y se asienta en unos 0,4 s. Con 0,6 en fundidos y alturas, las hojas
+    // temblaban y las alturas botaban (visto en el S26).
+    private const val SPRING_DAMPING = 0.72f
     private const val SPRING_STIFFNESS = 380f
+
+    // Expresivo es algo más pausado que Sereno en fundidos y tamaños, pero sin rebote.
+    private const val SERENE_STANDARD_MS = 220
+    private const val EXPRESSIVE_STANDARD_MS = 280
+    private const val SERENE_SCREEN_MS = 320
+    private const val EXPRESSIVE_SCREEN_MS = 380
+
+    // Lo que espera la alfa de una pantalla que entra: algo más de la mitad de [exit] (160 ms).
+    private const val SCREEN_FADE_DELAY_MS = 100
+
+    // Lo que tarda en irse la página vieja; la nueva no empieza a verse hasta entonces.
+    private const val PAGE_OUT_MS = 90
 
     // Con más rigidez, el pulsado de Expresivo vuelve con un rebote corto que no retrasa el siguiente toque.
     private const val PRESS_DAMPING = 0.55f
@@ -71,7 +86,7 @@ object AlisioMotion {
     /** Lo que sigue al dedo (atrás, un deslizar) nunca recorre más que esto. */
     val Rise = 12.dp
 
-    /** Lo que sube al entrar una pantalla, una página o una pieza: [Rise] en Sereno, el doble en Expresivo. */
+    /** Lo que sube al entrar una pantalla, una página o una pieza: [Rise] en Sereno, más en Expresivo. */
     val enterRise: Dp get() = style.enterRiseDp.dp
 
     /** Pulsado, marcas y anillo de elegido. */
@@ -80,16 +95,26 @@ object AlisioMotion {
     /** Subpáginas, ocultar el Inicio, aparecer Ahora y el reproductor, cambio de contenido de una hoja. */
     fun <T> standard(): FiniteAnimationSpec<T> = standard(style)
 
-    /** [standard] con un estilo dado: las teselas de Movimiento enseñan los dos a la vez. */
+    /**
+     * [standard] con un estilo dado. Nunca rebasa el destino: sirve para alfas, alturas y rellenos,
+     * donde un rebote tiembla o da valores negativos.
+     */
     fun <T> standard(style: MotionStyle): FiniteAnimationSpec<T> =
-        if (style == MotionStyle.EXPRESSIVE) expressive() else tween(220, easing = Emphasized)
+        tween(if (style == MotionStyle.EXPRESSIVE) EXPRESSIVE_STANDARD_MS else SERENE_STANDARD_MS, easing = Emphasized)
 
     /** Pantallas que tapan el Inicio: barra, Zonas y ajustes. */
     fun <T> screen(): FiniteAnimationSpec<T> = screen(style)
 
-    /** [screen] con un estilo dado. */
+    /** [screen] con un estilo dado. Sin rebote, como [standard]. */
     fun <T> screen(style: MotionStyle): FiniteAnimationSpec<T> =
-        if (style == MotionStyle.EXPRESSIVE) expressive() else tween(320, easing = Emphasized)
+        tween(if (style == MotionStyle.EXPRESSIVE) EXPRESSIVE_SCREEN_MS else SERENE_SCREEN_MS, easing = Emphasized)
+
+    /** La subida y el crecer de lo que entra: el único sitio con rebote de Expresivo. */
+    fun <T> move(): FiniteAnimationSpec<T> = move(style)
+
+    /** [move] con un estilo dado: cada tesela de Movimiento enseña el suyo, sea o no el elegido. */
+    fun <T> move(style: MotionStyle): FiniteAnimationSpec<T> =
+        if (style == MotionStyle.EXPRESSIVE) expressive() else screen(style)
 
     /** Toda salida. */
     fun <T> exit(): FiniteAnimationSpec<T> = tween(160, easing = Leave)
@@ -107,12 +132,25 @@ object AlisioMotion {
     private fun <T> expressive(): FiniteAnimationSpec<T> =
         spring(dampingRatio = SPRING_DAMPING, stiffness = SPRING_STIFFNESS)
 
-    /** Entrada de una pantalla que tapa el Inicio: aparece subiendo [enterRise]. */
+    /**
+     * Entrada de una pantalla que tapa el Inicio: aparece subiendo [enterRise] y, en Expresivo,
+     * creciendo desde `MotionStyle.enterScale`.
+     */
     @Composable
     fun screenEnter(): EnterTransition {
         val rise = with(LocalDensity.current) { enterRise.roundToPx() }
-        return fadeIn(screen()) + slideInVertically(screen()) { rise }
+        // La alfa espera a que el Inicio casi se haya ido (sale con [exit]): sin la espera, los dos
+        // se ven a la vez y el reloj sale doble.
+        val fade = tween<Float>(screenMs(), delayMillis = SCREEN_FADE_DELAY_MS, easing = Emphasized)
+        return fadeIn(fade) + slideInVertically(move()) { rise } + enterGrow()
     }
+
+    private fun screenMs(): Int = if (style == MotionStyle.EXPRESSIVE) EXPRESSIVE_SCREEN_MS else SERENE_SCREEN_MS
+
+    private fun standardMs(): Int = if (style == MotionStyle.EXPRESSIVE) EXPRESSIVE_STANDARD_MS else SERENE_STANDARD_MS
+
+    // En Sereno no crece: scaleIn desde 1 no hace nada.
+    private fun enterGrow(): EnterTransition = scaleIn(move(), initialScale = style.enterScale)
 
     /**
      * Si el sistema deja animar. Con «Quitar animaciones» (escala 0) lo que se mueve solo, como el fondo
@@ -149,9 +187,13 @@ object AlisioMotion {
     fun screenExit(): ExitTransition = fadeOut(exit())
 
     /**
-     * Cambio de página dentro de una pantalla (las subpáginas de los ajustes): lo nuevo sube [rise]
-     * píxeles ([enterRise]) y aparece con Standard mientras lo viejo se desvanece con Exit.
+     * Cambio de página dentro de una pantalla (las subpáginas de los ajustes): lo viejo se va en
+     * [PAGE_OUT_MS] y solo entonces lo nuevo aparece subiendo [rise] píxeles ([enterRise]). Si se
+     * solapan, los dos títulos y sus filas se leen uno encima del otro.
      */
-    fun pageChange(rise: Int): ContentTransform =
-        (fadeIn(standard()) + slideInVertically(standard()) { rise }) togetherWith fadeOut(exit())
+    fun pageChange(rise: Int): ContentTransform {
+        val fade = tween<Float>(standardMs(), delayMillis = PAGE_OUT_MS, easing = Emphasized)
+        return (fadeIn(fade) + slideInVertically(move()) { rise }) togetherWith
+            fadeOut(tween(PAGE_OUT_MS, easing = Leave))
+    }
 }

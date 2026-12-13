@@ -121,7 +121,7 @@ Fuera de esos cuatro usos no hay acento: ni en iconos de fila, ni en etiquetas, 
 
 | Estado | Dibujo |
 | --- | --- |
-| Pulsado | `Text` α 0,08 con la forma del elemento (indicación de Material, definida una vez en `AlisioTheme`). Iconos de app sobre el fondo (dock, Zonas y la app bajo el dedo en Trazo): solo el icono encoge a `MotionStyle.pressedScale` (0,94; 0,92 en Expresivo, §2.7) con `Modifier.pressScale`, sin caja; baja con `Fast` y vuelve con `AlisioMotion.release` (`Follow`, o un rebote corto en Expresivo), y sin animaciones del sistema cambia de golpe. Un arrastre que se queda el gesto (deslizar o mover un hueco del dock, coger una app en Zonas) cancela el pulsado |
+| Pulsado | `Text` α 0,08 con la forma del elemento (indicación de Material, definida una vez en `AlisioTheme`). Iconos de app sobre el fondo (dock, Zonas y la app bajo el dedo en Trazo): solo el icono encoge a `MotionStyle.pressedScale` (0,94; 0,88 en Expresivo, §2.7) con `Modifier.pressScale`, sin caja; baja con `Fast` y vuelve con `AlisioMotion.release` (`Follow`, o un rebote corto en Expresivo), y sin animaciones del sistema cambia de golpe. Un arrastre que se queda el gesto (deslizar o mover un hueco del dock, coger una app en Zonas) cancela el pulsado |
 | Destino de Enter | `ItemRow(enterTarget = true)`: relleno `AccentSoft`, `RowShape`, `ic_keyboard_return` de 20 dp |
 | Elegido en lista | `ic_check` de acento al final, sin caja. `selectable(role = RadioButton)` |
 | Tesela elegida | `Modifier.selectedTile(true)`: anillo de acento de 2 dp, sin cambiar el relleno. Nombre en `Text`; las demás, en `TextSecondary` |
@@ -133,7 +133,7 @@ Fuera de esos cuatro usos no hay acento: ni en iconos de fila, ni en etiquetas, 
 | Destino de arrastre | `selectedTile(true)` sobre la isla bajo el dedo |
 | Destructivo | `TextSecondary`, último de su grupo, separado `GroupGap`, con `UndoBar` |
 
-### 2.7 Movimiento (`ui/theme/Motion.kt`, objeto `AlisioMotion`)
+### 2.7 Movimiento (`ui/theme/AlisioMotion.kt`, objeto `AlisioMotion`)
 
 | Token | Valor | Uso |
 | --- | --- | --- |
@@ -145,7 +145,7 @@ Fuera de esos cuatro usos no hay acento: ni en iconos de fila, ni en etiquetas, 
 
 - Solo se animan la alfa y un desplazamiento de 12 dp como máximo: lo que entra sube 12 dp y aparece; lo que sale se desvanece. Dos excepciones, porque siguen al dedo y no son una transición: las letras de Trazo, que se abren desde el dedo y llevan la lupa (crecen y se apartan del pulgar), y el arrastre de un hueco del dock (§6, «Mover un hueco»: sube hasta 14 dp, escala 1,04 y los vecinos se apartan un puesto con `Follow`). El pulsado de un icono de app (escala 0,94, §2.6) es un estado, no una transición.
 - Sin rebotes, sin escalonados, sin nada en bucle, con el movimiento de serie.
-- **Excepción elegida por el dueño: movimiento «Expresivo»** (`Prefs.motion`, `MotionStyle`; «Sereno» es el de serie y es la tabla de arriba). En Expresivo, `Standard` y `Screen` pasan a `spring(dampingRatio = 0.8f, stiffness = 380f)`, con un rebote leve; lo que entra sube 24 dp (`AlisioMotion.enterRise`) y el pulsado de un icono baja a 0,92 y vuelve con un rebote corto (`AlisioMotion.release`). `Fast`, `Exit` y `Follow` no cambian, y nada anima en bucle tampoco aquí. El estilo vive en `AlisioMotion.style`, que pone `AlisioTheme`: ninguna pantalla lo lee aparte. Se elige en Ajustes → Aspecto → Movimiento, con dos teselas que hacen entrar una hoja de muestra al tocarlas. `MotionScheme.expressive()` de Material 3 no se usa: en la versión del BOM es interna.
+- **Excepción elegida por el dueño: movimiento «Expresivo»** (`Prefs.motion`, `MotionStyle`; «Sereno» es el de serie y es la tabla de arriba). En Expresivo, `Standard` y `Screen` siguen siendo curvas sin rebote, algo más largas (280 y 380 ms); solo la posición y la escala de lo que entra usan `AlisioMotion.move`, un `spring(dampingRatio = 0.72f, stiffness = 380f)` con un rebote leve. Una alfa, un alto o un relleno con muelle tiemblan y pueden bajar de 0. Lo que entra sube 24 dp (`AlisioMotion.enterRise`). Al abrir una pantalla, su alfa espera 100 ms a que el Inicio se apague, y al cambiar de página lo viejo sale en 90 ms antes de que entre lo nuevo: así no se ven dos relojes ni dos títulos a la vez. El pulsado de un icono baja a 0,88 y vuelve con un rebote corto (`AlisioMotion.release`). `Fast`, `Exit` y `Follow` no cambian, y nada anima en bucle tampoco aquí. El estilo vive en `AlisioMotion.style`, que pone `AlisioTheme`: ninguna pantalla lo lee aparte. Se elige en Ajustes → Aspecto → Movimiento, con dos teselas: cada una dibuja su curva (posición en el tiempo) y una hoja. Tocar una la elige y repite solo su entrada a cámara lenta (2,4 s), con un punto que recorre la curva mientras la hoja sube el doble de su subida real. `MotionScheme.expressive()` de Material 3 no se usa: en la versión del BOM es interna.
 - La hora del Inicio puede fundir las cifras que cambian al pasar el minuto (`Prefs.clockAnimate`, apagado de serie; docs/IDEAS.md §3.3): la cifra vieja se va y la nueva aparece con `Standard` Sereno, sin desplazarse; las iguales no se mueven. Solo anima al cambiar el texto y nunca con las animaciones del sistema quitadas.
 - El acento se funde con `Screen` Sereno al cambiar (un muelle pasaría un instante por otro color) (elegir otro, el paso del color del día, entrar o salir de la calma de la escena Noche). Mientras se arrastra un color propio o el tono de la noche, sigue al dedo sin fundido.
 - Las hojas usan la animación de `ModalBottomSheet` para abrir y cerrar. El gesto atrás no: el de Material escala la hoja, y `AlisioSheet` lo sustituye por el de abajo.
@@ -507,7 +507,7 @@ Gestos asignables (decisión del dueño, diciembre de 2026): dos toques, desliza
 | Pausa | `ic_hourglass` | «2 apps · 5 s» |
 | Permisos | `ic_shield` | «Falta 1: calendario para Tu día» (el primer acceso y la primera opción que lo pide), «Lo que usas, permitido» o «Todo permitido» |
 
-Si falta algún permiso que una opción encendida necesita, la fila Permisos va sola arriba del todo, sin título, y no se repite en «Alisio». «Falta N» cuenta solo esos (`blockingAccess`); un acceso opcional sin conceder (Bluetooth, brillo, no molestar, ubicación precisa, registros de llamadas) no es un aviso.
+Si falta algún permiso que una opción encendida necesita, la fila Permisos va sola arriba del todo, sin título, y no se repite en «Alisio». «Falta N» cuenta solo esos (`blockingAccess`); un acceso opcional sin conceder (Bluetooth, brillo, no molestar, ubicación precisa, registros de llamadas, acceso a todos los archivos) no es un aviso.
 
 **Iconos** (con vista previa): «Estilo» (A color, Monocromo, Del sistema y cada paquete; con un paquete elegido, debajo, «Apps fuera del paquete»; con Monocromo, debajo, «Color del monocromo»: «Blanco», de serie, o «Con el acento», capa en el acento elegido sobre la superficie del icono mezclada con un 15 % de él, `Prefs.monoTint`), «Forma», «Iconos vivos» y, al final, «Icono de una app». Los nombres bajo los iconos están en Dock y en Zonas.
 
@@ -607,7 +607,7 @@ El párrafo siguiente describe Inicio antes de la fase 7. En este orden: «Ahora
 **Permisos:**
 
 - Tres grupos (`accessGroups`): «Hace falta» (lo que algo encendido necesita, `accessNeeds`), «Sin permitir» y «Permitidos». Un grupo vacío no sale.
-- Una fila por acceso, con su vector y una línea sobre para qué sirve: Aplicación de inicio, Contactos, Calendario, Ubicación aproximada, Ubicación precisa, Registros de llamadas, Dispositivos cercanos, Acceso a notificaciones, Acceso a datos de uso, Servicio de accesibilidad, Modificar ajustes del sistema y No molestar. Los nombres son los de Android, para encontrar lo mismo en la pantalla del sistema.
+- Una fila por acceso, con su vector y una línea sobre para qué sirve: Aplicación de inicio, Contactos, Calendario, Ubicación aproximada, Ubicación precisa, Registros de llamadas, Dispositivos cercanos, Acceso a notificaciones, Acceso a datos de uso, Servicio de accesibilidad, Modificar ajustes del sistema, No molestar y Acceso a todos los archivos (solo para leer la imagen del fondo cuando One UI no da sus colores). Los nombres son los de Android, para encontrar lo mismo en la pantalla del sistema.
 - En «Hace falta», la línea dice qué opciones encendidas lo piden: «Lo usa: Tu día · Ruta en el coche» (`AccessReason`, con el título de la opción en su página).
 - `Access.row()` es la única fuente del nombre y el icono de cada acceso: la bienvenida usa la misma fila (`AccessItem`) para notificaciones y contactos, y el nombre y el icono para sus piezas de calendario, ubicación y uso.
 - Concedido: `ic_check` en `TextSecondary`, sin acento, con «Permitido» para TalkBack. Tocar la fila abre el sistema.

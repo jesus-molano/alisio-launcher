@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -32,6 +33,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
@@ -157,7 +159,8 @@ internal enum class ExampleBackdrop { BAR, HOME }
 
 /**
  * El fondo de muestra de lo que vive sobre el fondo de pantalla: el mismo gris con el velo del Inicio
- * que las teselas del velo en Aspecto. El fondo real no se puede leer sin un permiso que Alisio no tiene.
+ * que las teselas del velo en Aspecto. No se usa el fondo real: leer su imagen pide «Acceso a todos
+ * los archivos», que solo sirve al acento del fondo (`wallpaperImageAccessIntent`).
  */
 @Composable
 internal fun Modifier.exampleHomeBackdrop(dim: WallpaperDim): Modifier {
@@ -292,6 +295,8 @@ internal fun AppGrid(modifier: Modifier = Modifier, content: @Composable FlowRow
  * @param interaction cómo responde al toque (botón o interruptor). No se llama `modifier` porque no
  *   es el de fuera: va dentro del recorte, para que la onda del toque respete las esquinas.
  * @param dimmed la app está apagada para lo que la rejilla elige.
+ * @param swipeMark lleva la marca de destino al deslizar del dock, como en el Inicio.
+ * @param onWallpaper la rejilla va sobre el fondo de muestra del Inicio: el nombre lleva su estilo.
  * @param icon el icono y, si hace falta, su distintivo.
  */
 @Suppress("ModifierParameter")
@@ -303,6 +308,8 @@ internal fun AppTile(
     dimmed: Boolean = false,
     unread: Boolean = false,
     unreadCount: Int? = null,
+    swipeMark: Boolean = false,
+    onWallpaper: Boolean = false,
     icon: @Composable () -> Unit
 ) {
     DockIcon(
@@ -310,6 +317,8 @@ internal fun AppTile(
         showLabel = true,
         unread = unread,
         unreadCount = unreadCount,
+        swipeMark = swipeMark,
+        onWallpaper = onWallpaper,
         modifier =
             Modifier
                 .width(AppTileWidth)
@@ -320,6 +329,67 @@ internal fun AppTile(
                 .alpha(if (dimmed) AlisioTokens.DISABLED_ALPHA else 1f),
         icon = icon
     )
+}
+
+/**
+ * Un interruptor que se elige mirando (docs/DISENO.md §4.5): dos teselas, apagado y encendido, con el
+ * mismo alto de muestra para que se comparen. Sustituye a un interruptor sin muestra.
+ *
+ * @param enabled sin su requisito, las dos teselas se atenúan y no responden.
+ * @param previewHeight el alto común de las dos muestras.
+ * @param caption el valor bajo el nombre de cada tesela (`PreviewChoice`), o `null` sin él.
+ * @param backdrop el fondo de las dos teselas (`PreviewChoice`) cuando la muestra vive sobre otro
+ *   fondo que el relleno de siempre: el de la barra o el de pantalla.
+ * @param preview dibuja la muestra de cada estado; recibe si es la de encendido.
+ */
+@Composable
+internal fun SwitchChoices(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    offLabel: String,
+    onLabel: String,
+    enabled: Boolean = true,
+    previewHeight: Dp = SwitchPreviewHeight,
+    caption: (on: Boolean) -> String? = { null },
+    backdrop: Modifier? = null,
+    preview: @Composable BoxScope.(on: Boolean) -> Unit
+) {
+    ChoiceRow(2) { tile ->
+        listOf(false, true).forEach { on ->
+            PreviewChoice(
+                label = if (on) onLabel else offLabel,
+                selected = checked == on,
+                // Son dos valores de una misma opción: tocar el que ya está elegido no hace nada.
+                onClick = { if (checked != on) onCheckedChange(on) },
+                modifier = tile,
+                previewHeight = previewHeight,
+                enabled = enabled,
+                backdrop = backdrop,
+                caption = caption(on)
+            ) { preview(on) }
+        }
+    }
+}
+
+private val SwitchPreviewHeight = 72.dp
+
+/**
+ * Lo que hace Enter en la barra con una opción apagada o encendida, tal como sale en ella. Apagado,
+ * la fila «Buscar en la web “[query]”» con la lupa es el destino de Enter; encendido, [onRow], que
+ * quien llama dibuja con `enterTarget = true`. Va dentro de un [SettingsExample].
+ */
+@Composable
+internal fun EnterOutcomeExample(on: Boolean, query: String, onRow: @Composable () -> Unit) {
+    if (on) {
+        onRow()
+    } else {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.search_ask_web, query)),
+            leadingIcon = R.drawable.ic_search,
+            enterTarget = true,
+            onClick = {}
+        )
+    }
 }
 
 /**

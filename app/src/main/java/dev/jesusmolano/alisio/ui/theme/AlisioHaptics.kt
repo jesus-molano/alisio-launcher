@@ -46,16 +46,17 @@ object AlisioHaptics {
     }
 
     /** Límite: lo pedido no se puede hacer (soltar donde no cabe, un gesto que el sistema ignora). */
-    fun limit(view: View) {
-        play(view, HapticKind.LIMIT, level) { HapticFeedbackConstants.REJECT }
+    fun limit(view: View, with: HapticLevel = level) {
+        play(view, HapticKind.LIMIT, with) { HapticFeedbackConstants.REJECT }
     }
 
     /**
      * Umbral de un deslizar: [armed] al cruzarlo (soltar ya hace algo) y `false` al volver atrás. Así
-     * se nota también cuándo se ha desarmado, no solo cuándo se ha armado.
+     * se nota también cuándo se ha desarmado, no solo cuándo se ha armado. [with] solo cambia en la
+     * muestra de las teselas de Vibración.
      */
-    fun threshold(view: View, armed: Boolean) {
-        play(view, HapticKind.THRESHOLD, level) {
+    fun threshold(view: View, armed: Boolean, with: HapticLevel = level) {
+        play(view, HapticKind.THRESHOLD, with) {
             if (semantic) {
                 if (armed) {
                     HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
@@ -99,7 +100,12 @@ object AlisioHaptics {
         play(view, HapticKind.SELECT, with) {
             when {
                 with.firmTicks -> HapticFeedbackConstants.VIRTUAL_KEY
+
+                // Suave con el tic más corto: si no, al elegir sonaría igual que Normal.
+                with.lightTicks -> HapticFeedbackConstants.CLOCK_TICK
+
                 semantic -> HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+
                 else -> HapticFeedbackConstants.CLOCK_TICK
             }
         }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -83,11 +84,13 @@ internal fun PlayerBar(
     val slide = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val hide by rememberUpdatedState(onHide)
+    val compact = LocalHomePlate.current.compact
+    val vertical = if (compact) AlisioTokens.TightGap else AlisioTokens.ControlPadding
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = PlayerMinHeight)
+                .heightIn(min = if (compact) AlisioTokens.PlateMinHeightCompact else PlayerMinHeight)
                 // Deslizarla a un lado la aparta y pausa lo que suena (HomeViewModel.hidePlayer): una
                 // sesión en pausa puede quedarse horas en el Inicio, y la música puesta sin abrir la app
                 // no se puede cerrar desde Recientes.
@@ -140,28 +143,20 @@ internal fun PlayerBar(
                             }
                         )
                 }
-                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 12.dp, end = 4.dp, top = vertical, bottom = vertical),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Cover(player.art, appIcon)
         Spacer(Modifier.width(AlisioTokens.IconGap))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = player.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = AlisioTokens.Text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text =
-                    player.artist?.let { stringResource(R.string.player_subtitle, it, player.appLabel) }
-                        ?: player.appLabel,
-                style = MaterialTheme.typography.bodyMedium,
-                color = LocalHomePlate.current.secondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        val subtitle =
+            player.artist?.let { stringResource(R.string.player_subtitle, it, player.appLabel) } ?: player.appLabel
+        // Compacta: la app sigue al título en la misma línea, como el motivo en Ahora.
+        if (compact) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(AlisioTokens.ControlPadding)) {
+                PlayerText(player.title, subtitle, Modifier.weight(1f, fill = false).alignByBaseline())
+            }
+        } else {
+            Column(Modifier.weight(1f)) { PlayerText(player.title, subtitle, Modifier) }
         }
         RoundIconButton(
             icon = if (player.playing) R.drawable.ic_pause else R.drawable.ic_play,
@@ -180,6 +175,27 @@ internal fun PlayerBar(
             )
         }
     }
+}
+
+/** El título y la línea de la app, en columna o en fila según quien llama; [textModifier] va en los dos. */
+@Composable
+private fun PlayerText(title: String, subtitle: String, textModifier: Modifier) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        color = AlisioTokens.Text,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = textModifier
+    )
+    Text(
+        text = subtitle,
+        style = MaterialTheme.typography.bodyMedium,
+        color = LocalHomePlate.current.secondary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = textModifier
+    )
 }
 
 @Composable

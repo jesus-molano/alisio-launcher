@@ -608,7 +608,7 @@ internal fun InitialChooser(
     val rise = with(density) { AlisioMotion.enterRise.roundToPx() }
     AnimatedVisibility(
         visible = choice != null,
-        enter = fadeIn(AlisioMotion.fast()) + slideInVertically(AlisioMotion.standard()) { rise },
+        enter = fadeIn(AlisioMotion.fast()) + slideInVertically(AlisioMotion.move()) { rise },
         exit = fadeOut(AlisioMotion.exit())
     ) {
         val shown = last ?: return@AnimatedVisibility

@@ -1,5 +1,8 @@
 package dev.jesusmolano.alisio.feature.settings
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -8,14 +11,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +54,10 @@ import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import kotlin.math.ceil
+import kotlinx.coroutines.delay
 
 private val RemoveBadgeSize = 20.dp
 
@@ -92,23 +101,28 @@ internal fun PausePage(context: SettingsContext, onPreviewPause: (AppEntry) -> U
 
     if (paused.isNotEmpty()) {
         SettingsGroup(stringResource(R.string.settings_pause_duration), id = "pause.duration") {
-            // Cada tesela dibuja el arranque de la cuenta atrás como sale en la pausa: la cifra con la
-            // letra de la hora (PauseScreen) sobre la app, y el anillo lleno si está elegido.
+            // Cada tesela dibuja la cuenta atrás como sale en la pausa: la cifra con la letra de la
+            // hora (PauseScreen), una barra que mide la duración frente a las otras y la app, con el
+            // anillo si está elegido. La elegida la reproduce a su ritmo real.
             val sample = paused.first()
             ChoiceRow(count = PAUSE_SECONDS.size) { tile ->
                 PAUSE_SECONDS.forEach { seconds ->
+                    val selected = prefs.pauseSeconds == seconds
+                    val left = rememberCountdown(seconds, running = selected, still = 1f)
                     PreviewChoice(
                         label = stringResource(R.string.pause_seconds_short, seconds),
-                        selected = prefs.pauseSeconds == seconds,
+                        selected = selected,
                         onClick = { settings.setPauseSeconds(seconds) },
                         modifier = tile
-                    ) { CountSample(seconds, sample, ring = prefs.pauseRing, fraction = 1f) }
+                    ) { CountSample(seconds, sample, ring = prefs.pauseRing, left = left, bar = true) }
                 }
             }
-            // Solo la cifra o con el anillo que se vacía con ella: la muestra lo enseña a medias.
+            // Solo la cifra o con el anillo que se vacía con ella: la tesela del anillo lo vacía en
+            // bucle; sin animaciones del sistema, lo enseña a medias.
             SettingAnchor("pause.ring") {
                 Column {
                     SubLabel(stringResource(R.string.settings_pause_ring))
+                    val left = rememberCountdown(prefs.pauseSeconds, running = true, still = RING_SAMPLE_FRACTION)
                     ChoiceRow(count = 2) { tile ->
                         listOf(false, true).forEach { ring ->
                             PreviewChoice(
@@ -119,7 +133,8 @@ internal fun PausePage(context: SettingsContext, onPreviewPause: (AppEntry) -> U
                                 onClick = { settings.setPauseRing(ring) },
                                 modifier = tile
                             ) {
-                                CountSample(prefs.pauseSeconds, sample, ring = ring, fraction = RING_SAMPLE_FRACTION)
+                                // Las dos con la misma cuenta: solo cambia el anillo.
+                                CountSample(prefs.pauseSeconds, sample, ring = ring, left = left)
                             }
                         }
                     }
@@ -229,14 +244,37 @@ private fun BoxScope.PauseSample(label: String, stats: Boolean) {
 }
 
 /**
- * La cuenta atrás en pequeño: la cifra de segundos y, debajo, el icono de la app; con [ring], el
- * anillo de la pausa (`pauseRing`) lleno hasta [fraction].
+ * Lo que queda de una cuenta atrás de [seconds], de 1 a 0, para dibujarla. Con [running] y las
+ * animaciones del sistema encendidas se vacía a su ritmo real y vuelve a empezar tras una pausa
+ * corta, mientras la tesela está compuesta; si no, se queda en [still].
  */
 @Composable
-private fun BoxScope.CountSample(seconds: Int, app: AppEntry, ring: Boolean, fraction: Float) {
-    Column(Modifier.align(Alignment.CenterStart)) {
+private fun rememberCountdown(seconds: Int, running: Boolean, still: Float): () -> Float {
+    val animate = running && AlisioMotion.animationsOn()
+    val left = remember { Animatable(still) }
+    LaunchedEffect(seconds, animate, still) {
+        left.snapTo(if (animate) 1f else still)
+        while (animate) {
+            left.animateTo(0f, tween(seconds * 1_000, easing = LinearEasing))
+            delay(COUNTDOWN_REST_MILLIS)
+            left.snapTo(1f)
+        }
+    }
+    return { left.value }
+}
+
+/**
+ * La cuenta atrás en pequeño: la cifra que queda y, debajo, el icono de la app; con [ring], el
+ * anillo de la pausa (`pauseRing`) lleno hasta [left]. Con [bar], una barra bajo la cifra cuyo largo
+ * es la duración frente a la más larga de [PAUSE_SECONDS]: 3, 5 y 10 s se comparan de un vistazo.
+ */
+@Composable
+private fun BoxScope.CountSample(seconds: Int, app: AppEntry, ring: Boolean, left: () -> Float, bar: Boolean = false) {
+    val track = AlisioTokens.Handle
+    val accent = AlisioTokens.Accent
+    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = seconds.toString(),
+            text = ceil(seconds * left()).toInt().toString(),
             style = MaterialTheme.typography.headlineMedium.copy(
                 fontFamily = AlisioTokens.Clock.fontFamily,
                 fontWeight = AlisioTokens.Clock.fontWeight
@@ -244,8 +282,23 @@ private fun BoxScope.CountSample(seconds: Int, app: AppEntry, ring: Boolean, fra
             color = AlisioTokens.Text,
             maxLines = 1
         )
-        val track = AlisioTokens.Fill
-        val accent = AlisioTokens.Accent
+        if (bar) {
+            val longest = PAUSE_SECONDS.max()
+            Box(
+                Modifier
+                    .padding(vertical = 4.dp)
+                    .width(CountBarMax * seconds / longest)
+                    .height(CountBarHeight)
+                    .background(track, AlisioTokens.PillShape)
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(left())
+                        .height(CountBarHeight)
+                        .background(accent, AlisioTokens.PillShape)
+                )
+            }
+        }
         AppIcon(
             app.icon,
             CountSampleIcon,
@@ -253,7 +306,7 @@ private fun BoxScope.CountSample(seconds: Int, app: AppEntry, ring: Boolean, fra
                 // Como en la pausa: el anillo sobresale del icono y se le deja su aire alrededor.
                 Modifier
                     .padding(pauseRingOutset(CountSampleIcon))
-                    .pauseRing({ fraction }, track, accent)
+                    .pauseRing(left, track, accent, minStroke = CountRingStroke)
             } else {
                 Modifier
             }
@@ -261,7 +314,14 @@ private fun BoxScope.CountSample(seconds: Int, app: AppEntry, ring: Boolean, fra
     }
 }
 
-private val CountSampleIcon = 24.dp
+// Con 40 dp el anillo de la pausa (1,5 veces el icono) sale de 30 dp de radio.
+private val CountSampleIcon = 40.dp
+private val CountRingStroke = 3.dp
+private val CountBarMax = 64.dp
+private val CountBarHeight = 4.dp
+
+// Lo que la muestra se queda en cero antes de volver a empezar: así se ve que la cuenta acaba.
+private const val COUNTDOWN_REST_MILLIS = 800L
 
 // La muestra del anillo, a medio vaciar: lleno del todo no se distinguiría de un simple aro.
 private const val RING_SAMPLE_FRACTION = 0.65f

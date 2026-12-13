@@ -3,6 +3,7 @@ package dev.jesusmolano.alisio.data.apps
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
@@ -22,6 +23,8 @@ import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.icons.PathOp
 import dev.jesusmolano.alisio.core.icons.centerSquare
 import dev.jesusmolano.alisio.core.icons.packInset
+import dev.jesusmolano.alisio.core.theme.MonoTint
+import dev.jesusmolano.alisio.core.theme.monoColors
 import kotlin.math.roundToInt
 
 /**
@@ -172,12 +175,30 @@ private fun drawMonochrome(canvas: Canvas, drawable: Drawable, shape: IconShape,
         }
         return
     }
-    // Sin capa temática: el icono a color pasado a grises, para que no desentone con los demás.
+    // Sin capa temática: el icono a color pasado a grises, para que no desentone con los demás. Con
+    // un tinte que no es el blanco de siempre (Monocromo con el acento), los grises van además hacia
+    // ese color: el blanco sale en el acento y el negro sigue negro, como las apps con capa.
     val color = createBitmap(sizePx, sizePx)
     drawUniform(Canvas(color), drawable, shape, sizePx, surface)
-    val gray = Paint().apply { colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }) }
-    canvas.drawBitmap(color, 0f, 0f, gray)
+    val matrix = ColorMatrix().apply { setSaturation(0f) }
+    if (tint != LIGHT_MONO_TINT) {
+        val scale =
+            ColorMatrix().apply {
+                setScale(
+                    Color.red(tint) / CHANNEL_MAX,
+                    Color.green(tint) / CHANNEL_MAX,
+                    Color.blue(tint) / CHANNEL_MAX,
+                    1f
+                )
+            }
+        matrix.postConcat(scale)
+    }
+    canvas.drawBitmap(color, 0f, 0f, Paint().apply { colorFilter = ColorMatrixColorFilter(matrix) })
 }
+
+// El tinte del Monocromo blanco (`monoColors`): con él los grises se quedan como están.
+private val LIGHT_MONO_TINT = monoColors(MonoTint.LIGHT, 0).tint
+private const val CHANNEL_MAX = 255f
 
 /** Cada capa adaptativa mide 108 dp y solo se ven los 72 centrales: se dibuja a 1,5× y centrada. */
 private fun drawLayer(canvas: Canvas, layer: Drawable, sizePx: Int) {

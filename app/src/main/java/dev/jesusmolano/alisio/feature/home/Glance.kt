@@ -10,6 +10,8 @@ import android.os.Build
 import android.provider.CalendarContract
 import android.util.Log
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.animateBounds
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -28,9 +30,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -43,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.glance.BatteryShow
 import dev.jesusmolano.alisio.core.glance.CalendarEvent
 import dev.jesusmolano.alisio.core.glance.GlanceItem
 import dev.jesusmolano.alisio.core.glance.LOW_BATTERY_PERCENT
@@ -61,6 +66,7 @@ import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.appmenu.usageText
 import dev.jesusmolano.alisio.feature.search.searchWeb
 import dev.jesusmolano.alisio.ui.components.formatShortTime
+import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import java.time.ZoneId
@@ -81,6 +87,7 @@ private const val SAMPLE_ALARM_HOURS = 8
 private const val SAMPLE_EVENT_HOURS = 3
 private const val SAMPLE_SUN_HOURS = 2
 private const val SAMPLE_BATTERY = 78
+private const val SAMPLE_LOW_BATTERY = 22
 private const val SAMPLE_TEMPERATURE = 18
 private const val SAMPLE_SCREEN_MILLIS = 85 * 60_000L
 private const val HOUR_MILLIS = 3_600_000L
@@ -248,6 +255,18 @@ private fun batteryPiece(prefs: Prefs, data: GlanceData, sample: Boolean, contex
     val percent: Int
     val charging: Boolean
     when {
+        // La muestra enseña lo que cada umbral hace ver: poca batería con su alerta, el rayo al cargar
+        // o el valor de verdad. Si no, las tres teselas de «Cuándo» se verían iguales.
+        sample && prefs.batteryShow == BatteryShow.LOW -> {
+            percent = SAMPLE_LOW_BATTERY
+            charging = false
+        }
+
+        sample && prefs.batteryShow == BatteryShow.CHARGING -> {
+            percent = battery?.percent ?: SAMPLE_BATTERY
+            charging = true
+        }
+
         battery != null && (sample || showBattery(battery.percent, battery.charging, prefs.batteryShow)) -> {
             percent = battery.percent
             charging = battery.charging
@@ -330,13 +349,17 @@ private fun screenPiece(data: GlanceData, sample: Boolean, context: Context): Gl
  *
  * @param interactive en la miniatura de los ajustes es un dibujo: ni toques ni nada que leer.
  * @param centered con la seña centrada (`Prefs.clockAlign`) cada renglón va centrado.
+ * @param highlight la pieza que lleva el halo de acento: la de la opción recién tocada en la miniatura.
+ * @param animate las piezas se deslizan a su sitio nuevo al cambiar el orden o al entrar otra.
  */
 @Composable
 internal fun GlanceLine(
     pieces: List<GlancePiece>,
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
-    centered: Boolean = false
+    centered: Boolean = false,
+    highlight: GlanceItem? = null,
+    animate: Boolean = false
 ) {
     val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium).onWallpaper()
     val noRipple = remember { MutableInteractionSource() }
@@ -353,11 +376,19 @@ internal fun GlanceLine(
             } else {
                 GLANCE_MAX_LINES
             }
-        if (lines > 0) GlanceRows(pieces, lines, style, noRipple, interactive, centered)
+        if (lines > 0) {
+            LookaheadScope {
+                GlanceRows(pieces, lines, style, noRipple, interactive, centered, highlight, this.takeIf { animate })
+            }
+        }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * @param moves con valor, cada pieza se desliza de su sitio viejo al nuevo (`animateBounds`), como
+ *   haría `animateItem` en una lista perezosa.
+ */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 private fun GlanceRows(
     pieces: List<GlancePiece>,
@@ -365,7 +396,9 @@ private fun GlanceRows(
     style: TextStyle,
     noRipple: MutableInteractionSource,
     interactive: Boolean,
-    centered: Boolean
+    centered: Boolean,
+    highlight: GlanceItem?,
+    moves: LookaheadScope?
 ) {
     // Cada pieza lleva su media separación delante: la línea se adelanta eso para que la tinta de la
     // primera caiga en el filo, como la de la hora (ClockText). Centrada, cada pieza lleva más aire
@@ -375,54 +408,70 @@ private fun GlanceRows(
         horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
         maxLines = lines
     ) {
+        // La clave sigue a cada pieza al cambiar de puesto: sin ella se animaría el sitio, no la pieza.
         pieces.forEach { piece ->
-            Row(
-                Modifier
-                    .then(
-                        if (interactive) {
-                            Modifier
-                                .clickable(
-                                    interactionSource = noRipple,
-                                    indication = null,
-                                    onClickLabel = piece.action,
-                                    role = Role.Button,
-                                    onClick = piece.onClick
-                                )
-                                // TalkBack lee la frase entera («Alarma a las 7:30»), no el dibujo y la cifra.
-                                .clearAndSetSemantics { contentDescription = piece.spoken }
-                        } else {
-                            Modifier.clearAndSetSemantics {}
-                        }
-                    )
-                    // Renglón junto, por debajo del toque mínimo a elección del dueño (AlisioTokens.InfoRow).
-                    .heightIn(min = AlisioTokens.InfoRow)
-                    .padding(start = PieceStart, end = PieceEnd),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(piece.icon),
-                    contentDescription = null,
-                    tint = AlisioTokens.Text,
-                    modifier = Modifier.size(AlisioTokens.GlancePieceIconSize)
-                )
-                Spacer(Modifier.width(AlisioTokens.TightGap))
-                Text(
-                    text = piece.text,
-                    style = style,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = if (piece.detail !=
-                        null
-                    ) {
-                        Modifier.widthIn(max = AlisioTokens.GlanceEventTitleMax)
-                    } else {
-                        Modifier
-                    }
-                )
-                // La hora del evento va aparte para que nunca se corte: lo que se acorta es el título.
-                piece.detail?.let { Text(text = it, style = style, maxLines = 1) }
-            }
+            key(piece.item ?: piece.icon) { GlancePieceRow(piece, style, noRipple, interactive, highlight, moves) }
         }
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun GlancePieceRow(
+    piece: GlancePiece,
+    style: TextStyle,
+    noRipple: MutableInteractionSource,
+    interactive: Boolean,
+    highlight: GlanceItem?,
+    moves: LookaheadScope?
+) {
+    Row(
+        Modifier
+            .then(if (moves != null) Modifier.animateBounds(moves) else Modifier)
+            .selectedTile(highlight != null && piece.item == highlight, AlisioTokens.PillShape)
+            .then(
+                if (interactive) {
+                    Modifier
+                        .clickable(
+                            interactionSource = noRipple,
+                            indication = null,
+                            onClickLabel = piece.action,
+                            role = Role.Button,
+                            onClick = piece.onClick
+                        )
+                        // TalkBack lee la frase entera («Alarma a las 7:30»), no el dibujo y la cifra.
+                        .clearAndSetSemantics { contentDescription = piece.spoken }
+                } else {
+                    Modifier.clearAndSetSemantics {}
+                }
+            )
+            // Renglón junto, por debajo del toque mínimo a elección del dueño (AlisioTokens.InfoRow).
+            .heightIn(min = AlisioTokens.InfoRow)
+            .padding(start = PieceStart, end = PieceEnd),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(piece.icon),
+            contentDescription = null,
+            tint = AlisioTokens.Text,
+            modifier = Modifier.size(AlisioTokens.GlancePieceIconSize)
+        )
+        Spacer(Modifier.width(AlisioTokens.TightGap))
+        Text(
+            text = piece.text,
+            style = style,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = if (piece.detail !=
+                null
+            ) {
+                Modifier.widthIn(max = AlisioTokens.GlanceEventTitleMax)
+            } else {
+                Modifier
+            }
+        )
+        // La hora del evento va aparte para que nunca se corte: lo que se acorta es el título.
+        piece.detail?.let { Text(text = it, style = style, maxLines = 1) }
     }
 }
 

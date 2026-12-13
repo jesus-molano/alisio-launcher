@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio.feature.settings
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -50,6 +53,7 @@ import dev.jesusmolano.alisio.core.theme.isLegibleAccent
 import dev.jesusmolano.alisio.core.theme.legibleAccent
 import dev.jesusmolano.alisio.core.theme.parseHexColor
 import dev.jesusmolano.alisio.core.theme.toArgb
+import dev.jesusmolano.alisio.feature.home.PreviewHint
 import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ColorSlider
@@ -59,11 +63,12 @@ import dev.jesusmolano.alisio.ui.components.PillTextField
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.TonalButton
+import dev.jesusmolano.alisio.ui.components.canReadWallpaperImage
 import dev.jesusmolano.alisio.ui.components.rememberWallpaperAccent
 import dev.jesusmolano.alisio.ui.components.rememberWallpaperColors
+import dev.jesusmolano.alisio.ui.components.wallpaperImageAccessIntent
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-import dev.jesusmolano.alisio.ui.theme.accentColor
 import kotlin.math.roundToInt
 
 internal val AccentSwatchSize = 36.dp
@@ -98,9 +103,11 @@ internal fun AccentChoices(context: SettingsContext) {
     // El editor se abre con el color propio elegido, o al tocar su tesela para crearlo.
     var editing by remember { mutableStateOf(origin == AccentOrigin.CUSTOM) }
     val wallpaper = rememberWallpaperAccent()
+    val wallpaperColors = rememberWallpaperColors()
     val palette = AlisioTokens.Accents
-    // La paleta enseña el suyo si ya es la fuente; si no, el que daría tocarla (el primero).
-    val paletteShown = if (origin == AccentOrigin.PALETTE) accentColor(prefs.accent, null) else palette.first()
+    // El acento se ve sobre todo en el punto de no leído del dock: la miniatura lo enseña aunque
+    // falte el acceso a las notificaciones.
+    LaunchedEffect(Unit) { context.hint(PreviewHint.UnreadSample) }
     ChoiceRow(AccentOrigin.entries.size) { tile ->
         PreviewChoice(
             label = stringResource(R.string.accent_source_wallpaper),
@@ -108,37 +115,62 @@ internal fun AccentChoices(context: SettingsContext) {
             onClick = {
                 editing = false
                 settings.setAccent(WALLPAPER_ACCENT)
+                context.hint(PreviewHint.UnreadSample)
             },
-            modifier = tile
-        ) { SourceSwatch(wallpaper?.let(::Color) ?: palette.first()) }
+            modifier = tile,
+            // Sin color en el fondo esta fuente pinta el primero de la paleta: el nombre lo dice.
+            caption =
+                if (wallpaper == null) {
+                    stringResource(R.string.accent_source_no_color, stringResource(accentName(0)))
+                } else {
+                    null
+                }
+        ) { WallpaperSwatch(wallpaperColors, wallpaper?.let(::Color)) }
         PreviewChoice(
             label = stringResource(R.string.accent_source_palette),
             selected = origin == AccentOrigin.PALETTE,
             onClick = {
                 editing = false
                 if (origin != AccentOrigin.PALETTE) settings.setAccent(0)
+                context.hint(PreviewHint.UnreadSample)
             },
             modifier = tile
-        ) { SourceSwatch(paletteShown) }
+        ) { PaletteSwatch(palette) }
         PreviewChoice(
             label = stringResource(R.string.accent_source_custom),
             selected = origin == AccentOrigin.CUSTOM,
             onClick = {
                 editing = true
                 if (custom != null) settings.setCustomAccent(custom)
+                context.hint(PreviewHint.UnreadSample)
             },
             modifier = tile
         ) { CustomSwatch(custom) }
     }
     if (origin == AccentOrigin.WALLPAPER && !editing) {
+        // Sin colores del sistema y sin permiso para leer la imagen, el fondo no es gris: está oculto.
+        val hidden = wallpaperColors.isEmpty() && !canReadWallpaperImage()
         Note(
-            if (wallpaper != null) {
-                stringResource(R.string.accent_wallpaper_note, hexOf(wallpaper))
-            } else {
-                stringResource(R.string.accent_wallpaper_gray, stringResource(accentName(0)))
+            when {
+                wallpaper != null -> stringResource(R.string.accent_wallpaper_note, hexOf(wallpaper))
+                hidden -> stringResource(R.string.accent_wallpaper_hidden, stringResource(accentName(0)))
+                else -> stringResource(R.string.accent_wallpaper_gray, stringResource(accentName(0)))
             },
             Modifier.padding(top = AlisioTokens.LabelGap)
         )
+        if (hidden) {
+            val androidContext = LocalContext.current
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.accent_wallpaper_read)),
+                leadingIcon = R.drawable.ic_wallpaper,
+                subtitle = stringResource(R.string.accent_wallpaper_read_sub),
+                trailing = stringResource(R.string.settings_allow),
+                onClick = {
+                    // Al volver, rememberWallpaperColors mira otra vez la imagen (ON_START).
+                    runCatching { androidContext.startActivity(wallpaperImageAccessIntent(androidContext)) }
+                }
+            )
+        }
     }
     if (origin == AccentOrigin.PALETTE && !editing) {
         Spacer(Modifier.height(AlisioTokens.LabelGap))
@@ -148,11 +180,19 @@ internal fun AccentChoices(context: SettingsContext) {
                 AccentSwatch(
                     name = stringResource(accentName(index)),
                     chosen = index == prefs.accent,
-                    onClick = { settings.setAccent(index) }
+                    onClick = {
+                        settings.setAccent(index)
+                        context.hint(PreviewHint.UnreadSample)
+                    }
                 ) { Box(Modifier.size(AccentSwatchSize).background(color, CircleShape)) }
             }
         }
     }
+    // Siempre a la vista y con el acento en vigor (el del dedo mientras se edita, que el tema ya
+    // pinta): tocar otro color cambia la muestra sin abrir el editor.
+    Spacer(Modifier.height(AlisioTokens.LabelGap))
+    val current = AlisioTokens.Accent.toArgb()
+    AccentSample(current, contrastRatio(current, AlisioTokens.OnAccent.toArgb()))
     if (editing) {
         val start = custom ?: AlisioTokens.Accent.toArgb()
         SettingAnchor("look.custom_accent") {
@@ -162,17 +202,56 @@ internal fun AccentChoices(context: SettingsContext) {
                 onCommit = settings::setCustomAccent,
                 onClose = { settings.accentDraft.value = null },
                 recents = prefs.recentAccents,
-                onRemember = settings::rememberAccent
+                onRemember = settings::rememberAccent,
+                showSample = false
             )
         }
     }
 }
 
-/** La muestra de una tesela de fuente: un círculo con el color que pinta esa fuente ahora mismo. */
+/**
+ * La muestra de «Del fondo»: franjas con los colores del fondo de pantalla y, encima, el círculo con
+ * el color que saca de ellos. Sin colores en el fondo, el círculo de la paleta atenuado: esa fuente
+ * cae entonces en el primero de la paleta.
+ */
 @Composable
-private fun SourceSwatch(color: Color) {
-    Box(Modifier.size(AccentSwatchSize).background(color, CircleShape))
+private fun WallpaperSwatch(colors: List<Int>, extracted: Color?) {
+    val stripes = remember(colors) { colors.map(::Color) }
+    Box(
+        Modifier
+            .alpha(if (extracted == null) AlisioTokens.DISABLED_ALPHA else 1f)
+            .size(width = AccentSwatchSize * 2, height = AccentSwatchSize)
+            .clip(AlisioTokens.PillShape)
+            .then(if (stripes.isEmpty()) Modifier.background(AlisioTokens.Fill) else Modifier.sampleStripes(stripes)),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier
+                .size(AccentSwatchSize - SwatchRing * 2)
+                .background(AlisioTokens.Background, CircleShape)
+                .padding(SwatchRing)
+                .background(extracted ?: AlisioTokens.Accents.first(), CircleShape)
+        )
+    }
 }
+
+// El aro oscuro que separa el círculo del color sacado de las franjas de debajo.
+private val SwatchRing = 2.dp
+
+/** La muestra de «Paleta»: sus cuatro acentos, cada uno en un cuarto de un mismo círculo. */
+@Composable
+private fun PaletteSwatch(palette: List<Color>) {
+    Canvas(Modifier.size(AccentSwatchSize)) {
+        val sweep = FULL_CIRCLE / palette.size
+        palette.forEachIndexed { index, color ->
+            // Empieza arriba a la izquierda y sigue en el sentido del reloj, como se leen los chips.
+            drawArc(color, startAngle = PALETTE_START + index * sweep, sweepAngle = sweep, useCenter = true)
+        }
+    }
+}
+
+private const val FULL_CIRCLE = 360f
+private const val PALETTE_START = -180f
 
 /** El dibujo del círculo del color propio: el color que se aplica o, sin él todavía, la paleta. */
 @Composable
@@ -253,7 +332,8 @@ internal fun CustomAccentEditor(
     onClose: () -> Unit,
     recents: List<Int> = emptyList(),
     onRemember: (Int) -> Unit = {},
-    autoLegible: Boolean = false
+    autoLegible: Boolean = false,
+    showSample: Boolean = true
 ) {
     // Se lleva en tono, saturación y brillo, no en ARGB: un gris no tiene tono y, si se derivara del
     // color, el deslizador del tono saltaría a 0 al bajar la saturación.
@@ -290,8 +370,10 @@ internal fun CustomAccentEditor(
         onRemember(color)
     }
 
-    Spacer(Modifier.height(AlisioTokens.LabelGap))
-    AccentSample(shown, contrastRatio(shown, onAccent))
+    if (showSample) {
+        Spacer(Modifier.height(AlisioTokens.LabelGap))
+        AccentSample(shown, contrastRatio(shown, onAccent))
+    }
     Spacer(Modifier.height(AlisioTokens.LabelGap))
     // El color se aplica solo cuando el código está completo: a medio escribir no salta a un tono raro.
     PillTextField(

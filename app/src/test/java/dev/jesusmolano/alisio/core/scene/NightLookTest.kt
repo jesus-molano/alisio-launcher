@@ -27,8 +27,10 @@ class NightLookTest {
         assertEquals(0, normalizeNightDim(null))
         assertEquals(0, normalizeNightDim(-5))
         assertEquals(30, normalizeNightDim(30))
+        assertEquals(80, NIGHT_DIM_MAX)
+        assertEquals(70, normalizeNightDim(70))
         assertEquals(NIGHT_DIM_MAX, normalizeNightDim(90))
-        assertEquals(0.6f, NightLook(dimPercent = 200).dim, 0.0001f)
+        assertEquals(0.8f, NightLook(dimPercent = 200).dim, 0.0001f)
     }
 
     @Test
@@ -54,6 +56,14 @@ class NightLookTest {
         assertEquals(true, m[0] > m[5])
         assertEquals(true, m[0] + m[1] + m[2] < 1f)
         assertEquals(1f, m[18], 0f)
+    }
+
+    @Test
+    fun `tenues usan la saturacion y el brillo que se distinguen de las otras dos`() {
+        assertArrayEquals(saturationMatrix(0.3f, 0.55f), nightIconMatrix(NightIcons.DIM), 0.0001f)
+        // Un blanco tenue queda a poco más de la mitad: se nota frente a «A color» y «En grises».
+        val m = nightIconMatrix(NightIcons.DIM)!!
+        assertEquals(0.55f, m[0] + m[1] + m[2], 0.001f)
     }
 
     @Test

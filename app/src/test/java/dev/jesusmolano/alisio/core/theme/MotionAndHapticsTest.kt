@@ -21,6 +21,14 @@ class MotionAndHapticsTest {
         assertEquals(0.94f, MotionStyle.SERENE.pressedScale)
         assertTrue(MotionStyle.EXPRESSIVE.enterRiseDp > MotionStyle.SERENE.enterRiseDp)
         assertTrue(MotionStyle.EXPRESSIVE.pressedScale < MotionStyle.SERENE.pressedScale)
+        assertEquals(1f, MotionStyle.SERENE.enterScale)
+    }
+
+    @Test
+    fun `Expresivo se distingue a simple vista`() {
+        assertEquals(24, MotionStyle.EXPRESSIVE.enterRiseDp)
+        assertEquals(0.88f, MotionStyle.EXPRESSIVE.pressedScale)
+        assertEquals(0.94f, MotionStyle.EXPRESSIVE.enterScale)
     }
 
     @Test

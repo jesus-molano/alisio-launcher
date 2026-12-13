@@ -41,4 +41,19 @@ class JsonTest {
             assertTrue("«$bad» debería fallar", failed is JsonException)
         }
     }
+
+    @Test
+    fun `un texto anidado sin fin falla con JsonException y no desborda la pila`() {
+        val deep = "[".repeat(100_000) + "]".repeat(100_000)
+        val failed = runCatching { parseJson(deep) }.exceptionOrNull()
+        assertTrue("debería ser JsonException y es $failed", failed is JsonException)
+    }
+
+    @Test
+    fun `un anidamiento razonable se sigue leyendo`() {
+        val nested = "[".repeat(64) + "]".repeat(64)
+        var value = parseJson(nested)
+        repeat(63) { value = (value as List<*>).single() }
+        assertEquals(emptyList<Any?>(), value)
+    }
 }

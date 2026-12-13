@@ -1,10 +1,19 @@
 package dev.jesusmolano.alisio.feature.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,10 +21,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
@@ -24,11 +34,12 @@ import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.home.SwipeTarget
 import dev.jesusmolano.alisio.feature.appmenu.SwipeTargetSheet
 import dev.jesusmolano.alisio.feature.home.DockSlot
+import dev.jesusmolano.alisio.feature.home.DockSlotIcon
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.SAMPLE_UNREAD_COUNT
 import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.ui.components.AppIcon
-import dev.jesusmolano.alisio.ui.components.ItemRow
+import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
@@ -37,6 +48,20 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 // El destino de un icono va en su esquina, pequeño: es a dónde lleva, no lo que es.
 private val TargetBadgeSize = 24.dp
 private val TargetBadgeOffset = 6.dp
+
+// Los iconos de muestra de los puntos y de deslizar: tres, de 40 dp; el punto en los dos primeros.
+private const val SAMPLE_DOCK_ICONS = 3
+private const val UNREAD_SAMPLE_DOTS = 2
+private val SampleDockIcon = 40.dp
+private val SampleDockGap = 6.dp
+
+// Deslizar encendido: el tirador sobre el primer icono, la flecha y el destino saliendo de él.
+private val SwipeSampleHeight = 112.dp
+private val SwipeHandleWidth = 20.dp
+private val SwipeHandleHeight = 4.dp
+private val SwipeHandleGap = 4.dp
+private val SwipeArrow = 16.dp
+private val SwipeTargetSample = 24.dp
 
 /**
  * Dock: todo lo del dock en un sitio (cuántos huecos, su fondo y cómo se ordenan, sus nombres, sus
@@ -76,14 +101,21 @@ internal fun DockPage(context: SettingsContext, home: HomeViewModel) {
 
     SettingsGroup(stringResource(R.string.settings_dock_group_dots), id = "dock.dots") {
         if (!access.notifications) RequirementRow(R.string.settings_needs_notifications, access.onNotifications)
-        DependentSwitch(
-            title = R.string.settings_unread,
-            icon = R.drawable.ic_dot,
-            on = prefs.unreadDots,
-            met = access.notifications,
-            onToggle = { settings.toggleUnreadDots() },
-            modifier = Modifier.settingAnchor("dock.unread_dots")
-        )
+        SettingAnchor("dock.unread_dots") {
+            SubLabel(stringResource(R.string.settings_unread))
+            SwitchChoices(
+                checked = prefs.unreadDots,
+                onCheckedChange = { settings.toggleUnreadDots() },
+                offLabel = stringResource(R.string.settings_unread_off),
+                onLabel = stringResource(R.string.settings_unread_on),
+                enabled = access.notifications
+            ) { on ->
+                SampleDockIcons(context, Modifier.align(Alignment.Center)) { position ->
+                    // El punto en dos de los tres: se ve que solo lo llevan las que tienen algo sin leer.
+                    on && position < UNREAD_SAMPLE_DOTS
+                }
+            }
+        }
         if (prefs.unreadDots && access.notifications) {
             SettingAnchor("dock.unread_style") { UnreadStyleChoices(context) }
             SettingAnchor("dock.unread_muted") {
@@ -98,14 +130,69 @@ internal fun DockPage(context: SettingsContext, home: HomeViewModel) {
     }
 
     SettingsGroup(stringResource(R.string.settings_dock_group_swipe), id = "dock.swipe") {
-        ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_dock_gestures)),
-            leadingIcon = R.drawable.ic_swipe_up,
-            checked = prefs.dockGestures,
-            onClick = { settings.toggleDockGestures() },
-            modifier = Modifier.settingAnchor("dock.gestures")
-        )
+        SettingAnchor("dock.gestures") {
+            SubLabel(stringResource(R.string.settings_dock_gestures))
+            DockSwipeChoices(context, home)
+        }
         if (prefs.dockGestures) SettingAnchor("dock.swipe_targets") { SwipeTargets(context, home) }
+    }
+}
+
+/**
+ * Tres iconos del dock de muestra, de 40 dp: los tres primeros huecos del dock o, si faltan, huecos
+ * vacíos. [unread] dice qué posiciones llevan el punto de no leído.
+ */
+@Composable
+private fun SampleDockIcons(context: SettingsContext, modifier: Modifier = Modifier, unread: (Int) -> Boolean) {
+    val slots = context.dock.take(SAMPLE_DOCK_ICONS)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(SampleDockGap)) {
+        repeat(SAMPLE_DOCK_ICONS) { position ->
+            val slot = slots.getOrElse(position) { DockSlot.Empty }
+            DockIcon(label = "", showLabel = false, size = SampleDockIcon, unread = unread(position)) {
+                DockSlotIcon(slot, SampleDockIcon)
+            }
+        }
+    }
+}
+
+/**
+ * Deslizar sobre el dock, apagado o encendido. Encendido, el primer icono lleva su tirador y, saliendo
+ * de él hacia arriba, la flecha y el icono del destino: el de verdad si alguna app del dock lo tiene;
+ * si no, la segunda app de la lista como muestra.
+ */
+@Composable
+private fun DockSwipeChoices(context: SettingsContext, home: HomeViewModel) {
+    val targets by home.swipeTargets.collectAsStateWithLifecycle()
+    val accent = AlisioTokens.Accent
+    val target =
+        remember(targets, context.apps) {
+            targets.values.firstOrNull()?.icon() ?: context.apps.filterNot { it.hidden }.getOrNull(1)?.icon
+        }
+    SwitchChoices(
+        checked = context.prefs.dockGestures,
+        onCheckedChange = { context.settings.toggleDockGestures() },
+        offLabel = stringResource(R.string.settings_summary_off),
+        onLabel = stringResource(R.string.settings_summary_on),
+        previewHeight = SwipeSampleHeight
+    ) { on ->
+        Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.Start) {
+            // Lo que sale del primer icono va sobre él, alineado a su centro.
+            Column(
+                Modifier.width(SampleDockIcon).alpha(if (on) 1f else 0f),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                target?.let { AppIcon(it, SwipeTargetSample) }
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_upward),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(SwipeArrow)
+                )
+                Box(Modifier.size(SwipeHandleWidth, SwipeHandleHeight).background(accent, CircleShape))
+                Spacer(Modifier.height(SwipeHandleGap))
+            }
+            SampleDockIcons(context) { false }
+        }
     }
 }
 
@@ -170,7 +257,9 @@ private fun SwipeTargets(context: SettingsContext, home: HomeViewModel) {
                     } else {
                         stringResource(R.string.settings_swipe_target, app.label, target.label)
                     },
-                interaction = Modifier.clickable(role = Role.Button) { picking = app }
+                interaction = Modifier.clickable(role = Role.Button) { picking = app },
+                // La misma marca que lleva en el dock: así se reconoce allí cuál tiene destino.
+                swipeMark = target != null
             ) {
                 Box(Modifier.size(AlisioTokens.DockIconSize)) {
                     AppIcon(app.icon, AlisioTokens.DockIconSize)

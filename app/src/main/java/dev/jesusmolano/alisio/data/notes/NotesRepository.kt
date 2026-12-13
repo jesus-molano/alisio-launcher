@@ -26,7 +26,9 @@ class NotesRepository(private val dao: HomeNoteDao, private val clock: Clock, pr
         val clean = clampNote(text.trim())
         if (clean.isEmpty()) return null
         val inserted = scope.async { dao.put(HomeNote(text = clean, createdAt = clock.now())) }
-        return { scope.launch { dao.delete(inserted.await()) } }
+        // Si la inserción falló (disco lleno, base bloqueada), await() relanzaría el error en un launch
+        // de appScope sin manejador y cerraría la app: no hay nada que borrar.
+        return { scope.launch { runCatching { inserted.await() }.onSuccess { dao.delete(it) } } }
     }
 
     /** Tacha la nota. Devuelve cómo deshacerlo: vuelve con su id y su hora, en el mismo sitio. */

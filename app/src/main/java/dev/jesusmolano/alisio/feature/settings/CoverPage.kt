@@ -94,11 +94,10 @@ internal fun CoverPage(
     // cambian las apps, que es cuando la caché se olvida. null mientras se lee, como en LookPage.
     val iconPacks by produceState<List<IconPackInfo>?>(null, context.apps) { value = home.iconPacks() }
     // Bajo la miniatura, el estilo con el que se ve (docs/AJUSTES.md §2).
-    CoverStyleLine(context.settings)
-    coverSections(blocked).forEachIndexed { index, section ->
+    SettingsGroup(null, first = true) { CoverStyleRow(context.settings) }
+    coverSections(blocked).forEach { section ->
         SettingsGroup(
             section.group?.let { stringResource(it.title()) },
-            first = index == 0,
             id = "cover.alisio".takeIf { section.group == CoverGroup.ALISIO }
         ) {
             section.pages.forEach { page ->

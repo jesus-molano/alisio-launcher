@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -110,13 +111,16 @@ val LocalSurfaces = compositionLocalOf { GraphiteSurfaces }
 /**
  * El relleno de una placa del Inicio y el color de su texto secundario (motivo, artista, pista y
  * botones grises). Con la placa translúcida el gris de siempre no se lee sobre un fondo claro.
- * [rowMinHeight] y [rowPadding] son la fila de las placas de Ahora con la densidad elegida.
+ * [rowMinHeight] y [rowPadding] son la fila de las placas de Ahora con la densidad elegida. Con
+ * [compact], Ahora y el reproductor ponen el motivo en la línea del título, y el reproductor y la
+ * píldora bajan su alto y su relleno.
  */
 data class HomePlate(
     val fill: Color,
     val secondary: Color,
     val rowMinHeight: Dp = AlisioTokens.PlateMinHeight,
-    val rowPadding: PaddingValues = AlisioTokens.PlatePadding
+    val rowPadding: PaddingValues = AlisioTokens.PlatePadding,
+    val compact: Boolean = false
 )
 
 /**
@@ -202,13 +206,29 @@ object AlisioTokens {
         val plate =
             when (opacity) {
                 PlateOpacity.SOLID -> HomePlate(Plate, TextSecondary)
-                PlateOpacity.MEDIUM -> HomePlate(Surface.copy(alpha = 0.62f), Text.copy(alpha = 0.8f))
-                PlateOpacity.LOW -> HomePlate(Surface.copy(alpha = 0.40f), Text.copy(alpha = 0.8f))
+
+                PlateOpacity.MEDIUM, PlateOpacity.LOW ->
+                    HomePlate(Surface.copy(alpha = opacity.fillAlpha), Text.copy(alpha = 0.8f))
             }
         return when (density) {
             PlateDensity.NORMAL -> plate
-            PlateDensity.COMPACT -> plate.copy(rowMinHeight = RowMinHeight, rowPadding = PlatePaddingCompact)
+
+            PlateDensity.COMPACT ->
+                plate.copy(rowMinHeight = PlateMinHeightCompact, rowPadding = PlatePaddingCompact, compact = true)
         }
+    }
+
+    /**
+     * Las islas de Zonas con la opacidad elegida: como [homePlate], pero con los alfas de Zonas
+     * ([PlateOpacity.zonesFillAlpha]), que van sobre su velo ([ZonesVeil]).
+     */
+    @Composable
+    @ReadOnlyComposable
+    fun zonesPlate(opacity: PlateOpacity): HomePlate = when (opacity) {
+        PlateOpacity.SOLID -> homePlate(opacity)
+
+        PlateOpacity.MEDIUM, PlateOpacity.LOW ->
+            HomePlate(Surface.copy(alpha = opacity.zonesFillAlpha), Text.copy(alpha = 0.8f))
     }
 
     /**
@@ -330,11 +350,14 @@ object AlisioTokens {
     val PlatePadding = PaddingValues(start = Outset, top = Outset, end = TightGap, bottom = Outset)
 
     /**
-     * [PlatePadding] con la densidad compacta: el mismo filo a los lados y [ControlPadding] arriba y
-     * abajo. Con [RowMinHeight] de alto mínimo, la fila de título y motivo queda en unos 60 dp.
+     * Alto mínimo de una placa del pie con la densidad compacta: el toque mínimo de 48 dp. Con el
+     * motivo en la línea del título, la placa cabe en ese alto.
      */
+    val PlateMinHeightCompact = 48.dp
+
+    /** [PlatePadding] con la densidad compacta: el mismo filo a los lados y [TightGap] arriba y abajo. */
     val PlatePaddingCompact =
-        PaddingValues(start = Outset, top = ControlPadding, end = TightGap, bottom = ControlPadding)
+        PaddingValues(start = Outset, top = TightGap, end = TightGap, bottom = TightGap)
 
     /** Dibujo del botón de cerrar de una placa. */
     val PlateIconSize = 20.dp
@@ -378,13 +401,22 @@ object AlisioTokens {
     }
 
     /**
-     * El peso de letra de la hora del Inicio en cada grosor. Gruesa es SemiBold y no Bold: a 112 sp, con
-     * el interletrado negativo de [Clock], las cifras en Bold casi se tocan.
+     * El peso de letra de la hora del Inicio en cada grosor. Los tres pesos van separados (300, 500,
+     * 700) para que la diferencia se vea; Gruesa abre el interletrado ([clockLetterSpacing]).
      */
     fun clockWeight(weight: ClockWeight): FontWeight = when (weight) {
         ClockWeight.LIGHT -> FontWeight.Light
-        ClockWeight.REGULAR -> FontWeight.Normal
-        ClockWeight.BOLD -> FontWeight.SemiBold
+        ClockWeight.REGULAR -> FontWeight.Medium
+        ClockWeight.BOLD -> FontWeight.Bold
+    }
+
+    /**
+     * El interletrado de la hora en cada grosor: el de [Clock] salvo en Gruesa, donde a 112 sp las cifras
+     * en Bold con −0,045 em casi se tocan.
+     */
+    fun clockLetterSpacing(weight: ClockWeight): TextUnit = when (weight) {
+        ClockWeight.BOLD -> (-0.02).em
+        else -> (-0.045).em
     }
 
     // Radios (§2.3). No hay un quinto: los avatares van en círculo. Los iconos de app siguen la forma

@@ -31,6 +31,8 @@ class SavedStylesTest {
         val large = BUILT_IN_STYLES.first { it.id == STYLE_LARGE }
         val applied = withStyle(now, large)
         assertEquals(PrefValue.Text("large"), applied["icon_scale"])
+        assertEquals(PrefValue.Text("regular"), applied["clock_weight"])
+        assertEquals(PrefValue.Bool(true), applied["dock_labels"])
         assertNull(applied["surface_tone"])
         assertNull(applied["font"])
         assertEquals(PrefValue.Whole(4), applied["dock_slots"])

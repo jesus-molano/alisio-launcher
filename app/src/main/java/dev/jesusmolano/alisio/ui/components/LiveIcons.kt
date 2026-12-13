@@ -158,14 +158,16 @@ fun ClockLiveIcon(
 /**
  * Por dónde va lo que suena, dibujado sobre el contorno del icono: empieza arriba en el centro y
  * avanza en el sentido de las agujas. Va encima del icono de la app, sin taparlo.
+ *
+ * @param ringWidth el grueso del anillo; una muestra de Ajustes lo engorda para que se vea de lejos.
  */
 @Composable
-fun ProgressOutline(fraction: Float, size: Dp, modifier: Modifier = Modifier) {
+fun ProgressOutline(fraction: Float, size: Dp, modifier: Modifier = Modifier, ringWidth: Dp = RingWidth) {
     val accent = AlisioTokens.Accent
     val track = AlisioTokens.Text.copy(alpha = TrackAlpha)
     val shape = LocalIconShape.current
     Canvas(modifier.size(size).clearAndSetSemantics {}) {
-        val stroke = RingWidth.toPx()
+        val stroke = ringWidth.toPx()
         val inset = stroke / 2
         val width = this.size.width - stroke
         val height = this.size.height - stroke

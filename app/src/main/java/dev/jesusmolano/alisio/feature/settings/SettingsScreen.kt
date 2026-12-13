@@ -28,8 +28,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -53,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
-import dev.jesusmolano.alisio.core.now.NowSlot
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.settings.Access
 import dev.jesusmolano.alisio.core.settings.GeminiSection
@@ -68,6 +69,8 @@ import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.home.DockSlot
 import dev.jesusmolano.alisio.feature.home.HomePreview
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
+import dev.jesusmolano.alisio.feature.home.PreviewHint
+import dev.jesusmolano.alisio.feature.home.PreviewHints
 import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.feature.home.favoritePeople
 import dev.jesusmolano.alisio.feature.zones.ZoneView
@@ -77,6 +80,10 @@ import dev.jesusmolano.alisio.ui.components.BackFollowLayer
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.receiveAsFlow
 
 // Alto de la ventana al Inicio en miniatura, sin contar la barra de estado, hasta que la miniatura
 // mide el suyo: con esto caben la hora, Ahora, el reproductor, el dock y la píldora.
@@ -98,16 +105,24 @@ private val PageBottom = 88.dp
 // primera línea bajo ella o, en las páginas ancladas abajo, al menos esto del pie.
 private val PreviewMinVisible = 96.dp
 
+// Lo que revealPreview deja la miniatura desplegada antes de volver a plegarla.
+private const val REVEAL_HOLD_MILLIS = 1_500L
+
 /**
  * El cuerpo de los ajustes sube sobre la miniatura antes de desplazar la página y baja cuando la
  * página ya está arriba del todo (lo que Material llama «salir hasta plegarse»).
  *
  * @param collapse cuánto ha subido el cuerpo, en píxeles; lo lee el marco para colocarlo.
+ * @param drags sube con cada paso del dedo sobre el cuerpo.
  * @param limit hasta dónde puede subir ahora: cambia con el alto de la miniatura.
  */
-private class SheetCollapse(private val collapse: MutableFloatState, private val limit: () -> Float) :
-    NestedScrollConnection {
+private class SheetCollapse(
+    private val collapse: MutableFloatState,
+    private val drags: MutableIntState,
+    private val limit: () -> Float
+) : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput && available.y != 0f) drags.intValue++
         // Solo el dedo que sube (la página avanza) pliega antes de desplazar.
         if (available.y >= 0f) return Offset.Zero
         return Offset(0f, -move(-available.y))
@@ -167,6 +182,9 @@ class SettingsAccess(
     val onWriteSettings: () -> Unit = {},
     val doNotDisturb: Boolean = false,
     val onDoNotDisturb: () -> Unit = {},
+    // Leer la imagen del fondo (todos los archivos): el acento del fondo cuando One UI no da sus colores.
+    val wallpaperImage: Boolean = false,
+    val onWallpaperImage: () -> Unit = {},
     // Para las reglas de Ahora que usan el sitio: el permiso de ubicación, aproximada o precisa, y
     // cómo pedirlo al encender una; el aviso de después solo llega si se concede.
     val placeLocation: Boolean = false,
@@ -193,13 +211,16 @@ class SettingsAccess(
             if (accessibility) add(Access.ACCESSIBILITY)
             if (writeSettings) add(Access.SYSTEM_SETTINGS)
             if (doNotDisturb) add(Access.DO_NOT_DISTURB)
+            if (wallpaperImage) add(Access.WALLPAPER_IMAGE)
         }
 }
 
 /**
  * Lo que comparten todas las páginas de los ajustes.
  *
- * @param focusNow una opción de Ahora se acaba de tocar: su placa manda en la miniatura (`HomePreview`).
+ * @param hint una opción se acaba de tocar y pide a la miniatura (`HomePreview`) lo que hace falta
+ *   para que se vea: su placa de Ahora, su pieza, una hora o una muestra ([PreviewHint]).
+ * @param reveal lo que hace [revealPreview].
  */
 internal class SettingsContext(
     val prefs: Prefs,
@@ -207,8 +228,16 @@ internal class SettingsContext(
     val apps: List<AppEntry>,
     val dock: List<DockSlot>,
     val access: SettingsAccess,
-    val focusNow: (NowSlot) -> Unit = {}
-)
+    val hint: (PreviewHint) -> Unit = {},
+    private val reveal: (PreviewAnchor?) -> Unit = {}
+) {
+    /**
+     * Despliega la miniatura un momento, para ver el efecto de una opción lejos de la parte que queda
+     * a la vista al plegar, y la vuelve a plegar si no se ha desplazado entretanto. Con [anchor], esa
+     * parte manda mientras dura.
+     */
+    fun revealPreview(anchor: PreviewAnchor? = null) = reveal(anchor)
+}
 
 /**
  * Ajustes de Alisio (docs/DISENO.md §6.9): una portada con sus secciones y una subpágina por
@@ -289,12 +318,23 @@ fun SettingsScreen(
     var previewScene by remember { mutableStateOf<SceneKind?>(null) }
     val apps = loadedApps.orEmpty()
     val dock = loadedDock.orEmpty()
-    // La placa de Ahora de la última opción tocada en esta página; al cambiar de página, ninguna.
-    var nowFocus by remember { mutableStateOf<NowSlot?>(null) }
-    LaunchedEffect(page) { nowFocus = null }
+    // Lo que han pedido a la miniatura las opciones tocadas en esta página; al cambiar de página, nada.
+    var hints by remember { mutableStateOf(PreviewHints()) }
+    LaunchedEffect(page) { hints = PreviewHints() }
+    // La parte de la miniatura que manda mientras dura un revealPreview con ancla propia.
+    var revealAnchor by remember { mutableStateOf<PreviewAnchor?>(null) }
+    val revealRequests = remember { Channel<PreviewAnchor?>(Channel.CONFLATED) }
     val context =
         remember(prefs, settings, apps, dock, access) {
-            SettingsContext(prefs, settings, apps, dock, access) { nowFocus = it }
+            SettingsContext(
+                prefs,
+                settings,
+                apps,
+                dock,
+                access,
+                hint = { hints = hints.with(it) },
+                reveal = { revealRequests.trySend(it) }
+            )
         }
     // La sugerencia de muestra es una app que no está ya en el dock: así no sale dos veces en la miniatura.
     val sampleApp =
@@ -315,18 +355,20 @@ fun SettingsScreen(
     // el cuerpo y la miniatura saltarían en vez de seguir la animación.
     val footerAnimated by animateDpAsState(footer, AlisioMotion.standard(), label = "settings-footer")
     // La ventana incluye la barra de estado: el fondo de pantalla llega hasta arriba, como en el Inicio.
-    val window by animateDpAsState(
+    // Un alto o un relleno negativo cierra la app: el tope protege si la curva llegara a pasarse del destino.
+    val windowAnimated by animateDpAsState(
         targetValue = if (page.hasPreview) statusBar + (measured ?: PreviewHeight) else 0.dp,
         animationSpec = AlisioMotion.standard(),
         label = "settings-window"
     )
+    val window = windowAnimated.coerceAtLeast(0.dp)
     val density = LocalDensity.current
     val rise = with(density) { AlisioMotion.enterRise.roundToPx() }
     // Con la línea, las notas y las caras la miniatura llega a pasar de media pantalla: al desplazar la
     // página, el cuerpo sube sobre ella como una hoja y baja al volver arriba. Así las opciones tienen
     // sitio sin quitar la vista previa. Lo que queda a la vista depende de la página (previewAnchor):
     // la hora, o el pie, que sube con el cuerpo.
-    val anchor = page.previewAnchor
+    val anchor = revealAnchor ?: page.previewAnchor
     val foldedVisible =
         if (anchor == PreviewAnchor.BOTTOM) maxOf(PreviewMinVisible, footerAnimated) else PreviewMinVisible
     val contentPx = with(density) { (window - statusBar).coerceAtLeast(0.dp).toPx() }
@@ -345,7 +387,31 @@ fun SettingsScreen(
             animate(0f, limit, animationSpec = AlisioMotion.standard()) { value, _ -> collapse.floatValue = value }
         }
     }
-    val bodyScroll = remember { SheetCollapse(collapse) { limit } }
+    // Cuenta los arrastres del dedo en el cuerpo: revealPreview no vuelve a plegar si ha habido alguno.
+    val drags = remember { mutableIntStateOf(0) }
+    val bodyScroll = remember { SheetCollapse(collapse, drags) { limit } }
+    LaunchedEffect(page) {
+        // Lo que pidió la página anterior no vale para esta.
+        while (revealRequests.tryReceive().isSuccess) Unit
+        try {
+            revealRequests.receiveAsFlow().collectLatest { requested ->
+                revealAnchor = requested
+                val before = collapse.floatValue
+                val mark = drags.intValue
+                animate(before, 0f, animationSpec = AlisioMotion.standard()) { value, _ -> collapse.floatValue = value }
+                delay(REVEAL_HOLD_MILLIS)
+                // Con la miniatura entera a la vista las dos anclas colocan igual: cambiar aquí no salta.
+                revealAnchor = null
+                if (drags.intValue == mark && before > 0f) {
+                    animate(0f, before.coerceAtMost(limit), animationSpec = AlisioMotion.standard()) { value, _ ->
+                        collapse.floatValue = value
+                    }
+                }
+            }
+        } finally {
+            revealAnchor = null
+        }
+    }
     val shown = with(density) { collapse.floatValue.coerceAtMost(maxCollapse).toDp() }
 
     Box(
@@ -372,18 +438,21 @@ fun SettingsScreen(
                     footer = bottom
                 },
                 musicLabel = musicApp?.label,
+                musicIcon = musicApp?.icon,
                 // Se lee al dibujar: el pliegue cambia en cada evento del dedo.
                 contentOffset = { previewOffset(contentPx, contentPx - maxCollapse, anchor, collapse.floatValue) },
                 scene = previewScene.takeIf { page == SettingsDestination.SCENES },
                 carDock = carDock,
                 nightDock = nightDock,
-                focus = nowFocus
+                hints = hints,
+                // En Ahora y en Escenas lo que cambia es la placa de Ahora: al plegar queda entera a la vista.
+                footerWithNow = page == SettingsDestination.NOW || page == SettingsDestination.SCENES
             )
         }
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(top = window - shown)
+                .padding(top = (window - shown).coerceAtLeast(0.dp))
                 .clip(if (window > 0.dp) AlisioTokens.SheetShape else RectangleShape)
                 .background(AlisioTokens.Background)
                 .navigationBarsPadding()

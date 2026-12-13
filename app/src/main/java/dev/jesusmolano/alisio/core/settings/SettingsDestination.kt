@@ -38,12 +38,14 @@ enum class SettingsDestination(
     PAUSE("pause", hasPreview = false),
     PERMISSIONS("permissions", hasPreview = false),
 
-    // Las escenas cambian el Inicio: sus teselas eligen qué escena enseña la miniatura.
-    SCENES("scenes", hasPreview = true),
+    // Las escenas cambian el Inicio: sus teselas eligen qué escena enseña la miniatura. Anclada abajo:
+    // la placa de la noche, el reproductor y el dock de cada escena siguen a la vista al plegar.
+    SCENES("scenes", hasPreview = true, previewAnchor = PreviewAnchor.BOTTOM),
 
     // Ahora sale de Inicio, que con sus reglas pasaba de diez grupos. Va al final del enum para no
-    // mover a nadie: el orden de la portada lo fija coverSections, no el enum.
-    NOW("now", hasPreview = true)
+    // mover a nadie: el orden de la portada lo fija coverSections, no el enum. Anclada abajo: plegada,
+    // la placa de Ahora sigue entera a la vista.
+    NOW("now", hasPreview = true, previewAnchor = PreviewAnchor.BOTTOM)
 }
 
 /**
@@ -141,7 +143,13 @@ enum class Access {
     SYSTEM_SETTINGS,
 
     /** La política de notificaciones: «no molestar» desde la barra. */
-    DO_NOT_DISTURB
+    DO_NOT_DISTURB,
+
+    /**
+     * Leer la imagen del fondo («Acceso a todos los archivos»): el acento del fondo cuando One UI, con
+     * una paleta fija, no da los colores. Nunca bloquea: sin él, el acento del fondo sale gris.
+     */
+    WALLPAPER_IMAGE
 }
 
 /**

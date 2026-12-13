@@ -4,10 +4,12 @@ import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -35,9 +37,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -45,9 +52,11 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.now.NowSlot
 import dev.jesusmolano.alisio.core.scene.ActiveScene
 import dev.jesusmolano.alisio.core.scene.CAR_DOCK_MAX
@@ -62,13 +71,16 @@ import dev.jesusmolano.alisio.core.scene.hideableAtNight
 import dev.jesusmolano.alisio.core.theme.calmAccent
 import dev.jesusmolano.alisio.core.theme.nightAccentIndex
 import dev.jesusmolano.alisio.core.time.ClockFormat
+import dev.jesusmolano.alisio.core.wallpaper.veilStops
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.settings.Prefs
+import dev.jesusmolano.alisio.data.settings.WallpaperDim
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
+import dev.jesusmolano.alisio.feature.home.PreviewHint
 import dev.jesusmolano.alisio.feature.home.dockApps
-import dev.jesusmolano.alisio.feature.home.icon
 import dev.jesusmolano.alisio.feature.home.minuteText
 import dev.jesusmolano.alisio.feature.home.nightEffectsText
+import dev.jesusmolano.alisio.feature.home.playerFirst
 import dev.jesusmolano.alisio.feature.zones.zoneName
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
@@ -83,7 +95,7 @@ import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
-import dev.jesusmolano.alisio.ui.components.rememberAccentColor
+import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.GraphiteSurfaces
@@ -91,8 +103,78 @@ import dev.jesusmolano.alisio.ui.theme.LocalCalm
 import dev.jesusmolano.alisio.ui.theme.nightAccentColor
 import kotlin.math.roundToInt
 
-// El dibujo de cada tesela de la vista previa: la escena se ve en la miniatura de arriba.
-private val SceneTileIcon = 40.dp
+// El pie en pequeño de cada tesela de escena: tres iconos del dock y las placas de Ahora y del reproductor.
+private const val FOOT_APPS = 3
+private val FootIcon = 22.dp
+private val FootGap = 4.dp
+private val FootNowHeight = 10.dp
+private val FootPlayerHeight = 16.dp
+private val FootPlayerDot = 8.dp
+private val FootTrackHeight = 3.dp
+private const val FOOT_NOW_WIDTH = 0.75f
+private const val FOOT_PROGRESS = 0.4f
+
+/**
+ * El pie del Inicio de una escena en pequeño, de arriba abajo como en el Inicio: la placa de Ahora y
+ * el reproductor (este primero con la escena que lo adelanta, `playerFirst`) y el dock de la escena.
+ * Con [look] (la Noche) los iconos llevan su filtro (`AppIcon` lee [LocalCalm]).
+ */
+@Composable
+private fun SceneFoot(kind: SceneKind?, dock: List<AppEntry>, accent: Color, look: NightLook?) {
+    val plate = AlisioTokens.Plate
+    CompositionLocalProvider(LocalCalm provides look) {
+        Column(
+            Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(FootGap),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            val now: @Composable () -> Unit = {
+                Box(
+                    Modifier
+                        .fillMaxWidth(FOOT_NOW_WIDTH)
+                        .height(FootNowHeight)
+                        .background(plate, AlisioTokens.PillShape)
+                )
+            }
+            val player: @Composable () -> Unit = {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(FootPlayerHeight)
+                        .background(plate, AlisioTokens.PillShape)
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(FootPlayerDot).background(accent, CircleShape))
+                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(FootTrackHeight)
+                            .background(AlisioTokens.Handle, AlisioTokens.PillShape)
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(FOOT_PROGRESS)
+                                .height(FootTrackHeight)
+                                .background(accent, AlisioTokens.PillShape)
+                        )
+                    }
+                }
+            }
+            if (kind.playerFirst()) {
+                player()
+                now()
+            } else {
+                now()
+                player()
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                dock.take(FOOT_APPS).forEach { AppIcon(it.icon, FootIcon) }
+            }
+        }
+    }
+}
 
 /**
  * Las escenas encendidas, por su nombre (recursos de texto): el resumen de la portada. El Coche sin
@@ -136,14 +218,35 @@ internal fun ScenesPage(
         Note(stringResource(R.string.settings_scenes_hint))
         Spacer(Modifier.height(8.dp))
         val kinds = listOf(null, SceneKind.CAR, SceneKind.NIGHT, SceneKind.HEADPHONES)
+        val carDock by home.carDock.collectAsStateWithLifecycle()
+        val nightDock by home.nightDock.collectAsStateWithLifecycle()
+        val usualDock = remember(context.dock) { context.dock.dockApps() }
+        val backdrop = Modifier.exampleHomeBackdrop(prefs.wallpaperDim)
+        val nightAccent = nightAccentColor(prefs.nightAccent, prefs.customNightAccent)
         ChoiceRow(count = kinds.size, shown = kinds.indexOf(preview).coerceAtLeast(0)) { tile ->
             kinds.forEach { kind ->
+                // El pie de cada escena con su dock, el orden de sus piezas y, de noche, su aspecto:
+                // lo mismo que cambia la miniatura, para compararlas sin elegirlas una a una.
+                val dock =
+                    when {
+                        kind == SceneKind.CAR -> carDock
+                        kind == SceneKind.NIGHT && prefs.nightDock -> nightDock
+                        else -> emptyList()
+                    }.ifEmpty { usualDock }
+                val look = if (kind == SceneKind.NIGHT) prefs.nightLook() else null
+                val accent =
+                    when {
+                        look == null -> AlisioTokens.Accent
+                        look.softAccent -> Color(calmAccent(nightAccent.toArgb(), AlisioTokens.OnAccent.toArgb()))
+                        else -> nightAccent
+                    }
                 PreviewChoice(
                     label = stringResource(kind?.title() ?: R.string.settings_scene_preview_normal),
                     selected = preview == kind,
                     onClick = { onPreview(kind) },
-                    modifier = tile
-                ) { VectorTileIcon(kind?.icon() ?: R.drawable.ic_home, size = SceneTileIcon) }
+                    modifier = tile,
+                    backdrop = backdrop
+                ) { SceneFoot(kind, dock, accent, look) }
             }
         }
     }
@@ -220,29 +323,21 @@ internal fun ScenesPage(
             SettingAnchor("scenes.night_icons") { NightIconChoices(context, showNight) }
             NightToneLink(context)
             SettingAnchor("scenes.night_soft_accent") {
-                // Los ajustes no aplican la calma, así que la miniatura no enseña este acento: la
-                // muestra junto al interruptor es el color que tendrá Alisio en plena noche. Apagado,
-                // con «Cambiar con el sol» es el tono de noche (dayAccentColor sin luz de día da ese
-                // tono) y sin él, el acento elegido. No vale el acento de esta actividad: de día
-                // enseñaría el tono de día.
+                // Las dos teselas pintan lo que lleva el acento (botón, letra del índice y arco de
+                // progreso) con el tono de noche tal cual y apagado (`calmAccent`), como la miniatura
+                // con la escena Noche.
                 val night = nightAccentColor(prefs.nightAccent, prefs.customNightAccent)
-                val chosen = rememberAccentColor(prefs.accent, prefs.customAccent)
-                val shown =
-                    when {
-                        prefs.nightSoftAccent -> Color(calmAccent(night.toArgb(), AlisioTokens.OnAccent.toArgb()))
-                        prefs.dayAccent -> night
-                        else -> chosen
-                    }
-                ItemRow(
-                    title = AnnotatedString(stringResource(R.string.settings_night_soft_accent)),
-                    subtitle = stringResource(R.string.settings_night_soft_accent_hint),
+                val soft = Color(calmAccent(night.toArgb(), AlisioTokens.OnAccent.toArgb()))
+                SubLabel(stringResource(R.string.settings_night_soft_accent))
+                SwitchChoices(
                     checked = prefs.nightSoftAccent,
-                    actions = { Box(Modifier.size(NightToneSwatch).background(shown, CircleShape)) },
-                    onClick = {
+                    onCheckedChange = {
                         showNight()
                         settings.toggleNightSoftAccent()
-                    }
-                )
+                    },
+                    offLabel = stringResource(R.string.settings_night_accent_vivid),
+                    onLabel = stringResource(R.string.settings_night_accent_soft)
+                ) { on -> AccentSample(if (on) soft else night) }
             }
             SettingAnchor("scenes.night_dim") { NightDimSlider(context, showNight) }
             SettingAnchor("scenes.night_hide_dots") {
@@ -255,6 +350,8 @@ internal fun ScenesPage(
                         settings.toggleNightHideDots()
                     }
                 )
+                // Sin puntos en el Inicio no hay nada que ocultar, y la miniatura no cambia.
+                if (!prefs.unreadDots) Note(stringResource(R.string.settings_night_hide_dots_needs_dots))
             }
             SettingAnchor("scenes.night_hidden") { NightIslands(context, zones) }
             NightUseful(context, home, showNight)
@@ -304,6 +401,49 @@ private fun NightToneLink(context: SettingsContext) {
 
 // La muestra del tono de la noche junto al enlace, del tamaño de un dibujo de fila.
 private val NightToneSwatch = 24.dp
+
+private val AccentArcSize = 28.dp
+private val AccentArcStroke = 4.dp
+private const val ACCENT_ARC_SWEEP = 250f
+
+/**
+ * Lo que lleva el acento en el Inicio, en pequeño y pintado con [accent]: el botón principal, una
+ * letra del índice de Resto y el arco de progreso. Las piezas son de muestra: con un solo color
+ * se comparan mejor que una muestra redonda.
+ */
+@Composable
+private fun AccentSample(accent: Color) {
+    val track = AlisioTokens.Handle
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = stringResource(R.string.settings_open),
+            style = MaterialTheme.typography.labelMedium,
+            color = AlisioTokens.OnAccent,
+            maxLines = 1,
+            modifier = Modifier.background(accent, AlisioTokens.PillShape).padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+        Text(
+            text = stringResource(R.string.settings_night_accent_letter),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = accent
+        )
+        Canvas(Modifier.size(AccentArcSize)) {
+            val stroke = AccentArcStroke.toPx()
+            val inset = stroke / 2f
+            val arc = Size(size.width - stroke, size.height - stroke)
+            drawArc(track, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
+            drawArc(
+                accent,
+                -90f,
+                ACCENT_ARC_SWEEP,
+                false,
+                Offset(inset, inset),
+                arc,
+                style = Stroke(stroke, cap = StrokeCap.Round)
+            )
+        }
+    }
+}
 
 // Las horas de un toque: las noches de verdad suelen empezar y acabar por aquí. Otra hora, con
 // minutos, se elige en el reloj de «Otra…».
@@ -426,14 +566,14 @@ private fun NightTimeSheet(
 
 private val NightLabelWidth = 64.dp
 
-// Los iconos de muestra de cada tesela de «Iconos de noche», en dos filas de dos.
-private const val NIGHT_SAMPLE_APPS = 4
-private val NightSampleIcon = 28.dp
-private val NightSampleGap = 6.dp
+// Los iconos de muestra de cada tesela de «Iconos de noche», en una fila.
+private const val NIGHT_SAMPLE_APPS = 3
+private val NightSampleIcon = 36.dp
+private val NightSampleGap = 2.dp
 
 /**
  * «Iconos de noche»: una tesela por aspecto con apps reales (las del dock primero) pintadas con él,
- * con el mismo filtro que el Inicio (`AppIcon` lee [LocalCalm]).
+ * con el mismo filtro que el Inicio (`AppIcon` lee [LocalCalm]), sobre el fondo de muestra del Inicio.
  */
 @Composable
 private fun NightIconChoices(context: SettingsContext, onChosen: () -> Unit) {
@@ -442,6 +582,7 @@ private fun NightIconChoices(context: SettingsContext, onChosen: () -> Unit) {
         remember(context.apps, context.dock) {
             (context.dock.dockApps() + context.apps).distinctBy { it.key }.take(NIGHT_SAMPLE_APPS)
         }
+    val backdrop = Modifier.exampleHomeBackdrop(prefs.wallpaperDim)
     SubLabel(stringResource(R.string.settings_night_icons))
     ChoiceRow(count = NightIcons.entries.size, shown = prefs.nightIcons.ordinal) { tile ->
         NightIcons.entries.forEach { icons ->
@@ -452,20 +593,24 @@ private fun NightIconChoices(context: SettingsContext, onChosen: () -> Unit) {
                     onChosen()
                     context.settings.setNightIcons(icons)
                 },
-                modifier = tile
+                modifier = tile,
+                backdrop = backdrop
             ) {
                 CompositionLocalProvider(LocalCalm provides NightLook(icons = icons)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(NightSampleGap)) {
-                        sample.chunked(2).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(NightSampleGap)) {
-                                row.forEach { AppIcon(it.icon, NightSampleIcon) }
-                            }
+                    // 36 dp si caben los tres; en una pantalla estrecha, lo que quepa.
+                    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        val fit = (maxWidth - NightSampleGap * (NIGHT_SAMPLE_APPS - 1)) / NIGHT_SAMPLE_APPS
+                        val size = minOf(NightSampleIcon, fit)
+                        Row(horizontalArrangement = Arrangement.spacedBy(NightSampleGap)) {
+                            sample.forEach { AppIcon(it.icon, size) }
                         }
                     }
                 }
             }
         }
     }
+    // Los monocromos ya son grises: los tres aspectos casi no se distinguen.
+    if (prefs.iconStyle == IconStyle.Monochrome) Note(stringResource(R.string.settings_night_icons_mono_note))
 }
 
 @StringRes
@@ -476,21 +621,36 @@ private fun NightIcons.label(): Int = when (this) {
 }
 
 /**
- * «Atenuar el Inicio», de 0 a [NIGHT_DIM_MAX] en pasos de [NIGHT_DIM_STEP]. La pista va del gris sin
- * velo al más oscuro, y el pulgar lleva el de ahora. Se guarda al soltar (la miniatura cambia
- * entonces): escribir en cada paso del dedo haría una escritura por fotograma.
+ * «Atenuar el Inicio», de 0 a [NIGHT_DIM_MAX] en pasos de [NIGHT_DIM_STEP]. La pista va del fondo de
+ * muestra del Inicio (el de `exampleHomeBackdrop`) sin velo de noche al más oscuro, y el pulgar lleva
+ * el de ahora. Mientras se arrastra, la miniatura enseña cada paso con la pista
+ * [PreviewHint.NightDimDraft]; se guarda al soltar: escribir en cada paso del dedo haría una
+ * escritura por fotograma.
  */
 @Composable
 private fun NightDimSlider(context: SettingsContext, onChosen: () -> Unit) {
     val saved = context.prefs.nightDim
     var draft by remember(saved) { mutableFloatStateOf(saved.toFloat()) }
-    val base = AlisioTokens.TextSecondary
+    // Tras arrastrar, la miniatura sigue el borrador: si el valor guardado cambia por otro camino
+    // (volver a lo de serie), se le pasa para que no se quede con el viejo.
+    var drafted by remember { mutableStateOf(false) }
+    LaunchedEffect(saved) { if (drafted) context.hint(PreviewHint.NightDimDraft(saved)) }
+    val base = exampleHomeColor(context.prefs.wallpaperDim)
     val veil = GraphiteSurfaces.background
     val shade = { percent: Float -> veil.copy(alpha = percent / 100f).compositeOver(base) }
     ColorSlider(
         label = stringResource(R.string.settings_night_dim),
         value = draft,
-        onValueChange = { draft = (it / NIGHT_DIM_STEP).roundToInt() * NIGHT_DIM_STEP.toFloat() },
+        onValueChange = {
+            val next = (it / NIGHT_DIM_STEP).roundToInt() * NIGHT_DIM_STEP.toFloat()
+            // Solo en cada paso nuevo: cada pista cambia `PreviewHints.stamp` y vuelve a encender el halo.
+            if (next != draft || !drafted) {
+                onChosen()
+                drafted = true
+                context.hint(PreviewHint.NightDimDraft(next.roundToInt()))
+            }
+            draft = next
+        },
         onValueChangeFinished = {
             onChosen()
             context.settings.setNightDim(draft.roundToInt())
@@ -502,6 +662,16 @@ private fun NightDimSlider(context: SettingsContext, onChosen: () -> Unit) {
         steps = NIGHT_DIM_MAX / NIGHT_DIM_STEP
     )
     Note(stringResource(R.string.settings_night_dim_hint))
+}
+
+/**
+ * El color del fondo de muestra del Inicio (`exampleHomeBackdrop`) a media altura, como un solo color:
+ * el deslizador pinta su pista con un degradado, no con un modificador.
+ */
+@Composable
+private fun exampleHomeColor(dim: WallpaperDim): Color {
+    val stops = veilStops(dim.factor, rememberLightWallpaper())
+    return GraphiteSurfaces.background.copy(alpha = stops.middle).compositeOver(AlisioTokens.TextSecondary)
 }
 
 /**
@@ -534,10 +704,15 @@ private fun NightIslands(context: SettingsContext, zones: ZoneSettings) {
     }
 }
 
+// Los iconos de cada tesela de «Dock de noche».
+private const val NIGHT_DOCK_SAMPLE = 4
+private val NightDockIcon = 30.dp
+private val NightDockGap = 4.dp
+
 /**
  * Lo útil de la noche, todo apagado de serie: su propio dock, la placa de Ahora con la alarma y la
  * batería, solo mensajes de favoritas y «No molestar». Cada interruptor pasa la miniatura a la Noche
- * ([showNight]) y, si toca a una placa de Ahora, la pone en ella (`focusNow`): así se ve lo elegido.
+ * ([showNight]) y, si toca a una placa de Ahora, la pone en ella (`SettingsContext.hint`): así se ve lo elegido.
  */
 @Composable
 private fun NightUseful(context: SettingsContext, home: HomeViewModel, showNight: () -> Unit) {
@@ -545,15 +720,31 @@ private fun NightUseful(context: SettingsContext, home: HomeViewModel, showNight
     val settings = context.settings
     val access = context.access
     SettingAnchor("scenes.night_dock") {
-        ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_night_dock)),
-            subtitle = stringResource(R.string.settings_night_dock_hint),
+        // Los iconos reales de cada dock, con el filtro de noche elegido: así se ven de noche.
+        val nightDock by home.nightDock.collectAsStateWithLifecycle()
+        val suggested by home.nightSuggestions.collectAsStateWithLifecycle()
+        val usual = remember(context.dock) { context.dock.dockApps() }
+        SubLabel(stringResource(R.string.settings_night_dock))
+        SwitchChoices(
             checked = prefs.nightDock,
-            onClick = {
+            onCheckedChange = {
                 showNight()
                 settings.toggleNightDock()
+            },
+            offLabel = stringResource(R.string.settings_night_dock_usual),
+            onLabel = stringResource(R.string.settings_night_dock_night),
+            backdrop = Modifier.exampleHomeBackdrop(prefs.wallpaperDim)
+        ) { on ->
+            val apps = if (on) nightDock.ifEmpty { suggested } else usual
+            CompositionLocalProvider(LocalCalm provides NightLook(icons = prefs.nightIcons)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(NightDockGap)) {
+                    apps.take(NIGHT_DOCK_SAMPLE).forEach { AppIcon(it.icon, NightDockIcon) }
+                    // Sin nada elegido ni propuesto, el dock de noche aún está por hacer.
+                    if (apps.isEmpty()) VectorTileIcon(R.drawable.ic_add, size = NightDockIcon)
+                }
             }
-        )
+        }
+        Note(stringResource(R.string.settings_night_dock_hint))
     }
     if (prefs.nightDock) SettingAnchor("scenes.night_apps") { NightApps(context, home, showNight) }
     SettingAnchor("scenes.night_alarm") {
@@ -564,7 +755,7 @@ private fun NightUseful(context: SettingsContext, home: HomeViewModel, showNight
             checked = prefs.nightAlarm,
             onClick = {
                 showNight()
-                context.focusNow(NowSlot.NIGHT)
+                context.hint(PreviewHint.Now(NowSlot.NIGHT))
                 settings.toggleNightAlarm()
             }
         )
@@ -577,7 +768,7 @@ private fun NightUseful(context: SettingsContext, home: HomeViewModel, showNight
             checked = prefs.nightCharge,
             onClick = {
                 showNight()
-                context.focusNow(NowSlot.NIGHT)
+                context.hint(PreviewHint.Now(NowSlot.NIGHT))
                 settings.toggleNightCharge()
             }
         )
@@ -590,7 +781,7 @@ private fun NightUseful(context: SettingsContext, home: HomeViewModel, showNight
             checked = prefs.nightFavoriteMessages,
             onClick = {
                 showNight()
-                context.focusNow(NowSlot.REPLY)
+                context.hint(PreviewHint.Now(NowSlot.REPLY))
                 settings.toggleNightFavoriteMessages()
             }
         )
@@ -803,12 +994,21 @@ private fun SceneApps(
 
     SubLabel(stringResource(texts.title))
     Note(pluralStringResource(texts.hint, max, max))
-    AppGrid(Modifier.padding(top = 8.dp)) {
+    // Sobre el fondo de muestra del Inicio, donde vive el dock: se ve como quedará.
+    AppGrid(
+        Modifier
+            .padding(top = 8.dp)
+            .padding(horizontal = AlisioTokens.Outset)
+            .clip(AlisioTokens.CardShape)
+            .exampleHomeBackdrop(context.prefs.wallpaperDim)
+            .padding(vertical = 4.dp)
+    ) {
         chosen.forEach { app ->
             AppTile(
                 label = app.label,
                 description = stringResource(texts.remove, app.label),
-                interaction = Modifier.clickable(role = Role.Button) { onToggle(app.key.toString()) }
+                interaction = Modifier.clickable(role = Role.Button) { onToggle(app.key.toString()) },
+                onWallpaper = true
             ) {
                 Box(Modifier.size(AlisioTokens.DockIconSize)) {
                     AppIcon(app.icon, AlisioTokens.DockIconSize)
@@ -820,7 +1020,8 @@ private fun SceneApps(
             AppTile(
                 label = stringResource(R.string.settings_car_apps_add),
                 description = stringResource(texts.title),
-                interaction = Modifier.clickable(role = Role.Button) { picking = true }
+                interaction = Modifier.clickable(role = Role.Button) { picking = true },
+                onWallpaper = true
             ) { VectorTileIcon(R.drawable.ic_add) }
         }
     }

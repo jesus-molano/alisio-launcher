@@ -287,7 +287,7 @@ class IconShapeTest {
         val lines = ops.filterIsInstance<PathOp.LineTo>()
         // El lado derecho baja hasta la esquina cerrada y el de abajo sale de ella.
         assertEquals(size, lines[0].x, EPS)
-        assertEquals(size - size * 0.15f, lines[0].y, EPS)
+        assertEquals(size - size * TEARDROP_TIP_FRACTION, lines[0].y, EPS)
         assertEquals(size / 2, lines[1].x, EPS)
         assertEquals(size, lines[1].y, EPS)
     }
@@ -318,6 +318,33 @@ class IconShapeTest {
         // El festón no pasa de su hondura: al 85 % del radio sigue dentro.
         val inner = c * 0.85f
         assertTrue(cookie.contains(c + (inner * cos(angle)).toFloat(), c + (inner * sin(angle)).toFloat(), size))
+    }
+
+    @Test
+    fun `los parámetros de las formas no de serie se distinguen a tamaño de icono`() {
+        assertEquals(8, COOKIE_LOBES)
+        assertEquals(0.16, COOKIE_DEPTH, 0.0)
+        assertEquals(0.06f, TEARDROP_TIP_FRACTION, 0f)
+        assertEquals(5.0, SOFT_EXPONENT, 0.0)
+        // La galleta: entre dos lóbulos (22,5° del eje) el borde baja a 1 − hondura del radio.
+        val c = size / 2
+        val angle = Math.toRadians(-90.0 + 22.5)
+        val inside = c * (1f - 0.16f) - 1f
+        val outside = c * (1f - 0.16f) + 1f
+        assertTrue(
+            IconShape.COOKIE.contains(c + (inside * cos(angle)).toFloat(), c + (inside * sin(angle)).toFloat(), size)
+        )
+        assertFalse(
+            IconShape.COOKIE.contains(c + (outside * cos(angle)).toFloat(), c + (outside * sin(angle)).toFloat(), size)
+        )
+        // La gota: su esquina cerrada deja dentro un punto a 3 % del borde, que la redondeada deja fuera.
+        val p = size * 0.03f
+        assertTrue(IconShape.TEARDROP.contains(size - p, size - p, size))
+        assertFalse(IconShape.ROUNDED.contains(size - p, size - p, size))
+        // La suave ocupa más que la redondeada en la diagonal.
+        val d = size * 0.08f
+        assertTrue(IconShape.SOFT.contains(d, d, size))
+        assertFalse(IconShape.ROUNDED.contains(d, d, size))
     }
 
     @Test

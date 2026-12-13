@@ -1,46 +1,78 @@
 package dev.jesusmolano.alisio.feature.settings
 
+import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.dock.MAX_DOCK_SLOTS
+import dev.jesusmolano.alisio.core.dock.dockIconSize
+import dev.jesusmolano.alisio.core.dock.dockLabelsShown
 import dev.jesusmolano.alisio.core.glance.BatteryShow
 import dev.jesusmolano.alisio.core.glance.GlanceItem
 import dev.jesusmolano.alisio.core.glance.LOW_BATTERY_PERCENT
 import dev.jesusmolano.alisio.core.glance.Place
+import dev.jesusmolano.alisio.core.glance.showBattery
 import dev.jesusmolano.alisio.core.media.musicAppsFirst
+import dev.jesusmolano.alisio.core.settings.PreviewAnchor
 import dev.jesusmolano.alisio.core.time.ClockAlign
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.core.time.ClockSize
@@ -53,6 +85,7 @@ import dev.jesusmolano.alisio.feature.home.DockSlotIcon
 import dev.jesusmolano.alisio.feature.home.GlancePiece
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.MusicGlance
+import dev.jesusmolano.alisio.feature.home.PreviewHint
 import dev.jesusmolano.alisio.feature.home.formatHomeDate
 import dev.jesusmolano.alisio.feature.home.glancePieces
 import dev.jesusmolano.alisio.feature.home.scaled
@@ -71,6 +104,8 @@ import dev.jesusmolano.alisio.ui.components.clockAutoSize
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
+import java.time.LocalTime
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
 
@@ -84,6 +119,44 @@ private const val SIZE_TILE_RATIO = 0.42f
 // Las teselas de posición y de fecha llevan la hora más pequeña: junto a ella va la fecha.
 private const val ALIGN_TILE_RATIO = 0.25f
 
+// Las teselas de fecha llevan la fecha en un renglón: la larga se encoge hasta aquí antes que partirse.
+private val DateTileMinSize = 8.sp
+
+// Las cifras de cada tesela de grosor: dos, grandes y recortadas por la tesela.
+private const val WEIGHT_SAMPLE = "41"
+private val WeightSampleSize = 72.sp
+
+// La fecha bajo la hora de cada tesela de tamaño: fija, para leer la proporción de la hora.
+private val SizeTileDate = 12.sp
+
+// Lo que se aprieta la hora en la tesela Grande para que «17:30» quepa sin cortarse.
+private val LargeTileTighten = 2.dp
+
+// El Inicio pequeño de cada tesela de posición: con la hora a este tamaño, centrarla la mueve unos 35 dp.
+private val AlignTileClock = 20.sp
+private const val ALIGN_TILE_PIECES = 3
+private val AlignTileDot = 6.dp
+private val AlignTileDotGap = 3.dp
+private val AlignTileDockGap = 8.dp
+private val AlignTileDock = 8.dp
+private const val ALIGN_GUIDE_ALPHA = 0.3f
+private const val ALIGN_DOCK_ALPHA = 0.5f
+
+// La muestra quieta de «Se funde»: la cifra vieja más tenue que la nueva, las dos a la vista.
+private const val OLD_DIGIT_ALPHA = 0.35f
+private const val NEW_DIGIT_ALPHA = 0.65f
+
+// «41 → 42» se encoge hasta aquí antes que cortarse.
+private val MinuteSampleMinSize = 12.sp
+
+// Al reproducir el cambio de minuto: cuánto se ve la hora vieja antes de cambiar y cuánto la nueva
+// después, antes de volver a la muestra quieta. El fundido de ClockText cabe de sobra.
+private const val MINUTE_PLAY_LEAD_MILLIS = 400L
+private const val MINUTE_PLAY_HOLD_MILLIS = 1_600L
+
+// La parte de la fila que tiene que quedar a la vista para que cuente como vista.
+private const val SEEN_FRACTION = 0.9f
+
 // Lo que se espera tras la última tecla antes de buscar la ciudad: no se pide un resultado por letra.
 private const val SEARCH_DEBOUNCE_MILLIS = 400L
 
@@ -91,6 +164,22 @@ private const val SEARCH_DEBOUNCE_MILLIS = 400L
 private val SlotTileGap = 2.dp
 private val SlotTileSpan = 80.dp
 private val SlotTileMaxIcon = 18.dp
+
+// Desde estos huecos la tesela dibuja los iconos a su proporción real en la pantalla, con su nombre
+// si el dock lo lleva: es donde más cambia el dock de un número al siguiente.
+private const val SLOT_TILE_REAL_FROM = 6
+
+// «Sin dock»: la barra de búsqueda que queda, a escala, y el trazo donde iba el dock.
+private val NoDockPillWidth = 56.dp
+private val NoDockPillHeight = 10.dp
+private val NoDockLineGap = 10.dp
+private val NoDockDash = 4.dp
+
+// Las tres muestras de batería de cada tesela de «cuándo sale».
+private val BatterySampleIcon = 12.dp
+private val BatterySampleHeight = 20.dp
+private val BatterySampleGap = 3.dp
+private const val BATTERY_HIDDEN_ALPHA = 0.25f
 
 /** El orden en que se ofrecen las piezas apagadas: el de siempre, no el alfabético. */
 private val GlanceOrder = GlanceItem.entries
@@ -104,10 +193,9 @@ private val GlanceOrder = GlanceItem.entries
 internal fun ClockChoices(context: SettingsContext) {
     val prefs = context.prefs
     val now = rememberNow()
-    val clock = AlisioTokens.Clock.copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
-    // Cada tesela de grosor dibuja la hora de ahora en ese peso, al tamaño mayor: así se nota la diferencia.
+    val clock = clockStyle(prefs.clockWeight)
     // Aspecto › Letra lleva aquí.
-    SettingAnchor("home.clock_weight") { ClockWeightChoices(context, now, clock) }
+    SettingAnchor("home.clock_weight") { ClockWeightChoices(context, clock) }
     SettingAnchor("home.clock_size") { ClockSizeChoices(context, now, clock) }
     SettingAnchor("home.clock_format") { ClockFormatChoices(context, clock) }
     SettingAnchor("home.clock_align") { ClockAlignChoices(context, now) }
@@ -125,8 +213,19 @@ internal fun ClockChoices(context: SettingsContext) {
     }
 }
 
+/** La letra de la hora del Inicio con el peso y el interletrado de [weight]. */
 @Composable
-private fun ClockWeightChoices(context: SettingsContext, now: ZonedDateTime, clock: TextStyle) {
+private fun clockStyle(weight: ClockWeight): TextStyle = AlisioTokens.Clock.copy(
+    fontWeight = AlisioTokens.clockWeight(weight),
+    letterSpacing = AlisioTokens.clockLetterSpacing(weight)
+)
+
+/**
+ * Cada tesela de grosor enseña solo dos cifras a 72 sp, sin encoger y recortadas por la tesela: a ese
+ * tamaño el trazo de cada peso se distingue; la hora entera, encogida para caber, no lo dejaba ver.
+ */
+@Composable
+private fun ClockWeightChoices(context: SettingsContext, clock: TextStyle) {
     val prefs = context.prefs
     SubLabel(stringResource(R.string.settings_clock_weight), first = true)
     ChoiceRow(ClockWeight.entries.size) { tile ->
@@ -137,60 +236,173 @@ private fun ClockWeightChoices(context: SettingsContext, now: ZonedDateTime, clo
                 onClick = { context.settings.setClockWeight(weight) },
                 modifier = tile
             ) {
-                val style = clock.copy(fontWeight = AlisioTokens.clockWeight(weight)).scaled(SIZE_TILE_RATIO)
-                // SIZE_TILE_RATIO se midió con el peso fino: en SemiBold y letra grande la cifra es más
-                // ancha y se encoge antes que cortarse.
-                Text(
-                    text = formatClock(now, prefs.clockFormat),
-                    style = style,
-                    color = AlisioTokens.Text,
-                    maxLines = 1,
-                    autoSize = clockAutoSize(style),
-                    modifier = Modifier.align(Alignment.CenterStart)
-                )
+                Box(Modifier.matchParentSize().clipToBounds()) {
+                    Text(
+                        text = WEIGHT_SAMPLE,
+                        style =
+                            clockStyle(weight).copy(
+                                fontFamily = clock.fontFamily,
+                                fontSize = WeightSampleSize,
+                                lineHeight = WeightSampleSize
+                            ),
+                        color = AlisioTokens.Text,
+                        maxLines = 1,
+                        softWrap = false,
+                        // Sin límite de ancho: lo que no cabe lo corta la tesela, no se encoge.
+                        modifier =
+                            Modifier
+                                .align(Alignment.CenterStart)
+                                .wrapContentWidth(Alignment.Start, unbounded = true)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Las fases de la muestra de «Al cambiar el minuto» mientras enseña el cambio. */
+private enum class MinuteStage { REST, BEFORE, AFTER }
+
+/**
+ * Cómo cambia la hora al pasar el minuto: salta o se funde. En reposo cada tesela dibuja el cambio
+ * entero (las dos cifras encimadas, o «41 → 42»); al entrar la fila en pantalla y con cada toque lo
+ * reproduce una vez en las dos. Con las animaciones del sistema quitadas no se reproduce: el Inicio
+ * tampoco funde.
+ */
+@Composable
+private fun ClockAnimateChoices(context: SettingsContext, now: ZonedDateTime, clock: TextStyle) {
+    val prefs = context.prefs
+    val animations = LocalAnimationsOn.current
+    val before = formatClock(now, prefs.clockFormat)
+    val after = formatClock(now.plusMinutes(1), prefs.clockFormat)
+    var stage by remember { mutableStateOf(MinuteStage.REST) }
+    // Cada aumento reproduce el cambio una vez; 0 es que aún no se ha visto la fila.
+    var plays by remember { mutableIntStateOf(0) }
+    LaunchedEffect(plays) {
+        if (plays == 0 || !animations) return@LaunchedEffect
+        stage = MinuteStage.BEFORE
+        delay(MINUTE_PLAY_LEAD_MILLIS)
+        stage = MinuteStage.AFTER
+        delay(MINUTE_PLAY_HOLD_MILLIS)
+        stage = MinuteStage.REST
+    }
+    SubLabel(stringResource(R.string.settings_clock_animate))
+    Box(
+        Modifier.onGloballyPositioned { coordinates ->
+            // Los límites en la ventana salen recortados por el desplazamiento de la página: la fila
+            // cuenta como vista cuando casi entera queda dentro.
+            val shown = coordinates.boundsInWindow().height
+            if (plays == 0 && coordinates.size.height > 0 && shown >= coordinates.size.height * SEEN_FRACTION) {
+                plays = 1
+            }
+        }
+    ) {
+        ChoiceRow(2) { tile ->
+            listOf(false, true).forEach { on ->
+                PreviewChoice(
+                    label =
+                        stringResource(
+                            if (on) R.string.settings_clock_animate_on else R.string.settings_clock_animate_off
+                        ),
+                    selected = prefs.clockAnimate == on,
+                    onClick = {
+                        context.hint(PreviewHint.SampleTime(now.plusMinutes(1).toLocalTime()))
+                        context.settings.setClockAnimate(on)
+                        plays++
+                    },
+                    modifier = tile
+                ) {
+                    val style = clock.scaled(SIZE_TILE_RATIO).copy(color = AlisioTokens.Text)
+                    val modifier = Modifier.align(Alignment.CenterStart)
+                    if (stage == MinuteStage.REST) {
+                        MinuteChangeSample(before, after, fades = on, style = style, modifier = modifier)
+                    } else {
+                        ClockText(
+                            text = if (stage == MinuteStage.AFTER) after else before,
+                            style = style,
+                            autoSize = clockAutoSize(style),
+                            animate = on,
+                            modifier = modifier
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 /**
- * Cómo cambia la hora al pasar el minuto: salta o se funde. Tocar cualquiera de las dos teselas
- * adelanta un minuto la hora de ambas, así que se ven las dos maneras a la vez y una sola vez, sin
- * bucle. Con las animaciones del sistema quitadas las dos saltan, como en el Inicio.
+ * El cambio de minuto dibujado quieto. Fundido: la hora nueva con la cifra que cambia dos veces
+ * encimada, la vieja más tenue. Salto: los minutos de antes y de después con una flecha.
  */
 @Composable
-private fun ClockAnimateChoices(context: SettingsContext, now: ZonedDateTime, clock: TextStyle) {
-    val prefs = context.prefs
-    var sample by remember(now) { mutableStateOf(now) }
-    SubLabel(stringResource(R.string.settings_clock_animate))
-    ChoiceRow(2) { tile ->
-        listOf(false, true).forEach { on ->
-            PreviewChoice(
-                label =
-                    stringResource(if (on) R.string.settings_clock_animate_on else R.string.settings_clock_animate_off),
-                selected = prefs.clockAnimate == on,
-                onClick = {
-                    sample = sample.plusMinutes(1)
-                    context.settings.setClockAnimate(on)
-                },
-                modifier = tile
-            ) {
-                val style = clock.scaled(SIZE_TILE_RATIO)
-                ClockText(
-                    text = formatClock(sample, prefs.clockFormat),
-                    style = style.copy(color = AlisioTokens.Text),
-                    autoSize = clockAutoSize(style),
-                    animate = on,
-                    modifier = Modifier.align(Alignment.CenterStart)
-                )
-            }
+private fun MinuteChangeSample(
+    before: String,
+    after: String,
+    fades: Boolean,
+    style: TextStyle,
+    modifier: Modifier = Modifier
+) {
+    if (!fades) {
+        Text(
+            text = stringResource(R.string.settings_clock_animate_jump_sample, before.takeLast(2), after.takeLast(2)),
+            style = style,
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = MinuteSampleMinSize, maxFontSize = style.fontSize),
+            modifier = modifier
+        )
+        return
+    }
+    // Con otro largo (9:59 → 10:00) cambian todas: no hay posiciones que casen.
+    val changed =
+        if (before.length ==
+            after.length
+        ) {
+            after.indices.filter { before[it] != after[it] }.toSet()
+        } else {
+            after.indices.toSet()
         }
+    // Las tres capas llevan todos los caracteres (los que no tocan, transparentes): así autoSize elige
+    // el mismo tamaño en las tres y las cifras caen una encima de otra.
+    Box(modifier) {
+        Text(
+            text = keepChars(after) { it !in changed },
+            style = style,
+            maxLines = 1,
+            autoSize = clockAutoSize(style)
+        )
+        Text(
+            text = keepChars(before.padEnd(after.length)) { it in changed },
+            style = style,
+            maxLines = 1,
+            autoSize = clockAutoSize(style),
+            modifier = Modifier.alpha(OLD_DIGIT_ALPHA)
+        )
+        Text(
+            text = keepChars(after) { it in changed },
+            style = style,
+            maxLines = 1,
+            autoSize = clockAutoSize(style),
+            modifier = Modifier.alpha(NEW_DIGIT_ALPHA)
+        )
     }
 }
 
+/** [text] con transparentes los caracteres cuya posición no pasa [keep]: ocupan su sitio sin verse. */
+private fun keepChars(text: String, keep: (Int) -> Boolean): AnnotatedString = buildAnnotatedString {
+    append(text)
+    text.indices.filterNot(keep).forEach { addStyle(SpanStyle(color = Color.Transparent), it, it + 1) }
+}
+
+/**
+ * Cada tesela de tamaño lleva la fecha corta a 12 sp fijos bajo la hora: con una medida que no cambia
+ * al lado se lee la proporción. En Grande la hora se aprieta un poco para no cortarse.
+ */
 @Composable
 private fun ClockSizeChoices(context: SettingsContext, now: ZonedDateTime, clock: TextStyle) {
     val prefs = context.prefs
+    val date = formatHomeDate(now, DateStyle.SHORT).orEmpty()
+    val density = LocalDensity.current
     SubLabel(stringResource(R.string.settings_clock_size))
     ChoiceRow(ClockSize.entries.size) { tile ->
         ClockSize.entries.forEach { size ->
@@ -200,30 +412,62 @@ private fun ClockSizeChoices(context: SettingsContext, now: ZonedDateTime, clock
                 onClick = { context.settings.setClockSize(size) },
                 modifier = tile
             ) {
-                Text(
-                    text = formatClock(now, prefs.clockFormat),
-                    style = clock.scaled(SIZE_TILE_RATIO * AlisioTokens.clockScale(size)),
-                    color = AlisioTokens.Text,
-                    maxLines = 1,
-                    modifier = Modifier.align(Alignment.CenterStart)
-                )
+                val scaled = clock.scaled(SIZE_TILE_RATIO * AlisioTokens.clockScale(size))
+                val style =
+                    if (size == ClockSize.LARGE) {
+                        // LargeTileTighten en em a este tamaño de letra: el interletrado va en em.
+                        val tighten = with(density) { LargeTileTighten.toSp().value } / scaled.fontSize.value
+                        scaled.copy(letterSpacing = (scaled.letterSpacing.value - tighten).em)
+                    } else {
+                        scaled
+                    }
+                Column(Modifier.align(Alignment.CenterStart)) {
+                    Text(
+                        text = formatClock(now, prefs.clockFormat),
+                        style = style,
+                        color = AlisioTokens.Text,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = date,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = SizeTileDate),
+                        color = AlisioTokens.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
 }
 
+/**
+ * El formato de la hora con las 17:30 de muestra. La tesela del sistema dice a cuál de los otros dos
+ * equivale ahora, y tocar cualquiera pone esa hora también en la miniatura.
+ */
 @Composable
 private fun ClockFormatChoices(context: SettingsContext, clock: TextStyle) {
     val prefs = context.prefs
     SubLabel(stringResource(R.string.settings_clock_format))
     val afternoon = remember { ZonedDateTime.now().withHour(FORMAT_SAMPLE_HOUR).withMinute(FORMAT_SAMPLE_MINUTE) }
+    val system24 = DateFormat.is24HourFormat(LocalContext.current)
+    val systemCaption =
+        stringResource(
+            R.string.settings_clock_system_is,
+            stringResource(if (system24) R.string.settings_clock_24 else R.string.settings_clock_12)
+        )
     ChoiceRow(ClockFormat.entries.size) { tile ->
         ClockFormat.entries.forEach { format ->
             PreviewChoice(
                 label = stringResource(format.label()),
                 selected = prefs.clockFormat == format,
-                onClick = { context.settings.setClockFormat(format) },
-                modifier = tile
+                onClick = {
+                    context.hint(PreviewHint.SampleTime(LocalTime.of(FORMAT_SAMPLE_HOUR, FORMAT_SAMPLE_MINUTE)))
+                    context.settings.setClockFormat(format)
+                },
+                modifier = tile,
+                caption = systemCaption.takeIf { format == ClockFormat.SYSTEM }
             ) {
                 Text(
                     text = formatClock(afternoon, format),
@@ -262,15 +506,18 @@ internal fun DateChoices(context: SettingsContext) {
 }
 
 /**
- * Dónde va la seña del Inicio: cada tesela dibuja la hora y la fecha de ahora en el filo o en el
- * centro. La miniatura de arriba mueve con ellas la línea de piezas y las notas.
+ * Dónde va la seña del Inicio: cada tesela dibuja un Inicio pequeño (la hora, la fecha, la fila de
+ * piezas y el dock) con la seña en el filo o en el centro. La hora va pequeña para que al centrarla
+ * se mueva de verdad, y una guía vertical marca el centro. La miniatura de arriba la sigue.
  */
 @Composable
 private fun ClockAlignChoices(context: SettingsContext, now: ZonedDateTime) {
     val prefs = context.prefs
-    val clock = AlisioTokens.Clock.copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
+    val clock = clockStyle(prefs.clockWeight).copy(fontSize = AlignTileClock, lineHeight = AlignTileClock)
     // La fecha corta: la larga no cabe en una tesela y lo que se elige aquí es la posición.
     val date = formatHomeDate(now, DateStyle.SHORT).orEmpty()
+    val guide = AlisioTokens.TextSecondary.copy(alpha = ALIGN_GUIDE_ALPHA)
+    val mark = AlisioTokens.TextSecondary
     SubLabel(stringResource(R.string.settings_clock_align))
     ChoiceRow(ClockAlign.entries.size) { tile ->
         ClockAlign.entries.forEach { align ->
@@ -281,21 +528,42 @@ private fun ClockAlignChoices(context: SettingsContext, now: ZonedDateTime) {
                 modifier = tile
             ) {
                 Column(
-                    Modifier.fillMaxWidth(),
+                    Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            val x = size.width / 2
+                            drawLine(guide, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+                        },
                     horizontalAlignment =
                         if (align == ClockAlign.CENTER) Alignment.CenterHorizontally else Alignment.Start
                 ) {
                     Text(
                         text = formatClock(now, prefs.clockFormat),
-                        style = clock.scaled(ALIGN_TILE_RATIO),
+                        style = clock,
                         color = AlisioTokens.Text,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
                     )
                     Text(
                         text = date,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = AlisioTokens.Text,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        Modifier.padding(top = AlisioTokens.TightGap),
+                        horizontalArrangement = Arrangement.spacedBy(AlignTileDotGap)
+                    ) {
+                        repeat(ALIGN_TILE_PIECES) { Box(Modifier.size(AlignTileDot).background(mark, CircleShape)) }
+                    }
+                    Spacer(Modifier.height(AlignTileDockGap))
+                    // El dock va siempre de lado a lado: es la referencia fija contra la que se mueve la seña.
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(AlignTileDock)
+                            .background(mark.copy(alpha = ALIGN_DOCK_ALPHA), AlisioTokens.PillShape)
                     )
                 }
             }
@@ -310,7 +578,8 @@ private fun ClockAlignChoices(context: SettingsContext, now: ZonedDateTime) {
 @Composable
 private fun DateStyleChoices(context: SettingsContext, now: ZonedDateTime) {
     val prefs = context.prefs
-    val clock = AlisioTokens.Clock.copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
+    val clock = clockStyle(prefs.clockWeight)
+    val dateStyle = MaterialTheme.typography.labelMedium
     ChoiceRow(DateStyle.entries.size) { tile ->
         DateStyle.entries.forEach { style ->
             PreviewChoice(
@@ -327,11 +596,14 @@ private fun DateStyleChoices(context: SettingsContext, now: ZonedDateTime) {
                         maxLines = 1
                     )
                     formatHomeDate(now, style)?.let {
+                        // En un renglón, encogida si hace falta: en dos, la larga no se distinguía de la corta.
                         Text(
                             text = it,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = dateStyle,
                             color = AlisioTokens.Text,
-                            maxLines = 2
+                            maxLines = 1,
+                            autoSize =
+                                TextAutoSize.StepBased(minFontSize = DateTileMinSize, maxFontSize = dateStyle.fontSize)
                         )
                     }
                 }
@@ -448,10 +720,22 @@ internal fun DockSlotChoices(context: SettingsContext, all: List<DockSlot>) {
                 onClick = { context.settings.setDockSlots(count) },
                 modifier = tile
             ) {
-                if (count > 0) {
-                    val icon = minOf(SlotTileMaxIcon, (SlotTileSpan - SlotTileGap * (count - 1)) / count)
-                    Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(SlotTileGap)) {
-                        repeat(count) { position -> DockSlotIcon(all.getOrElse(position) { DockSlot.Empty }, icon) }
+                when {
+                    count == 0 -> NoDockSample(Modifier.align(Alignment.BottomCenter))
+
+                    count >= SLOT_TILE_REAL_FROM ->
+                        RealDockSample(all, count, dockLabelsShown(context.prefs.dockLabelsChoice, count))
+
+                    else -> {
+                        val icon = minOf(SlotTileMaxIcon, (SlotTileSpan - SlotTileGap * (count - 1)) / count)
+                        Row(
+                            Modifier.align(Alignment.Center),
+                            horizontalArrangement = Arrangement.spacedBy(SlotTileGap)
+                        ) {
+                            repeat(count) { position ->
+                                DockSlotIcon(all.getOrElse(position) { DockSlot.Empty }, icon)
+                            }
+                        }
                     }
                 }
             }
@@ -459,6 +743,75 @@ internal fun DockSlotChoices(context: SettingsContext, all: List<DockSlot>) {
     }
     Note(stringResource(R.string.settings_dock_slots_note))
 }
+
+/** «Sin dock»: la barra de búsqueda, pequeña, y encima un trazo discontinuo donde estaba el dock. */
+@Composable
+private fun NoDockSample(modifier: Modifier = Modifier) {
+    val line = AlisioTokens.TextSecondary
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .drawBehind {
+                    val dash = NoDockDash.toPx()
+                    drawLine(
+                        color = line,
+                        start = Offset(0f, size.height / 2),
+                        end = Offset(size.width, size.height / 2),
+                        strokeWidth = size.height,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash))
+                    )
+                }
+        )
+        Spacer(Modifier.height(NoDockLineGap))
+        Box(
+            Modifier
+                .size(NoDockPillWidth, NoDockPillHeight)
+                .background(AlisioTokens.TextSecondary.copy(alpha = ALIGN_DOCK_ALPHA), AlisioTokens.PillShape)
+        )
+    }
+}
+
+/**
+ * El dock de [count] huecos a su proporción real: cada icono mide en la tesela lo que mide en la
+ * pantalla ([dockIconSize]) por el ancho de la tesela, y lleva su nombre si el dock lo enseña.
+ */
+@Composable
+private fun BoxScope.RealDockSample(all: List<DockSlot>, count: Int, labels: Boolean) {
+    // Las métricas de la pantalla y no LocalConfiguration: es el ancho con el que el Inicio reparte el dock.
+    val metrics = LocalResources.current.displayMetrics
+    val screen = metrics.widthPixels / metrics.density
+    BoxWithConstraints(Modifier.align(Alignment.Center).fillMaxWidth()) {
+        val icon = maxWidth * (dockIconSize(count, screen) / screen)
+        val cell = maxWidth / count
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            repeat(count) { position ->
+                val slot = all.getOrElse(position) { DockSlot.Empty }
+                Column(Modifier.width(cell), horizontalAlignment = Alignment.CenterHorizontally) {
+                    DockSlotIcon(slot, icon)
+                    if (labels) {
+                        Text(
+                            text =
+                                when (slot) {
+                                    DockSlot.Empty -> ""
+                                    is DockSlot.App -> slot.app.label
+                                    is DockSlot.Stack -> slot.name
+                                },
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = SlotTileLabel),
+                            color = AlisioTokens.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Clip
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// El nombre bajo cada icono a proporción real: tan pequeño como el icono.
+private val SlotTileLabel = 5.sp
 
 /** Cómo se presenta cada pieza en los ajustes: su nombre y su dibujo. */
 private class GlanceInfo(@param:StringRes val title: Int, @param:DrawableRes val icon: Int)
@@ -527,7 +880,7 @@ internal fun GlanceChoices(context: SettingsContext, home: HomeViewModel, askNot
     if (GlanceItem.WEATHER in prefs.glance || GlanceItem.SUN in prefs.glance) {
         SettingAnchor("home.weather_place") {
             SubLabel(stringResource(R.string.settings_glance_weather))
-            WeatherOptions(context, home)
+            WeatherOptions(context, home, live[GlanceItem.WEATHER]?.fullText)
         }
     }
 }
@@ -549,11 +902,16 @@ private fun GlanceRows(
         val position = prefs.glance.indexOf(item)
         ItemRow(
             title = AnnotatedString(title),
-            leadingIcon = info.icon,
+            // El dibujo que la pieza lleva ahora (la batería con alerta, el tiempo de hoy), no uno genérico.
+            leadingIcon = live[item]?.icon ?: info.icon,
             subtitle = glanceStatus(item, on, live[item]?.fullText, access.calendar, data.battery?.percent),
             subtitleLines = Int.MAX_VALUE,
             checked = on,
-            onClick = { context.settings.toggleGlance(item) },
+            onClick = {
+                // Al encenderla, la miniatura la pone primera y con halo: se ve dónde sale.
+                if (!on) showGlance(context, item)
+                context.settings.toggleGlance(item)
+            },
             actions =
                 if (position > 0) {
                     {
@@ -561,7 +919,10 @@ private fun GlanceRows(
                             R.drawable.ic_arrow_upward,
                             stringResource(R.string.settings_glance_raise, title),
                             AlisioTokens.TextSecondary,
-                            onClick = { context.settings.raiseGlance(item) }
+                            onClick = {
+                                showGlance(context, item)
+                                context.settings.raiseGlance(item)
+                            }
                         )
                     }
                 } else {
@@ -569,6 +930,12 @@ private fun GlanceRows(
                 }
         )
     }
+}
+
+/** Pide a la miniatura que enseñe [item] delante y resaltado, y la despliega un momento para verlo. */
+private fun showGlance(context: SettingsContext, item: GlanceItem) {
+    context.hint(PreviewHint.Glance(item))
+    context.revealPreview()
 }
 
 /**
@@ -622,6 +989,8 @@ internal fun MusicAppOption(context: SettingsContext, current: AppEntry?, musicP
             onPick = {
                 context.settings.setMusicApp(it.component.packageName)
                 choosing = false
+                // El reproductor de la miniatura lleva el icono y el nombre de la app: abajo del todo.
+                context.revealPreview(PreviewAnchor.BOTTOM)
             },
             onDismiss = { choosing = false }
         ) {
@@ -632,6 +1001,7 @@ internal fun MusicAppOption(context: SettingsContext, current: AppEntry?, musicP
                 onClick = {
                     context.settings.setMusicApp(null)
                     choosing = false
+                    context.revealPreview(PreviewAnchor.BOTTOM)
                 }
             )
         }
@@ -681,22 +1051,31 @@ internal fun PermissionRow(@StringRes title: Int, onGrant: () -> Unit) {
     )
 }
 
-/** Cuándo sale la batería: tres teselas con la pieza tal como se ve en cada caso. */
+/** Un estado de la batería de muestra: su cifra, si carga y su dibujo. */
+private class BatterySample(val percent: Int, val charging: Boolean, @param:DrawableRes val icon: Int)
+
+// Los mismos tres estados en todas las teselas: alta, baja y cargando.
+private val BatterySamples =
+    listOf(
+        BatterySample(78, charging = false, R.drawable.ic_battery),
+        BatterySample(22, charging = false, R.drawable.ic_battery_alert),
+        BatterySample(64, charging = true, R.drawable.ic_battery_charging)
+    )
+
+/**
+ * Cuándo sale la batería: cada tesela dibuja los mismos tres estados (alta, baja, cargando). Los que
+ * salen con su regla ([showBattery]) van como en la línea; los que no, como un hueco punteado y
+ * tenue. Así se compara de un vistazo qué deja ver cada regla.
+ */
 @Composable
 private fun BatteryChoices(context: SettingsContext) {
     ChoiceRow(BatteryShow.entries.size) { tile ->
         BatteryShow.entries.forEach { show ->
-            val (label, icon, percent) =
+            val label =
                 when (show) {
-                    BatteryShow.ALWAYS -> Triple(R.string.settings_battery_always, R.drawable.ic_battery, 78)
-
-                    BatteryShow.LOW -> Triple(R.string.settings_battery_low, R.drawable.ic_battery_alert, 22)
-
-                    BatteryShow.CHARGING -> Triple(
-                        R.string.settings_battery_charging,
-                        R.drawable.ic_battery_charging,
-                        64
-                    )
+                    BatteryShow.ALWAYS -> R.string.settings_battery_always
+                    BatteryShow.LOW -> R.string.settings_battery_low
+                    BatteryShow.CHARGING -> R.string.settings_battery_charging
                 }
             PreviewChoice(
                 // Solo «Bajo» lleva cifra: el umbral sale de la regla, no se repite en el texto.
@@ -705,36 +1084,76 @@ private fun BatteryChoices(context: SettingsContext) {
                 onClick = { context.settings.setBatteryShow(show) },
                 modifier = tile
             ) {
-                Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = painterResource(icon),
-                        contentDescription = null,
-                        tint = AlisioTokens.Text,
-                        // Las medidas y la letra de la pieza real de la línea (GlanceLine).
-                        modifier = Modifier.size(AlisioTokens.GlancePieceIconSize)
-                    )
-                    Spacer(Modifier.width(AlisioTokens.TightGap))
-                    Text(
-                        text = stringResource(R.string.glance_battery, percent),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = AlisioTokens.Text
-                    )
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BatterySampleGap)) {
+                    BatterySamples.forEach { sample ->
+                        BatterySampleRow(sample, shown = showBattery(sample.percent, sample.charging, show))
+                    }
                 }
             }
         }
     }
 }
 
-/** De dónde sale el tiempo (y el sol) y qué abre tocarlo. */
+/** Un estado de la tira de batería: la pieza, o su hueco punteado si con la regla no sale. */
 @Composable
-private fun WeatherOptions(context: SettingsContext, home: HomeViewModel) {
+private fun BatterySampleRow(sample: BatterySample, shown: Boolean) {
+    val outline = AlisioTokens.TextSecondary
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(BatterySampleHeight)
+            .alpha(if (shown) 1f else BATTERY_HIDDEN_ALPHA)
+            .then(
+                if (shown) {
+                    Modifier.background(AlisioTokens.Plate, AlisioTokens.PillShape)
+                } else {
+                    Modifier.drawBehind {
+                        val dash = NoDockDash.toPx()
+                        drawRoundRect(
+                            color = outline,
+                            cornerRadius = CornerRadius(size.height / 2),
+                            style =
+                                Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash)))
+                        )
+                    }
+                }
+            )
+            .padding(horizontal = AlisioTokens.TightGap),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(sample.icon),
+            contentDescription = null,
+            tint = AlisioTokens.Text,
+            modifier = Modifier.size(BatterySampleIcon)
+        )
+        Spacer(Modifier.width(AlisioTokens.TightGap))
+        Text(
+            text = stringResource(R.string.glance_battery, sample.percent),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+            color = AlisioTokens.Text,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * De dónde sale el tiempo (y el sol) y qué abre tocarlo.
+ *
+ * @param reading lo que dice ahora la pieza del tiempo con la lectura guardada, si la hay: va junto al
+ *   lugar, para ver qué tiempo trae elegirlo.
+ */
+@Composable
+private fun WeatherOptions(context: SettingsContext, home: HomeViewModel, reading: String?) {
     val prefs = context.prefs
     var choosingPlace by remember { mutableStateOf(false) }
     val place = prefs.weatherPlace
+    val placeName = place?.name ?: stringResource(R.string.settings_weather_location)
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_weather_place)),
         leadingIcon = R.drawable.ic_place,
-        subtitle = place?.name ?: stringResource(R.string.settings_weather_location),
+        subtitle = reading?.let { stringResource(R.string.settings_weather_place_reading, placeName, it) } ?: placeName,
+        subtitleLines = 2,
         trailing = stringResource(R.string.settings_change),
         onClick = { choosingPlace = true }
     )

@@ -37,22 +37,44 @@ class DockLayoutTest {
 
     @Test
     fun `el tamaño elegido escala el máximo y solo baja el mínimo`() {
-        assertEquals(46, dockIconSize(6, 412f, IconScale.COMPACT))
-        assertEquals(58, dockIconSize(5, 412f, IconScale.LARGE))
-        // Con seis huecos grandes no caben 58: se queda en el mayor par que cabe.
-        assertEquals(54, dockIconSize(6, 412f, IconScale.LARGE))
+        assertEquals(42, dockIconSize(6, 412f, IconScale.COMPACT))
+        assertEquals(64, dockIconSize(5, 412f, IconScale.LARGE))
+        // Con seis huecos grandes no caben 64: se queda en el mayor par que cabe.
+        assertEquals(58, dockIconSize(6, 412f, IconScale.LARGE))
         // Grande no sube el mínimo de 36: en una pantalla estrecha se queda en el de serie.
         assertEquals(DOCK_ICON_MIN_DP, dockIconSize(8, 300f, IconScale.LARGE))
-        assertEquals(32, dockIconSize(8, 300f, IconScale.COMPACT))
-        assertEquals(58, dockIconSize(0, 412f, IconScale.LARGE))
+        assertEquals(28, dockIconSize(8, 300f, IconScale.COMPACT))
+        assertEquals(64, dockIconSize(0, 412f, IconScale.LARGE))
     }
 
     @Test
-    fun `con Grande y ocho huecos el dock cabe en el S26`() {
-        val size = dockIconSize(8, 412f, IconScale.LARGE)
-        assertTrue(size <= 38)
-        // Ancho total: cada hueco con su aire más lo que guarda la pantalla a cada lado (2 × 20 dp).
-        assertTrue(8 * (size + DOCK_ITEM_SPARE_DP) + 40 <= 412)
+    fun `con muchos huecos Compacto sigue siendo menor que Normal`() {
+        // Con 7 huecos en 384 dp el ancho deja 40 a Normal; antes Compacto también medía 40.
+        assertEquals(40, dockIconSize(7, 384f))
+        assertEquals(32, dockIconSize(7, 384f, IconScale.COMPACT))
+        assertEquals(36, dockIconSize(7, 412f, IconScale.COMPACT))
+    }
+
+    @Test
+    fun `con seis huecos en el S26 Normal sigue en 52 y Grande se nota`() {
+        assertEquals(52, dockIconSize(6, 412f, IconScale.NORMAL))
+        assertTrue(dockIconSize(6, 412f, IconScale.LARGE) >= 58)
+    }
+
+    @Test
+    fun `solo Grande estrecha el aire de cada hueco`() {
+        assertEquals(DOCK_ITEM_SPARE_DP, dockItemSpareDp(IconScale.NORMAL))
+        assertEquals(DOCK_ITEM_SPARE_DP, dockItemSpareDp(IconScale.COMPACT))
+        assertEquals(4, dockItemSpareDp(IconScale.LARGE))
+    }
+
+    @Test
+    fun `con Grande el dock cabe en el S26 con cualquier número de huecos`() {
+        (1..MAX_DOCK_SLOTS).forEach { count ->
+            val size = dockIconSize(count, 412f, IconScale.LARGE)
+            // Ancho total: cada hueco con su aire más lo que guarda la pantalla a cada lado (2 × 20 dp).
+            assertTrue("con $count", count * (size + dockItemSpareDp(IconScale.LARGE)) + 40 <= 412)
+        }
     }
 
     @Test

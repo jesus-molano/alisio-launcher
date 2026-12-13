@@ -159,6 +159,16 @@ internal fun Access.row(): AccessRow = when (this) {
             R.string.settings_dnd_access_on,
             leavesAlisio = true
         )
+
+    Access.WALLPAPER_IMAGE ->
+        AccessRow(
+            R.string.settings_all_files_access,
+            R.string.access_short_wallpaper_image,
+            R.drawable.ic_wallpaper,
+            R.string.settings_wallpaper_image_hint,
+            R.string.settings_wallpaper_image_on,
+            leavesAlisio = true
+        )
 }
 
 /** El nombre de la opción que pide un acceso: el mismo título que tiene en su página. */
@@ -282,4 +292,5 @@ private fun SettingsAccess.request(access: Access): () -> Unit = when (access) {
     Access.ACCESSIBILITY -> onAccessibility
     Access.SYSTEM_SETTINGS -> onWriteSettings
     Access.DO_NOT_DISTURB -> onDoNotDisturb
+    Access.WALLPAPER_IMAGE -> onWallpaperImage
 }

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Retrato de muestra para la tesela «Foto» de Ajustes › Búsqueda cuando nadie de la agenda tiene foto:
+    una persona dibujada sobre un fondo cálido, recortada en círculo como las fotos de contacto.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <group>
+    <clip-path android:pathData="M48,0a48,48 0,1 1,0 96a48,48 0,1 1,0 -96z" />
+    <path
+        android:fillColor="#F2B872"
+        android:pathData="M0,0h96v96h-96z" />
+    <path
+        android:fillColor="#E89A5B"
+        android:pathData="M0,60L96,40V96H0Z" />
+    <!-- Hombros. -->
+    <path
+        android:fillColor="#3E5C8A"
+        android:pathData="M14,96C14,74 29,64 48,64C67,64 82,74 82,96Z" />
+    <!-- Cuello. -->
+    <path
+        android:fillColor="#C98B68"
+        android:pathData="M41,54h14v14h-14z" />
+    <!-- Pelo de atrás. -->
+    <path
+        android:fillColor="#3B2A22"
+        android:pathData="M27,42C27,24 36,16 48,16C60,16 69,24 69,42V58H27Z" />
+    <!-- Cara. -->
+    <path
+        android:fillColor="#E2A988"
+        android:pathData="M48,24C58,24 63,32 63,42C63,52 56,60 48,60C40,60 33,52 33,42C33,32 38,24 48,24Z" />
+    <!-- Flequillo. -->
+    <path
+        android:fillColor="#3B2A22"
+        android:pathData="M32,38C33,26 40,20 49,20C58,20 64,26 64,36C57,36 50,32 46,27C43,32 38,36 32,38Z" />
+    </group>
+</vector>

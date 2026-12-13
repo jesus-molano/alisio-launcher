@@ -1849,6 +1849,14 @@ class HomeViewModel(
     suspend fun uncoveredApps(style: IconStyle.Pack, apps: List<AppEntry>, limit: Int): List<AppEntry> =
         appsRepository.uncoveredApps(style, apps, limit)
 
+    /** Las apps cuyo icono del sistema más cambia frente al de color: la muestra de «Del sistema». */
+    suspend fun systemSampleApps(apps: List<AppEntry>, shape: IconShape, limit: Int): List<AppEntry> =
+        appsRepository.systemSampleApps(apps, shape, limit)
+
+    /** Las apps con capa monocroma propia: la muestra del color del Monocromo. */
+    suspend fun monochromeLayerApps(apps: List<AppEntry>, limit: Int): List<AppEntry> =
+        appsRepository.monochromeLayerApps(apps, limit)
+
     fun togglePlayback() = mediaSessions.toggle()
 
     fun skipToNext() = mediaSessions.skipToNext()

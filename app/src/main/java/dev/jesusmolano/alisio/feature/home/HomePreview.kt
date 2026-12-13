@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio.feature.home
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -19,13 +21,16 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -42,7 +47,6 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.day.DayBriefParts
 import dev.jesusmolano.alisio.core.day.DayEvent
 import dev.jesusmolano.alisio.core.day.DayWeather
-import dev.jesusmolano.alisio.core.dock.DOCK_ITEM_SPARE_DP
 import dev.jesusmolano.alisio.core.glance.CalendarEvent
 import dev.jesusmolano.alisio.core.glance.GlanceItem
 import dev.jesusmolano.alisio.core.glance.WeatherKind
@@ -58,6 +62,8 @@ import dev.jesusmolano.alisio.core.now.NowSuggestion
 import dev.jesusmolano.alisio.core.now.focusSlot
 import dev.jesusmolano.alisio.core.scene.NightNow
 import dev.jesusmolano.alisio.core.scene.SceneKind
+import dev.jesusmolano.alisio.core.scene.normalizeNightDim
+import dev.jesusmolano.alisio.core.theme.calmAccent
 import dev.jesusmolano.alisio.core.time.ClockAlign
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.core.wallpaper.veilOver
@@ -74,20 +80,28 @@ import dev.jesusmolano.alisio.feature.search.searchHint
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.ClockText
 import dev.jesusmolano.alisio.ui.components.DockIcon
+import dev.jesusmolano.alisio.ui.components.SwipeMarkSize
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.formatShortTime
+import dev.jesusmolano.alisio.ui.components.liveLookFor
 import dev.jesusmolano.alisio.ui.components.nightDim
+import dev.jesusmolano.alisio.ui.components.rememberAccentColor
 import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
 import dev.jesusmolano.alisio.ui.components.rememberNow
+import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.components.stableStatusBars
 import dev.jesusmolano.alisio.ui.components.wallpaperVeil
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAccent
 import dev.jesusmolano.alisio.ui.theme.LocalCalm
 import dev.jesusmolano.alisio.ui.theme.LocalHomeNightDim
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
+import dev.jesusmolano.alisio.ui.theme.dayAccentColor
+import dev.jesusmolano.alisio.ui.theme.nightAccentColor
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.delay
 
 // Cuánto se reduce el Inicio: con esto caben a la vez la hora, Ahora, el reproductor, el dock y la
 // píldora en el alto de la ventana de los ajustes.
@@ -124,6 +138,12 @@ private const val SAMPLE_ALARM_HOUR = 7
 private const val SAMPLE_MAX = 16
 private const val SAMPLE_MIN = 8
 
+// Lo que dura el halo de la placa o la pieza de la opción recién tocada.
+private const val GLOW_MILLIS = 1_500L
+
+// La placa del motivo de la escena, en unidades de la miniatura (antes de reducirla).
+private val SceneBadgeSize = 28.dp
+
 /**
  * El Inicio en miniatura, para los ajustes: las mismas piezas del Inicio ([NowCard], [PlayerBar],
  * [DockRow], [SearchPill]) dibujadas a escala sobre el fondo de pantalla real, con las opciones de
@@ -146,12 +166,17 @@ private const val SAMPLE_MIN = 8
  * @param scene la escena que se enseña (la tesela elegida en Ajustes → Escenas), o ninguna: su
  *   pieza del motivo, el orden del pie y, en el coche, [carDock] en lugar del dock; de noche, con
  *   su dock encendido, [nightDock].
- * @param focus la placa de Ahora de la opción que se acaba de tocar: manda en la muestra aunque otra
- *   de más prioridad esté encendida, para que cada opción se vea al elegirla. Sin ella, [focusSlot].
+ * @param hints lo que han pedido las opciones recién tocadas ([PreviewHints]): la placa de Ahora que
+ *   manda aunque otra de más prioridad esté encendida (sin ella, [focusSlot]), la regla de la
+ *   sugerencia, la pieza que pasa delante, la hora de muestra, el velo de noche que se elige y el
+ *   punto de no leído sin acceso. La placa o la pieza pedida lleva un halo de acento un momento.
  * @param bleed lo que la miniatura sigue por debajo de su alto útil, tapado por quien la pone (la
  *   hoja de los ajustes): solo fondo y velo, con el contenido colocado como sin él. Así, en la curva
  *   de las esquinas de la hoja se ve la miniatura y no lo que hay detrás. [modifier] le da el alto con
  *   este tramo incluido.
+ * @param musicIcon el icono de la app de música por defecto, para el reproductor de muestra.
+ * @param footerWithNow el pie que se da a [onContentHeight] incluye la placa de Ahora: en las páginas
+ *   cuyas opciones la cambian, queda entera a la vista al plegar.
  */
 @Composable
 fun HomePreview(
@@ -170,7 +195,9 @@ fun HomePreview(
     carDock: List<AppEntry> = emptyList(),
     nightDock: List<AppEntry> = emptyList(),
     bleed: Dp = 0.dp,
-    focus: NowSlot? = null
+    hints: PreviewHints = PreviewHints(),
+    musicIcon: Bitmap? = null,
+    footerWithNow: Boolean = false
 ) {
     val context = LocalContext.current
     val description = stringResource(R.string.settings_preview)
@@ -183,25 +210,73 @@ fun HomePreview(
     val nightLook = if (scene == SceneKind.NIGHT) prefs.nightLook() else null
     val homeNightDim = LocalHomeNightDim.current
     val dotsOn = prefs.unreadDots && nightLook?.hideDots != true
-    // Un solo punto de muestra, en la primera app que lo tenga encendido: enseña cómo es, no cuántos hay.
+    // Un punto de muestra en cada app que lo tenga encendido: así se ve cuáles calla «Silenciar».
+    // Con la pista UnreadSample sale también sin el acceso, para elegir su estilo antes de darlo.
     val dotted =
-        remember(dock, dotsOn, prefs.unreadMuted, notificationsGranted) {
-            if (!dotsOn || !notificationsGranted) {
-                -1
+        remember(dock, dotsOn, prefs.unreadMuted, notificationsGranted, hints.unreadSample) {
+            if (!dotsOn || !(notificationsGranted || hints.unreadSample)) {
+                emptySet()
             } else {
-                dock.indexOfFirst { slot -> slot.packages().any { it !in prefs.unreadMuted } }
+                dock.indices.filterTo(HashSet()) { i -> dock[i].packages().any { it !in prefs.unreadMuted } }
             }
         }
+    // El halo de la placa o la pieza que pidió la última pista: dura un momento y se apaga solo.
+    var glowing by remember { mutableStateOf<PreviewGlow?>(null) }
+    LaunchedEffect(hints.stamp) {
+        glowing = hints.glow
+        if (hints.glow != null) {
+            delay(GLOW_MILLIS)
+            glowing = null
+        }
+    }
+    val liveApps = rememberLiveApps(null, prefs.liveIcons)
+    val liveLook = liveLookFor(prefs.iconStyle)
+    // Iconos como los del dock del Inicio: con su dato vivo si «Iconos vivos» está encendido.
+    val dockIcon: @Composable (AppEntry, Dp) -> Unit = { app, size ->
+        if (prefs.liveIcons) {
+            LiveAppIcon(app, size, liveApps, liveLook, player = null, timers = emptyMap())
+        } else {
+            AppIcon(app.icon, size)
+        }
+    }
+    // El acento con la prioridad de `rememberActivityAccent`: la escena Noche solo lo cambia con
+    // «Acento suave» (la calma); si no, el de los ajustes, salvo que el color del día lo recalcule a
+    // la hora de muestra.
+    val nightAccent = nightAccentColor(prefs.nightAccent, prefs.customNightAccent)
+    val chosenAccent = rememberAccentColor(prefs.accent, prefs.customAccent)
+    val realNow = rememberNow()
+    // Con una hora de muestra, todo lo que depende de la hora (reloj, piezas, placas, acento) la usa.
+    val now = hints.sampleTime?.let { realNow.with(it) } ?: realNow
+    val accent =
+        when {
+            nightLook?.softAccent == true -> Color(calmAccent(nightAccent.toArgb(), AlisioTokens.OnAccent.toArgb()))
+
+            prefs.dayAccent && hints.sampleTime != null -> {
+                val place = prefs.weatherPlace
+                dayAccentColor(
+                    day = chosenAccent,
+                    night = nightAccent,
+                    now = now,
+                    latitude = place?.latitude ?: glance.location?.latitude,
+                    longitude = place?.longitude ?: glance.location?.longitude
+                )
+            }
+
+            else -> LocalAccent.current
+        }
+    // El velo de noche que se está eligiendo manda sobre el guardado mientras se arrastra.
+    val nightVeil = nightLook?.let { look -> hints.nightDimDraft?.let { normalizeNightDim(it) / 100f } ?: look.dim }
     // Lo que miden de verdad la columna de arriba y la de abajo, en píxeles de pantalla.
     var topPx by remember { mutableIntStateOf(0) }
     var bottomPx by remember { mutableIntStateOf(0) }
     var nowPx by remember { mutableIntStateOf(0) }
     if (onContentHeight != null && topPx > 0 && bottomPx > 0) {
         val content = with(density) { (topPx + bottomPx).toDp() } + PreviewTopGap + PreviewBottomGap + PreviewMiddleGap
-        // El pie que queda a la vista al plegar: reproductor, dock y píldora. Ahora o En curso no
-        // cuentan: con ellos y la letra grande el cuerpo apenas subiría.
-        val footer =
-            with(density) { (bottomPx - nowPx).coerceAtLeast(0).toDp() } + PreviewMiddleGap + PreviewBottomGap
+        // El pie que queda a la vista al plegar: reproductor, dock y píldora. Ahora o En curso solo
+        // cuentan con [footerWithNow]: con ellos y la letra grande el cuerpo apenas subiría. La columna
+        // de Ahora ya lleva su separación (PlateGap) debajo de la placa.
+        val footerPx = if (footerWithNow) bottomPx else (bottomPx - nowPx).coerceAtLeast(0)
+        val footer = with(density) { footerPx.toDp() } + PreviewMiddleGap + PreviewBottomGap
         LaunchedEffect(content, footer) { onContentHeight(content, footer) }
     }
     Box(
@@ -209,7 +284,7 @@ fun HomePreview(
             .wallpaperVeil(prefs.wallpaperDim.factor, rememberLightWallpaper(), overHome = true, bleed = bleed)
             // El Inicio de debajo funde su velo de noche al abrir y cerrar los ajustes (allí no hay calma):
             // aquí va solo lo que le falte en cada fotograma, o se vería un doble velo durante el fundido.
-            .nightDim { veilOver(nightLook?.dim ?: 0f, under = homeNightDim()) }
+            .nightDim { veilOver(nightVeil ?: 0f, under = homeNightDim()) }
             .clearAndSetSemantics { contentDescription = description }
     ) {
         Box(
@@ -232,11 +307,21 @@ fun HomePreview(
             CompositionLocalProvider(
                 LocalDensity provides miniature,
                 LocalCalm provides nightLook,
+                LocalAccent provides accent,
                 LocalHomePlate provides AlisioTokens.homePlate(prefs.plateOpacity, prefs.plateDensity)
             ) {
-                val clock = AlisioTokens.Clock.copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
+                val clock =
+                    AlisioTokens.Clock.copy(
+                        fontWeight = AlisioTokens.clockWeight(prefs.clockWeight),
+                        letterSpacing = AlisioTokens.clockLetterSpacing(prefs.clockWeight)
+                    )
                 val clockSize = clock.fontSize * PREVIEW_CLOCK_RATIO * AlisioTokens.clockScale(prefs.clockSize)
-                val now = rememberNow()
+                val nowGlow = glowing == PreviewGlow.NOW
+                // Las placas de Ahora: con el halo de acento mientras dura la pista de su opción.
+                val nowModifier =
+                    Modifier
+                        .padding(horizontal = AlisioTokens.Outset)
+                        .selectedTile(nowGlow, AlisioTokens.CardShape)
                 val centered = prefs.clockAlign == ClockAlign.CENTER
                 // Cada columna se mide entera aunque no quepa (`unbounded`): la ventana crece con ella y
                 // nunca se pisan, sea cual sea el tamaño de la hora, de la letra o de cada pieza.
@@ -258,7 +343,14 @@ fun HomePreview(
                             animate = prefs.clockAnimate,
                             modifier = Modifier.align(if (centered) Alignment.TopCenter else Alignment.TopStart)
                         )
-                        if (scene != null) SceneBadge(scene, onClick = null, Modifier.align(Alignment.TopEnd))
+                        if (scene != null) {
+                            SceneBadge(
+                                scene,
+                                onClick = null,
+                                // Sin el toque mínimo del botón: en la miniatura no se toca.
+                                Modifier.align(Alignment.TopEnd).size(SceneBadgeSize)
+                            )
+                        }
                     }
                     // La fecha con el estilo elegido, como en el Inicio (ClockAndDate).
                     val date = formatHomeDate(now, prefs.dateStyle)
@@ -287,12 +379,17 @@ fun HomePreview(
                                 sample = true,
                                 music = musicLabel?.let { MusicGlance(it) {} }
                             )
-                        if (pieces.isNotEmpty()) {
+                        // La pieza de la opción recién tocada pasa delante: con dos renglones podría
+                        // quedarse fuera y no verse.
+                        val ordered = pieces.sortedByDescending { hints.glance != null && it.item == hints.glance }
+                        if (ordered.isNotEmpty()) {
                             GlanceLine(
-                                pieces,
+                                ordered,
                                 Modifier.padding(top = if (date == null) 4.dp else 0.dp, bottom = 4.dp),
                                 interactive = false,
-                                centered = centered
+                                centered = centered,
+                                highlight = hints.glance.takeIf { glowing == PreviewGlow.GLANCE },
+                                animate = true
                             )
                         }
                     }
@@ -336,14 +433,14 @@ fun HomePreview(
                 ) {
                     // El mismo orden que el Inicio: con el coche o los auriculares, el reproductor primero.
                     val playerShown = prefs.playerEnabled && notificationsGranted
-                    if (scene.playerFirst() && playerShown) SamplePlayer()
+                    if (scene.playerFirst() && playerShown) SamplePlayer(musicIcon, musicLabel)
                     // Ahora o En curso se miden aparte: no cuentan en el pie que queda a la vista al plegar.
                     // Sin tarjeta, la columna mide 0.
                     Column(Modifier.onSizeChanged { nowPx = it.height }) {
                         val nowMillis = now.toInstant().toEpochMilli()
                         // Una sola placa, con el mismo orden que el Inicio (focusSlot): en curso >
                         // responder > ruta > lo copiado > Tu día > la sugerencia. La opción recién
-                        // tocada ([focus]) manda: si no, una de más prioridad la taparía y no se vería.
+                        // tocada ([hints]) manda: si no, una de más prioridad la taparía y no se vería.
                         val samples =
                             buildSet {
                                 if (prefs.nowEnabled && prefs.liveNow && notificationsGranted) add(NowSlot.LIVE)
@@ -356,7 +453,7 @@ fun HomePreview(
                                 if (prefs.dayBrief) add(NowSlot.DAY)
                                 if (prefs.nowEnabled && sampleApp != null) add(NowSlot.HABIT)
                             }
-                        val sampleSlot = focus?.takeIf { it in samples } ?: focusSlot(samples, scene)
+                        val sampleSlot = hints.now?.takeIf { it in samples } ?: focusSlot(samples, scene)
                         // Con «En curso» encendido, el Inicio pone en el sitio de Ahora lo que está pasando
                         // (HomeScreen hace la misma cuenta): aquí, un temporizador de muestra.
                         if (sampleSlot == NowSlot.LIVE) {
@@ -365,7 +462,7 @@ fun HomePreview(
                                 appLabel = stringResource(R.string.settings_preview_live_app),
                                 icon = null,
                                 onOpen = {},
-                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
+                                modifier = nowModifier,
                                 onDismiss = {}
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
@@ -404,7 +501,7 @@ fun HomePreview(
                                 onOpen = {},
                                 onReply = {},
                                 onDismiss = {},
-                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
+                                modifier = nowModifier,
                                 // Con Gemini, las respuestas de muestra son suyas y llevan su ✦.
                                 fromGemini = prefs.quickRepliesNano()
                             )
@@ -426,7 +523,7 @@ fun HomePreview(
                                 onOpen = {},
                                 onDismiss = {},
                                 onExplain = {},
-                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                                modifier = nowModifier
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
                         } else if (sampleSlot == NowSlot.NIGHT) {
@@ -442,7 +539,7 @@ fun HomePreview(
                                 onOpen = {},
                                 onDismiss = {},
                                 onExplain = {},
-                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                                modifier = nowModifier
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
                         } else if (sampleSlot == NowSlot.CLIP) {
@@ -461,7 +558,7 @@ fun HomePreview(
                                 onOpen = {},
                                 onDismiss = {},
                                 onExplain = {},
-                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                                modifier = nowModifier
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
                         } else if (sampleSlot == NowSlot.DAY && prefs.dayPhasesOn()) {
@@ -484,7 +581,7 @@ fun HomePreview(
                                 onOpen = {},
                                 onDismiss = {},
                                 onExplain = {},
-                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                                modifier = nowModifier
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
                         } else if (sampleSlot == NowSlot.DAY) {
@@ -496,11 +593,12 @@ fun HomePreview(
                                 onOpen = {},
                                 onDismiss = {},
                                 line = if (prefs.dayBriefNano()) sampleDayLine(sample, prefs.clockFormat) else null,
-                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                                modifier = nowModifier
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
                         } else if (sampleSlot == NowSlot.HABIT && sampleApp != null) {
-                            val sample = sampleSuggestion(prefs, sampleApp, now.toInstant().toEpochMilli())
+                            val sample =
+                                sampleSuggestion(prefs, sampleApp, now.toInstant().toEpochMilli(), hints.nowRule)
                             NowCard(
                                 suggestion = sample,
                                 // Lo que no es una app lleva su dibujo, no el icono de la app de muestra.
@@ -508,12 +606,12 @@ fun HomePreview(
                                 personName = stringResource(R.string.settings_preview_caller),
                                 onOpen = {},
                                 onDismiss = {},
-                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                                modifier = nowModifier
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
                         }
                     }
-                    if (!scene.playerFirst() && playerShown) SamplePlayer()
+                    if (!scene.playerFirst() && playerShown) SamplePlayer(musicIcon, musicLabel)
                     // En el coche, su dock (de solo lectura en el Inicio) en lugar del de siempre; de
                     // noche, el de la noche si está encendido.
                     val sceneDock =
@@ -531,8 +629,8 @@ fun HomePreview(
                                     showLabel = prefs.dockLabels,
                                     size = iconSize,
                                     onWallpaper = !prefs.dockPlate,
-                                    modifier = Modifier.width(iconSize + DOCK_ITEM_SPARE_DP.dp).padding(vertical = 4.dp)
-                                ) { AppIcon(app.icon, iconSize) }
+                                    modifier = Modifier.width(dockCellWidth(iconSize)).padding(vertical = 4.dp)
+                                ) { dockIcon(app, iconSize) }
                             }
                         }
                         Spacer(Modifier.height(AlisioTokens.PlateGap))
@@ -543,12 +641,23 @@ fun HomePreview(
                                     label = slot.label(),
                                     showLabel = prefs.dockLabels && slot != DockSlot.Empty,
                                     size = iconSize,
-                                    unread = position == dotted,
+                                    unread = position in dotted,
                                     unreadCount = SAMPLE_UNREAD_COUNT.takeIf { prefs.unreadStyle == UnreadStyle.COUNT },
                                     swipeMark = prefs.dockGestures && slot.hasTarget(swipeOwners),
+                                    // La marca mide lo mismo que en el Inicio, sin la reducción de la miniatura.
+                                    swipeMarkSize = SwipeMarkSize / PREVIEW_SCALE,
                                     onWallpaper = !prefs.dockPlate,
-                                    modifier = Modifier.width(iconSize + DOCK_ITEM_SPARE_DP.dp).padding(vertical = 4.dp)
-                                ) { DockSlotIcon(slot, iconSize) }
+                                    modifier = Modifier.width(dockCellWidth(iconSize)).padding(vertical = 4.dp)
+                                ) {
+                                    if (slot is DockSlot.App) {
+                                        dockIcon(
+                                            slot.app,
+                                            iconSize
+                                        )
+                                    } else {
+                                        DockSlotIcon(slot, iconSize)
+                                    }
+                                }
                             }
                         }
                         Spacer(Modifier.height(AlisioTokens.PlateGap))
@@ -611,12 +720,15 @@ private fun sampleLive(nowMillis: Long) = LiveNow(
     open = null
 )
 
-/** El reproductor de muestra con su separación, en el sitio que le toque. */
+/**
+ * El reproductor de muestra con su separación, en el sitio que le toque. Con la app de música por
+ * defecto elegida, lleva su icono y su nombre: así se ve qué cambia al elegirla.
+ */
 @Composable
-private fun SamplePlayer() {
+private fun SamplePlayer(icon: Bitmap?, label: String?) {
     PlayerBar(
-        player = samplePlayer(),
-        appIcon = null,
+        player = samplePlayer(label),
+        appIcon = icon,
         onOpen = {},
         onToggle = {},
         onNext = {},
@@ -629,16 +741,25 @@ private fun SamplePlayer() {
 /**
  * La sugerencia de muestra: la de la última regla encendida en los ajustes de Ahora, para que se vea
  * qué dirá la placa al encenderla. Sin ninguna, la costumbre horaria.
+ *
+ * @param rule la regla de la opción recién tocada (`PreviewHint.NowRule`): manda sobre las encendidas.
  */
-private fun sampleSuggestion(prefs: Prefs, app: AppEntry, nowMillis: Long): NowSuggestion = when {
-    prefs.nowCallBack ->
-        NowSuggestion(NowRule.CALL_BACK, "", since = nowMillis - SAMPLE_CALL_AGO_MILLIS, evidence = 1)
+private fun sampleSuggestion(prefs: Prefs, app: AppEntry, nowMillis: Long, rule: NowRule? = null): NowSuggestion {
+    val shown =
+        rule ?: when {
+            prefs.nowCallBack -> NowRule.CALL_BACK
+            prefs.nowNearby -> NowRule.NEARBY
+            prefs.nowPlace -> NowRule.PLACE
+            else -> NowRule.HABIT
+        }
+    return when (shown) {
+        NowRule.CALL_BACK ->
+            NowSuggestion(NowRule.CALL_BACK, "", since = nowMillis - SAMPLE_CALL_AGO_MILLIS, evidence = 1)
 
-    prefs.nowNearby -> NowSuggestion(NowRule.NEARBY, NearbyKind.FOOD.id, spot = SAMPLE_SPOT)
+        NowRule.NEARBY -> NowSuggestion(NowRule.NEARBY, NearbyKind.FOOD.id, spot = SAMPLE_SPOT)
 
-    prefs.nowPlace -> NowSuggestion(NowRule.PLACE, app.key.toString())
-
-    else -> NowSuggestion(NowRule.HABIT, app.key.toString())
+        else -> NowSuggestion(shown, app.key.toString())
+    }
 }
 
 // El sitio de muestra de «Sitios cercanos»: un nombre corriente a una distancia corriente.
@@ -649,9 +770,9 @@ private const val SAMPLE_CALL_AGO_MILLIS = 20 * 60_000L
 
 /** Un tema de ejemplo: el reproductor real solo existe mientras suena algo. */
 @Composable
-private fun samplePlayer() = NowPlaying(
+private fun samplePlayer(appLabel: String?) = NowPlaying(
     packageName = "",
-    appLabel = stringResource(R.string.settings_preview_artist),
+    appLabel = appLabel ?: stringResource(R.string.settings_preview_artist),
     title = stringResource(R.string.settings_preview_track),
     artist = null,
     art = null,

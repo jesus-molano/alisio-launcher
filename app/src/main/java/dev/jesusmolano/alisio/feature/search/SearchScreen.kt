@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animate
@@ -915,6 +916,7 @@ fun SearchScreen(
             }
         }
 
+    WallpaperBlur(prefs.searchVeil)
     Column(
         modifier
             .fillMaxSize()
@@ -2036,5 +2038,24 @@ private fun PersonActions(
             whatsappIcon = whatsappIcon,
             main = index == 0
         )
+    }
+}
+
+// Lo justo para que el fondo de pantalla quede en manchas de color tras el velo, sin formas que distraigan.
+private val WallpaperBlurRadius = 40.dp
+
+/**
+ * Con el velo, desenfoca el fondo de pantalla que hay detrás de la ventana mientras la barra está
+ * abierta, y lo quita al cerrarla. No pide permisos; si el sistema tiene apagado el desenfoque entre
+ * ventanas (ahorro de batería, `isCrossWindowBlurEnabled`), no hace nada y queda solo el velo.
+ */
+@Composable
+private fun WallpaperBlur(on: Boolean) {
+    val window = LocalActivity.current?.window ?: return
+    val radius = with(LocalDensity.current) { WallpaperBlurRadius.roundToPx() }
+    DisposableEffect(window, on, radius) {
+        val enabled = window.windowManager.isCrossWindowBlurEnabled
+        if (on && enabled) window.setBackgroundBlurRadius(radius)
+        onDispose { if (on && enabled) window.setBackgroundBlurRadius(0) }
     }
 }

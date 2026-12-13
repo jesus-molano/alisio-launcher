@@ -49,11 +49,14 @@ const val SEARCH_VEIL_ALPHA = 0.88f
 /** El color que queda con el velo de la barra sobre [wallpaper]: [background] a [SEARCH_VEIL_ALPHA]. */
 fun searchVeilOver(wallpaper: Int, background: Int): Int = mixArgb(wallpaper, background, SEARCH_VEIL_ALPHA)
 
-/** Cuánto acento lleva la superficie teñida: lo justo para notarse sin pasar a «acento decorativo». */
-const val SURFACE_TINT = 0.08f
+/**
+ * Cuánto acento lleva la superficie teñida: se nota a simple vista sin pasar a «acento decorativo».
+ * El texto sigue a 4,5:1 sobre ella con los cuatro acentos de serie (SurfacesTest).
+ */
+const val SURFACE_TINT = 0.14f
 
-// El fondo se tiñe la mitad: es lo que más área ocupa.
-private const val BACKGROUND_TINT = 0.04f
+// El fondo se tiñe algo más de la mitad: es lo que más área ocupa.
+private const val BACKGROUND_TINT = 0.08f
 
 /**
  * Las superficies de [tone]. Con [tintAccent] la superficie y el fondo Grafito se mezclan un poco con
@@ -79,11 +82,11 @@ private const val MONO_LIGHT_TINT = 0xFFF2F3F5.toInt()
 const val MONO_SURFACE = 0xFF1B1E22.toInt()
 
 // Con el acento, la superficie lleva este poco de él: el icono se conjunta sin perder contraste.
-private const val MONO_ACCENT_SURFACE_TINT = 0.15f
+private const val MONO_ACCENT_SURFACE_TINT = 0.25f
 
 /**
  * Los colores del Monocromo: blanco sobre grafito o, con [MonoTint.ACCENT], la capa en [accent] sobre
- * la superficie mezclada con un 15 % de él. Los acentos ya son legibles con texto oscuro encima
+ * la superficie mezclada con un 25 % de él. Los acentos ya son legibles con texto oscuro encima
  * (`legibleAccent`), así que también se leen sobre esta superficie.
  */
 fun monoColors(tint: MonoTint, accent: Int): MonoColors = when (tint) {

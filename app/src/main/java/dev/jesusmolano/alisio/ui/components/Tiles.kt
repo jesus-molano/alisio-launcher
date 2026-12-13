@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import dev.jesusmolano.alisio.R
@@ -80,6 +81,9 @@ fun IconLabel(
 // Separación de la marca de deslizar respecto al borde superior del icono.
 private val SwipeMarkGap = 7.dp
 
+/** Lo que mide la marca de deslizar del dock. */
+val SwipeMarkSize = DpSize(14.dp, 3.dp)
+
 /**
  * Un icono como se ve en el dock: con su punto de no leído, su marca de destino al deslizar y su
  * nombre debajo. Solo dibuja; los toques y los gestos los pone quien lo usa en [modifier]. Lo usan
@@ -87,6 +91,8 @@ private val SwipeMarkGap = 7.dp
  *
  * @param unreadCount con [unread], el número que enseña el contador en lugar del punto; `null` es el punto.
  * @param swipeMark el icono tiene destino al deslizar hacia arriba.
+ * @param swipeMarkSize lo que mide esa marca: la miniatura de los ajustes la agranda para que, una
+ *   vez reducida, mida lo mismo que en el Inicio.
  * @param onWallpaper el nombre va directo sobre el fondo de pantalla.
  * @param iconModifier se aplica solo al icono, no al nombre: el desplazamiento que sigue al dedo.
  */
@@ -99,6 +105,7 @@ fun DockIcon(
     unread: Boolean = false,
     unreadCount: Int? = null,
     swipeMark: Boolean = false,
+    swipeMarkSize: DpSize = SwipeMarkSize,
     onWallpaper: Boolean = false,
     iconModifier: Modifier = Modifier,
     icon: @Composable () -> Unit
@@ -107,7 +114,7 @@ fun DockIcon(
         Box(iconModifier.size(size), contentAlignment = Alignment.Center) {
             icon()
             if (unread) UnreadDot(count = unreadCount)
-            if (swipeMark) SwipeMark()
+            if (swipeMark) SwipeMark(swipeMarkSize)
         }
         if (showLabel) {
             Spacer(Modifier.height(AlisioTokens.IconLabelGap))
@@ -121,13 +128,13 @@ fun DockIcon(
  * tirador. Decorativa; TalkBack recibe el destino como acción del icono.
  */
 @Composable
-private fun BoxScope.SwipeMark() {
+private fun BoxScope.SwipeMark(size: DpSize) {
     Box(
         Modifier
             .align(Alignment.TopCenter)
             // Por fuera del icono, para no tapar su dibujo ni chocar con el punto de no leído.
             .offset(y = -SwipeMarkGap)
-            .size(width = 14.dp, height = 3.dp)
+            .size(size)
             .background(AlisioTokens.Accent, CircleShape)
     )
 }

@@ -595,7 +595,9 @@ const val DEFAULT_ASSISTANT = "com.anthropic.claude"
 enum class WallpaperDim(val factor: Float) {
     LIGHT(0.45f),
     MEDIUM(1f),
-    STRONG(1.6f)
+
+    // El doble de Medio: arriba 0,76 y en medio 0,60, para que se distinga de Medio a simple vista.
+    STRONG(2.0f)
 }
 
 /**

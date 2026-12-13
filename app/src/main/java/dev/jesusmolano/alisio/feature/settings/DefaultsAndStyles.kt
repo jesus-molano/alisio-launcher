@@ -1,8 +1,10 @@
 package dev.jesusmolano.alisio.feature.settings
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,8 +17,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -32,6 +36,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.icons.APP_ICON_DP
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.settings.STYLE_DEFAULTS
 import dev.jesusmolano.alisio.core.settings.STYLE_KEYS
@@ -44,10 +49,14 @@ import dev.jesusmolano.alisio.core.settings.nextStyleName
 import dev.jesusmolano.alisio.core.settings.styleName
 import dev.jesusmolano.alisio.core.theme.MonoTint
 import dev.jesusmolano.alisio.core.time.ClockAlign
+import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.settings.PageDefaults
 import dev.jesusmolano.alisio.data.settings.Prefs
+import dev.jesusmolano.alisio.feature.home.HomeViewModel
+import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
+import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
@@ -64,6 +73,7 @@ import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioSurfaces
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.IconOutlineShape
+import dev.jesusmolano.alisio.ui.theme.LocalSurfaces
 import dev.jesusmolano.alisio.ui.theme.fontsFor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -175,16 +185,23 @@ private fun styleLabel(style: SavedStyle): String = when (style.id) {
 }
 
 /**
- * La línea bajo la miniatura de la portada: el estilo con el que coincide el aspecto de ahora, o
- * «Estilo propio». Se calcula en `AlisioSettings.styles`, no en cada composición.
+ * La fila «Mis estilos» de la portada, bajo la miniatura: dice con qué estilo coincide el aspecto de
+ * ahora o que es uno a mano sin guardar, y lleva a Mis estilos para guardarlo o elegir otro. Una
+ * línea suelta con solo «Estilo propio» se leía como un título más. Se calcula en
+ * `AlisioSettings.styles`, no en cada composición.
  */
 @Composable
-internal fun CoverStyleLine(settings: AlisioSettings) {
+internal fun CoverStyleRow(settings: AlisioSettings) {
     val choices by settings.styles.collectAsStateWithLifecycle()
     val loaded = choices ?: return
-    Note(
-        loaded.current?.let { stringResource(R.string.settings_style_line, styleLabel(it)) }
-            ?: stringResource(R.string.settings_style_custom)
+    val openFocus = LocalOpenSettingFocus.current
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_my_styles)),
+        leadingIcon = R.drawable.ic_auto_awesome,
+        subtitle =
+            loaded.current?.let { stringResource(R.string.settings_style_line, styleLabel(it)) }
+                ?: stringResource(R.string.settings_style_custom),
+        onClick = { openFocus("look.my_styles") }
     )
 }
 
@@ -194,8 +211,13 @@ internal fun CoverStyleLine(settings: AlisioSettings) {
  * «Guardar este aspecto».
  */
 @Composable
-internal fun MyStyles(context: SettingsContext) {
+internal fun MyStyles(context: SettingsContext, home: HomeViewModel) {
     val settings = context.settings
+    // Las mismas apps en todas las teselas: así solo cambia lo que cambia el estilo.
+    val sampleApps =
+        remember(context.apps, context.dock) {
+            (context.dock.dockApps() + context.apps).distinctBy { it.key }.take(STYLE_SAMPLE_ICONS)
+        }
     val choices by settings.styles.collectAsStateWithLifecycle()
     val undo = LocalUndo.current
     val resources = LocalResources.current
@@ -213,6 +235,8 @@ internal fun MyStyles(context: SettingsContext) {
                 StyleTile(
                     label = label,
                     look = look,
+                    sampleApps = sampleApps,
+                    home = home,
                     selected = style.id == current?.id,
                     onClick = {
                         if (style.id != current?.id) {
@@ -346,14 +370,17 @@ private data class LookSample(val values: List<Any?>) {
 }
 
 /**
- * Una tesela con el aspecto de [look] a escala: su superficie de fondo, la hora con su letra, tamaño
- * y grosor, y tres iconos con su forma, tamaño y color (el acento en Monocromo con acento, blanco en
- * Monocromo y los colores de la paleta en lo demás). TalkBack lee solo [label].
+ * Una tesela con el pie del Inicio de [look] reducido: su superficie de fondo, la hora con su letra,
+ * tamaño y grosor, tres apps reales ([sampleApps]) dibujadas con su estilo, forma y tamaño, y la
+ * píldora con su placa. Bajo el nombre, lo que el estilo cambia frente a lo de serie. TalkBack lee
+ * solo [label] y ese resumen.
  */
 @Composable
 private fun StyleTile(
     label: String,
     look: Prefs,
+    sampleApps: List<AppEntry>,
+    home: HomeViewModel,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -364,19 +391,103 @@ private fun StyleTile(
     val surfaces = remember(look.surfaceTone, look.surfaceTint, accent) {
         AlisioSurfaces.of(look.surfaceTone, accent.takeIf { look.surfaceTint })
     }
+    val icons by produceState(
+        emptyList<Bitmap>(),
+        look.iconStyle,
+        look.iconShape,
+        sampleApps,
+        look.packFallback,
+        look.monoTint
+    ) {
+        value = home.previewIcons(look.iconStyle, look.iconShape, sampleApps, look.packFallback, look.monoTint)
+    }
     PreviewChoice(
         label = label,
         selected = selected,
         onClick = onClick,
         modifier = modifier,
-        previewHeight = StylePreviewHeight,
+        previewHeight = StyleFooterHeight,
         backdrop = Modifier.background(surfaces.background),
         onLongClick = onLongClick,
-        onLongClickLabel = onLongClickLabel
+        onLongClickLabel = onLongClickLabel,
+        caption = styleChanges(look),
+        previewAlignment = Alignment.BottomCenter
     ) {
-        StyleSample(look, accent)
+        CompositionLocalProvider(LocalSurfaces provides surfaces) { StyleFooter(look, icons) }
     }
 }
+
+// El pie reducido de una tesela de estilo: la hora, los iconos a la mitad de su lado y la píldora.
+private val StyleFooterHeight = 112.dp
+private const val STYLE_ICON_FACTOR = 0.5f
+private val StylePillHeight = 18.dp
+
+/** El pie de [look] a escala, con las superficies de [LocalSurfaces]: la hora, [icons] y la píldora. */
+@Composable
+private fun StyleFooter(look: Prefs, icons: List<Bitmap>) {
+    val fonts = remember(look.font) { fontsFor(look.font) }
+    val time = formatClock(rememberNow(), look.clockFormat)
+    val headline = MaterialTheme.typography.headlineSmall
+    val center = look.clockAlign == ClockAlign.CENTER
+    val iconSize = (look.iconScale.sizeDp(APP_ICON_DP) * STYLE_ICON_FACTOR).dp
+    Column(
+        Modifier.fillMaxWidth().clearAndSetSemantics {},
+        horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(StyleIconGap)
+    ) {
+        Text(
+            text = time,
+            style =
+                headline.copy(
+                    fontFamily = fonts.display,
+                    fontWeight = AlisioTokens.clockWeight(look.clockWeight),
+                    fontSize = headline.fontSize * AlisioTokens.clockScale(look.clockSize)
+                ),
+            color = AlisioTokens.Text,
+            maxLines = 1
+        )
+        // Solo los iconos que caben enteros: con Grande el tercero salía encogido al borde de la tesela.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val fits = ((maxWidth + StyleIconGap) / (iconSize + StyleIconGap)).toInt().coerceAtLeast(1)
+            Row(horizontalArrangement = Arrangement.spacedBy(StyleIconGap)) {
+                icons.take(fits).forEach { AppIcon(it, iconSize) }
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(StylePillHeight)
+                .background(AlisioTokens.homePlate(look.plateOpacity, look.plateDensity).fill, AlisioTokens.PillShape)
+        )
+    }
+}
+
+/**
+ * Lo que [look] cambia frente a lo de serie y más se nota en el pie: el tono, el estilo y el tamaño de
+ * los iconos y la placa («Negro · Mono · Placa 25 %»). `null` si no cambia nada de eso.
+ */
+@Composable
+private fun styleChanges(look: Prefs): String? {
+    val defaults = Prefs()
+    val parts =
+        buildList {
+            if (look.surfaceTone != defaults.surfaceTone) add(stringResource(R.string.settings_surface_black))
+            when (look.iconStyle) {
+                IconStyle.Monochrome -> add(stringResource(R.string.icons_mono))
+                IconStyle.System -> add(stringResource(R.string.icons_system))
+                else -> Unit
+            }
+            if (look.iconScale != defaults.iconScale) {
+                add(stringResource(R.string.settings_style_icons, look.iconScale.sizeDp(APP_ICON_DP)))
+            }
+            if (look.plateOpacity != defaults.plateOpacity) {
+                add(stringResource(R.string.settings_style_plate, (look.plateOpacity.fillAlpha * PERCENT).roundToInt()))
+            }
+        }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+private const val PERCENT = 100
 
 /** Como [StyleTile], pero solo para mirar: el antes y el después de la hoja de «De serie». */
 @Composable
@@ -432,8 +543,12 @@ private fun StyleSample(look: Prefs, accent: Color) {
             color = AlisioTokens.Text,
             maxLines = 1
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(StyleIconGap)) {
-            iconColors.forEach { color -> Box(Modifier.size(iconSize).background(color, shape)) }
+        // Como en StyleFooter: solo los iconos que caben enteros.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val fits = ((maxWidth + StyleIconGap) / (iconSize + StyleIconGap)).toInt().coerceAtLeast(1)
+            Row(horizontalArrangement = Arrangement.spacedBy(StyleIconGap)) {
+                iconColors.take(fits).forEach { color -> Box(Modifier.size(iconSize).background(color, shape)) }
+            }
         }
     }
 }

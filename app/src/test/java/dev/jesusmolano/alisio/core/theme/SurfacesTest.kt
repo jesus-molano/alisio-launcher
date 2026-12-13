@@ -41,6 +41,27 @@ class SurfacesTest {
     }
 
     @Test
+    fun textReadsOnTheTintedSheetWithEveryAccent() {
+        for (tone in SurfaceTone.entries) {
+            for (accent in palette) {
+                val sheet = surfaceColors(tone, accent).surface
+                assertTrue(contrastRatio(text, sheet) >= 4.5)
+                assertTrue(contrastRatio(textSecondary, sheet) >= 4.5)
+            }
+        }
+    }
+
+    @Test
+    fun tintIsVisibleOnGraphite() {
+        // Con el tinte, la hoja y el fondo se separan del Grafito liso: si no, la opción no se nota.
+        for (accent in palette) {
+            val tinted = surfaceColors(SurfaceTone.GRAPHITE, accent)
+            assertNotEquals(GRAPHITE_SURFACE, tinted.surface)
+            assertNotEquals(GRAPHITE_BACKGROUND, tinted.background)
+        }
+    }
+
+    @Test
     fun searchVeilKeepsTextReadableOverAWhiteWallpaper() {
         val white = 0xFFFFFFFF.toInt()
         for (tone in SurfaceTone.entries) {

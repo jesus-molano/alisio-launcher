@@ -247,20 +247,29 @@ private const val CIRCLE_CORNER_FRACTION = 0.5f
 private const val SOFT_CORNER_FRACTION = 0.4f
 private const val SQUARE_CORNER_FRACTION = 0.12f
 
-/** Radio de la esquina cerrada de la gota, como fracción del lado corto. */
-private const val TEARDROP_TIP_FRACTION = 0.15f
+/**
+ * Radio de la esquina cerrada de la gota, como fracción del lado corto: casi en punta, para que a
+ * tamaño de icono se distinga de la redondeada.
+ */
+internal const val TEARDROP_TIP_FRACTION = 0.06f
 
-/** Lóbulos de la galleta: múltiplo de 4 para que toque los cuatro lados y sea simétrica. */
-private const val COOKIE_LOBES = 12
+/**
+ * Lóbulos de la galleta: múltiplo de 4 para que toque los cuatro lados y sea simétrica. Con pocos
+ * lóbulos hondos el festón se ve en un icono de 40 dp; con 12 finos parecía un círculo.
+ */
+internal const val COOKIE_LOBES = 8
 
 /** Hondura de cada festón, como fracción del radio exterior. */
-private const val COOKIE_DEPTH = 0.1
+internal const val COOKIE_DEPTH = 0.16
 
 /** Tramos de la galleta: 16 por lóbulo, múltiplo de 4 como en la superelipse. */
 private const val COOKIE_SEGMENTS = COOKIE_LOBES * 16
 
-/** Exponente de la superelipse: 4 da un squircle sin parecerse ni a un cuadrado ni a un círculo. */
-private const val SOFT_EXPONENT = 4.0
+/**
+ * Exponente de la superelipse: 5 da un squircle de lados más rectos que la redondeada, sin llegar a
+ * cuadrado; con 4 casi no se distinguía de ella.
+ */
+internal const val SOFT_EXPONENT = 5.0
 private const val SOFT_SEGMENTS = 128
 
 /** Distancia de los puntos de control que aproxima un cuarto de círculo con una cúbica: 4(√2 − 1)/3. */

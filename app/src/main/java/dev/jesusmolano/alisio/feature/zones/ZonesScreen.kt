@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -137,6 +138,17 @@ private const val REST_ROW_PREFIX = "rest-"
 // alguna columna más y con grandes, alguna menos.
 private val MinCellSpare = 24.dp
 private const val MIN_COLUMNS = 3
+
+/** El ancho de las filas de iconos de Zonas en una pantalla de [width]: sin el margen ni el raíl de Trazo. */
+internal fun zonesRowWidth(width: Dp): Dp = width - StartMargin - TraceRailWidth
+
+/**
+ * Cuántas columnas tiene cada isla con iconos de [iconSize] en una pantalla de [width]. Las saca del
+ * ancho de Resto, la más estrecha: así todas las islas tienen las mismas. Los ajustes de Zonas lo
+ * usan para dibujar la fila de muestra con las columnas de verdad.
+ */
+internal fun zonesColumns(width: Dp, iconSize: Dp): Int =
+    (zonesRowWidth(width) / (iconSize + MinCellSpare)).toInt().coerceAtLeast(MIN_COLUMNS)
 private val IslandGap = AlisioTokens.PlateGap
 
 // Relleno interior de la placa: con el margen exterior, el nombre y el primer icono caen en el filo.
@@ -227,10 +239,10 @@ fun ZonesScreen(
     unread: Map<String, Int> = emptyMap()
 ) {
     // Zonas tiene su propio tamaño de icono y su opacidad de placa; la placa y su gris secundario
-    // salen de `homePlate`, así que con la translúcida el texto se lee igual que en el Inicio.
+    // salen de `zonesPlate`, así que con la translúcida el texto se lee igual que en el Inicio.
     CompositionLocalProvider(
         LocalIconScale provides prefs.zonesIconSize(),
-        LocalHomePlate provides AlisioTokens.homePlate(prefs.zonesPlateOpacity())
+        LocalHomePlate provides AlisioTokens.zonesPlate(prefs.zonesPlateOpacity())
     ) {
         ZonesContent(viewModel, prefs, onClose, onOpenSettings, onAppMenu, onMoveApp, modifier, hiddenIslands, unread)
     }
@@ -403,8 +415,7 @@ private fun ZonesContent(
             }
     ) {
         // Las columnas salen del ancho de Resto, la más estrecha: así todas las islas tienen las mismas.
-        val contentWidth = maxWidth - StartMargin - TraceRailWidth
-        val columns = (contentWidth / (appIconSize() + MinCellSpare)).toInt().coerceAtLeast(MIN_COLUMNS)
+        val columns = zonesColumns(maxWidth, appIconSize())
         val allZones = state?.zones.orEmpty()
         val zones =
             remember(allZones, hiddenIslands) {
@@ -782,7 +793,7 @@ private fun IslandTitle(name: String, modifier: Modifier = Modifier, editable: B
         Text(
             text = name,
             style = AlisioTokens.SectionLabel,
-            // El gris de la placa elegida: sobre la translúcida el de siempre no se lee (`homePlate`).
+            // El gris de la placa elegida: sobre la translúcida el de siempre no se lee (`zonesPlate`).
             color = LocalHomePlate.current.secondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

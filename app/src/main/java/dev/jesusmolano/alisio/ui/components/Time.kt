@@ -175,7 +175,9 @@ fun ClockText(
 private fun onlyChars(text: String, keep: (Int) -> Boolean): AnnotatedString = buildAnnotatedString {
     append(text)
     text.indices.filterNot(keep).forEach {
-        addStyle(SpanStyle(color = Color.Transparent, shadow = Shadow.None), it, it + 1)
+        // Sombra transparente y no Shadow.None: esa es negra de radio 0, y en Android pintaba de negro
+        // las cifras quietas durante el fundido (visto en el S26).
+        addStyle(SpanStyle(color = Color.Transparent, shadow = Shadow(Color.Transparent)), it, it + 1)
     }
 }
 

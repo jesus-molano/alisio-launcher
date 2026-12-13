@@ -12,8 +12,8 @@ enum class NightIcons(val id: String) {
     }
 }
 
-/** Lo más que «Atenuar el Inicio» oscurece el fondo de noche, en %: más se comería la hora y el dock. */
-const val NIGHT_DIM_MAX = 60
+/** Lo más que «Atenuar el Inicio» oscurece el fondo de noche, en %. */
+const val NIGHT_DIM_MAX = 80
 
 /** El paso del deslizador de «Atenuar el Inicio», en %. */
 const val NIGHT_DIM_STEP = 10
@@ -44,9 +44,10 @@ private const val LUMA_R = 0.213f
 private const val LUMA_G = 0.715f
 private const val LUMA_B = 0.072f
 
-// «Tenues»: conservan algo de color para reconocerlos, pero sin el brillo de día.
-private const val DIM_SATURATION = 0.4f
-private const val DIM_BRIGHTNESS = 0.7f
+// «Tenues»: conservan algo de color para reconocerlos, pero sin el brillo de día. Lo bastante lejos de
+// «A color» y de «En grises» para que las tres teselas se distingan a simple vista.
+private const val DIM_SATURATION = 0.3f
+private const val DIM_BRIGHTNESS = 0.55f
 
 /**
  * La matriz de color 4×5 (por filas, la de `ColorMatrix`) que aplica [icons] a un icono; `null` si

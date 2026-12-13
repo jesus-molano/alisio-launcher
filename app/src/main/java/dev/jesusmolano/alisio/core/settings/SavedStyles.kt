@@ -88,7 +88,14 @@ val BUILT_IN_STYLES: List<SavedStyle> =
         SavedStyle(
             STYLE_LARGE,
             "",
-            mapOf("clock_size" to PrefValue.Text("large"), "icon_scale" to PrefValue.Text("large"))
+            // Iconos Grandes (64 dp) con sus nombres y la hora más gruesa. La hora no crece: «large» es
+            // ya su tamaño de serie y el mayor que hay; aquí solo la devuelve a él si se había reducido.
+            mapOf(
+                "clock_size" to PrefValue.Text("large"),
+                "clock_weight" to PrefValue.Text("regular"),
+                "icon_scale" to PrefValue.Text("large"),
+                "dock_labels" to PrefValue.Bool(true)
+            )
         )
     )
 

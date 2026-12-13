@@ -88,8 +88,9 @@ class SettingsDestinationTest {
     }
 
     @Test
-    fun `los ajustes del sistema y no molestar nunca bloquean`() {
-        val granted = Access.entries.toSet() - Access.SYSTEM_SETTINGS - Access.DO_NOT_DISTURB
+    fun `los ajustes del sistema, no molestar y la imagen del fondo nunca bloquean`() {
+        val granted =
+            Access.entries.toSet() - Access.SYSTEM_SETTINGS - Access.DO_NOT_DISTURB - Access.WALLPAPER_IMAGE
         assertEquals(emptySet<Access>(), blockingAccess(granted, nothingOn.copy(player = true)))
     }
 
@@ -225,9 +226,10 @@ class SettingsDestinationTest {
     }
 
     @Test
-    fun `Ahora tiene su página con miniatura anclada arriba y sus ids de siempre no cambian`() {
+    fun `Ahora y Escenas anclan la miniatura abajo y los ids de siempre no cambian`() {
         assertEquals(SettingsDestination.NOW, SettingsDestination.entries.single { it.id == "now" })
-        assertEquals(PreviewAnchor.TOP, SettingsDestination.NOW.previewAnchor)
+        assertEquals(PreviewAnchor.BOTTOM, SettingsDestination.NOW.previewAnchor)
+        assertEquals(PreviewAnchor.BOTTOM, SettingsDestination.SCENES.previewAnchor)
         // Las claves de historial y los atajos guardan el id: ninguno puede cambiar ni desaparecer.
         assertEquals(
             listOf(

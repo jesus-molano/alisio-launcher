@@ -38,10 +38,18 @@ class VeilTest {
     @Test
     fun `con fondo claro las opciones siguen graduando por encima del suelo`() {
         val medium = veilStops(dim = 1f, lightWallpaper = true)
-        val strong = veilStops(dim = 1.6f, lightWallpaper = true)
+        val strong = veilStops(dim = 2.0f, lightWallpaper = true)
         assertEquals(0.50f, medium.top, tolerance)
         assertTrue(strong.top > medium.top)
         assertTrue(strong.middle > medium.middle)
+    }
+
+    @Test
+    fun `mucho velo con fondo oscuro duplica el medio arriba y en medio`() {
+        val stops = veilStops(dim = 2.0f, lightWallpaper = false)
+        assertEquals(0.76f, stops.top, tolerance)
+        assertEquals(0.60f, stops.middle, tolerance)
+        assertEquals(1f, stops.bottom, tolerance)
     }
 
     @Test

@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Context
+import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +58,19 @@ class GlobalActions(context: Context) {
             Log.w(TAG, "El sistema no ha aceptado la orden $action", e)
             false
         }
+    }
+
+    /**
+     * Activado en los ajustes del sistema pero sin funcionar: al actualizar Alisio, Android mata el
+     * servicio, lo da por caído y no lo vuelve a enlazar (visto en el S26 con One UI 9). Solo se
+     * arregla apagándolo y encendiéndolo, así que no hace falta volver a leer el aviso.
+     */
+    fun stalled(): Boolean {
+        if (_enabled.value) return false
+        val list =
+            Settings.Secure.getString(appContext.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+                ?: return false
+        return list.split(':').any { ComponentName.unflattenFromString(it) == component }
     }
 
     private fun isEnabled(): Boolean = service != null ||

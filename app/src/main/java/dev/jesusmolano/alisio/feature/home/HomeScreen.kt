@@ -146,6 +146,7 @@ import dev.jesusmolano.alisio.core.day.dayBriefParts
 import dev.jesusmolano.alisio.core.dock.DOCK_ITEM_SPARE_DP
 import dev.jesusmolano.alisio.core.dock.MAX_DOCK_SLOTS
 import dev.jesusmolano.alisio.core.dock.dockIconSize
+import dev.jesusmolano.alisio.core.dock.dockItemSpareDp
 import dev.jesusmolano.alisio.core.draw.InitialPick
 import dev.jesusmolano.alisio.core.draw.StrokePoint
 import dev.jesusmolano.alisio.core.draw.pickByInitial
@@ -510,7 +511,9 @@ fun HomeScreen(
     val searchOpenNow by rememberUpdatedState(searchOpen)
     val contentAlpha by animateFloatAsState(
         targetValue = if (searchOpen || tracing) 0f else 1f,
-        animationSpec = AlisioMotion.standard(),
+        // Se va con la salida rápida: la pantalla que entra (screenEnter) espera a que casi no se vea.
+        // Con Standard las dos se veían a la vez y la hora salía doble al abrir los ajustes.
+        animationSpec = if (searchOpen || tracing) AlisioMotion.exit() else AlisioMotion.standard(),
         label = "home-content"
     )
     // Posición del hueco que se está configurando y de la pila abierta.
@@ -1296,7 +1299,7 @@ fun HomeScreen(
                 AnimatedVisibility(
                     visible = player != null,
                     enter = fadeIn(AlisioMotion.standard()) +
-                        slideInVertically(AlisioMotion.standard()) {
+                        slideInVertically(AlisioMotion.move()) {
                             with(density) { AlisioMotion.enterRise.roundToPx() }
                         },
                     exit = if (swipedAway) ExitTransition.None else fadeOut(AlisioMotion.exit())
@@ -1432,7 +1435,7 @@ fun HomeScreen(
                             )
                             val itemModifier =
                                 Modifier
-                                    .width(iconSize + DOCK_ITEM_SPARE_DP.dp)
+                                    .width(dockCellWidth(iconSize))
                                     // El que se arrastra pasa por encima de los demás.
                                     .zIndex(if (dragged) 1f else 0f)
                                     .onPlaced {
@@ -1974,7 +1977,10 @@ private fun ClockAndDate(
     val noRipple = remember { MutableInteractionSource() }
     val clock =
         AlisioTokens.Clock
-            .copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight))
+            .copy(
+                fontWeight = AlisioTokens.clockWeight(prefs.clockWeight),
+                letterSpacing = AlisioTokens.clockLetterSpacing(prefs.clockWeight)
+            )
             .scaled(AlisioTokens.clockScale(prefs.clockSize))
             .onWallpaper()
     val pieces = glancePieces(prefs, glance, now.toInstant().toEpochMilli(), music = music, opener = opener)
@@ -2230,6 +2236,13 @@ internal fun rememberDockIconSize(count: Int): Dp {
     return remember(count, width, scale) { dockIconSize(count, width, scale).dp }
 }
 
+/**
+ * El ancho de un hueco del dock con un icono de [iconSize]: el icono y su aire, que con iconos Grandes
+ * es menor ([dockItemSpareDp]). Debe casar con lo que reparte [dockIconSize] o el dock no cabe.
+ */
+@Composable
+internal fun dockCellWidth(iconSize: Dp): Dp = iconSize + dockItemSpareDp(LocalIconScale.current).dp
+
 /** Destino secundario de un icono del dock: [label] es lo que abre [open], para decirlo en voz alta. */
 private class DockSwipe(val label: String, val open: () -> Unit)
 
@@ -2438,7 +2451,7 @@ private fun SceneDockRow(
                 unreadNumber = unreadNumber,
                 onPlate = plate,
                 iconSize = iconSize,
-                modifier = Modifier.width(iconSize + DOCK_ITEM_SPARE_DP.dp)
+                modifier = Modifier.width(dockCellWidth(iconSize))
             ) { appIcon(app) }
         }
     }
@@ -2503,14 +2516,15 @@ internal fun StackSlotIcon(stack: DockSlot.Stack, size: Dp = DockIconSize) {
 @Composable
 internal fun SearchPill(hint: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = AlisioTokens.PillShape
+    val compact = LocalHomePlate.current.compact
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = PillMinHeight)
+            .heightIn(min = if (compact) AlisioTokens.PlateMinHeightCompact else PillMinHeight)
             .clip(shape)
             .background(LocalHomePlate.current.fill, shape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = if (compact) AlisioTokens.TightGap else 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(

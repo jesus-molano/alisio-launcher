@@ -570,6 +570,51 @@ class AppsRepository(
             apps.asSequence().filter { pack.drawableName(it.component) == null }.take(limit).toList()
         }
 
+    /**
+     * Las [limit] apps de [apps] cuyo icono del sistema (`IconStyle.System`) más se aparta del de color:
+     * la muestra de «Del sistema» en los ajustes, para que no salga igual que «A color». Compara los
+     * dos dibujos a [SAMPLE_COMPARE_DP] dp, píxel a píxel. Vacía si ninguna se distingue.
+     */
+    suspend fun systemSampleApps(apps: List<AppEntry>, shape: IconShape, limit: Int): List<AppEntry> =
+        withContext(Dispatchers.IO) {
+            val sizePx = (SAMPLE_COMPARE_DP * appContext.resources.displayMetrics.density).roundToInt()
+            val mono = currentMono()
+            apps
+                .mapNotNull { app ->
+                    val drawable = iconDrawable(app) ?: return@mapNotNull null
+                    val color = tryRender(drawable, null, IconStyle.Color, shape, sizePx, mono)
+                    val system = tryRender(drawable, null, IconStyle.System, shape, sizePx, mono)
+                    if (color == null || system == null) null else app to pixelDifference(color, system)
+                }.filter { it.second > 0L }
+                .sortedByDescending { it.second }
+                .take(limit)
+                .map { it.first }
+        }
+
+    /** Las [limit] primeras apps de [apps] con capa monocroma propia (Android 13 y siguientes). */
+    suspend fun monochromeLayerApps(apps: List<AppEntry>, limit: Int): List<AppEntry> = withContext(Dispatchers.IO) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+            return@withContext emptyList()
+        }
+        apps
+            .asSequence()
+            .filter { app ->
+                (iconDrawable(app) as? android.graphics.drawable.AdaptiveIconDrawable)?.monochrome != null
+            }.take(limit)
+            .toList()
+    }
+
+    /** El dibujo del sistema para [app], o `null` si ya no está o su perfil está bloqueado. */
+    private fun iconDrawable(app: AppEntry): Drawable? = try {
+        launcherApps
+            .getActivityList(app.component.packageName, app.user)
+            .firstOrNull { it.componentName == app.component }
+            ?.getIcon(0)
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "No se ha podido leer ${app.key} para la muestra", e)
+        null
+    }
+
     private fun loadApps(): List<AppEntry> {
         val style = iconStyle.value ?: IconStyle.Color
         val shape = iconShape.value ?: IconShape.ROUNDED
@@ -828,6 +873,27 @@ class AppsRepository(
         const val OPAQUE = 255
         const val CONVERSATION_CATEGORY = "android.shortcut.conversation"
         const val SHARE_TARGET_MARK = "SHARE_TARGET"
+
+        // El lado al que se comparan los dibujos de color y del sistema: el de las teselas de estilo.
+        const val SAMPLE_COMPARE_DP = 40
+    }
+
+    /** La suma de las diferencias de canal entre dos bitmaps del mismo tamaño: 0 si son iguales. */
+    private fun pixelDifference(a: Bitmap, b: Bitmap): Long {
+        val count = a.width * a.height
+        val left = IntArray(count).also { a.getPixels(it, 0, a.width, 0, 0, a.width, a.height) }
+        val right = IntArray(count).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+        var total = 0L
+        for (i in 0 until count) {
+            val x = left[i]
+            val y = right[i]
+            var shift = 0
+            while (shift < Int.SIZE_BITS) {
+                total += kotlin.math.abs(((x ushr shift) and OPAQUE) - ((y ushr shift) and OPAQUE))
+                shift += Byte.SIZE_BITS
+            }
+        }
+        return total
     }
 
     /**

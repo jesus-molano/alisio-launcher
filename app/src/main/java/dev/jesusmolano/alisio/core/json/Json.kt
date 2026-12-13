@@ -101,10 +101,13 @@ fun Map<*, *>.text(key: String): String? = this[key] as? String
 
 private const val HEX_RADIX = 16
 private const val UNICODE_DIGITS = 4
+private const val MAX_DEPTH = 64
 
 private class JsonReader(private val text: String) {
     var position = 0
         private set
+
+    private var depth = 0
 
     fun atEnd() = position >= text.length
 
@@ -116,13 +119,24 @@ private class JsonReader(private val text: String) {
         skipSpace()
         if (atEnd()) throw JsonException("Falta un valor al final")
         return when (val c = text[position]) {
-            '{' -> obj()
-            '[' -> array()
+            '{' -> nested { obj() }
+            '[' -> nested { array() }
             '"' -> string()
             't' -> literal("true", true)
             'f' -> literal("false", false)
             'n' -> literal("null", null)
             else -> if (c == '-' || c.isDigit()) number() else throw JsonException("Carácter «$c» en $position")
+        }
+    }
+
+    // value(), obj() y array() se llaman entre sí: sin tope, un texto con miles de «[» desborda la
+    // pila con un StackOverflowError, que nadie captura (ni la copia ni decodeStyles).
+    private inline fun <T> nested(block: () -> T): T {
+        if (++depth > MAX_DEPTH) throw JsonException("Demasiado anidado en $position")
+        try {
+            return block()
+        } finally {
+            depth--
         }
     }
 
