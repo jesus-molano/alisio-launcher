@@ -8,7 +8,6 @@ import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -85,13 +84,11 @@ import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.ai.GeminiTask
 import dev.jesusmolano.alisio.core.ai.IMAGE_TASKS
 import dev.jesusmolano.alisio.core.ai.NanoAvailability
-import dev.jesusmolano.alisio.core.ai.REWRITE_TASKS
 import dev.jesusmolano.alisio.core.ai.cleanTranscript
 import dev.jesusmolano.alisio.core.ai.looksLikeCommand
 import dev.jesusmolano.alisio.core.ai.offersGemini
 import dev.jesusmolano.alisio.core.ai.translateTarget
 import dev.jesusmolano.alisio.core.calc.Calculation
-import dev.jesusmolano.alisio.core.clip.Carrier
 import dev.jesusmolano.alisio.core.clip.ClipContent
 import dev.jesusmolano.alisio.core.clip.copiedRecently
 import dev.jesusmolano.alisio.core.clip.detectClip
@@ -941,100 +938,34 @@ fun SearchScreen(
             ) {
                 // Con reverseLayout el primer elemento es el más cercano a la barra.
                 if (state.query.isBlank()) {
-                    // Una frase corta, o un texto largo sin asistente, solo sirve para los chips de
-                    // Nano: sin ellos, no hay fila.
-                    clip?.takeUnless { it.nanoOnly(assistant) && !clipToolsOn }?.let { content ->
-                        val tools = clipToolsOn && (content is ClipContent.LongText || content is ClipContent.Sentence)
-                        item(key = "clipboard") {
-                            Column {
-                                ClipRow(
-                                    content = content,
-                                    assistant = assistant,
-                                    assistantIcon = assistantIcon,
-                                    whatsappDigits = clipWhatsapp,
-                                    whatsappIcon = whatsappIcon,
-                                    // La fila de una frase no hace nada sola: todas sus acciones son chips a
-                                    // la vista, también «Corregir», para no corregir sin decirlo.
-                                    onClick =
-                                        if (content.nanoOnly(assistant)) null else ({ runClip(content) }),
-                                    onWhatsapp = ::runClipWhatsapp,
-                                    // Con los chips, Resumir es el primero de ellos y el botón redondo sobra.
-                                    onSummarize =
-                                        if (geminiOn && !tools && content is ClipContent.LongText) {
-                                            { askGemini(GeminiTask.SUMMARY, content.text) }
-                                        } else {
-                                            null
-                                        }
-                                )
-                                if (tools) {
-                                    ClipTools(
-                                        text = content.text,
-                                        summarize = content is ClipContent.LongText,
-                                        onTask = { task -> askClipTask(task, content.text) },
-                                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                        // El resumen o lo arreglado, encima de lo copiado: solo si es de este texto (y,
-                        // al traducir, del idioma elegido ahora).
-                        val summary = GeminiRequest(GeminiTask.SUMMARY, content.text)
-                        geminiReply?.takeIf { it.request == summary }?.let { reply ->
-                            item(key = "clip-summary") {
-                                GeminiAnswerCard(
-                                    reply = reply,
-                                    title = stringResource(R.string.search_gemini_summary_of),
-                                    continueLabel = geminiApp,
-                                    onRetry = { askGemini(GeminiTask.SUMMARY, content.text) },
-                                    onCopy = { copyResult(it.text) },
-                                    onContinue = { continueInGemini(content.text) }
-                                )
-                            }
-                        }
-                        geminiReply
-                            ?.takeIf {
-                                tools && it.request.task in REWRITE_TASKS &&
-                                    it.request == clipRequest(it.request.task, content.text)
-                            }
-                            ?.let { reply ->
-                                val task = reply.request.task
-                                item(key = "clip-rewrite") {
-                                    GeminiRewriteCard(
-                                        reply = reply,
-                                        title = rewriteTitle(task, numberLocale.language, reply.request.target),
-                                        onRetry = { askClip(task, content.text) },
-                                        onRetryFresh = { askClip(task, content.text, fresh = true) },
-                                        onCopy = { fixed ->
-                                            copyReplacing(fixed) { context.copyToClipboard(content.text) }
-                                        }
-                                    )
-                                }
-                            }
-                    }
-                    // La imagen copiada (G4o): su fila con los chips y, encima, lo que Nano ha visto y lo
-                    // que tiene acción en su texto. Solo si la respuesta es de esta imagen (su clave).
-                    clipImage?.takeIf { clip == null && clipImagesOn }?.let { image ->
-                        item(key = "clip-image") { ClipImageRow(onTask = { askImage(it, image) }) }
-                        geminiReply?.takeIf { it.request.task in IMAGE_TASKS && it.request.input == image.key }
-                            ?.let { reply ->
-                                if (imageFound.isNotEmpty()) {
-                                    item(key = "clip-image-found") {
-                                        FoundInImage(
-                                            found = imageFound,
-                                            onOpen = ::runClip,
-                                            onCopy = { copyFromImage(image, it.text) }
-                                        )
-                                    }
-                                }
-                                item(key = "clip-image-reply") {
-                                    GeminiImageCard(
-                                        reply = reply,
-                                        onRetry = { askImage(reply.request.task, image) },
-                                        onCopy = { copyFromImage(image, it) }
-                                    )
-                                }
-                            }
-                    }
+                    clipboardItems(
+                        clip = clip,
+                        clipImage = clipImage,
+                        geminiReply = geminiReply,
+                        imageFound = imageFound,
+                        assistant = assistant,
+                        assistantIcon = assistantIcon,
+                        whatsappDigits = clipWhatsapp,
+                        whatsappIcon = whatsappIcon,
+                        clipToolsOn = clipToolsOn,
+                        clipImagesOn = clipImagesOn,
+                        geminiOn = geminiOn,
+                        geminiApp = geminiApp,
+                        language = numberLocale.language,
+                        onOpen = ::runClip,
+                        onWhatsapp = ::runClipWhatsapp,
+                        onAsk = ::askGemini,
+                        onTask = ::askClipTask,
+                        onRewrite = ::askClip,
+                        requestOf = ::clipRequest,
+                        onCopyResult = ::copyResult,
+                        onCopyRewrite = { fixed, original ->
+                            copyReplacing(fixed) { context.copyToClipboard(original) }
+                        },
+                        onContinue = ::continueInGemini,
+                        onImageTask = ::askImage,
+                        onCopyFromImage = ::copyFromImage
+                    )
                     recents(
                         state,
                         prefs.searchRecents,
@@ -1252,17 +1183,6 @@ private const val PLAY_STORE_PACKAGE = "com.android.vending"
 private fun SearchSource.appIcon(packageName: String): Bitmap? = index.firstNotNullOfOrNull { item ->
     (item.payload as? Target.App)?.app?.takeIf { it.component.packageName == packageName }?.icon
 }
-
-/** El nombre que se enseña de cada transportista. Un S10 se sigue en Correos (`trackingUrl`). */
-internal val Carrier.label: Int
-    @StringRes get() =
-        when (this) {
-            Carrier.UPS -> R.string.carrier_ups
-            Carrier.CORREOS, Carrier.UPU_S10 -> R.string.carrier_correos
-            Carrier.DHL -> R.string.carrier_dhl
-            Carrier.SEUR -> R.string.carrier_seur
-            Carrier.AMAZON -> R.string.carrier_amazon
-        }
 
 /** Texto de ayuda de la barra: nombra al asistente elegido si está instalado. */
 @Composable
