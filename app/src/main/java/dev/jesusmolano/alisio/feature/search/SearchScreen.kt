@@ -14,11 +14,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -71,7 +69,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -127,7 +124,6 @@ import dev.jesusmolano.alisio.feature.people.openContact
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
 import dev.jesusmolano.alisio.feature.people.shareContact
 import dev.jesusmolano.alisio.feature.settings.icon
-import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.PillTextField
@@ -1188,9 +1184,8 @@ fun SearchScreen(
                 onChannels = { selectedKey = personKey(it.lookupKey) }
             )
         }
-        // Las salidas: a dónde mandar lo escrito si no está en el teléfono. Si no caben en una línea
-        // pasan a otra; nunca se cortan ni se desplazan. Ninguna repite la fila de respaldo, que ya
-        // manda allí lo escrito con Enter (visibleOutputs).
+        // Las salidas ([SearchOutputChips]). Ninguna repite la fila de respaldo, que ya manda allí lo
+        // escrito con Enter (visibleOutputs).
         val outputs =
             visibleOutputs(
                 mode = prefs.searchOutputs,
@@ -1202,40 +1197,17 @@ fun SearchScreen(
             // Sin nada escrito el nombre corto basta: no hay texto que decir a dónde va. Con `query`, lo
             // que se ve en el campo, y no `state.query`, que llega una tecla tarde.
             val typed = query.trim().takeIf { it.isNotEmpty() }
-            FlowRow(
-                Modifier.padding(horizontal = AlisioTokens.Outset, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (outputs.assistant && assistant != null) {
-                    Chip(
-                        assistant,
-                        icon = R.drawable.ic_auto_awesome,
-                        appIcon = assistantIcon,
-                        contentDescription = typed?.let { stringResource(R.string.search_ask_assistant, assistant, it) }
-                    ) {
-                        finish(context.askAssistant(prefs.assistantPackage, query), assistant)
-                    }
-                }
-                if (outputs.web) {
-                    Chip(
-                        webLabel,
-                        icon = R.drawable.ic_search,
-                        contentDescription = typed?.let { stringResource(R.string.search_ask_web, it) }
-                    ) {
-                        finish(context.searchWeb(prefs.webSearchPackage, query), webLabel)
-                    }
-                }
-                if (outputs.play) {
-                    Chip(
-                        stringResource(R.string.search_chip_play),
-                        icon = R.drawable.ic_open_in_new,
-                        appIcon = playIcon,
-                        contentDescription = typed?.let { stringResource(R.string.search_chip_play_desc, it) }
-                    ) {
-                        finish(context.searchPlayStore(query), resources.getString(R.string.search_chip_play))
-                    }
-                }
-            }
+            SearchOutputChips(
+                outputs = outputs,
+                typed = typed,
+                assistant = assistant,
+                assistantIcon = assistantIcon,
+                playIcon = playIcon,
+                webLabel = webLabel,
+                onAssistant = { name -> finish(context.askAssistant(prefs.assistantPackage, query), name) },
+                onWeb = { finish(context.searchWeb(prefs.webSearchPackage, query), webLabel) },
+                onPlay = { finish(context.searchPlayStore(query), resources.getString(R.string.search_chip_play)) }
+            )
         }
         PillTextField(
             // `query` y no `state.query`: el resultado llega después de la tecla y, si el campo leyera
