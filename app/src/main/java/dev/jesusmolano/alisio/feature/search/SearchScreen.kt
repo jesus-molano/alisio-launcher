@@ -5,13 +5,10 @@ import android.content.res.Resources
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.SystemClock
-import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,9 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,7 +61,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -77,7 +71,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -147,18 +140,11 @@ import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import java.time.LocalDate
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-
-private val CloseDrag = 64.dp
-
-// Lo que hay que desplazar los resultados para que el teclado se esconda: un roce no lo quita.
-private val HideKeyboardDrag = 32.dp
 
 // Una búsqueda que tarda un fotograma o más se apunta en logcat (TouchTrace).
 private const val SLOW_SEARCH_MILLIS = 16L
@@ -1290,79 +1276,6 @@ fun SearchScreen(
 
 private const val PLAY_STORE_PACKAGE = "com.android.vending"
 
-/**
- * Cerrar la barra deslizando hacia abajo, con el mismo movimiento que el gesto atrás (DISENO
- * §2.7): la barra baja y pierde alfa con lo arrastrado, vibra al cruzar [threshold] y al deshacerlo,
- * y al soltar se cierra si lo ha cruzado; si no, vuelve a su sitio con Follow.
- */
-@Stable
-private class PullToClose(
-    private val threshold: Float,
-    private val view: View,
-    private val scope: CoroutineScope,
-    private val onClose: () -> Unit
-) {
-    private var pulled = 0f
-    private var shown by mutableFloatStateOf(0f)
-    private var settling: Job? = null
-
-    /** Lo arrastrado sobre el umbral, de 0 a 1, para [followProgress]. */
-    val progress: Float get() = shown
-
-    /** Suma [delta] (hacia abajo, positivo) sin bajar de cero; devuelve lo que ha usado. */
-    fun pull(delta: Float): Float {
-        // Un arrastre nuevo mientras la barra vuelve a su sitio sigue desde donde se ve, sin salto.
-        settling?.takeIf { it.isActive }?.let { job ->
-            job.cancel()
-            pulled = shown * threshold
-        }
-        settling = null
-        // Sin nada arrastrado, subir es desplazar la lista: no hay nada que deshacer.
-        if (pulled == 0f && delta <= 0f) return 0f
-        val before = pulled
-        pulled = (pulled + delta).coerceAtLeast(0f)
-        val armed = pulled >= threshold
-        if (armed != before >= threshold) AlisioHaptics.threshold(view, armed)
-        shown = (pulled / threshold).coerceAtMost(1f)
-        return pulled - before
-    }
-
-    /** El dedo se levanta: cierra si ha cruzado el umbral. Al cerrar conserva la posición mientras se desvanece. */
-    fun release() {
-        val was = pulled
-        pulled = 0f
-        // Un fling de la lista sin arrastre previo también llega aquí: entonces no hay nada que mover.
-        if (was >= threshold) {
-            onClose()
-        } else if (was > 0f) {
-            settle()
-        }
-    }
-
-    /** El gesto se ha cancelado: vuelve a su sitio sin cerrar. */
-    fun cancel() {
-        val was = pulled
-        pulled = 0f
-        if (was > 0f) settle()
-    }
-
-    private fun settle() {
-        settling =
-            scope.launch { animate(shown, 0f, animationSpec = AlisioMotion.follow()) { value, _ -> shown = value } }
-    }
-}
-
-/**
- * Ni toques ni TalkBack para lo que está y no se ve: consume cada dedo en la pasada Initial, antes que
- * las filas, y quita su semántica.
- */
-private fun Modifier.blockInput(): Modifier = clearAndSetSemantics {}
-    .pointerInput(Unit) {
-        awaitPointerEventScope {
-            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-        }
-    }
-
 /** El icono de una app instalada, tal como sale en los resultados; `null` si no está. */
 private fun SearchSource.appIcon(packageName: String): Bitmap? = index.firstNotNullOfOrNull { item ->
     (item.payload as? Target.App)?.app?.takeIf { it.component.packageName == packageName }?.icon
@@ -1385,23 +1298,4 @@ internal fun searchHint(assistant: String?): String = if (assistant != null) {
     stringResource(R.string.search_hint, assistant)
 } else {
     stringResource(R.string.search_hint_plain)
-}
-
-// Lo justo para que el fondo de pantalla quede en manchas de color tras el velo, sin formas que distraigan.
-private val WallpaperBlurRadius = 40.dp
-
-/**
- * Con el velo, desenfoca el fondo de pantalla que hay detrás de la ventana mientras la barra está
- * abierta, y lo quita al cerrarla. No pide permisos; si el sistema tiene apagado el desenfoque entre
- * ventanas (ahorro de batería, `isCrossWindowBlurEnabled`), no hace nada y queda solo el velo.
- */
-@Composable
-private fun WallpaperBlur(on: Boolean) {
-    val window = LocalActivity.current?.window ?: return
-    val radius = with(LocalDensity.current) { WallpaperBlurRadius.roundToPx() }
-    DisposableEffect(window, on, radius) {
-        val enabled = window.windowManager.isCrossWindowBlurEnabled
-        if (on && enabled) window.setBackgroundBlurRadius(radius)
-        onDispose { if (on && enabled) window.setBackgroundBlurRadius(0) }
-    }
 }
