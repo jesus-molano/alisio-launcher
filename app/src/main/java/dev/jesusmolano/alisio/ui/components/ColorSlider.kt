@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -77,7 +78,9 @@ fun ColorSlider(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = AlisioTokens.TextSecondary,
-            modifier = Modifier.padding(horizontal = 12.dp)
+            // El deslizador ya lleva este nombre como descripción: sin esto, TalkBack se para dos
+            // veces en el mismo texto.
+            modifier = Modifier.padding(horizontal = 12.dp).clearAndSetSemantics {}
         )
         Slider(
             value = value,

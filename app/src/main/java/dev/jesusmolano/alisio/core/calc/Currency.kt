@@ -91,7 +91,9 @@ fun convertCurrency(query: CurrencyQuery, rates: CurrencyRates): CurrencyConvers
     val from = rates.rate(query.from) ?: return null
     val to = rates.rate(query.to) ?: return null
     val rate = to / from
-    return CurrencyConversion(query, query.amount * rate, rate)
+    // Un importe que se sale de Double no tiene respuesta que escribir (formatNumber lanza con Infinity).
+    val result = (query.amount * rate).takeIf { it.isFinite() } ?: return null
+    return CurrencyConversion(query, result, rate)
 }
 
 /** Tipos de cambio con el día en que el BCE los publicó, que la fila enseña siempre. */

@@ -69,6 +69,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -711,8 +712,11 @@ private fun Island(
                         Modifier
                             .clip(IslandShape)
                             .clickable(role = Role.Button) { onEdit(ZoneEdit.Existing(custom.id, name)) }
-                            .semantics {
+                            // La descripción ya nombra la isla: se borra el Text de dentro para que no
+                            // se lea dos veces, y se conserva que es un encabezado.
+                            .clearAndSetSemantics {
                                 contentDescription = description
+                                heading()
                                 val actions =
                                     listOfNotNull(
                                         CustomAccessibilityAction(raiseLabel) {
@@ -770,7 +774,11 @@ private fun FixedIslandTitle(id: ZoneId, name: String?, onEdit: (ZoneEdit) -> Un
             Modifier
                 .clip(IslandShape)
                 .clickable(role = Role.Button) { onEdit(ZoneEdit.Fixed(id, name)) }
-                .semantics { contentDescription = description }
+                // Como en las islas propias: la descripción sustituye al Text, que no se repite.
+                .clearAndSetSemantics {
+                    contentDescription = description
+                    heading()
+                }
     )
 }
 
@@ -946,9 +954,10 @@ private fun AppCell(
                 }
                 // Sin caja de pulsado: responde el icono, que encoge como en el dock.
                 .clickable(interactions, indication = null, onClick = onClick)
-                .semantics {
-                    // Con los nombres a la vista y sin avisos, el del icono ya lo lee su texto.
-                    if (!showLabel || unread > 0) contentDescription = spoken
+                // `spoken` ya dice el nombre y los avisos: se borran el nombre y el número de dentro
+                // (DockIcon) para que TalkBack no los repita.
+                .clearAndSetSemantics {
+                    contentDescription = spoken
                     customActions =
                         listOf(
                             CustomAccessibilityAction(moveLabel) {

@@ -306,7 +306,8 @@ private fun nanoTime(raw: String, written: String): TimeOfDay? {
     val match = TIME.matchEntire(raw.trim()) ?: return null
     val hour = match.groupValues[1].toInt()
     val minute = match.groupValues[2].toInt()
-    val numbers = DIGITS.findAll(written).map { it.value.toInt() }.toSet()
+    // Una tira larga (un teléfono) no cabe en Int y nunca es una hora: se salta en vez de lanzar.
+    val numbers = DIGITS.findAll(written).mapNotNull { it.value.toIntOrNull() }.toSet()
     val twelve = if (hour % 12 == 0) 12 else hour % 12
     if (numbers.isNotEmpty() && hour !in numbers && twelve !in numbers) return null
     // Si lo escrito da los minutos («7:30», «7 y media»), Nano no puede cambiarlos.

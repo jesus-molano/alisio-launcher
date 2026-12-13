@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -172,7 +173,9 @@ fun PreviewChoice(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            Modifier.fillMaxWidth().heightIn(min = previewHeight),
+            // El dibujo es una muestra: sus textos (nombres de apps, horas) no forman parte de la
+            // opción. Sin esto, TalkBack los lee fusionados con el nombre de la tesela.
+            Modifier.fillMaxWidth().heightIn(min = previewHeight).clearAndSetSemantics {},
             contentAlignment = previewAlignment,
             content = preview
         )

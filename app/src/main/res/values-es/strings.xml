@@ -1519,6 +1519,7 @@
     <string name="settings_now_why_gemini_hint">Mantén una placa de Ahora y te dice por qué sale</string>
     <string name="settings_now_call_back_permission">Falta el acceso a registros de llamadas</string>
     <string name="settings_preview_caller">Laura</string>
+    <string name="settings_preview_device">Coche</string>
 
     <!-- Gemini Nano en la barra (fase 7, G1–G2). -->
     <string name="search_gemini_ask">Responder aquí con Gemini</string>

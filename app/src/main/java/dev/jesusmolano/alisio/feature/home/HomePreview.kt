@@ -598,7 +598,13 @@ fun HomePreview(
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
                         } else if (sampleSlot == NowSlot.HABIT && sampleApp != null) {
                             val sample =
-                                sampleSuggestion(prefs, sampleApp, now.toInstant().toEpochMilli(), hints.nowRule)
+                                sampleSuggestion(
+                                    prefs,
+                                    sampleApp,
+                                    now.toInstant().toEpochMilli(),
+                                    stringResource(R.string.settings_preview_device),
+                                    hints.nowRule
+                                )
                             NowCard(
                                 suggestion = sample,
                                 // Lo que no es una app lleva su dibujo, no el icono de la app de muestra.
@@ -742,9 +748,16 @@ private fun SamplePlayer(icon: Bitmap?, label: String?) {
  * La sugerencia de muestra: la de la última regla encendida en los ajustes de Ahora, para que se vea
  * qué dirá la placa al encenderla. Sin ninguna, la costumbre horaria.
  *
+ * @param device el dispositivo de muestra de la regla de Bluetooth: sin él, la placa diría « conectado».
  * @param rule la regla de la opción recién tocada (`PreviewHint.NowRule`): manda sobre las encendidas.
  */
-private fun sampleSuggestion(prefs: Prefs, app: AppEntry, nowMillis: Long, rule: NowRule? = null): NowSuggestion {
+private fun sampleSuggestion(
+    prefs: Prefs,
+    app: AppEntry,
+    nowMillis: Long,
+    device: String,
+    rule: NowRule? = null
+): NowSuggestion {
     val shown =
         rule ?: when {
             prefs.nowCallBack -> NowRule.CALL_BACK
@@ -757,6 +770,8 @@ private fun sampleSuggestion(prefs: Prefs, app: AppEntry, nowMillis: Long, rule:
             NowSuggestion(NowRule.CALL_BACK, "", since = nowMillis - SAMPLE_CALL_AGO_MILLIS, evidence = 1)
 
         NowRule.NEARBY -> NowSuggestion(NowRule.NEARBY, NearbyKind.FOOD.id, spot = SAMPLE_SPOT)
+
+        NowRule.BLUETOOTH -> NowSuggestion(NowRule.BLUETOOTH, app.key.toString(), device = device)
 
         else -> NowSuggestion(shown, app.key.toString())
     }

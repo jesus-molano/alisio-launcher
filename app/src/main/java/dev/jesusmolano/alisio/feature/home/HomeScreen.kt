@@ -2395,8 +2395,9 @@ private fun DockItem(
                         Modifier
                     }
                 )
-                // Sin etiqueta visible, el nombre sigue llegando a TalkBack.
-                .semantics {
+                // `spoken` dice el nombre (o la descripción de la pila) y los avisos, con o sin etiqueta
+                // visible: se borran el nombre y el número de dentro (DockIcon) para que no se repitan.
+                .clearAndSetSemantics {
                     contentDescription = spoken
                     if (movable) {
                         onLongClick(longClickLabel) {

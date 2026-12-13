@@ -130,7 +130,8 @@ fun convertUnits(input: String): UnitConversion? {
         if (from == null || to == null || from == to || from.quantity != to.quantity) {
             null
         } else {
-            UnitConversion(value, from, from.convert(value, to), to)
+            // Un valor enorme («1e308 km en mm») da Infinity, que formatNumber no puede escribir.
+            from.convert(value, to).takeIf { it.isFinite() }?.let { UnitConversion(value, from, it, to) }
         }
     }
 }

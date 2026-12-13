@@ -1234,8 +1234,9 @@ fun SearchScreen(
                 fallbackShown = card == null && state.fallback
             )
         if (outputs.any) {
-            // Sin nada escrito el nombre corto basta: no hay texto que decir a dónde va.
-            val typed = state.query.trim().takeIf { it.isNotEmpty() }
+            // Sin nada escrito el nombre corto basta: no hay texto que decir a dónde va. Con `query`, lo
+            // que se ve en el campo, y no `state.query`, que llega una tecla tarde.
+            val typed = query.trim().takeIf { it.isNotEmpty() }
             FlowRow(
                 Modifier.padding(horizontal = AlisioTokens.Outset, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1247,7 +1248,7 @@ fun SearchScreen(
                         appIcon = assistantIcon,
                         contentDescription = typed?.let { stringResource(R.string.search_ask_assistant, assistant, it) }
                     ) {
-                        finish(context.askAssistant(prefs.assistantPackage, state.query), assistant)
+                        finish(context.askAssistant(prefs.assistantPackage, query), assistant)
                     }
                 }
                 if (outputs.web) {
@@ -1256,7 +1257,7 @@ fun SearchScreen(
                         icon = R.drawable.ic_search,
                         contentDescription = typed?.let { stringResource(R.string.search_ask_web, it) }
                     ) {
-                        finish(context.searchWeb(prefs.webSearchPackage, state.query), webLabel)
+                        finish(context.searchWeb(prefs.webSearchPackage, query), webLabel)
                     }
                 }
                 if (outputs.play) {
@@ -1266,13 +1267,15 @@ fun SearchScreen(
                         appIcon = playIcon,
                         contentDescription = typed?.let { stringResource(R.string.search_chip_play_desc, it) }
                     ) {
-                        finish(context.searchPlayStore(state.query), resources.getString(R.string.search_chip_play))
+                        finish(context.searchPlayStore(query), resources.getString(R.string.search_chip_play))
                     }
                 }
             }
         }
         PillTextField(
-            value = state.query,
+            // `query` y no `state.query`: el resultado llega después de la tecla y, si el campo leyera
+            // ese valor atrasado, rehará el texto a lo de antes, perdería letras y movería el cursor.
+            value = query,
             onValueChange = {
                 query = it
                 selectedKey = null

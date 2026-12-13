@@ -51,6 +51,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -427,7 +428,8 @@ internal fun FavoritesRow(
                                 Modifier
                             }
                         )
-                        .semantics { contentDescription = person.name }
+                        // Debajo solo se ve el nombre de pila: TalkBack dice el nombre completo, una vez.
+                        .clearAndSetSemantics { contentDescription = person.name }
                         .padding(vertical = 4.dp)
             ) { Avatar(person.name, FavoriteSize, photo = photo, onWallpaper = true) }
         }
@@ -659,7 +661,6 @@ private fun ChooserItem(item: InitialItem, photos: ContactPhotos?, onClick: () -
                     onClickLabel = stringResource(R.string.search_do_open),
                     onClick = onClick
                 )
-                .semantics { contentDescription = item.label }
                 .padding(vertical = 6.dp)
     ) {
         when (item) {

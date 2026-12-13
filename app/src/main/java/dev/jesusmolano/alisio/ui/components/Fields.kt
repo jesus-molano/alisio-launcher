@@ -53,7 +53,16 @@ private fun rememberFieldValue(
     onValueChange: (String) -> Unit
 ): Pair<TextFieldValue, (TextFieldValue) -> Unit> {
     var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-    if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+    // Solo se rehace si el texto de fuera no es el del campo (borrado o puesto desde el código). Se
+    // conserva la selección, recortada al texto nuevo, para que el cursor no salte al final.
+    if (field.text != value) {
+        val selection = field.selection
+        field =
+            TextFieldValue(
+                value,
+                TextRange(selection.start.coerceAtMost(value.length), selection.end.coerceAtMost(value.length))
+            )
+    }
     return field to {
         // Se compara con lo que tenía el campo, no con `value`: dos ediciones en un mismo frame
         // (una letra y su borrado) deben avisar las dos.
@@ -88,8 +97,9 @@ fun PillTextField(
     enterLabel: String? = null,
     emptyActions: (@Composable RowScope.() -> Unit)? = null
 ) {
-    val typing = value.isNotEmpty()
     val (field, onFieldChange) = rememberFieldValue(value, onValueChange)
+    // Con el texto del campo, no con `value`: el botón de borrar aparece en la misma tecla.
+    val typing = field.text.isNotEmpty()
     val enterAction =
         if (onEnter != null && enterLabel != null) {
             Modifier.semantics {

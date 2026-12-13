@@ -50,7 +50,9 @@ fun formatNumber(
     maxDecimals: Int = MAX_DECIMALS,
     minDecimals: Int = 0
 ): Calculation {
-    val rounded = BigDecimal(value).setScale(maxDecimals, RoundingMode.HALF_UP).stripTrailingZeros()
+    // valueOf parte del decimal más corto del double («1.005») y no de su binario exacto
+    // (1.00499…), que con HALF_UP redondearía «1,005» a «1,00».
+    val rounded = BigDecimal.valueOf(value).setScale(maxDecimals, RoundingMode.HALF_UP).stripTrailingZeros()
     // Un «-0» sale de redondear un negativo muy pequeño (−0,001 °C a dos decimales): es un cero.
     val signed = if (rounded.signum() == 0) BigDecimal.ZERO else rounded
     val plain = (if (signed.scale() < minDecimals) signed.setScale(minDecimals) else signed).toPlainString()

@@ -23,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -103,26 +105,32 @@ internal fun PausePage(context: SettingsContext, onPreviewPause: (AppEntry) -> U
         SettingsGroup(stringResource(R.string.settings_pause_duration), id = "pause.duration") {
             // Cada tesela dibuja la cuenta atrás como sale en la pausa: la cifra con la letra de la
             // hora (PauseScreen), una barra que mide la duración frente a las otras y la app, con el
-            // anillo si está elegido. La elegida la reproduce a su ritmo real.
+            // anillo si está elegido. Tocar una la reproduce una vez a su ritmo real (DISENO §2.7: nada
+            // en bucle).
             val sample = paused.first()
+            val plays = remember { mutableStateMapOf<Int, Int>() }
             ChoiceRow(count = PAUSE_SECONDS.size) { tile ->
                 PAUSE_SECONDS.forEach { seconds ->
                     val selected = prefs.pauseSeconds == seconds
-                    val left = rememberCountdown(seconds, running = selected, still = 1f)
+                    val left = rememberCountdown(seconds, plays = plays[seconds] ?: 0, still = 1f)
                     PreviewChoice(
                         label = stringResource(R.string.pause_seconds_short, seconds),
                         selected = selected,
-                        onClick = { settings.setPauseSeconds(seconds) },
+                        onClick = {
+                            plays[seconds] = (plays[seconds] ?: 0) + 1
+                            settings.setPauseSeconds(seconds)
+                        },
                         modifier = tile
                     ) { CountSample(seconds, sample, ring = prefs.pauseRing, left = left, bar = true) }
                 }
             }
-            // Solo la cifra o con el anillo que se vacía con ella: la tesela del anillo lo vacía en
-            // bucle; sin animaciones del sistema, lo enseña a medias.
+            // Solo la cifra o con el anillo que se vacía con ella: quietas, a medias. Tocar una vacía la
+            // cuenta una vez en las dos; nada en bucle (DISENO §2.7).
             SettingAnchor("pause.ring") {
                 Column {
                     SubLabel(stringResource(R.string.settings_pause_ring))
-                    val left = rememberCountdown(prefs.pauseSeconds, running = true, still = RING_SAMPLE_FRACTION)
+                    var ringPlays by remember { mutableIntStateOf(0) }
+                    val left = rememberCountdown(prefs.pauseSeconds, plays = ringPlays, still = RING_SAMPLE_FRACTION)
                     ChoiceRow(count = 2) { tile ->
                         listOf(false, true).forEach { ring ->
                             PreviewChoice(
@@ -130,7 +138,10 @@ internal fun PausePage(context: SettingsContext, onPreviewPause: (AppEntry) -> U
                                     if (ring) R.string.settings_pause_ring_on else R.string.settings_pause_ring_off
                                 ),
                                 selected = prefs.pauseRing == ring,
-                                onClick = { settings.setPauseRing(ring) },
+                                onClick = {
+                                    ringPlays++
+                                    settings.setPauseRing(ring)
+                                },
                                 modifier = tile
                             ) {
                                 // Las dos con la misma cuenta: solo cambia el anillo.
@@ -244,21 +255,23 @@ private fun BoxScope.PauseSample(label: String, stats: Boolean) {
 }
 
 /**
- * Lo que queda de una cuenta atrás de [seconds], de 1 a 0, para dibujarla. Con [running] y las
- * animaciones del sistema encendidas se vacía a su ritmo real y vuelve a empezar tras una pausa
- * corta, mientras la tesela está compuesta; si no, se queda en [still].
+ * Lo que queda de una cuenta atrás de [seconds], de 1 a 0, para dibujarla. Cada vez que [plays] sube,
+ * con las animaciones del sistema encendidas, se vacía una vez a su ritmo real y vuelve a [still]. Con
+ * 0 (al abrir la página) se queda en [still]. Una sola pasada: DISENO §2.7 no deja nada en bucle.
  */
 @Composable
-private fun rememberCountdown(seconds: Int, running: Boolean, still: Float): () -> Float {
-    val animate = running && AlisioMotion.animationsOn()
+private fun rememberCountdown(seconds: Int, plays: Int, still: Float): () -> Float {
+    val animate = AlisioMotion.animationsOn()
     val left = remember { Animatable(still) }
-    LaunchedEffect(seconds, animate, still) {
-        left.snapTo(if (animate) 1f else still)
-        while (animate) {
-            left.animateTo(0f, tween(seconds * 1_000, easing = LinearEasing))
-            delay(COUNTDOWN_REST_MILLIS)
+    // Sin `seconds` en las claves: cambiar la duración no la repite sola; cada pasada usa la del toque.
+    LaunchedEffect(plays, animate) {
+        if (plays > 0 && animate) {
             left.snapTo(1f)
+            left.animateTo(0f, tween(seconds * 1_000, easing = LinearEasing))
+            // Deja ver el cero un momento antes de volver a la muestra quieta.
+            delay(COUNTDOWN_REST_MILLIS)
         }
+        left.snapTo(still)
     }
     return { left.value }
 }

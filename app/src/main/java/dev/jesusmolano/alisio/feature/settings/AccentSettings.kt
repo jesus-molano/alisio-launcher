@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -66,7 +65,6 @@ import dev.jesusmolano.alisio.ui.components.TonalButton
 import dev.jesusmolano.alisio.ui.components.canReadWallpaperImage
 import dev.jesusmolano.alisio.ui.components.rememberWallpaperAccent
 import dev.jesusmolano.alisio.ui.components.rememberWallpaperColors
-import dev.jesusmolano.alisio.ui.components.wallpaperImageAccessIntent
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlin.math.roundToInt
@@ -159,16 +157,15 @@ internal fun AccentChoices(context: SettingsContext) {
             Modifier.padding(top = AlisioTokens.LabelGap)
         )
         if (hidden) {
-            val androidContext = LocalContext.current
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.accent_wallpaper_read)),
                 leadingIcon = R.drawable.ic_wallpaper,
                 subtitle = stringResource(R.string.accent_wallpaper_read_sub),
                 trailing = stringResource(R.string.settings_allow),
-                onClick = {
-                    // Al volver, rememberWallpaperColors mira otra vez la imagen (ON_START).
-                    runCatching { androidContext.startActivity(wallpaperImageAccessIntent(androidContext)) }
-                }
+                // Por MainActivity.openSystemScreen: marca la salida a los ajustes del sistema para que
+                // onStop no cierre los ajustes. Al volver, rememberWallpaperColors mira otra vez la
+                // imagen (ON_START).
+                onClick = context.access.onWallpaperImage
             )
         }
     }

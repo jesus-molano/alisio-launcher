@@ -32,18 +32,22 @@ fun percentAnswer(input: String): PercentAnswer? {
     PERCENT_OF.matchEntire(text)?.let { match ->
         val percent = parseDecimal(match.groupValues[1]) ?: return null
         val base = parseDecimal(match.groupValues[2]) ?: return null
-        return PercentAnswer(PercentKind.OF, percent, base, base * percent / 100)
+        // Con cifras de cientos de dígitos el producto se sale de Double y formatNumber no escribe Infinity.
+        val result = (base * percent / 100).takeIf { it.isFinite() } ?: return null
+        return PercentAnswer(PercentKind.OF, percent, base, result)
     }
     PERCENT_CHANGE.matchEntire(text)?.let { match ->
         val base = parseDecimal(match.groupValues[1]) ?: return null
         val percent = parseDecimal(match.groupValues[3]) ?: return null
         val plus = match.groupValues[2] == "+"
         val change = base * percent / 100
+        // Igual que en «de»: sin resultado finito no hay respuesta que escribir.
+        val result = (if (plus) base + change else base - change).takeIf { it.isFinite() } ?: return null
         return PercentAnswer(
             kind = if (plus) PercentKind.PLUS else PercentKind.MINUS,
             percent = percent,
             base = base,
-            result = if (plus) base + change else base - change
+            result = result
         )
     }
     return null

@@ -1515,6 +1515,7 @@
     <string name="settings_now_why_gemini_hint">Hold a Now card to hear why it shows</string>
     <string name="settings_now_call_back_permission">Needs call logs access</string>
     <string name="settings_preview_caller">Laura</string>
+    <string name="settings_preview_device">Car</string>
 
     <!-- Gemini Nano en la barra (fase 7, G1–G2). -->
     <string name="gemini_name" translatable="false">Gemini</string>

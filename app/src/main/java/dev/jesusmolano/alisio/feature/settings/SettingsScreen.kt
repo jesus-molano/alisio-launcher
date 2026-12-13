@@ -393,12 +393,23 @@ fun SettingsScreen(
     LaunchedEffect(page) {
         // Lo que pidió la página anterior no vale para esta.
         while (revealRequests.tryReceive().isSuccess) Unit
+        // El plegado al que volver mientras dura un despliegue. Un toque dentro de él cancela el
+        // anterior (collectLatest) con la miniatura ya abierta: leer collapse daría 0 y no se volvería
+        // a plegar. Solo vale si el dedo no ha movido el cuerpo entretanto.
+        var pending: Float? = null
+        var pendingMark = 0
         try {
             revealRequests.receiveAsFlow().collectLatest { requested ->
                 revealAnchor = requested
-                val before = collapse.floatValue
+                val before = pending?.takeIf { drags.intValue == pendingMark } ?: collapse.floatValue
                 val mark = drags.intValue
-                animate(before, 0f, animationSpec = AlisioMotion.standard()) { value, _ -> collapse.floatValue = value }
+                pending = before
+                pendingMark = mark
+                // Desde donde está ahora y no desde [before]: con un toque repetido ya está abierta.
+                animate(collapse.floatValue, 0f, animationSpec = AlisioMotion.standard()) { value, _ ->
+                    collapse.floatValue =
+                        value
+                }
                 delay(REVEAL_HOLD_MILLIS)
                 // Con la miniatura entera a la vista las dos anclas colocan igual: cambiar aquí no salta.
                 revealAnchor = null
@@ -407,6 +418,7 @@ fun SettingsScreen(
                         collapse.floatValue = value
                     }
                 }
+                pending = null
             }
         } finally {
             revealAnchor = null
