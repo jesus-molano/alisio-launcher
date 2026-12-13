@@ -70,6 +70,11 @@ Hábitos que hay que respetar: una interfaz limpia y abrir apps «dentro de otra
 app/src/main/java/dev/jesusmolano/alisio/
 ├── AlisioApp.kt              # Application y AppContainer
 ├── MainActivity.kt           # Única actividad, registrada como HOME
+├── MainContent.kt            # Composición raíz: las capas sobre el Inicio
+├── MainLayers.kt             # Qué capa está abierta y navegación de los ajustes
+├── MainLifecycleWork.kt      # Trabajo de cada evento del ciclo de vida y huella del candado
+├── SystemAccess.kt           # Permisos por diálogo y pantallas del sistema
+├── SystemPickers.kt          # Selectores de fotos, carpeta de fondos, copia y fondo
 ├── core/
 │   ├── text/                 # Normalización: acentos y mayúsculas
 │   ├── search/               # Matcher, ranking e índice en memoria

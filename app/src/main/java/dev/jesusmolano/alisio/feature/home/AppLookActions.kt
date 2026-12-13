@@ -30,7 +30,7 @@ fun rememberAppLook(viewModel: HomeViewModel): AppLook {
             drawables = viewModel::packDrawables,
             icon = viewModel::packIcon,
             onChoose = ::choose,
-            // La actividad pone la imagen y ofrece deshacerlo (MainActivity.onImageChosen).
+            // La actividad pone la imagen y ofrece deshacerlo (SystemPickers.onImageChosen).
             onPickImage = { app, onPicked -> pickImage(ImageTarget.App(app.key.toString()), onPicked) },
             onRename = { app, label ->
                 val restore = viewModel.setAppLabel(app, label)

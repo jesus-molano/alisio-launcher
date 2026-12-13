@@ -162,7 +162,7 @@ internal fun AccentChoices(context: SettingsContext) {
                 leadingIcon = R.drawable.ic_wallpaper,
                 subtitle = stringResource(R.string.accent_wallpaper_read_sub),
                 trailing = stringResource(R.string.settings_allow),
-                // Por MainActivity.openSystemScreen: marca la salida a los ajustes del sistema para que
+                // Por openSystemScreen (SystemAccess.kt): marca la salida a los ajustes del sistema para que
                 // onStop no cierre los ajustes. Al volver, rememberWallpaperColors mira otra vez la
                 // imagen (ON_START).
                 onClick = context.access.onWallpaperImage

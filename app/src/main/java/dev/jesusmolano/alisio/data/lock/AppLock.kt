@@ -41,7 +41,8 @@ data class LockState(
 }
 
 /**
- * Una autenticación pendiente. La enseña MainActivity con el diálogo del sistema.
+ * Una autenticación pendiente. La enseña MainActivity con el diálogo del sistema (`authenticate`, en
+ * MainLifecycleWork.kt).
  *
  * @param preview el botón «Probar» de los ajustes: enseña el diálogo y no desbloquea ni abre nada.
  * @param label el nombre de lo que se abre, para avisar si al final no se ha podido abrir.
@@ -112,7 +113,7 @@ class AppLock(
     fun available(): Boolean = appContext.getSystemService(BiometricManager::class.java)
         ?.canAuthenticate(AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
 
-    /** MainActivity enseña el diálogo de [request]. */
+    /** MainActivity enseña el diálogo de [request] (`authenticate`, en MainLifecycleWork.kt). */
     fun startAuthentication(request: UnlockRequest) {
         if (_request.value === request) _request.value = null
         session.value = session.value.startAuthentication()
