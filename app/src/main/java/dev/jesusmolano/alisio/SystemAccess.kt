@@ -40,7 +40,7 @@ internal class PermissionRequests(private val activity: MainActivity) {
 
     // Concedido, onResume lo recoge (onHomeRoleGranted). Rechazado, onResume no avisa, porque solo
     // avisa cuando antes se era el inicio: el aviso sale de aquí.
-    private val homeRoleRequest =
+    private val requestHomeRole =
         activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             if (!activity.holdsHomeRole()) homeRoleDeclined = true
         }
@@ -154,7 +154,7 @@ internal class PermissionRequests(private val activity: MainActivity) {
         val roleManager = activity.getSystemService(RoleManager::class.java)
         try {
             if (roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
-                homeRoleRequest.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                requestHomeRole.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
             } else {
                 activity.startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
             }
