@@ -88,7 +88,8 @@ internal fun searchNow(
     val dial = if (options.dial) dialable(query, calculated != null) else null
     val calculation = calculated.takeIf { dial == null }
     // Una conversión de divisas escrita con el interruptor encendido: la pantalla pide los tipos
-    // con [requestRates]. Buscar solo lee: [search] corre en el hilo principal o fuera de él.
+    // con [SearchViewModel.requestRates]. Buscar solo lee: [SearchViewModel.search] corre en el
+    // hilo principal o fuera de él.
     val currency =
         if (calculation == null && options.answers && options.currency) parseCurrencyQuery(query) else null
     // Una operación gana a todo: lo que se lee como cuenta no se interpreta además como orden.
