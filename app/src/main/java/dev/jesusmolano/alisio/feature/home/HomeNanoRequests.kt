@@ -185,7 +185,6 @@ internal class WhyExplainer(
         whyFlow.value = null
     }
 
-    // AICore no atiende fuera de primer plano: el porqué a medias se deja (HomeViewModel.onHomeStopped).
     fun cancel() {
         whyJob?.cancel()
     }

@@ -50,7 +50,6 @@ internal class MusicNow(
     val headphones: String?
 )
 
-// `data class`: si no cambian, no vuelven a calcular Ahora ni a mirar si toca preguntar a Overpass.
 internal data class NowHandlers(val maps: String?, val dialer: String?)
 
 internal class NearbyRaw(val on: Boolean, val here: Here?, val car: Boolean, val handlers: NowHandlers)

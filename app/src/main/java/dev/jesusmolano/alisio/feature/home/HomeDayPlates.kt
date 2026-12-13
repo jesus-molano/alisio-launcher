@@ -110,7 +110,6 @@ internal class HomeDayPlates(
             }
     }
 
-    // Una frase de Tu día a medias se cancela sin gastar intento: se pedirá en otra vuelta.
     fun cancelDayLine() {
         dayLineJob?.cancel()
     }

@@ -80,7 +80,8 @@ class CustomImages(context: Context, private val shape: StateFlow<IconShape?>) {
     /**
      * La imagen guardada con ese nombre, recortada a la forma de iconos de ahora, o `null` si ya no
      * está. Se llama fuera del hilo principal. Quien la pinta vuelve a pedirla al cambiar la forma:
-     * `AppsRepository` recarga las apps y el dock (`resolveSlots` en `feature/home/HomeAppActions.kt`) se recalcula con ellas.
+     * `AppsRepository` recarga las apps y el dock (`resolveSlots` en `feature/home/HomeAppActions.kt`)
+     * se recalcula con ellas.
      */
     fun load(name: String): Bitmap? {
         if (!CustomIcon.isImageName(name)) return null
