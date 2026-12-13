@@ -48,7 +48,6 @@ import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
-// La etiqueta del Inicio en logcat; NowSlot.kt escribe la misma.
 private const val TAG = "HomeScreen"
 
 /**

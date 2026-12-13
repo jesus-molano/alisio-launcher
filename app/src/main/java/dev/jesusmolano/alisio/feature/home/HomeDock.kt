@@ -64,7 +64,6 @@ import dev.jesusmolano.alisio.ui.theme.LocalIconScale
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
-// Privado: StackSheets.kt tiene su propio DockIconSize con el mismo valor.
 private val DockIconSize = AlisioTokens.DockIconSize
 
 // Ancho de un hueco del dock: el icono y un poco de aire a cada lado para que el nombre respire.
