@@ -29,4 +29,13 @@ class CarAppsTest {
         assertNull(toggleCarApp(full, "e"))
         assertEquals(listOf("a", "b", "c"), toggleCarApp(full, "d"))
     }
+
+    @Test
+    fun `reordenar solo cambia el orden de lo guardado`() {
+        assertEquals(listOf("c", "a", "b"), reordered(listOf("a", "b", "c"), listOf("c", "a", "b")))
+        // Quitada mientras se arrastraba: no vuelve.
+        assertEquals(listOf("c", "a"), reordered(listOf("a", "c"), listOf("c", "a", "b")))
+        // Añadida mientras se arrastraba: queda al final.
+        assertEquals(listOf("b", "a", "d"), reordered(listOf("a", "b", "d"), listOf("b", "a")))
+    }
 }

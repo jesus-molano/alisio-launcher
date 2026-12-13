@@ -7,6 +7,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,9 +32,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,15 +48,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.icons.IconStyle
@@ -68,6 +80,7 @@ import dev.jesusmolano.alisio.core.scene.NightIcons
 import dev.jesusmolano.alisio.core.scene.NightLook
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.scene.hideableAtNight
+import dev.jesusmolano.alisio.core.search.moved
 import dev.jesusmolano.alisio.core.theme.calmAccent
 import dev.jesusmolano.alisio.core.theme.nightAccentIndex
 import dev.jesusmolano.alisio.core.time.ClockFormat
@@ -930,6 +943,7 @@ private fun CarApps(context: SettingsContext, home: HomeViewModel) {
         chosenKeys = context.prefs.carApps,
         max = CAR_DOCK_MAX,
         onToggle = context.settings::toggleCarApp,
+        onReorder = context.settings::reorderCarApps,
         first = { it.component.packageName in musicPackages }
     )
 }
@@ -957,6 +971,10 @@ private fun NightApps(context: SettingsContext, home: HomeViewModel, onChosen: (
             onChosen()
             context.settings.toggleNightApp(key)
         },
+        onReorder = { keys ->
+            onChosen()
+            context.settings.reorderNightApps(keys)
+        },
         first = { it.key in suggestedKeys }
     )
 }
@@ -970,11 +988,15 @@ private class SceneAppsTexts(
 )
 
 /**
- * El dock de una escena: las apps elegidas a la vista (tocar una la quita) y una tesela para añadir,
- * hasta [max]. La hoja de elegir pone primero las de [first]; el orden se fija al abrirla para que una
- * fila no salte bajo el dedo al marcarla.
+ * El dock de una escena: las apps elegidas a la vista (tocar una la quita; mantenerla y arrastrarla
+ * la cambia de puesto) y una tesela para añadir, hasta [max]. La hoja de elegir pone primero las de
+ * [first]; el orden se fija al abrirla para que una fila no salte bajo el dedo al marcarla.
+ *
+ * El orden se lleva en local mientras dura el arrastre y se guarda al soltar, como en `StackOrder`:
+ * escribir en cada cruce haría saltar la fila con cada respuesta de lo guardado.
  *
  * @param onToggle pone o quita una app; `false` si ya hay [max] y se pide otra.
+ * @param onReorder guarda las claves en el orden nuevo.
  */
 @Composable
 private fun SceneApps(
@@ -983,14 +1005,36 @@ private fun SceneApps(
     chosenKeys: List<String>,
     max: Int,
     onToggle: (String) -> Boolean,
+    onReorder: (List<String>) -> Unit,
     first: (AppEntry) -> Boolean
 ) {
     val android = LocalContext.current
     val view = LocalView.current
     var picking by remember { mutableStateOf(false) }
     val byKey = remember(context.apps) { context.apps.associateBy { it.key.toString() } }
-    val chosen = chosenKeys.mapNotNull(byKey::get)
+    val saved = chosenKeys.filter { it in byKey }
+    var order by remember(saved) { mutableStateOf(saved) }
+    val chosen = order.mapNotNull(byKey::get)
     val full = pluralStringResource(texts.full, max, max)
+    // El gesto vive mientras viva la tesela: lee lo guardado y el guardar de ahora, no los del primer toque.
+    val currentSaved by rememberUpdatedState(saved)
+    val currentOnReorder by rememberUpdatedState(onReorder)
+    var dragging by remember { mutableStateOf<String?>(null) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    // Ancho real de una tesela: el arrastre cuenta en teselas, también con la letra del sistema grande.
+    var tileWidthPx by remember { mutableFloatStateOf(0f) }
+    // En un idioma de derecha a izquierda, arrastrar a la derecha es ir hacia el principio.
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    val moveLeft = stringResource(R.string.dock_move_left)
+    val moveRight = stringResource(R.string.dock_move_right)
+
+    fun move(key: String, by: Int): Boolean {
+        val index = order.indexOf(key)
+        val target = index + by
+        if (index < 0 || target !in order.indices) return false
+        order = order.moved(index, target)
+        return true
+    }
 
     SubLabel(stringResource(texts.title))
     Note(pluralStringResource(texts.hint, max, max))
@@ -1004,15 +1048,84 @@ private fun SceneApps(
             .padding(vertical = 4.dp)
     ) {
         chosen.forEach { app ->
-            AppTile(
-                label = app.label,
-                description = stringResource(texts.remove, app.label),
-                interaction = Modifier.clickable(role = Role.Button) { onToggle(app.key.toString()) },
-                onWallpaper = true
-            ) {
-                Box(Modifier.size(AlisioTokens.DockIconSize)) {
-                    AppIcon(app.icon, AlisioTokens.DockIconSize)
-                    RemoveBadge(Modifier.align(Alignment.TopEnd))
+            val appKey = app.key.toString()
+            key(appKey) {
+                val isDragging = dragging == appKey
+                // El desplazamiento va fuera de la tesela: dentro, su recorte cortaría el icono al moverlo.
+                Box(
+                    Modifier
+                        .onSizeChanged { tileWidthPx = it.width.toFloat() }
+                        .zIndex(if (isDragging) 1f else 0f)
+                        .graphicsLayer { translationX = if (isDragging) offset else 0f }
+                ) {
+                    AppTile(
+                        label = app.label,
+                        description = stringResource(texts.remove, app.label),
+                        interaction =
+                            Modifier
+                                .semantics {
+                                    // Con una sola app no hay orden que cambiar.
+                                    if (order.size > 1) {
+                                        customActions =
+                                            listOf(
+                                                CustomAccessibilityAction(moveLeft) {
+                                                    move(appKey, -direction).also { if (it) onReorder(order) }
+                                                },
+                                                CustomAccessibilityAction(moveRight) {
+                                                    move(appKey, direction).also { if (it) onReorder(order) }
+                                                }
+                                            )
+                                    }
+                                }
+                                // El clic va por fuera del arrastre: el arrastre ve antes el soltar y lo
+                                // consume al acabar, así que mantener y soltar sin mover no quita la app.
+                                .clickable(role = Role.Button) { onToggle(appKey) }
+                                // Con `saved` en las claves: cada guardado crea un `order` nuevo
+                                // (remember(saved)) y el gesto debe escribir en ese, no en el primero.
+                                .pointerInput(appKey, saved) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            AlisioHaptics.dragStart(view)
+                                            dragging = appKey
+                                            offset = 0f
+                                        },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            offset += amount.x
+                                            // Al pasar de media tesela, la app cambia de puesto y el
+                                            // arrastre sigue desde ahí.
+                                            val step =
+                                                when {
+                                                    tileWidthPx <= 0f -> 0
+                                                    offset > tileWidthPx / 2 -> 1
+                                                    offset < -tileWidthPx / 2 -> -1
+                                                    else -> 0
+                                                }
+                                            if (step != 0 && move(appKey, step * direction)) {
+                                                offset -= step * tileWidthPx
+                                                AlisioHaptics.step(view)
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            dragging = null
+                                            offset = 0f
+                                            // Sin cambio de puesto no hay nada que guardar.
+                                            if (order != currentSaved) currentOnReorder(order)
+                                        },
+                                        onDragCancel = {
+                                            dragging = null
+                                            offset = 0f
+                                            order = currentSaved
+                                        }
+                                    )
+                                },
+                        onWallpaper = true
+                    ) {
+                        Box(Modifier.size(AlisioTokens.DockIconSize)) {
+                            AppIcon(app.icon, AlisioTokens.DockIconSize)
+                            RemoveBadge(Modifier.align(Alignment.TopEnd))
+                        }
+                    }
                 }
             }
         }

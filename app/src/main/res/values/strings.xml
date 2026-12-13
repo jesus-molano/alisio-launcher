@@ -1399,8 +1399,8 @@
     <string name="settings_car_devices_empty">No paired audio devices</string>
     <string name="settings_car_apps">Car dock</string>
     <plurals name="settings_car_apps_hint">
-        <item quantity="one">Up to %1$d app. Without a choice: Maps and your music.</item>
-        <item quantity="other">Up to %1$d apps. Without a choice: Maps and your music.</item>
+        <item quantity="one">Up to %1$d app. Without a choice: Maps and your music. Touch and hold an app, then drag it to change the order.</item>
+        <item quantity="other">Up to %1$d apps. Without a choice: Maps and your music. Touch and hold an app, then drag it to change the order.</item>
     </plurals>
     <string name="settings_car_apps_add">Add</string>
     <string name="settings_car_apps_remove">Remove %1$s from the car dock</string>
@@ -1445,8 +1445,8 @@
     <string name="settings_night_dock_hint">Your own apps instead of the usual dock</string>
     <string name="settings_night_apps">Night apps</string>
     <plurals name="settings_night_apps_hint">
-        <item quantity="one">Up to %1$d app. Without a choice: the clock, your music and a flashlight app, if you have them.</item>
-        <item quantity="other">Up to %1$d apps. Without a choice: the clock, your music and a flashlight app, if you have them.</item>
+        <item quantity="one">Up to %1$d app. Without a choice: the clock, your music and a flashlight app, if you have them. Touch and hold an app, then drag it to change the order.</item>
+        <item quantity="other">Up to %1$d apps. Without a choice: the clock, your music and a flashlight app, if you have them. Touch and hold an app, then drag it to change the order.</item>
     </plurals>
     <string name="settings_night_apps_remove">Remove %1$s from the night dock</string>
     <plurals name="settings_night_apps_full">

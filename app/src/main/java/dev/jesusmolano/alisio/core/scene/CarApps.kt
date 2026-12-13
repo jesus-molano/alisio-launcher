@@ -18,3 +18,13 @@ fun toggleCarApp(current: List<String>, key: String, max: Int = CAR_DOCK_MAX): L
     current.size >= max -> null
     else -> current + key
 }
+
+/**
+ * Las apps de [current] en el orden de [order], lo que deja un arrastre al soltar. Lo de [order] que
+ * ya no está en [current] se descarta, y lo que falta en [order] sigue al final: guardar el orden
+ * nunca pone ni quita apps aunque lo guardado haya cambiado durante el arrastre.
+ */
+fun reordered(current: List<String>, order: List<String>): List<String> {
+    val sorted = order.distinct().filter { it in current }
+    return sorted + current.filterNot { it in sorted }
+}

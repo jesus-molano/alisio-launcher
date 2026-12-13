@@ -52,6 +52,7 @@ import dev.jesusmolano.alisio.core.scene.NightLook
 import dev.jesusmolano.alisio.core.scene.formatCarApps
 import dev.jesusmolano.alisio.core.scene.normalizeNightDim
 import dev.jesusmolano.alisio.core.scene.parseCarApps
+import dev.jesusmolano.alisio.core.scene.reordered
 import dev.jesusmolano.alisio.core.scene.toggleCarApp as toggledCarApps
 import dev.jesusmolano.alisio.core.search.SearchOutputs
 import dev.jesusmolano.alisio.core.search.SearchRecents
@@ -1379,6 +1380,19 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
                 ?.let { stored[NIGHT_APPS] = formatCarApps(it) }
         }
         return true
+    }
+
+    /**
+     * Guarda el dock del coche en un orden nuevo. Solo cambia el orden: las que ya no estén guardadas
+     * (quitadas mientras se arrastraba) no vuelven, y no entra ninguna nueva.
+     */
+    fun reorderCarApps(keys: List<String>) = write { stored ->
+        stored[CAR_APPS] = formatCarApps(reordered(parseCarApps(stored[CAR_APPS]), keys))
+    }
+
+    /** Como [reorderCarApps], con el dock de la noche. */
+    fun reorderNightApps(keys: List<String>) = write { stored ->
+        stored[NIGHT_APPS] = formatCarApps(reordered(parseCarApps(stored[NIGHT_APPS]), keys))
     }
 
     fun toggleNightAlarm() = write { it[NIGHT_ALARM] = !(it[NIGHT_ALARM] ?: false) }

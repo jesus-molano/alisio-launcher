@@ -1397,9 +1397,9 @@
     <string name="settings_car_devices_empty">Ningún dispositivo de audio enlazado</string>
     <string name="settings_car_apps">Dock del coche</string>
     <plurals name="settings_car_apps_hint">
-        <item quantity="one">Hasta %1$d app. Sin elegir: Maps y tu música.</item>
-        <item quantity="many">Hasta %1$d apps. Sin elegir: Maps y tu música.</item>
-        <item quantity="other">Hasta %1$d apps. Sin elegir: Maps y tu música.</item>
+        <item quantity="one">Hasta %1$d app. Sin elegir: Maps y tu música. Mantén pulsada una app y arrástrala para cambiar el orden.</item>
+        <item quantity="many">Hasta %1$d apps. Sin elegir: Maps y tu música. Mantén pulsada una app y arrástrala para cambiar el orden.</item>
+        <item quantity="other">Hasta %1$d apps. Sin elegir: Maps y tu música. Mantén pulsada una app y arrástrala para cambiar el orden.</item>
     </plurals>
     <string name="settings_car_apps_add">Añadir</string>
     <string name="settings_car_apps_remove">Quitar %1$s del dock del coche</string>
@@ -1445,9 +1445,9 @@
     <string name="settings_night_dock_hint">Tus apps en lugar del dock de siempre</string>
     <string name="settings_night_apps">Apps de la noche</string>
     <plurals name="settings_night_apps_hint">
-        <item quantity="one">Hasta %1$d app. Sin elegir: el reloj, tu música y una app de linterna, si las tienes.</item>
-        <item quantity="many">Hasta %1$d apps. Sin elegir: el reloj, tu música y una app de linterna, si las tienes.</item>
-        <item quantity="other">Hasta %1$d apps. Sin elegir: el reloj, tu música y una app de linterna, si las tienes.</item>
+        <item quantity="one">Hasta %1$d app. Sin elegir: el reloj, tu música y una app de linterna, si las tienes. Mantén pulsada una app y arrástrala para cambiar el orden.</item>
+        <item quantity="many">Hasta %1$d apps. Sin elegir: el reloj, tu música y una app de linterna, si las tienes. Mantén pulsada una app y arrástrala para cambiar el orden.</item>
+        <item quantity="other">Hasta %1$d apps. Sin elegir: el reloj, tu música y una app de linterna, si las tienes. Mantén pulsada una app y arrástrala para cambiar el orden.</item>
     </plurals>
     <string name="settings_night_apps_remove">Quitar %1$s del dock de noche</string>
     <plurals name="settings_night_apps_full">
