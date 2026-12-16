@@ -3,6 +3,7 @@ package dev.jesusmolano.alisio.feature.search
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.os.Build
+import android.os.Process
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -79,8 +80,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.TouchTrace
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
+import dev.jesusmolano.alisio.core.ai.AiCandidate
 import dev.jesusmolano.alisio.core.ai.NanoAvailability
 import dev.jesusmolano.alisio.core.ai.looksLikeCommand
+import dev.jesusmolano.alisio.core.ai.rankActiveAi
 import dev.jesusmolano.alisio.core.calc.Calculation
 import dev.jesusmolano.alisio.core.clip.ClipContent
 import dev.jesusmolano.alisio.core.clip.detectClip
@@ -114,6 +117,7 @@ import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.followProgress
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.rememberNow
+import dev.jesusmolano.alisio.ui.components.rememberVoiceDictation
 import dev.jesusmolano.alisio.ui.components.stableSystemBars
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
@@ -158,6 +162,7 @@ fun SearchScreen(
     onAskContacts: () -> Unit,
     prefs: Prefs,
     modifier: Modifier = Modifier,
+    onAskMicrophone: (onGranted: () -> Unit) -> Unit = {},
     onRecentAppMenu: (AppEntry) -> Unit = onAppMenu
 ) {
     val source by viewModel.source.collectAsStateWithLifecycle()
@@ -200,8 +205,29 @@ fun SearchScreen(
     val focusRequester = remember { FocusRequester() }
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    // Nombre del asistente de IA elegido; `null` si no está instalado, y entonces se busca en la web.
-    val assistant = remember(prefs.assistantPackage) { context.appLabel(prefs.assistantPackage) }
+    val appOpenings by viewModel.appOpenings.collectAsStateWithLifecycle()
+    val minute = rememberNow()
+    val nowMillis = minute.toInstant().toEpochMilli()
+    val aiCandidates =
+        remember(source) {
+            source.index
+                .mapNotNull { (it.payload as? Target.App)?.app }
+                .filter { !it.hidden && !it.hideFromSuggestions && it.user == Process.myUserHandle() }
+                .map { AiCandidate(it.component.packageName, it.label, it.key.toString()) }
+        }
+    val rankedAi =
+        remember(aiCandidates, appOpenings, prefs.assistantPackage, nowMillis) {
+            rankActiveAi(aiCandidates, appOpenings, nowMillis, prefs.assistantPackage)
+        }
+    // Selección temporal solo en la sesión actual; si no se cambia, manda el ranking por frecencia.
+    var selectedAiPackage by remember(prefs.assistantPackage) { mutableStateOf<String?>(null) }
+    val activeAi =
+        rankedAi.firstOrNull { it.packageName == selectedAiPackage } ?: rankedAi.firstOrNull()
+    val preferredInstalledPkg =
+        prefs.assistantPackage.takeIf { pkg -> aiCandidates.any { it.packageName == pkg } }
+    val activeAssistantPkg = activeAi?.packageName ?: preferredInstalledPkg
+    val fallbackLabel = remember(activeAssistantPkg) { activeAssistantPkg?.let { context.appLabel(it) } }
+    val assistant = activeAi?.label ?: fallbackLabel
     val webLabel = stringResource(R.string.search_chip_web)
     val copiedMessage = stringResource(R.string.search_copied)
     val whatsappLabel = remember { context.appLabel(WHATSAPP_PACKAGE) }
@@ -209,8 +235,30 @@ fun SearchScreen(
     val whatsappWithoutRows = remember(source) { whatsappInstalled && viewModel.noWhatsappRows() }
     val whatsappIcon = remember(source) { source.appIcon(WHATSAPP_PACKAGE) }
     // Las salidas llevan el icono de la app a la que mandan, para reconocerlas sin leer.
-    val assistantIcon = remember(source, prefs.assistantPackage) { source.appIcon(prefs.assistantPackage) }
+    val assistantIcon = remember(source, activeAssistantPkg) { activeAssistantPkg?.let { source.appIcon(it) } }
+    val secondaryAiChips =
+        remember(rankedAi, activeAssistantPkg, source) {
+            rankedAi
+                .filter { it.packageName != activeAssistantPkg }
+                .take(2)
+                .map { AssistantChip(it.packageName, it.label, source.appIcon(it.packageName)) }
+        }
     val playIcon = remember(source) { source.appIcon(PLAY_STORE_PACKAGE) }
+    val voice =
+        rememberVoiceDictation(
+            onResult = { text, isFinal ->
+                query = text
+                selectedKey = null
+                if (isFinal) AlisioHaptics.done(view)
+            },
+            onAskPermission = onAskMicrophone,
+            onUnavailable = { undo.inform(resources.getString(R.string.voice_unavailable)) }
+        )
+    fun closeSearch() {
+        voice.stop()
+        onClose()
+    }
+    DisposableEffect(Unit) { onDispose { voice.stop() } }
     // Gemini Nano en la barra: órdenes naturales si están activas y el modelo está en el teléfono.
     val geminiStatus by viewModel.geminiStatus.collectAsStateWithLifecycle()
     val geminiIntent by viewModel.geminiIntent.collectAsStateWithLifecycle()
@@ -245,12 +293,11 @@ fun SearchScreen(
             )
         }
     val rates by viewModel.rates.collectAsStateWithLifecycle()
-    // La fila de la agenda dice «hoy», «mañana» o «ya ha pasado» según la hora en que se leyó: con la
-    // barra abierta se vuelve a leer cada minuto para que no se quede atrás.
-    val minute = rememberNow()
     val hasChannel: (Person, Channel) -> Boolean = { person, channel ->
         channel in person.channels(whatsappWithoutRows)
     }
+    // La fila de la agenda dice «hoy», «mañana» o «ya ha pasado» según la hora en que se leyó: con la
+    // barra abierta se vuelve a leer cada minuto para que no se quede atrás.
     // Con los tipos de cambio en la clave: la primera conversión sale en cuanto llegan, sin otra tecla.
     val searchKey = listOf(query, source, whatsappWithoutRows, quickOptions, minute, rates)
     // El resultado y la clave con la que se buscó. Al abrir se busca aquí mismo, con el campo vacío,
@@ -384,6 +431,7 @@ fun SearchScreen(
     // donde se ve si está desactivada, suspendida o sin permiso.
     fun finish(opened: Boolean, failureLabel: String, app: AppEntry? = null) {
         if (opened) {
+            voice.stop()
             onClose()
             return
         }
@@ -407,11 +455,13 @@ fun SearchScreen(
         }
 
         is Target.AlisioSettings -> {
+            voice.stop()
             viewModel.record(target)
             onOpenSettings(target.page, target.focus)
         }
 
         is Target.Zones -> {
+            voice.stop()
             viewModel.record(target)
             onOpenZones()
         }
@@ -458,7 +508,7 @@ fun SearchScreen(
         val phone = person.phone ?: return
         context.copyToClipboard(phone)
         copied(resources.getString(R.string.person_number_copied))
-        onClose()
+        closeSearch()
     }
 
     // Como abrir su ficha: sale a otra app (el selector), así que la barra se cierra si se abre.
@@ -469,18 +519,27 @@ fun SearchScreen(
     fun dialWhatsapp(phone: ClipContent.Phone): String? =
         if (whatsappInstalled) internationalDigits(phone.text, context.phoneCountryIso()) else null
 
-    fun fallback(query: String) {
-        if (assistant != null) {
-            finish(context.askAssistant(prefs.assistantPackage, query), assistant)
+    fun askAi(pkg: String, name: String, prompt: String = query) {
+        voice.stop()
+        selectedAiPackage = pkg
+        val opened = context.askAssistant(pkg, prompt)
+        if (opened) viewModel.recordAssistantLaunch(pkg)
+        finish(opened, name)
+    }
+
+    fun fallback(prompt: String) {
+        if (assistant != null && activeAssistantPkg != null) {
+            askAi(activeAssistantPkg, assistant, prompt)
         } else {
-            finish(context.searchWeb(prefs.webSearchPackage, query), webLabel)
+            voice.stop()
+            finish(context.searchWeb(prefs.webSearchPackage, prompt), webLabel)
         }
     }
 
     fun copyResult(text: String) {
         context.copyToClipboard(text)
         copied(copiedMessage)
-        onClose()
+        closeSearch()
     }
 
     fun copyCalculation(result: Calculation) = copyResult(result.copied)
@@ -513,7 +572,7 @@ fun SearchScreen(
         when (val command = quick.command) {
             is AgendaCommand.Event -> {
                 if (context.insertEvent(command, quick.now.zone)) {
-                    onClose()
+                    closeSearch()
                     return
                 }
                 // Sin editor de eventos, al menos el calendario, y se dice que hay que crearlo a mano.
@@ -576,7 +635,7 @@ fun SearchScreen(
                 when (quick.verb) {
                     AppVerb.UNINSTALL ->
                         if (viewModel.uninstall(quick.app)) {
-                            onClose()
+                            closeSearch()
                         } else {
                             // La ficha también deja desinstalar, o dice por qué no se puede.
                             undo.show(
@@ -594,7 +653,7 @@ fun SearchScreen(
             is Quick.Note -> {
                 val undoNote = viewModel.addNote(quick.text)
                 // La nota se ve al cerrarse la barra, bajo la hora; el aviso deja quitarla si salió mal.
-                onClose()
+                closeSearch()
                 if (undoNote != null) undo.show(resources.getString(R.string.note_saved), undoNote)
             }
 
@@ -610,7 +669,7 @@ fun SearchScreen(
                         resources.getString(R.string.appmenu_quick_info)
                     ) { viewModel.openAppInfo(quick.app) }
                 }
-                onClose()
+                closeSearch()
             }
 
             is Quick.Phone -> {
@@ -618,11 +677,11 @@ fun SearchScreen(
                     when (val result = viewModel.runPhone(quick.command)) {
                         // Hecho sin salir: se dice cómo ha quedado, porque la barra se cierra enseguida.
                         is PhoneResult.Done -> {
-                            onClose()
+                            closeSearch()
                             undo.inform(resources.phoneDone(quick.command, result.on))
                         }
 
-                        PhoneResult.Opened -> onClose()
+                        PhoneResult.Opened -> closeSearch()
 
                         PhoneResult.Failed ->
                             undo.inform(
@@ -634,11 +693,18 @@ fun SearchScreen(
         }
     }
 
-    // Preguntar al asistente avisa con su nombre si falla; lo demás, con lo copiado.
-    fun runClip(content: ClipContent) = finish(
-        context.openClip(content, prefs.assistantPackage),
-        if (content is ClipContent.LongText) assistant.orEmpty() else content.text
-    )
+    fun runClip(content: ClipContent) {
+        val targetPkg = activeAssistantPkg.orEmpty()
+        voice.stop()
+        val opened = context.openClip(content, targetPkg)
+        if (opened && content is ClipContent.LongText && activeAssistantPkg != null) {
+            viewModel.recordAssistantLaunch(activeAssistantPkg)
+        }
+        finish(
+            opened,
+            if (content is ClipContent.LongText) assistant.orEmpty() else content.text
+        )
+    }
 
     // Las cifras para wa.me de un teléfono copiado. `null` si no hay WhatsApp o si el prefijo del país
     // no es seguro (internationalDigits): entonces el botón no sale, para no abrir el chat de otro.
@@ -693,7 +759,10 @@ fun SearchScreen(
     }
 
     val closeDragPx = with(LocalDensity.current) { CloseDrag.toPx() }
-    val currentOnClose by rememberUpdatedState(onClose)
+    val currentOnClose by rememberUpdatedState {
+        voice.stop()
+        onClose()
+    }
     val pull = remember(closeDragPx, view, scope) { PullToClose(closeDragPx, view, scope) { currentOnClose() } }
     val hideKeyboardPx = with(LocalDensity.current) { HideKeyboardDrag.toPx() }
     val hidesKeyboard by rememberUpdatedState(prefs.searchHideKeyboardOnScroll)
@@ -940,9 +1009,23 @@ fun SearchScreen(
                 assistantIcon = assistantIcon,
                 playIcon = playIcon,
                 webLabel = webLabel,
-                onAssistant = { name -> finish(context.askAssistant(prefs.assistantPackage, query), name) },
-                onWeb = { finish(context.searchWeb(prefs.webSearchPackage, query), webLabel) },
-                onPlay = { finish(context.searchPlayStore(query), resources.getString(R.string.search_chip_play)) }
+                onAssistant = { name -> activeAssistantPkg?.let { askAi(it, name) } },
+                onWeb = {
+                    voice.stop()
+                    finish(context.searchWeb(prefs.webSearchPackage, query), webLabel)
+                },
+                onPlay = {
+                    voice.stop()
+                    finish(context.searchPlayStore(query), resources.getString(R.string.search_chip_play))
+                },
+                secondaryAssistants = secondaryAiChips,
+                onSecondaryAssistant = { pkg, name ->
+                    if (query.isBlank()) {
+                        selectedAiPackage = pkg
+                    } else {
+                        askAi(pkg, name)
+                    }
+                }
             )
         }
         PillTextField(
@@ -953,7 +1036,7 @@ fun SearchScreen(
                 query = it
                 selectedKey = null
             },
-            placeholder = searchHint(assistant),
+            placeholder = if (voice.listening) stringResource(R.string.voice_listening) else searchHint(assistant),
             onEnter = ::onEnter,
             // Lo mismo que Enter para TalkBack, solo cuando Enter hace algo. El texto es neutro: según
             // la fila, Enter abre, copia, añade una nota o manda lo escrito fuera.
@@ -962,6 +1045,14 @@ fun SearchScreen(
                 Modifier
                     .padding(start = AlisioTokens.Outset, end = AlisioTokens.Outset, bottom = 12.dp)
                     .focusRequester(focusRequester),
+            trailingAction = {
+                RoundIconButton(
+                    icon = if (voice.listening) R.drawable.ic_stop else R.drawable.ic_mic,
+                    description = stringResource(if (voice.listening) R.string.voice_stop else R.string.voice_dictate),
+                    tint = if (voice.listening) AlisioTokens.Accent else AlisioTokens.TextSecondary,
+                    onClick = voice::toggle
+                )
+            },
             // Zonas y los ajustes de Alisio, siempre a la vista con el campo vacío y junto al pulgar.
             // Al escribir ceden el sitio al botón de borrar: entonces salen como resultados.
             emptyActions = {
@@ -969,13 +1060,19 @@ fun SearchScreen(
                     R.drawable.ic_zones,
                     stringResource(R.string.zones_title),
                     AlisioTokens.TextSecondary,
-                    onOpenZones
+                    onClick = {
+                        voice.stop()
+                        onOpenZones()
+                    }
                 )
                 RoundIconButton(
                     R.drawable.ic_settings,
                     stringResource(R.string.settings_title),
                     AlisioTokens.TextSecondary,
-                    onClick = { onOpenSettings(SettingsDestination.COVER, null) }
+                    onClick = {
+                        voice.stop()
+                        onOpenSettings(SettingsDestination.COVER, null)
+                    }
                 )
             }
         )

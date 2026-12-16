@@ -141,10 +141,49 @@ sealed interface ClipOffer {
 
     /** Una fecha con algo que hacer: «Crear evento» abre el editor del calendario ya relleno. */
     data class Event(val event: AgendaCommand.Event, override val key: String) : ClipOffer
+
+    /** Un importe copiado (p. ej. «14,50 €»): abre la app de gastos para anotarlo rápido. */
+    data class Amount(val display: String, override val key: String) : ClipOffer
 }
 
 /** Más largo que esto no es una dirección ni una cita: es un texto para la barra. */
 const val CLIP_OFFER_MAX_CHARS = 200
+
+private const val AMOUNT_MAX_CHARS = 60
+
+private val CURRENCY_BEFORE =
+    Regex(
+        """(?<!\p{L})([€$£]|EUR|USD|GBP)\s*(\d{1,6}(?:[.,\s]\d{3})*(?:[.,]\d{1,2})?)(?![\d.,\p{L}])""",
+        RegexOption.IGNORE_CASE
+    )
+private val CURRENCY_AFTER =
+    Regex(
+        """(?<![\d.,\p{L}])(\d{1,6}(?:[.,\s]\d{3})*(?:[.,]\d{1,2})?)\s*([€$£]|EUR|USD|GBP)(?!\p{L})""",
+        RegexOption.IGNORE_CASE
+    )
+private val HAS_URL_OR_EMAIL = Regex("""https?://|@|\bwww\.|\S+/\S+""", RegexOption.IGNORE_CASE)
+
+/**
+ * Extrae un importe claro con divisa (p. ej. `14,50 €`, `$12.00`, `45 EUR`) de un texto corto del
+ * portapapeles; descarta URLs, correos o textos largos para evitar falsos positivos.
+ */
+fun detectAmount(text: String): String? {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty() || trimmed.length > AMOUNT_MAX_CHARS || HAS_URL_OR_EMAIL.containsMatchIn(trimmed)) {
+        return null
+    }
+    CURRENCY_AFTER.find(trimmed)?.let { after ->
+        val (digits, symbolOrCode) = after.destructured
+        val code = if (symbolOrCode.length > 1) symbolOrCode.uppercase() else symbolOrCode
+        return "$digits $code"
+    }
+    CURRENCY_BEFORE.find(trimmed)?.let { before ->
+        val (symbolOrCode, digits) = before.destructured
+        val code = if (symbolOrCode.length > 1) symbolOrCode.uppercase() else symbolOrCode
+        return if (code.length > 1) "$code $digits" else "$code$digits"
+    }
+    return null
+}
 
 /** Lo copiado se ofrece durante 5 minutos desde que el Inicio lo ve: después ya no es «lo de ahora». */
 const val CLIP_OFFER_MILLIS = 5 * 60_000L
@@ -153,9 +192,9 @@ const val CLIP_OFFER_MILLIS = 5 * 60_000L
  * Lo que Ahora ofrece por [text], lo copiado con la clave [key], o `null`. Una dirección se reconoce
  * con las reglas de la barra ([detectClip]); una fecha, con las de las notas ([noteAgenda]): hace
  * falta un día, una hora y un qué, y lo que ya pasó no se ofrece. Solo eventos: una alarma copiada
- * es rara y el reloj no la quiere con fecha.
+ * es rara y el reloj no la quiere con fecha. Un importe con divisa ofrece anotarlo en la app de gastos.
  *
- * @param places si se ofrecen la dirección y la fecha («Lo copiado»).
+ * @param places si se ofrecen la dirección, la fecha y el importe («Lo copiado»).
  * @param sensitive Android lo marca como sensible (una contraseña): nunca da nada.
  */
 fun clipOffer(
@@ -169,6 +208,7 @@ fun clipOffer(
     if (!places || sensitive || trimmed.isEmpty() || trimmed.length > CLIP_OFFER_MAX_CHARS) return null
     (detectClip(trimmed) as? ClipContent.Address)?.let { return ClipOffer.Place(it.text, key) }
     (noteAgenda(trimmed, now, now) as? AgendaCommand.Event)?.let { return ClipOffer.Event(it, key) }
+    detectAmount(trimmed)?.let { return ClipOffer.Amount(it, key) }
     return null
 }
 

@@ -373,9 +373,18 @@ class SearchViewModel(
     fun orderedChannels(person: Person, channels: Set<Channel>, source: SearchSource): List<Channel> =
         orderedChannels(person.lookupKey, channels, source.usage.frecency)
 
+    /** Historial de aperturas para priorizar en tiempo real la IA más activa. */
+    val appOpenings: StateFlow<Map<String, List<Long>>> = history.openings
+
     /** Apunta el canal usado: de ahí sale el canal aprendido y el orden de las personas. */
     fun recordContact(person: Person, channel: Channel) =
         history.record(LaunchHistory.TYPE_CONTACT, channelKey(person.lookupKey, channel))
+
+    /** Registra la apertura o consulta al asistente [packageName] para el ranking de IA activa. */
+    fun recordAssistantLaunch(packageName: String) {
+        val app = appsRepository.apps.value.orEmpty().firstOrNull { it.component.packageName == packageName } ?: return
+        history.record(LaunchHistory.TYPE_APP, app.key.toString())
+    }
 
     /** Abre una app o un acceso directo y lo apunta. Devuelve `false` si no se ha podido abrir. */
     fun launch(target: Target): Boolean = when (target) {

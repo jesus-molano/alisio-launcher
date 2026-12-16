@@ -65,7 +65,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.ai.AiCandidate
 import dev.jesusmolano.alisio.core.ai.NanoAvailability
+import dev.jesusmolano.alisio.core.ai.rankActiveAi
 import dev.jesusmolano.alisio.core.glance.CalendarEvent
 import dev.jesusmolano.alisio.core.media.MusicSearchTarget
 import dev.jesusmolano.alisio.core.media.musicAppFor
@@ -77,7 +79,10 @@ import dev.jesusmolano.alisio.core.now.routeEvent
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.core.today.MoodPlaylist
+import dev.jesusmolano.alisio.core.today.RoutineHint
+import dev.jesusmolano.alisio.core.today.RoutineKind
 import dev.jesusmolano.alisio.core.today.TodayAudioMode
+import dev.jesusmolano.alisio.core.today.detectLocalRoutines
 import dev.jesusmolano.alisio.core.today.moodPlaylistsFor
 import dev.jesusmolano.alisio.core.today.resolveAudioMode
 import dev.jesusmolano.alisio.data.apps.AppEntry
@@ -184,7 +189,22 @@ fun TodayScreen(
     val opener = remember(apps) { HomeAppOpener(apps.orEmpty()) { viewModel.launch(it) } }
 
     val mainApps = remember(apps) { apps.orEmpty().filter { !it.hidden && it.user == Process.myUserHandle() } }
+    val appOpenings by viewModel.appOpenings.collectAsStateWithLifecycle()
     val installedPackages = remember(mainApps) { mainApps.mapTo(HashSet()) { it.component.packageName } }
+    val mainCandidates =
+        remember(mainApps) {
+            mainApps.map { AiCandidate(it.component.packageName, it.label, it.key.toString()) }
+        }
+    val appsByKey = remember(mainApps) { mainApps.associateBy { it.key.toString() } }
+    val activeAiApps =
+        remember(mainCandidates, appOpenings, prefs.assistantPackage, nowMillis) {
+            rankActiveAi(mainCandidates, appOpenings, nowMillis, prefs.assistantPackage)
+                .mapNotNull { appsByKey[it.appKey] }
+        }
+    val routines =
+        remember(mainCandidates, now.hour, headphonesConnected, scene) {
+            detectLocalRoutines(mainCandidates, now.hour, headphonesConnected, scene?.kind)
+        }
     val youtubeApp =
         remember(mainApps) {
             MusicSearchTarget.YOUTUBE.packages.firstNotNullOfOrNull { pkg ->
@@ -372,6 +392,13 @@ fun TodayScreen(
                 }
             },
             onPickMood = { mood -> launchMoodPlaylist(mood.query) }
+        )
+
+        TodayAiAndRoutinesSection(
+            aiApps = activeAiApps,
+            routines = routines,
+            appsByKey = appsByKey,
+            onOpenApp = ::launchApp
         )
 
         TodayAgendaSection(
@@ -684,7 +711,7 @@ private fun TodayContextSection(
                     }
                 ),
             style = AlisioTokens.SectionLabel.onWallpaper(),
-            modifier = Modifier.padding(horizontal = 4.dp)
+            modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() }
         )
 
         if (mode == TodayAudioMode.HEADPHONES_NIGHT) {
@@ -1089,6 +1116,122 @@ private fun EditNoteSheet(note: HomeNote, onSave: (String) -> Unit, onDismiss: (
             )
         }
         Spacer(Modifier.height(20.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TodayAiAndRoutinesSection(
+    aiApps: List<AppEntry>,
+    routines: List<RoutineHint>,
+    appsByKey: Map<String, AppEntry>,
+    onOpenApp: (AppEntry) -> Unit
+) {
+    val primaryAi = aiApps.firstOrNull()
+    if (primaryAi != null) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.today_active_ai),
+                style = AlisioTokens.SectionLabel.onWallpaper(),
+                modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() }
+            )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .cristalPlate(AlisioTokens.CardShape, LocalHomePlate.current.fill)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Fila plana dentro de la placa Cristal Oscuro (evita cajas anidadas como en Context).
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) { onOpenApp(primaryAi) }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (primaryAi.icon != null) {
+                        AppIcon(primaryAi.icon, 36.dp)
+                    } else {
+                        VectorTileIcon(R.drawable.ic_auto_awesome, size = 36.dp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = primaryAi.label,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = AlisioTokens.Text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(R.string.today_active_ai_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AlisioTokens.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        painter = painterResource(R.drawable.ic_auto_awesome),
+                        contentDescription = null,
+                        tint = AlisioTokens.Accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                val secondaryAi = aiApps.drop(1).take(3)
+                if (secondaryAi.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        secondaryAi.forEach { app ->
+                            Chip(
+                                label = app.label,
+                                icon = R.drawable.ic_auto_awesome,
+                                appIcon = app.icon,
+                                onClick = { onOpenApp(app) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (routines.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.today_routines),
+                style = AlisioTokens.SectionLabel.onWallpaper(),
+                modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() }
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                routines.forEach { hint ->
+                    val app = appsByKey[hint.appKey]
+                    val label =
+                        when (hint.kind) {
+                            RoutineKind.EXPENSES -> stringResource(R.string.today_routine_expenses)
+                            RoutineKind.AI_NEWS -> stringResource(R.string.today_routine_ai_news)
+                            RoutineKind.NIGHT_YOUTUBE -> stringResource(R.string.today_routine_youtube_night)
+                        }
+                    val icon =
+                        when (hint.kind) {
+                            RoutineKind.EXPENSES -> R.drawable.ic_calculate
+                            RoutineKind.AI_NEWS -> R.drawable.ic_article
+                            RoutineKind.NIGHT_YOUTUBE -> R.drawable.ic_play
+                        }
+                    Chip(
+                        label = label,
+                        icon = icon,
+                        appIcon = app?.icon,
+                        onClick = { if (app != null) onOpenApp(app) }
+                    )
+                }
+            }
+        }
     }
 }
 

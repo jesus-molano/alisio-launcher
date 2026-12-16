@@ -273,6 +273,7 @@ internal fun MainActivity.MainContent() {
                                 SearchScreen(
                                     viewModel = searchViewModel,
                                     onAskContacts = permissions::askContacts,
+                                    onAskMicrophone = permissions::askMicrophone,
                                     onClose = { layers.searchOpen = false },
                                     onAppMenu = { menuRequest = AppMenuRequest(it.key.toString()) },
                                     onRecentAppMenu = {

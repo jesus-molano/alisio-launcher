@@ -170,6 +170,8 @@ fun rememberVoiceDictation(
     DisposableEffect(Unit) {
         onDispose {
             sessionToken[0]++
+            state.listening = false
+            recognizerHolder[0]?.cancel()
             recognizerHolder[0]?.destroy()
             recognizerHolder[0] = null
         }

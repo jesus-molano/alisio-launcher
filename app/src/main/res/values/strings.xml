@@ -1979,4 +1979,14 @@
     <string name="mood_afternoon_flow">Electronic flow</string>
     <string name="mood_afternoon_fresh">Fresh discovery</string>
     <string name="mood_afternoon_rhythm">Coding beats</string>
+    <string name="today_active_ai">Your active AI</string>
+    <string name="today_active_ai_hint">Ask or open</string>
+    <string name="today_routines">Routines</string>
+    <string name="today_routine_expenses">Log expense</string>
+    <string name="today_routine_ai_news">AI news</string>
+    <string name="today_routine_youtube_night">Night YouTube</string>
+    <string name="search_switch_ai">Switch to %1$s</string>
+    <string name="now_clip_amount_title">Log %1$s in Expenses</string>
+    <string name="now_clip_amount_reason">Copied amount</string>
+    <string name="now_why_clip_amount">You copied an amount and have an expenses app installed.</string>
 </resources>

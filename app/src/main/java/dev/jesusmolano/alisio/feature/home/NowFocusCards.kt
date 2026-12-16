@@ -139,6 +139,12 @@ internal fun ClipCard(
                 stringResource(R.string.now_clip_event_title, offer.event.title),
                 stringResource(R.string.now_clip_event_reason, clipEventWhen(offer, clockFormat))
             )
+
+            is ClipOffer.Amount -> Triple(
+                R.drawable.ic_calculate,
+                stringResource(R.string.now_clip_amount_title, offer.display),
+                stringResource(R.string.now_clip_amount_reason)
+            )
         }
     NowPlate(
         icon = { VectorTileIcon(icon, size = AlisioTokens.IconSlot) },
@@ -363,6 +369,7 @@ private fun whyReason(subject: WhySubject, clockFormat: ClockFormat): String = w
         when (subject.offer) {
             is ClipOffer.Place -> R.string.now_why_clip_place
             is ClipOffer.Event -> R.string.now_why_clip_event
+            is ClipOffer.Amount -> R.string.now_why_clip_amount
         }
     )
 

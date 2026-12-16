@@ -1977,4 +1977,14 @@
     <string name="mood_afternoon_flow">Flow electrónico</string>
     <string name="mood_afternoon_fresh">Descubrimiento fresco</string>
     <string name="mood_afternoon_rhythm">Ritmos para trabajar</string>
+    <string name="today_active_ai">Tu IA activa</string>
+    <string name="today_active_ai_hint">Preguntar o abrir</string>
+    <string name="today_routines">Rutinas</string>
+    <string name="today_routine_expenses">Anotar gasto</string>
+    <string name="today_routine_ai_news">Noticias IA</string>
+    <string name="today_routine_youtube_night">YouTube noche</string>
+    <string name="search_switch_ai">Cambiar a %1$s</string>
+    <string name="now_clip_amount_title">Anotar %1$s en gastos</string>
+    <string name="now_clip_amount_reason">Importe copiado</string>
+    <string name="now_why_clip_amount">Acabas de copiar un importe y tienes una app de gastos instalada.</string>
 </resources>

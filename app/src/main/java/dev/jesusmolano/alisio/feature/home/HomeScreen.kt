@@ -1,6 +1,7 @@
 package dev.jesusmolano.alisio.feature.home
 
 import android.graphics.Bitmap
+import android.os.Process
 import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
@@ -102,7 +103,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.TouchTrace
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
+import dev.jesusmolano.alisio.core.ai.AiCandidate
 import dev.jesusmolano.alisio.core.ai.NanoAvailability
+import dev.jesusmolano.alisio.core.ai.rankActiveAi
 import dev.jesusmolano.alisio.core.apps.Removal
 import dev.jesusmolano.alisio.core.clip.ClipContent
 import dev.jesusmolano.alisio.core.day.dayBriefParts
@@ -133,6 +136,7 @@ import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.search.filterByName
 import dev.jesusmolano.alisio.core.text.takeGraphemes
 import dev.jesusmolano.alisio.core.time.ClockAlign
+import dev.jesusmolano.alisio.core.today.isExpensesApp
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
 import dev.jesusmolano.alisio.data.apps.toSections
@@ -182,6 +186,7 @@ import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.liveLookFor
 import dev.jesusmolano.alisio.ui.components.nightDim
 import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
+import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.wallpaperVeil
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
@@ -295,8 +300,13 @@ fun HomeScreen(
     val dayLater = dayLaterRead?.takeIf { prefs.dayPhasesOn() }
     val routeRead by viewModel.route.collectAsStateWithLifecycle()
     val route = routeRead?.takeIf { prefs.nowEnabled && prefs.nowRoute }
+    val mainApps = remember(apps) { apps.orEmpty().filter { !it.hidden && it.user == Process.myUserHandle() } }
+    val expensesApp =
+        remember(mainApps) {
+            mainApps.firstOrNull { isExpensesApp(it.component.packageName, it.label) }
+        }
     val clipOfferRead by viewModel.clipOffer.collectAsStateWithLifecycle()
-    val clipShown = clipOfferRead
+    val clipShown = clipOfferRead?.takeUnless { it is ClipOffer.Amount && expensesApp == null }
     val scene by viewModel.scene.collectAsStateWithLifecycle()
     // La placa de la noche, solo mientras dure la Noche y con las partes que sigan encendidas: apagar
     // una opción en los ajustes la quita sin esperar a otra vuelta.
@@ -910,6 +920,8 @@ fun HomeScreen(
                                                 offer.event,
                                                 ZoneId.systemDefault()
                                             )
+
+                                            is ClipOffer.Amount -> expensesApp?.let { viewModel.launch(it) } ?: false
                                         }
                                     // Usada, ya no se ofrece; si no hay quien la abra, se queda para otro intento.
                                     if (opened) {
@@ -924,6 +936,7 @@ fun HomeScreen(
                                         when (offer) {
                                             is ClipOffer.Place -> offer.address
                                             is ClipOffer.Event -> offer.event.title
+                                            is ClipOffer.Amount -> offer.display
                                         }
                                     explain(WhySubject.Clip(offer), title, hideClip)
                                 },
@@ -1395,8 +1408,15 @@ fun HomeScreen(
                 if (showPill) Spacer(Modifier.height(AlisioTokens.PlateGap))
             }
             if (showPill) {
-                // También depende de las apps instaladas: instalar o quitar el asistente cambia el texto.
-                val assistant = remember(prefs.assistantPackage, apps) { context.appLabel(prefs.assistantPackage) }
+                val appOpenings by viewModel.appOpenings.collectAsStateWithLifecycle()
+                val nowMillis = rememberNow().toInstant().toEpochMilli()
+                val assistant =
+                    remember(prefs.assistantPackage, mainApps, appOpenings, nowMillis) {
+                        val candidates =
+                            mainApps.map { AiCandidate(it.component.packageName, it.label, it.key.toString()) }
+                        rankActiveAi(candidates, appOpenings, nowMillis, prefs.assistantPackage).firstOrNull()?.label
+                            ?: context.appLabel(prefs.assistantPackage)
+                    }
                 SearchPill(
                     searchHint(assistant),
                     onOpenSearch,

@@ -17,9 +17,9 @@ enum class TodayAudioMode {
 /** Sugerencia dinámica de playlist por mood y franja horaria para lanzar en la app de música. */
 data class MoodPlaylist(val id: String, val query: String)
 
-private const val MORNING_FROM = 6
+internal const val MORNING_FROM = 6
 private const val AFTERNOON_FROM = 12
-private const val NIGHT_FROM = 22
+internal const val NIGHT_FROM = 22
 
 /**
  * Resuelve el modo de audio activo combinando la escena actual, auriculares Bluetooth conectados y

@@ -57,10 +57,15 @@ private fun rememberFieldValue(
     // conserva la selección, recortada al texto nuevo, para que el cursor no salte al final.
     if (field.text != value) {
         val selection = field.selection
+        val atEnd = selection.collapsed && selection.end == field.text.length
         field =
             TextFieldValue(
                 value,
-                TextRange(selection.start.coerceAtMost(value.length), selection.end.coerceAtMost(value.length))
+                if (atEnd) {
+                    TextRange(value.length)
+                } else {
+                    TextRange(selection.start.coerceAtMost(value.length), selection.end.coerceAtMost(value.length))
+                }
             )
     }
     return field to {

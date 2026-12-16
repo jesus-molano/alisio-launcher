@@ -13,6 +13,9 @@ import dev.jesusmolano.alisio.core.search.VisibleOutputs
 import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
+/** Otra app de IA instalada para alternar o enviar la consulta en un toque. */
+internal data class AssistantChip(val packageName: String, val label: String, val icon: Bitmap?)
+
 /**
  * Las salidas bajo la lista: a dónde mandar lo escrito si no está en el teléfono. Si no caben en una
  * línea pasan a otra; nunca se cortan ni se desplazan.
@@ -31,7 +34,9 @@ internal fun SearchOutputChips(
     webLabel: String,
     onAssistant: (String) -> Unit,
     onWeb: () -> Unit,
-    onPlay: () -> Unit
+    onPlay: () -> Unit,
+    secondaryAssistants: List<AssistantChip> = emptyList(),
+    onSecondaryAssistant: (packageName: String, label: String) -> Unit = { _, _ -> }
 ) {
     FlowRow(
         Modifier.padding(horizontal = AlisioTokens.Outset, vertical = 4.dp),
@@ -45,6 +50,22 @@ internal fun SearchOutputChips(
                 contentDescription = typed?.let { stringResource(R.string.search_ask_assistant, assistant, it) }
             ) {
                 onAssistant(assistant)
+            }
+        }
+        // Con fallback activo `outputs.assistant` pasa a false para no repetir la fila principal,
+        // pero las IAs alternativas siguen disponibles para alternar o enviar en 1 toque.
+        if (outputs.any && assistant != null) {
+            secondaryAssistants.forEach { other ->
+                Chip(
+                    other.label,
+                    icon = R.drawable.ic_auto_awesome,
+                    appIcon = other.icon,
+                    contentDescription =
+                        typed?.let { stringResource(R.string.search_ask_assistant, other.label, it) }
+                            ?: stringResource(R.string.search_switch_ai, other.label)
+                ) {
+                    onSecondaryAssistant(other.packageName, other.label)
+                }
             }
         }
         if (outputs.web) {

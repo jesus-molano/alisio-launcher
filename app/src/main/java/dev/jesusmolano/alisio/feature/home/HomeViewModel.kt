@@ -376,6 +376,9 @@ class HomeViewModel(
             apps.orEmpty().filter { it.key.toString() in silenced }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Últimas aperturas registradas por clave de app/contacto, para ordenar Tu IA activa en Hoy. */
+    val appOpenings: StateFlow<Map<String, List<Long>>> = history.openings
+
     /**
      * Las apps más abiertas, para rellenar de un toque un dock vacío. Vacía sin historial: recién
      * instalado no hay nada que proponer. Una app oculta no se propone.

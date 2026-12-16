@@ -167,4 +167,28 @@ class NowFocusTest {
         assertFalse(clipOfferShown(offer, seen, seen, setOf("k")))
         assertFalse(clipOfferShown(null, seen, seen, emptySet()))
     }
+
+    @Test
+    fun `detecta importes con divisa en el portapapeles y descarta ruido`() {
+        val now = at(10)
+        val euro = clipOffer("14,50 €", "a1", now) as? ClipOffer.Amount
+        assertEquals("14,50 €", euro?.display)
+        val singleEuro = clipOffer("5 €", "a1b", now) as? ClipOffer.Amount
+        assertEquals("5 €", singleEuro?.display)
+        val singleCodeLower = clipOffer("5 eur", "a1c", now) as? ClipOffer.Amount
+        assertEquals("5 EUR", singleCodeLower?.display)
+        val usd = clipOffer("$12.00", "a2", now) as? ClipOffer.Amount
+        assertEquals("$12.00", usd?.display)
+        val prefixCode = clipOffer("EUR 45", "a2b", now) as? ClipOffer.Amount
+        assertEquals("EUR 45", prefixCode?.display)
+        val code = clipOffer("45 EUR", "a3", now) as? ClipOffer.Amount
+        assertEquals("45 EUR", code?.display)
+        assertNull(clipOffer("45", "n1", now))
+        assertNull(clipOffer("FLEUR 10", "n1b", now))
+        assertNull(clipOffer("12.3456 €", "n1c", now))
+        assertNull(clipOffer("1234567 €", "n1d", now))
+        assertNull(clipOffer("shop.es/10EUR", "n1e", now))
+        assertNull(clipOffer("https://shop.example/14€", "n2", now))
+        assertNull(clipOffer("hola 14,50 € ".repeat(10), "n3", now))
+    }
 }
