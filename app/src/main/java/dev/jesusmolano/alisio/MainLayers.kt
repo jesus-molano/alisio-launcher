@@ -9,7 +9,7 @@ import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.settings.settingDestination
 
 /** Las capas que tapan el Inicio y se cierran con atrás; una subpágina de los ajustes es la suya. */
-internal enum class Layer { PAUSE, NOTICE, SETTINGS, SEARCH, ZONES }
+internal enum class Layer { NOTICE, SETTINGS, SEARCH, ZONES }
 
 /**
  * Qué capa tapa el Inicio (barra, ajustes, Zonas, aviso de accesibilidad) y cómo se navega por los

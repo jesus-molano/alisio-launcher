@@ -19,13 +19,13 @@ private const val TAG = "Contact"
 const val WHATSAPP_PACKAGE = "com.whatsapp"
 
 /**
- * Si el canal abre WhatsApp. Quien llama a [contact] lo pasa entonces por la puerta de las apps
- * (`LaunchPause.open`): con WhatsApp oculta y el candado encendido, pide la huella como abrirla.
+ * Si el canal abre WhatsApp. Quien llama a [contact] lo pasa entonces por el candado de las apps
+ * (`AppLock.open`): con WhatsApp oculta y el candado encendido, pide la huella como abrirla.
  */
 internal val Channel.opensWhatsApp: Boolean
     get() = this == Channel.WHATSAPP_CHAT || this == Channel.WHATSAPP_CALL || this == Channel.WHATSAPP_VIDEO
 
-/** El nombre de la pausa si WhatsApp no está entre las apps leídas: es una marca, no se traduce. */
+/** El nombre si WhatsApp no está entre las apps leídas: es una marca, no se traduce. */
 internal const val WHATSAPP_FALLBACK_LABEL = "WhatsApp"
 
 /** WhatsApp del perfil principal, donde se abren los intents de [contact]; `null` si no está. */

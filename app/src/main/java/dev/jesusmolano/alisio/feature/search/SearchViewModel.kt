@@ -57,7 +57,6 @@ import dev.jesusmolano.alisio.data.lock.AppLock
 import dev.jesusmolano.alisio.data.media.MusicStarter
 import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
-import dev.jesusmolano.alisio.data.pause.LaunchPause
 import dev.jesusmolano.alisio.data.system.PhoneControls
 import dev.jesusmolano.alisio.data.system.PhoneResult
 import dev.jesusmolano.alisio.feature.people.WHATSAPP_FALLBACK_LABEL
@@ -110,7 +109,6 @@ class SearchViewModel(
     private val appsRepository: AppsRepository,
     private val history: LaunchHistory,
     private val contacts: ContactsRepository,
-    private val pause: LaunchPause,
     private val clock: Clock,
     locales: StateFlow<String>,
     private val forgotten: ForgottenRepository,
@@ -119,7 +117,7 @@ class SearchViewModel(
     private val music: MusicStarter,
     private val currencyRates: CurrencyRatesSource,
     private val gemini: GeminiNano,
-    appLock: AppLock,
+    private val appLock: AppLock,
     private val text: (Int) -> String,
     private val settingTexts: SettingTexts,
     private val playsFromSearch: (packageName: String) -> Boolean,
@@ -437,27 +435,27 @@ class SearchViewModel(
     private var musicJob: Job? = null
 
     /**
-     * Abre la búsqueda de música en [app] con [action], pasando por su pausa ([LaunchPause.open]):
+     * Abre la búsqueda de música en [app] con [action], pasando por el candado ([AppLock.open]):
      * «pon …» hacia YouTube espera lo mismo que abrir YouTube. No se apunta en el historial.
      */
-    fun openMusic(app: AppEntry, action: () -> Boolean): Boolean = pause.open(app, action)
+    fun openMusic(app: AppEntry, action: () -> Boolean): Boolean = appLock.open(app, action)
 
     /**
-     * Abre [packageName] con [action] pasando por su pausa, como cualquier app: el WhatsApp de un
-     * teléfono copiado espera lo mismo que abrir WhatsApp. No se apunta en el historial. El intent
-     * se abre en el perfil principal, así que el candado (E11) la mira como la app de ese perfil.
+     * Abre [packageName] con [action] pasando por el candado, como cualquier app: no se apunta en el
+     * historial. El intent se abre en el perfil principal, así que el candado (E11) la mira como la
+     * app de ese perfil.
      */
-    fun openPaused(packageName: String, label: String, icon: Bitmap?, action: () -> Boolean): Boolean =
-        pause.open(packageName, user = null, label, icon, action)
+    fun openLocked(packageName: String, label: String, action: () -> Boolean): Boolean =
+        appLock.open(packageName, user = null, label, action)
 
     /**
-     * Contacta por [channel] con [action]. Los canales de WhatsApp pasan por la puerta de WhatsApp
-     * ([openPaused]): con la app oculta y el candado, el botón de una persona no se la salta.
+     * Contacta por [channel] con [action]. Los canales de WhatsApp pasan por el candado de WhatsApp
+     * ([openLocked]): con la app oculta y el candado, el botón de una persona no se la salta.
      */
     fun openChannel(channel: Channel, action: () -> Boolean): Boolean {
         if (!channel.opensWhatsApp) return action()
         val app = whatsappApp(appsRepository.apps.value)
-        return openPaused(WHATSAPP_PACKAGE, app?.label ?: WHATSAPP_FALLBACK_LABEL, app?.icon, action)
+        return openLocked(WHATSAPP_PACKAGE, app?.label ?: WHATSAPP_FALLBACK_LABEL, action)
     }
 
     /** Da una orden al teléfono y dice cómo ha ido. */
@@ -512,11 +510,11 @@ class SearchViewModel(
 
     /** Abre una app o un acceso directo y lo apunta. Devuelve `false` si no se ha podido abrir. */
     fun launch(target: Target): Boolean = when (target) {
-        // Con pausa ([LaunchPause.open]), abrir y apuntar esperan a que se confirme.
-        is Target.App -> pause.open(target.app) { appsRepository.launch(target.app).also { if (it) record(target) } }
+        // Con candado ([AppLock.open]), abrir y apuntar esperan a la huella si está oculta.
+        is Target.App -> appLock.open(target.app) { appsRepository.launch(target.app).also { if (it) record(target) } }
 
         is Target.Shortcut ->
-            pause.open(target.shortcut) { appsRepository.launch(target.shortcut).also { if (it) record(target) } }
+            appLock.open(target.shortcut) { appsRepository.launch(target.shortcut).also { if (it) record(target) } }
 
         // Los ajustes los abre la pantalla, que es quien tiene el contexto de la actividad.
         is Target.Setting -> false
@@ -555,7 +553,6 @@ class SearchViewModel(
                     container.appsRepository,
                     container.launchHistory,
                     container.contacts,
-                    container.launchPause,
                     container.clock,
                     container.locales,
                     container.forgotten,

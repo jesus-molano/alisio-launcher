@@ -17,7 +17,7 @@ class BackupTest {
                     "now_enabled" to PrefValue.Bool(false),
                     "weather_latitude" to PrefValue.Real(40.42),
                     "font" to PrefValue.Text("inter \"propia\""),
-                    "paused_apps" to PrefValue.Texts(setOf("com.x", "com.y")),
+                    "live_muted" to PrefValue.Texts(setOf("com.x", "com.y")),
                     "big" to PrefValue.Big(1_763_000_000_123L),
                     "small" to PrefValue.Small(0.5f)
                 ),

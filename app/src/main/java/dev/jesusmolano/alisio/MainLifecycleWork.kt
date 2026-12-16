@@ -89,8 +89,6 @@ internal fun MainActivity.leaveHome() {
     // Al volver de otra app el Inicio aparece limpio, sin la barra, Zonas ni los ajustes a medias.
     layers.searchOpen = false
     layers.accessibilityNoticeOpen = false
-    // Una pausa a medias no espera a la vuelta: abrir la app más tarde sería una sorpresa.
-    (application as AlisioApp).container.launchPause.cancel()
     if (!leavingForSystemSettings) {
         layers.settingsOpen = false
         layers.zonesOpen = false
@@ -116,7 +114,6 @@ internal fun MainActivity.onHomeIntent(intent: Intent) {
         layers.settingsOpen = false
         layers.zonesOpen = false
         layers.accessibilityNoticeOpen = false
-        (application as AlisioApp).container.launchPause.cancel()
         layers.homePresses++
         // Pulsar «inicio» es volver al Inicio: la escena se decide ahora, nunca con él a la vista.
         homeViewModel.refreshScene()
@@ -126,7 +123,7 @@ internal fun MainActivity.onHomeIntent(intent: Intent) {
 /**
  * El diálogo del sistema para el candado de las apps ocultas: huella fuerte o PIN, sin botón de
  * cancelar propio (el PIN ya es la alternativa). Cancelarlo no abre nada; acertar hace lo que
- * esperaba ([UnlockRequest.onUnlocked]), que pasa después por la pausa si la app la lleva.
+ * esperaba ([UnlockRequest.onUnlocked]).
  */
 internal fun MainActivity.authenticate(request: UnlockRequest) {
     val lock = (application as AlisioApp).container.appLock

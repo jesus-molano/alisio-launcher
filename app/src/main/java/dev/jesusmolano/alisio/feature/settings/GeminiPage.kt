@@ -26,7 +26,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.now.CLIP_OFFER_MILLIS
-import dev.jesusmolano.alisio.core.pause.pausedFirst
 import dev.jesusmolano.alisio.core.search.AppCategory
 import dev.jesusmolano.alisio.core.settings.GeminiSection
 import dev.jesusmolano.alisio.core.zones.ZoneId
@@ -55,6 +54,7 @@ import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.rememberNow
+import dev.jesusmolano.alisio.ui.components.selectedFirst
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -695,7 +695,7 @@ private fun ExcludedApps(context: SettingsContext) {
     if (picking) {
         // El orden se fija al abrir la hoja: si cambiara con cada toque, la fila saltaría bajo el dedo.
         val candidates =
-            remember(apps) { pausedFirst(apps, prefs.notificationAiExcluded) { it.component.packageName } }
+            remember(apps) { selectedFirst(apps, prefs.notificationAiExcluded) { it.component.packageName } }
         AppPickerSheet(
             title = stringResource(R.string.settings_ai_excluded),
             items = candidates,

@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimePicker
@@ -55,6 +57,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -1157,6 +1160,28 @@ private fun SceneApps(
             },
             onDismiss = { picking = false },
             multiple = true
+        )
+    }
+}
+
+private val RemoveBadgeSize = 20.dp
+private val RemoveBadgeOffset = 5.dp
+
+/** La esquina de quitar una app fijada en la escena, decorativa; la acción va en la tesela. */
+@Composable
+private fun RemoveBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .offset(x = RemoveBadgeOffset, y = -RemoveBadgeOffset)
+            .size(RemoveBadgeSize)
+            .background(AlisioTokens.Surface, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_close),
+            contentDescription = null,
+            tint = AlisioTokens.Text,
+            modifier = Modifier.size(12.dp)
         )
     }
 }

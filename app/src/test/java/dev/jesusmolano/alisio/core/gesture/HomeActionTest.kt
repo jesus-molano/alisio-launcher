@@ -37,10 +37,9 @@ class HomeActionTest {
 
     @Test
     fun `de serie los gestos hacen lo de siempre`() {
-        val options =
-            gestureOptionsFor(HomeGestureActions(), drawInitial = true, canLock = true, canNotify = true) { false }
+        val options = gestureOptionsFor(HomeGestureActions(), canLock = true, canNotify = true) { false }
         assertEquals(
-            GestureOptions(drawInitial = true, swipeDown = true, doubleTap = true, pinch = true, hold = true),
+            GestureOptions(swipeDown = true, doubleTap = true, pinch = true, hold = true),
             options
         )
         assertEquals(Candidate.LOCK, HomeGesture.DOUBLE_TAP.candidate)
@@ -57,8 +56,7 @@ class HomeActionTest {
                 longPress = GestureAction(HomeAction.NONE),
                 pinch = GestureAction(HomeAction.APP, "desinstalada")
             )
-        val options =
-            gestureOptionsFor(actions, drawInitial = false, canLock = false, canNotify = false) { it == "camara" }
+        val options = gestureOptionsFor(actions, canLock = false, canNotify = false) { it == "camara" }
         assertTrue(options.doubleTap)
         assertFalse(options.swipeDown)
         assertFalse(options.hold)

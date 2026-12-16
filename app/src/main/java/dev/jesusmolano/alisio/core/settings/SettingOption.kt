@@ -96,8 +96,7 @@ val SETTING_GROUPS: List<SettingGroup> =
             "gemini.privacy"
         ) +
         groups(SettingsDestination.SCENES, "scenes.top", "scenes.car", "scenes.night", "scenes.headphones") +
-        groups(SettingsDestination.ZONES, "zones.top", "zones.islands", "zones.look", "zones.order", "zones.hidden") +
-        groups(SettingsDestination.PAUSE, "pause.apps", "pause.duration", "pause.stats")
+        groups(SettingsDestination.ZONES, "zones.top", "zones.islands", "zones.look", "zones.order", "zones.hidden")
 
 /** Arma las opciones de una página: el grupo se escribe sin la página delante. */
 private class Page(val destination: SettingsDestination) {
@@ -233,7 +232,6 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("swipe_down", "home", "gesture_swipe_down", "notifications_swipe")
             option("long_press", "home", "gesture_long_press")
             option("pinch", "home", "gesture_pinch", "zones_pinch")
-            option("draw_initial", "trace", "draw_initial")
             option("trace_rail", "trace", "trace_rail")
             option("trace_hold", "trace", "trace_hold_menu")
             option("haptics", "touch", "haptics")
@@ -291,14 +289,6 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("empty_dev", "order", "zones_empty_dev")
             option("hide_apps", "hidden")
             option("hidden_lock", "hidden", "hidden_lock")
-        } +
-        page(SettingsDestination.PAUSE) {
-            option("paused_apps", "apps", "paused_apps")
-            // Duración y Uso de hoy solo salen con alguna app con pausa.
-            option("seconds", "duration", "pause_seconds", dependsOn = "paused_apps")
-            option("preview", "duration", dependsOn = "paused_apps")
-            option("ring", "duration", "pause_ring", dependsOn = "paused_apps")
-            option("today_use", "stats", "pause_stats", dependsOn = "paused_apps")
         }
 
 private val OPTIONS_BY_ID: Map<String, SettingOption> = SETTING_OPTIONS.associateBy { it.id }

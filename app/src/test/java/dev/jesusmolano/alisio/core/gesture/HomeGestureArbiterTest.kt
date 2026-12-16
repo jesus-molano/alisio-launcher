@@ -1,7 +1,5 @@
 package dev.jesusmolano.alisio.core.gesture
 
-import dev.jesusmolano.alisio.core.draw.StrokePoint
-import dev.jesusmolano.alisio.core.draw.recognizeLetter
 import kotlin.math.hypot
 import kotlin.math.max
 import org.junit.Assert.assertEquals
@@ -17,8 +15,7 @@ private val THRESHOLDS = GestureThresholds.of(
     longPressMillis = 400,
     doubleTapMillis = 300
 )
-private val ALL = GestureOptions(drawInitial = true, swipeDown = true, doubleTap = true, pinch = true)
-private val NO_INITIAL = ALL.copy(drawInitial = false)
+private val ALL = GestureOptions(swipeDown = true, doubleTap = true, pinch = true)
 
 /** Lo que ha pasado en un gesto: todos los veredictos y el del final. */
 private class Run(val verdicts: List<GestureVerdict>) {
@@ -28,9 +25,7 @@ private class Run(val verdicts: List<GestureVerdict>) {
     val releases get() = verdicts.count { it.haptic == Haptic.RELEASE }
 }
 
-private fun arbiter(options: GestureOptions = ALL) = HomeGestureArbiter(options, THRESHOLDS) { points ->
-    recognizeLetter(points.map { StrokePoint(it.x, it.y) }, THRESHOLDS.letterBox) != null
-}
+private fun arbiter(options: GestureOptions = ALL) = HomeGestureArbiter(options, THRESHOLDS)
 
 /**
  * Dibuja un trazo de un dedo por [corners], con un evento cada pocos píxeles como da la pantalla, y
@@ -38,7 +33,7 @@ private fun arbiter(options: GestureOptions = ALL) = HomeGestureArbiter(options,
  */
 private fun HomeGestureArbiter.stroke(
     vararg corners: Pair<Float, Float>,
-    area: StartArea = StartArea.DRAW,
+    area: StartArea = StartArea.FREE,
     startAt: Long = 0L,
     millis: Long = 100L,
     lift: Boolean = true,
@@ -69,44 +64,17 @@ private fun HomeGestureArbiter.stroke(
     return Run(verdicts)
 }
 
-private fun HomeGestureArbiter.tap(x: Float, y: Float, at: Long, area: StartArea = StartArea.DRAW): Run {
+private fun HomeGestureArbiter.tap(x: Float, y: Float, at: Long, area: StartArea = StartArea.FREE): Run {
     val point = GesturePoint(x, y, at)
     return Run(listOf(down(point, area), up(point.copy(t = at + 60))))
 }
 
 class HomeGestureArbiterTest {
     @Test
-    fun `una L estrecha es letra, no notificaciones`() {
-        val run = arbiter().stroke(500f to 1150f, 500f to 1700f, 650f to 1700f)
-        assertEquals(Candidate.LETTER, run.fire)
-        // Mientras baja recto asoma la persiana; al girar, gana la letra y el rastro se ve entero.
-        assertTrue(run.verdicts.any { it.leader == Candidate.NOTIFICATIONS && it.progress > 0.5f })
-        assertEquals(Candidate.LETTER, run.verdicts[run.verdicts.size - 2].leader)
-        assertEquals(1f, run.verdicts[run.verdicts.size - 2].trail)
-        assertEquals(0, run.commits)
-    }
-
-    @Test
-    fun `una N y una P estrechas dibujadas desde abajo son letras, no la barra`() {
-        val n = arbiter().stroke(500f to 1800f, 500f to 1350f, 620f to 1800f, 620f to 1350f)
-        assertEquals(Candidate.LETTER, n.fire)
-        val p = arbiter().stroke(
-            500f to 1800f,
-            500f to 1350f,
-            620f to 1380f,
-            640f to 1470f,
-            600f to 1550f,
-            500f to 1560f
-        )
-        assertEquals(Candidate.LETTER, p.fire)
-    }
-
-    @Test
-    fun `un deslizar recto hacia arriba abre la barra al soltar, con una sola vibracion y sin rastro`() {
+    fun `un deslizar recto hacia arriba abre la barra al soltar, con una sola vibracion`() {
         val run = arbiter().stroke(540f to 1800f, 540f to 1400f)
         assertEquals(Candidate.SEARCH, run.fire)
         assertEquals(1, run.commits)
-        assertTrue(run.verdicts.dropLast(1).all { it.trail == 0f })
         // La píldora sube con el dedo hasta el umbral.
         assertEquals(1f, run.verdicts[run.verdicts.size - 2].progress)
     }
@@ -126,20 +94,6 @@ class HomeGestureArbiterTest {
     }
 
     @Test
-    fun `una C es letra`() {
-        val run = arbiter().stroke(
-            700f to 1250f,
-            550f to 1200f,
-            430f to 1300f,
-            400f to 1450f,
-            450f to 1600f,
-            600f to 1650f,
-            720f to 1600f
-        )
-        assertEquals(Candidate.LETTER, run.fire)
-    }
-
-    @Test
     fun `un deslizar recto con un gancho al final sigue siendo deslizar`() {
         val run = arbiter().stroke(540f to 1800f, 540f to 1300f, 500f to 1290f)
         assertEquals(Candidate.SEARCH, run.fire)
@@ -149,53 +103,9 @@ class HomeGestureArbiterTest {
     }
 
     @Test
-    fun `una L de pie corto que no se lee no baja las notificaciones`() {
-        val run = HomeGestureArbiter(ALL, THRESHOLDS) { false }.stroke(500f to 1150f, 500f to 1690f, 585f to 1690f)
-        assertTrue(run.fire == Candidate.LETTER || run.fire == null)
-        // Al soltar se veía la letra, no la persiana.
-        assertEquals(Candidate.LETTER, run.verdicts[run.verdicts.size - 2].leader)
-        assertEquals(0, run.commits)
-    }
-
-    @Test
-    fun `un gancho de pie corto deja ver y ejecutar el mismo deslizar`() {
-        val run = HomeGestureArbiter(ALL, THRESHOLDS) { false }.stroke(500f to 1150f, 500f to 1690f, 545f to 1690f)
-        assertEquals(Candidate.NOTIFICATIONS, run.fire)
-        assertEquals(Candidate.NOTIFICATIONS, run.verdicts[run.verdicts.size - 2].leader)
-    }
-
-    @Test
-    fun `con la inicial, bajar y volver por el mismo camino no hace nada ni vibra`() {
-        val run = arbiter().stroke(540f to 1200f, 540f to 1500f, 540f to 1230f)
-        assertNull(run.fire)
-        assertTrue(run.verdicts.none { it.leader == Candidate.LETTER })
-        assertTrue(run.verdicts.dropLast(1).all { it.trail == 0f })
-        assertEquals(0, run.commits)
-        // Mientras vuelve, la persiana se recoge con el dedo.
-        assertTrue(run.verdicts[run.verdicts.size - 2].progress < 0.3f)
-    }
-
-    @Test
-    fun `con la inicial, volver solo un poco sigue bajando las notificaciones`() {
-        val run = arbiter().stroke(540f to 1200f, 540f to 1500f, 540f to 1400f)
-        assertEquals(Candidate.NOTIFICATIONS, run.fire)
-        assertEquals(1, run.commits)
-        assertTrue(run.verdicts.none { it.leader == Candidate.LETTER })
-    }
-
-    @Test
-    fun `dudar quieto antes de la letra no la pierde`() {
-        val run = arbiter().stroke(500f to 1150f, 500f to 1700f, 650f to 1700f, holdFirst = 450)
-        assertEquals(Candidate.LETTER, run.fire)
-        // Mantener vibró al comprometerse y al deshacerse; la letra no añade nada más.
-        assertEquals(1, run.commits)
-        assertEquals(1, run.releases)
-    }
-
-    @Test
     fun `mantener se insinua antes de comprometerse, sin vibrar`() {
         val held = arbiter()
-        held.down(GesturePoint(540f, 1400f, 0), StartArea.DRAW)
+        held.down(GesturePoint(540f, 1400f, 0), StartArea.FREE)
         assertEquals(150L, held.nextTick(0))
         assertEquals(GestureVerdict.IDLE, held.tick(100))
         val hint = held.tick(275)
@@ -210,12 +120,12 @@ class HomeGestureArbiterTest {
     }
 
     @Test
-    fun `sin inicial las notificaciones se comprometen a 48 dp y volver las deshace`() {
-        val back = arbiter(NO_INITIAL).stroke(540f to 1200f, 540f to 1400f, 540f to 1250f, 540f to 1210f)
+    fun `las notificaciones se comprometen a 48 dp y volver las deshace`() {
+        val back = arbiter().stroke(540f to 1200f, 540f to 1400f, 540f to 1250f, 540f to 1210f)
         assertNull(back.fire)
         assertEquals(1, back.commits)
         assertEquals(1, back.releases)
-        val kept = arbiter(NO_INITIAL).stroke(540f to 1200f, 540f to 1400f)
+        val kept = arbiter().stroke(540f to 1200f, 540f to 1400f)
         assertEquals(Candidate.NOTIFICATIONS, kept.fire)
         assertEquals(1, kept.commits)
         // El compromiso llega con el dedo abajo, antes de soltar.
@@ -224,16 +134,9 @@ class HomeGestureArbiterTest {
 
     @Test
     fun `sin el gesto de notificaciones, deslizar hacia abajo no hace nada`() {
-        val run = arbiter(NO_INITIAL.copy(swipeDown = false)).stroke(540f to 1200f, 540f to 1500f)
+        val run = arbiter(ALL.copy(swipeDown = false)).stroke(540f to 1200f, 540f to 1500f)
         assertNull(run.fire)
         assertEquals(0, run.commits)
-    }
-
-    @Test
-    fun `un deslizar que empieza en la hora no espera a la letra`() {
-        val run = arbiter().stroke(400f to 500f, 560f to 800f, area = StartArea.FREE)
-        assertEquals(Candidate.NOTIFICATIONS, run.fire)
-        assertTrue(run.verdicts.dropLast(1).any { it.committed })
     }
 
     @Test
@@ -246,7 +149,7 @@ class HomeGestureArbiterTest {
     @Test
     fun `mantener quieto se compromete y abre al soltar, alejarse lo deshace`() {
         val held = arbiter()
-        held.down(GesturePoint(540f, 1400f, 0), StartArea.DRAW)
+        held.down(GesturePoint(540f, 1400f, 0), StartArea.FREE)
         assertEquals(400L, held.holdDeadline)
         assertEquals(Haptic.NONE, held.tick(399).haptic)
         val commit = held.tick(450)
@@ -255,7 +158,7 @@ class HomeGestureArbiterTest {
         assertEquals(Candidate.SETTINGS, held.up(GesturePoint(545f, 1402f, 600)).fire)
 
         val escaped = arbiter()
-        escaped.down(GesturePoint(540f, 1400f, 0), StartArea.DRAW)
+        escaped.down(GesturePoint(540f, 1400f, 0), StartArea.FREE)
         escaped.tick(450)
         assertEquals(Haptic.RELEASE, escaped.move(GesturePoint(630f, 1400f, 500)).haptic)
         assertEquals(Haptic.NONE, escaped.move(GesturePoint(700f, 1400f, 550)).haptic)
@@ -306,7 +209,7 @@ class HomeGestureArbiterTest {
     @Test
     fun `sin acción al mantener, quedarse quieto no hace nada ni lo insinúa`() {
         val gestures = arbiter(ALL.copy(hold = false))
-        gestures.down(GesturePoint(540f, 1400f, 0), StartArea.DRAW)
+        gestures.down(GesturePoint(540f, 1400f, 0), StartArea.FREE)
         assertNull(gestures.holdDeadline)
         assertEquals(GestureVerdict.IDLE, gestures.tick(450))
         assertNull(gestures.up(GesturePoint(540f, 1400f, 600)).fire)
@@ -314,7 +217,7 @@ class HomeGestureArbiterTest {
 
     @Test
     fun `un segundo dedo tras comprometerse un deslizar se ignora`() {
-        val gestures = arbiter(NO_INITIAL)
+        val gestures = arbiter()
         gestures.stroke(540f to 1200f, 540f to 1400f, lift = false)
         val withTwo = gestures.move(GesturePoint(540f, 1410f, 300), spread = 500f)
         assertEquals(Candidate.NOTIFICATIONS, withTwo.leader)
@@ -329,13 +232,12 @@ class HomeGestureArbiterTest {
         back.stroke(540f to 1400f, 560f to 1420f, lift = false)
         val pinch = back.move(GesturePoint(560f, 1420f, 200), spread = 600f)
         assertEquals(Candidate.ZONES, pinch.leader)
-        assertEquals(0f, pinch.trail)
         assertEquals(Haptic.COMMIT, back.move(GesturePoint(560f, 1420f, 260), spread = 420f).haptic)
         assertEquals(Haptic.RELEASE, back.move(GesturePoint(560f, 1420f, 320), spread = 510f).haptic)
         assertNull(back.up(GesturePoint(560f, 1420f, 380)).fire)
 
         val kept = arbiter()
-        kept.down(GesturePoint(540f, 1400f, 0), StartArea.DRAW)
+        kept.down(GesturePoint(540f, 1400f, 0), StartArea.FREE)
         kept.move(GesturePoint(540f, 1400f, 20), spread = 600f)
         val half = kept.move(GesturePoint(540f, 1400f, 60), spread = 510f)
         assertTrue(half.progress > 0.4f && half.progress < 0.7f)
@@ -348,7 +250,7 @@ class HomeGestureArbiterTest {
     @Test
     fun `sin el pellizco, dos dedos no hacen nada`() {
         val gestures = arbiter(ALL.copy(pinch = false))
-        gestures.down(GesturePoint(540f, 1400f, 0), StartArea.DRAW)
+        gestures.down(GesturePoint(540f, 1400f, 0), StartArea.FREE)
         gestures.move(GesturePoint(540f, 1400f, 20), spread = 600f)
         gestures.move(GesturePoint(540f, 1300f, 60), spread = 300f)
         assertNull(gestures.up(GesturePoint(540f, 1000f, 100)).fire)
@@ -356,7 +258,7 @@ class HomeGestureArbiterTest {
 
     @Test
     fun `un dedo que baja y luego un segundo dedo bajan solo las notificaciones`() {
-        val gestures = arbiter(NO_INITIAL)
+        val gestures = arbiter()
         gestures.stroke(540f to 1200f, 540f to 1400f, lift = false)
         gestures.move(GesturePoint(540f, 1400f, 300), spread = 600f)
         gestures.move(GesturePoint(540f, 1400f, 340), spread = 300f)
@@ -365,37 +267,16 @@ class HomeGestureArbiterTest {
 
     @Test
     fun `cancelar en cualquier momento no ejecuta nada`() {
-        val swiping = arbiter(NO_INITIAL)
+        val swiping = arbiter()
         swiping.stroke(540f to 1800f, 540f to 1300f, lift = false)
         assertEquals(GestureVerdict.IDLE, swiping.cancel())
         assertNull(swiping.up(GesturePoint(540f, 1300f, 500)).fire)
 
-        val drawing = arbiter()
-        drawing.stroke(540f to 1700f, 540f to 1500f, 600f to 1300f, 700f to 1250f, lift = false)
-        drawing.cancel()
-        assertNull(drawing.up(GesturePoint(700f, 1250f, 500)).fire)
-
         val holding = arbiter()
-        holding.down(GesturePoint(540f, 1400f, 0), StartArea.DRAW)
+        holding.down(GesturePoint(540f, 1400f, 0), StartArea.FREE)
         holding.tick(450)
         holding.cancel()
         assertNull(holding.up(GesturePoint(540f, 1400f, 500)).fire)
-    }
-
-    @Test
-    fun `una letra no empieza en la franja del gesto atras`() {
-        val run = arbiter().stroke(
-            30f to 1250f,
-            10f to 1300f,
-            10f to 1450f,
-            60f to 1600f,
-            200f to 1650f,
-            320f to 1600f,
-            area = StartArea.LEFT_EDGE
-        )
-        // Sin letra posible, lo que baja es deslizar; nunca una letra.
-        assertTrue(run.fire != Candidate.LETTER)
-        assertTrue(run.verdicts.none { it.leader == Candidate.LETTER })
     }
 
     @Test
@@ -411,8 +292,6 @@ class HomeGestureArbiterTest {
             listOf(
                 arbiter().stroke(540f to 1800f, 540f to 1400f),
                 arbiter().stroke(540f to 1200f, 540f to 1500f),
-                arbiter(NO_INITIAL).stroke(540f to 1800f, 540f to 1400f),
-                arbiter(NO_INITIAL).stroke(540f to 1200f, 540f to 1500f),
                 arbiter().stroke(400f to 500f, 560f to 800f, area = StartArea.FREE),
                 arbiter().stroke(950f to 1850f, 820f to 1650f, 740f to 1450f, 700f to 1250f)
             )

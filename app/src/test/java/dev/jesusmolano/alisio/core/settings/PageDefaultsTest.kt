@@ -19,8 +19,8 @@ class PageDefaultsTest {
         }
         assertFalse("hidden_lock" in defaultsKeys(SettingsDestination.ZONES))
         assertFalse("saved_styles" in defaultsKeys(SettingsDestination.LOOK))
-        assertFalse("paused_apps" in defaultsKeys(SettingsDestination.PAUSE))
-        assertTrue("pause_seconds" in defaultsKeys(SettingsDestination.PAUSE))
+        assertFalse("live_muted" in defaultsKeys(SettingsDestination.NOW))
+        assertTrue("live_now" in defaultsKeys(SettingsDestination.NOW))
     }
 
     @Test
@@ -47,8 +47,8 @@ class PageDefaultsTest {
 
     @Test
     fun `una lista personal escrita no cuenta como cambio`() {
-        val values = mapOf("paused_apps" to PrefValue.Texts(setOf("a")))
-        assertEquals(emptyList<SettingOption>(), changedOptions(SettingsDestination.PAUSE, values, ::read))
+        val values = mapOf("live_muted" to PrefValue.Texts(setOf("a")))
+        assertEquals(emptyList<SettingOption>(), changedOptions(SettingsDestination.NOW, values, ::read))
     }
 
     @Test

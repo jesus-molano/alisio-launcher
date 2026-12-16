@@ -279,7 +279,6 @@ internal fun GesturesPage(context: SettingsContext) {
     }
 
     SettingsGroup(stringResource(R.string.settings_trace), id = "gestures.trace") {
-        SettingAnchor("gestures.draw_initial") { DrawInitialOption(context) }
         SettingAnchor("gestures.trace_rail") {
             SubLabel(stringResource(R.string.settings_trace_rail))
             TraceChoices(context)

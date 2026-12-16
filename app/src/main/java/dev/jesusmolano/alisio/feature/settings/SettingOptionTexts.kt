@@ -103,7 +103,6 @@ internal val SETTING_OPTION_TITLES: Map<String, Int> =
         "gestures.swipe_down" to R.string.settings_gesture_swipe_down,
         "gestures.long_press" to R.string.settings_gesture_long_press,
         "gestures.pinch" to R.string.settings_gesture_pinch,
-        "gestures.draw_initial" to R.string.settings_draw_initial,
         "gestures.trace_rail" to R.string.settings_trace_rail,
         "gestures.trace_hold" to R.string.settings_trace_hold,
         "gestures.haptics" to R.string.settings_haptics,
@@ -153,12 +152,7 @@ internal val SETTING_OPTION_TITLES: Map<String, Int> =
         "zones.island_order" to R.string.settings_zones_order,
         "zones.empty_dev" to R.string.settings_zones_empty_dev,
         "zones.hide_apps" to R.string.settings_hidden_pick,
-        "zones.hidden_lock" to R.string.settings_hidden_lock,
-        "pause.paused_apps" to R.string.settings_pause_apps,
-        "pause.seconds" to R.string.settings_pause_duration,
-        "pause.preview" to R.string.settings_pause_preview,
-        "pause.ring" to R.string.settings_pause_ring,
-        "pause.today_use" to R.string.settings_pause_stats
+        "zones.hidden_lock" to R.string.settings_hidden_lock
     )
 
 /** El título de cada grupo con etiqueta; los grupos sin título (el de arriba de una página) no están. */
@@ -217,10 +211,7 @@ internal val SETTING_GROUP_TITLES: Map<String, Int> =
         "zones.islands" to R.string.settings_islands,
         "zones.look" to R.string.settings_zones_group_look,
         "zones.order" to R.string.settings_zones_group_order,
-        "zones.hidden" to R.string.settings_hidden_apps,
-        "pause.apps" to R.string.settings_pause_apps,
-        "pause.duration" to R.string.settings_pause_duration,
-        "pause.stats" to R.string.settings_pause_stats
+        "zones.hidden" to R.string.settings_hidden_apps
     )
 
 /**
@@ -306,8 +297,7 @@ internal val SETTING_OPTION_SYNONYMS: Map<String, Int> =
         "zones.hide_apps" to R.array.settings_syn_zones_hide_apps,
         "zones.hidden_lock" to R.array.settings_syn_zones_hidden_lock,
         "zones.empty_dev" to R.array.settings_syn_zones_empty_dev,
-        "zones.island_order" to R.array.settings_syn_zones_island_order,
-        "pause.seconds" to R.array.settings_syn_pause_seconds
+        "zones.island_order" to R.array.settings_syn_zones_island_order
     )
 
 /**
@@ -325,7 +315,6 @@ internal val SETTING_PAGE_SYNONYMS: Map<SettingsDestination, Int> =
         SettingsDestination.SEARCH to R.array.settings_syn_page_search,
         SettingsDestination.GEMINI to R.array.settings_syn_page_gemini,
         SettingsDestination.ZONES to R.array.settings_syn_page_zones,
-        SettingsDestination.PAUSE to R.array.settings_syn_page_pause,
         SettingsDestination.PERMISSIONS to R.array.settings_syn_page_permissions,
         SettingsDestination.SCENES to R.array.settings_syn_page_scenes
     )

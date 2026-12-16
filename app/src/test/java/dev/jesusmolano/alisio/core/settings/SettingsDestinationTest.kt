@@ -233,7 +233,7 @@ class SettingsDestinationTest {
         // Las claves de historial y los atajos guardan el id: ninguno puede cambiar ni desaparecer.
         assertEquals(
             listOf(
-                "cover", "look", "icons", "home", "dock", "gestures", "gemini", "search", "zones", "pause",
+                "cover", "look", "icons", "home", "dock", "gestures", "gemini", "search", "zones",
                 "permissions", "scenes", "now"
             ),
             SettingsDestination.entries.map { it.id }

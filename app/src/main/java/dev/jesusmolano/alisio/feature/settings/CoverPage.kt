@@ -213,7 +213,6 @@ internal fun SettingsDestination.icon(): Int = when (this) {
     SettingsDestination.GEMINI -> R.drawable.ic_auto_awesome
     SettingsDestination.SEARCH -> R.drawable.ic_search
     SettingsDestination.ZONES -> R.drawable.ic_zones
-    SettingsDestination.PAUSE -> R.drawable.ic_hourglass
     SettingsDestination.PERMISSIONS -> R.drawable.ic_shield
     SettingsDestination.SCENES -> R.drawable.ic_scene
 }
@@ -366,7 +365,6 @@ private fun summary(
             // Cuenta los cuatro gestos, también Mantener pulsado, con una acción distinta de «Nada».
             val gestures = HomeGesture.entries.count { prefs.gestureActions[it].action != HomeAction.NONE }
             listOfNotNull(
-                stringResource(R.string.settings_draw_initial).takeIf { prefs.drawInitial },
                 pluralStringResource(R.plurals.settings_summary_gestures, gestures, gestures).takeIf { gestures > 0 },
                 when (prefs.traceRail) {
                     TraceRail.ALWAYS -> null
@@ -449,18 +447,6 @@ private fun summary(
                 }
             ).ifEmpty { listOf(stringResource(R.string.settings_summary_no_islands)) }
                 .joinToString(separator)
-        }
-
-        SettingsDestination.PAUSE -> {
-            val paused = context.apps.map { it.component.packageName }.distinct().count { it in prefs.pausedApps }
-            if (paused == 0) {
-                stringResource(R.string.settings_pause_none)
-            } else {
-                listOfNotNull(
-                    pluralStringResource(R.plurals.settings_summary_pause, paused, paused, prefs.pauseSeconds),
-                    stringResource(R.string.settings_summary_pause_stats).takeIf { prefs.pauseStats }
-                ).joinToString(separator)
-            }
         }
 
         // Solo cuenta como «falta» lo que algo encendido necesita: los accesos opcionales (el brillo,

@@ -99,7 +99,6 @@ import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
 import dev.jesusmolano.alisio.data.now.NearbySource
 import dev.jesusmolano.alisio.data.now.NowFeedbackRepository
-import dev.jesusmolano.alisio.data.pause.LaunchPause
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.system.PhoneControls
 import dev.jesusmolano.alisio.data.usage.UsageAccess
@@ -138,7 +137,6 @@ class HomeViewModel(
     private val notificationAccess: NotificationAccess,
     private val mediaSessions: MediaSessions,
     private val usageAccess: UsageAccess,
-    private val pause: LaunchPause,
     private val clock: Clock,
     private val glanceSource: GlanceRepository,
     private val appCustom: AppCustomRepository,
@@ -174,7 +172,6 @@ class HomeViewModel(
         iconGestures,
         history,
         usageAccess,
-        pause,
         appCustom,
         iconPacks,
         appLock,
@@ -1054,7 +1051,6 @@ class HomeViewModel(
                     container.notificationAccess,
                     container.mediaSessions,
                     container.usageAccess,
-                    container.launchPause,
                     container.clock,
                     container.glance,
                     container.appCustom,

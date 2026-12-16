@@ -35,7 +35,6 @@ enum class SettingsDestination(
     GEMINI("gemini", hasPreview = false),
     SEARCH("search", hasPreview = false),
     ZONES("zones", hasPreview = false),
-    PAUSE("pause", hasPreview = false),
     PERMISSIONS("permissions", hasPreview = false),
 
     // Las escenas cambian el Inicio: sus teselas eligen qué escena enseña la miniatura. Anclada abajo:
@@ -303,6 +302,6 @@ fun coverSections(blocked: Boolean): List<CoverSection> = listOfNotNull(
             SettingsDestination.SCENES
         )
     ),
-    CoverSection(CoverGroup.APPS, listOf(SettingsDestination.ZONES, SettingsDestination.PAUSE)),
+    CoverSection(CoverGroup.APPS, listOf(SettingsDestination.ZONES)),
     CoverSection(CoverGroup.ALISIO, if (blocked) emptyList() else listOf(SettingsDestination.PERMISSIONS))
 )

@@ -20,7 +20,6 @@
     <string name="undo_slot_replaced">App replaced</string>
     <string name="undo_now_hidden">Hidden for now</string>
     <string name="undo_now_silenced">It won\'t be suggested again</string>
-    <string name="undo_pause_removed">%1$s opens without a pause</string>
     <string name="undo_zone_deleted">%1$s deleted</string>
     <string name="undo_dock_filled">Dock filled</string>
     <string name="undo_dock_placed">%1$s, in the dock</string>
@@ -89,8 +88,6 @@
     <string name="appmenu_share_title">Share %1$s</string>
     <string name="appmenu_notifications">Notifications</string>
     <string name="appmenu_notifications_hint">In your phone settings</string>
-    <string name="appmenu_pause">Pause before opening</string>
-    <string name="appmenu_pause_hint">Only when opened from Alisio</string>
     <string name="search_app_options">Options for %1$s</string>
     <string name="search_app_uninstall">Uninstall %1$s</string>
     <string name="search_app_uninstall_updates">Uninstall %1$s updates</string>
@@ -248,10 +245,6 @@
         <item quantity="one">%1$d island of your own</item>
         <item quantity="other">%1$d islands of your own</item>
     </plurals>
-    <plurals name="settings_summary_pause">
-        <item quantity="one">%1$d app · %2$d s</item>
-        <item quantity="other">%1$d apps · %2$d s</item>
-    </plurals>
     <string name="settings_summary_all_granted">Everything allowed</string>
     <plurals name="settings_summary_missing">
         <item quantity="one">%1$d missing: %2$s</item>
@@ -347,7 +340,6 @@
     <string name="settings_open">Open</string>
     <string name="settings_example">Example</string>
     <string name="settings_example_description">Example: %1$s</string>
-    <string name="settings_draw_initial_example">Drawing %1$s opens %2$s</string>
     <string name="settings_gemini_link_off">Gemini Nano off</string>
     <plurals name="settings_gemini_link_count">
         <item quantity="one">%1$d of %2$d on</item>
@@ -704,24 +696,6 @@
     <string name="settings_summary_swipe_down">Swipe down</string>
     <string name="gesture_service_silent">The accessibility service didn\'t respond</string>
 
-    <string name="pause_title">A pause before %1$s</string>
-    <string name="pause_open">Open anyway</string>
-    <string name="pause_cancel">Don\'t open</string>
-    <string name="pause_ready">You can open %1$s now</string>
-    <plurals name="pause_seconds_left">
-        <item quantity="one">%1$d second left</item>
-        <item quantity="other">%1$d seconds left</item>
-    </plurals>
-    <string name="pause_seconds_short" translatable="false">%1$d s</string>
-    <string name="settings_pause">Pause</string>
-    <string name="settings_pause_hint">Only when opened from Alisio.</string>
-    <string name="settings_pause_none">No app has a pause</string>
-    <string name="settings_pause_remove">Remove the pause from %1$s</string>
-    <string name="settings_pause_add">Add</string>
-    <string name="settings_pause_apps">Apps with a pause</string>
-    <string name="settings_pause_duration">Duration</string>
-    <string name="settings_pause_preview">See the pause</string>
-
     <!-- La línea bajo la hora del Inicio. -->
     <string name="glance_alarm_spoken">Alarm at %1$s</string>
     <string name="glance_alarm_action">Open the alarm</string>
@@ -922,14 +896,6 @@
     <string name="pin_failed">The app no longer allows pinning it</string>
     <string name="stack_pinned_title">Pinned shortcuts</string>
 
-    <!-- La pausa que cuenta (docs/IDEAS.md §2.4). -->
-    <string name="pause_today_time">Today, time no. %1$d</string>
-    <string name="settings_pause_stats">Today’s use</string>
-    <string name="settings_pause_stats_off">Pause only</string>
-    <string name="settings_pause_stats_on">With today’s use</string>
-    <string name="settings_pause_ring">Countdown</string>
-    <string name="settings_pause_ring_off">Number only</string>
-    <string name="settings_pause_ring_on">With a ring</string>
     <string name="settings_scene_active">Active now</string>
     <string name="settings_scene_active_device">Active now · %1$s</string>
 
@@ -1224,11 +1190,6 @@
     <string name="settings_dnd_access_hint">For “do not disturb” in the bar</string>
     <string name="settings_dnd_access_on">The bar turns Do not disturb on and off</string>
 
-    <!-- Dibujar la inicial -->
-    <string name="draw_nothing">Nothing starts with %1$s</string>
-    <string name="settings_draw_initial">Draw an initial</string>
-    <string name="settings_draw_initial_hint">Draw a letter on an empty area to open the app or person you use most</string>
-
     <!-- Iconos vivos -->
     <string name="settings_live_icons">Live icons</string>
     <string name="settings_live_icons_on">Live</string>
@@ -1313,9 +1274,6 @@
     <string name="welcome_search_body">Swipe up on the home screen and type. Find apps, people and settings, work out sums, and if the answer isn\'t on your phone, ask your AI assistant.</string>
     <string name="welcome_trace_title">Trace: any app, without searching</string>
     <string name="welcome_trace_body">Slide your thumb down the right edge to the app\'s letter, then inwards to its icon. Let go and it opens. With a little practice it becomes a single gesture.</string>
-    <string name="welcome_initial_title">Or draw its initial</string>
-    <string name="welcome_initial_body">Draw the first letter of an app or a person in the middle of the home screen and Alisio opens it. It starts off so nothing opens by accident; turn it on if you\'d like to try it.</string>
-    <string name="welcome_initial_toggle">Draw an initial</string>
     <string name="welcome_zones_title">Zones: all your apps, in order</string>
     <string name="welcome_zones_body">Pinch on the home screen to see all your apps grouped into islands. You can make your own and put each app wherever you want.</string>
     <string name="welcome_music_title">Your music, always at hand</string>
@@ -1325,10 +1283,10 @@
     <string name="welcome_access_title">You decide what Alisio sees</string>
     <string name="welcome_access_body">Each row turns on something specific and asks only for the permission it needs. You can do it now or later in Settings. What Alisio reads stays on your phone. Only a few things use the internet, each with its own switch: the weather, with your approximate location; currency exchange and Gemini\'s internet search in the bar; and nearby places in Now.</string>
     <string name="welcome_access_notifications_why">The player, what\'s ongoing, quick replies and the dots on apps</string>
-    <string name="welcome_access_contacts_why">Your people in the search bar and when you draw their initial</string>
+    <string name="welcome_access_contacts_why">Your people in the search bar</string>
     <string name="welcome_access_calendar_why">Your next event, under the clock</string>
     <string name="welcome_access_location_why">The weather and sunset</string>
-    <string name="welcome_access_usage_why">Your screen time and today\'s usage in the pause</string>
+    <string name="welcome_access_usage_why">Your screen time under the clock</string>
     <string name="welcome_home_big">Almost there.</string>
     <string name="welcome_home_title">Make Alisio your home</string>
     <string name="welcome_home_body">That way it opens every time you go home. If you ever want your old one back, you can switch in your phone\'s settings. Below is what you chose: tap a line to change it.</string>
@@ -1342,8 +1300,6 @@
     <string name="welcome_recap_assistant">AI assistant</string>
     <string name="welcome_recap_music">Music app</string>
     <string name="welcome_recap_none">Not chosen yet</string>
-    <string name="welcome_recap_on">On</string>
-    <string name="welcome_recap_off">Off</string>
     <string name="settings_replay_welcome">See the welcome again</string>
     <string name="settings_kofi">Buy me a coffee</string>
     <string name="settings_kofi_hint">Support Alisio on Ko-fi</string>
@@ -1662,7 +1618,6 @@
         <item quantity="one">%1$d hidden with fingerprint</item>
         <item quantity="other">%1$d hidden with fingerprint</item>
     </plurals>
-    <string name="settings_summary_pause_stats">with today\'s use</string>
     <!-- Spoken description of a sample message: sender, text and what follows (replies or a chip). -->
     <string name="settings_example_message">%1$s: %2$s · %3$s</string>
     <!-- Two sentences said one after the other. -->
@@ -1730,10 +1685,6 @@
     </string-array>
     <string-array name="settings_syn_page_zones">
         <item>zones settings</item>
-    </string-array>
-    <string-array name="settings_syn_page_pause">
-        <item>delay</item>
-        <item>wait</item>
     </string-array>
     <string-array name="settings_syn_page_permissions">
         <item>access</item>
@@ -2062,9 +2013,6 @@
     <string-array name="settings_syn_zones_island_order">
         <item>alphabetical</item>
         <item>by use</item>
-    </string-array>
-    <string-array name="settings_syn_pause_seconds">
-        <item>seconds</item>
     </string-array>
     <string-array name="settings_syn_look_my_styles">
         <item>preset</item>

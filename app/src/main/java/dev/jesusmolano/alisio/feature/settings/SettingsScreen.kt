@@ -261,7 +261,6 @@ internal class SettingsContext(
  * @param contacts la agenda, para enseñar una foto real al elegir entre fotos e iniciales.
  * @param gemini Gemini Nano: si está en el teléfono y su descarga.
  * @param onWallpaper abre el selector de fondo de pantalla del sistema.
- * @param onPreviewPause enseña la pausa de esa app tal como saldrá, sin abrirla.
  * @param backup guarda la configuración en un archivo o la carga de uno.
  * @param wallpaper elige la carpeta de los fondos que rotan y pasa al siguiente.
  */
@@ -283,7 +282,6 @@ fun SettingsScreen(
     contacts: ContactsRepository,
     gemini: GeminiNano,
     onWallpaper: () -> Unit,
-    onPreviewPause: (AppEntry) -> Unit,
     backup: BackupActions,
     wallpaper: WallpaperActions,
     modifier: Modifier = Modifier,
@@ -526,8 +524,6 @@ fun SettingsScreen(
 
                                     SettingsDestination.ZONES -> ZonesPage(context, zones, home, gemini, onOpenGemini)
 
-                                    SettingsDestination.PAUSE -> PausePage(context, onPreviewPause)
-
                                     SettingsDestination.PERMISSIONS -> PermissionsPage(context)
 
                                     SettingsDestination.SCENES ->
@@ -556,7 +552,6 @@ internal fun SettingsDestination.title(): Int = when (this) {
     SettingsDestination.GEMINI -> R.string.settings_gemini_page
     SettingsDestination.SEARCH -> R.string.settings_search
     SettingsDestination.ZONES -> R.string.settings_zones
-    SettingsDestination.PAUSE -> R.string.settings_pause
     SettingsDestination.PERMISSIONS -> R.string.settings_permissions
     SettingsDestination.SCENES -> R.string.settings_scenes
 }

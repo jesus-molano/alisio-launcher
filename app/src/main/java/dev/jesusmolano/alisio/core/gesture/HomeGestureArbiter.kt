@@ -1,6 +1,5 @@
 package dev.jesusmolano.alisio.core.gesture
 
-import dev.jesusmolano.alisio.core.draw.LETTER_MAX_STRAIGHTNESS
 import dev.jesusmolano.alisio.core.zones.PINCH_IN_RATIO
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -10,19 +9,17 @@ import kotlin.math.hypot
  * de serie, pero cada uno es un gesto: [LOCK] es dos toques, [NOTIFICATIONS] deslizar abajo,
  * [SETTINGS] mantener y [ZONES] pellizcar. Lo que hacen al ganar lo dice [HomeGesture].
  */
-enum class Candidate { SEARCH, NOTIFICATIONS, LETTER, SETTINGS, LOCK, ZONES }
+enum class Candidate { SEARCH, NOTIFICATIONS, SETTINGS, LOCK, ZONES }
 
 /**
  * Dónde empieza un gesto, que ya descarta algunos.
  *
- * - [DRAW]: el hueco entre la hora y el pie, donde se puede dibujar la inicial.
- * - [FREE]: el resto del Inicio sin gesto propio (la hora, el pie, la holgura del índice).
+ * - [FREE]: cualquier zona del Inicio sin gesto propio.
  * - [TAPPED]: un hijo con toque propio (un icono, la píldora, una nota) se ha quedado el toque: solo
  *   valen los deslizares y el pellizco.
- * - [LEFT_EDGE]: la franja del gesto atrás del borde izquierdo: una letra ahí la robaría el sistema.
  * - [SYSTEM]: arriba la barra de estado y abajo el gesto de inicio: ahí manda el sistema.
  */
-enum class StartArea { DRAW, FREE, TAPPED, LEFT_EDGE, SYSTEM }
+enum class StartArea { FREE, TAPPED, SYSTEM }
 
 /** Qué vibración pide el veredicto: [COMMIT] al comprometerse un gesto y [RELEASE] al deshacerlo. */
 enum class Haptic { NONE, COMMIT, RELEASE }
@@ -31,13 +28,7 @@ enum class Haptic { NONE, COMMIT, RELEASE }
  * Qué gestos del Inicio se escuchan ahora: los que tienen una acción que puede hacer algo (lo calcula
  * [gestureOptionsFor]). Deslizar arriba se escucha siempre.
  */
-data class GestureOptions(
-    val drawInitial: Boolean,
-    val swipeDown: Boolean,
-    val doubleTap: Boolean,
-    val pinch: Boolean,
-    val hold: Boolean = true
-)
+data class GestureOptions(val swipeDown: Boolean, val doubleTap: Boolean, val pinch: Boolean, val hold: Boolean = true)
 
 /**
  * Umbrales del árbitro, ya en píxeles y milisegundos. [of] los saca de dp con la densidad de la
@@ -49,7 +40,6 @@ data class GestureThresholds(
     val uncommit: Float,
     val cornerTail: Float,
     val retraceWidth: Float,
-    val letterBox: Float,
     val holdEscape: Float,
     val doubleTapDistance: Float,
     val pinchMinDistance: Float,
@@ -65,7 +55,6 @@ data class GestureThresholds(
             uncommit = 24f * density,
             cornerTail = 24f * density,
             retraceWidth = 16f * density,
-            letterBox = 72f * density,
             holdEscape = 24f * density,
             doubleTapDistance = 48f * density,
             pinchMinDistance = 48f * density,
@@ -83,7 +72,6 @@ data class GestureThresholds(
  * @property progress cuánto le falta a [leader], de 0 a 1; 1 es «soltar ya lo hace».
  * @property committed si [leader] ya se ha comprometido: los demás están fuera.
  * @property fire el gesto que hay que ejecutar ahora; solo al soltar.
- * @property trail cuánto se ve el rastro de la letra, de 0 a 1: un deslizar recto no lo enseña.
  * @property claim si el Inicio se queda el gesto: consumirlo cancela la pulsación de los hijos.
  */
 data class GestureVerdict(
@@ -92,21 +80,12 @@ data class GestureVerdict(
     val committed: Boolean = false,
     val fire: Candidate? = null,
     val haptic: Haptic = Haptic.NONE,
-    val trail: Float = 0f,
     val claim: Boolean = false
 ) {
     companion object {
         val IDLE = GestureVerdict()
     }
 }
-
-// Por encima de esta rectitud, un trazo casi vertical es deslizar aunque se pueda leer como letra:
-// abrir una app sin querer cuesta más que abrir la barra. Algo por debajo de la rectitud a partir de
-// la cual el reconocedor ya no busca letra, así no queda hueco entre los dos.
-private const val SWIPE_STRAIGHTNESS = 0.85f
-
-// Rectitud a partir de la cual el rastro de la letra ya no se ve: un deslizar recto no pinta nada.
-private const val TRAIL_HIDDEN_STRAIGHTNESS = 0.95f
 
 // El pellizco comprometido se deshace al volver a separar los dedos hasta aquí (histéresis).
 private const val PINCH_RELEASE_RATIO = 0.80f
@@ -117,24 +96,16 @@ private const val HOLD_HINT_MILLIS = 150L
 private const val HOLD_FRAME_MILLIS = 16L
 private const val HOLD_HINT_MAX = 0.6f
 
-private val SWIPES = setOf(Candidate.SEARCH, Candidate.NOTIFICATIONS)
-
 /**
  * Árbitro de los gestos del Inicio (docs/PLAN.md §11, «Gestos sin pisarse»): decide por intención
- * (dirección, rectitud, giros, tiempo y distancia) y no por zona, insinúa lo que va ganando, deja
- * deshacer hasta soltar y solo deja un ganador. Es puro: el Inicio le pasa los toques y hace lo que
- * dice el [GestureVerdict].
+ * (dirección, rectitud, giros, tiempo y distancia), insinúa lo que va ganando, deja deshacer hasta
+ * soltar y solo deja un ganador. Es puro: el Inicio le pasa los toques y hace lo que dice el
+ * [GestureVerdict].
  *
  * Un gesto es [down], cualquier número de [move] y [tick], y [up] o [cancel]. El último toque se
  * recuerda entre gestos para el doble toque.
- *
- * @param recognize si el trazo es una letra conocida; el Inicio le pasa el reconocedor de `core/draw`.
  */
-class HomeGestureArbiter(
-    var options: GestureOptions,
-    var thresholds: GestureThresholds,
-    private val recognize: (List<GesturePoint>) -> Boolean
-) {
+class HomeGestureArbiter(var options: GestureOptions, var thresholds: GestureThresholds) {
     private val points = ArrayList<GesturePoint>()
     private val alive = HashSet<Candidate>()
     private var active = false
@@ -146,9 +117,6 @@ class HomeGestureArbiter(
     private var pinchProgress = 0f
     private var lastTap: GesturePoint? = null
     private var secondTap = false
-
-    // Si la letra seguía posible al comprometerse «mantener»: deshacerlo la devuelve.
-    private var letterBeforeHold = false
 
     /** Cuándo se compromete «mantener» si el dedo sigue quieto; `null` si ya no puede pasar. */
     val holdDeadline: Long?
@@ -169,9 +137,6 @@ class HomeGestureArbiter(
         return if (now < hintFrom) minOf(hintFrom, deadline) else minOf(deadline, now + HOLD_FRAME_MILLIS)
     }
 
-    /** Si el gesto en curso aún puede acabar en letra: mientras tanto se guarda su rastro. */
-    val letterPossible: Boolean get() = active && Candidate.LETTER in alive
-
     /** Baja el primer dedo en [point], que ha caído en [area]. */
     fun down(point: GesturePoint, area: StartArea): GestureVerdict {
         points.clear()
@@ -184,12 +149,10 @@ class HomeGestureArbiter(
         pinching = false
         pinchStart = 0f
         pinchProgress = 0f
-        letterBeforeHold = false
         if (area != StartArea.SYSTEM) {
             alive += Candidate.SEARCH
             if (options.swipeDown) alive += Candidate.NOTIFICATIONS
             if (options.pinch) alive += Candidate.ZONES
-            if (options.drawInitial && area == StartArea.DRAW) alive += Candidate.LETTER
             // Sobre un hijo, su toque y su pulsación larga son suyos.
             if (area != StartArea.TAPPED) {
                 if (options.hold) alive += Candidate.SETTINGS
@@ -223,7 +186,6 @@ class HomeGestureArbiter(
     fun tick(now: Long): GestureVerdict {
         val deadline = holdDeadline ?: return GestureVerdict.IDLE
         if (now < deadline) return holdHint(now)
-        letterBeforeHold = Candidate.LETTER in alive
         committed = Candidate.SETTINGS
         alive.retainAll(setOf(Candidate.SETTINGS))
         return GestureVerdict(Candidate.SETTINGS, 1f, committed = true, haptic = Haptic.COMMIT, claim = true)
@@ -258,9 +220,8 @@ class HomeGestureArbiter(
             else -> Unit
         }
         if (!moved) return tap(point)
-        // Sin inicial posible, lo que no se comprometió al moverse no hace nada al soltar.
-        if (Candidate.LETTER !in alive) return GestureVerdict.IDLE
-        return release()
+        // Lo que no se comprometió al moverse no hace nada al soltar.
+        return GestureVerdict.IDLE
     }
 
     /** El sistema se ha quedado el gesto (atrás, inicio): nada se ejecuta y nada vibra. */
@@ -287,96 +248,18 @@ class HomeGestureArbiter(
             if (travelled <= thresholds.holdEscape) {
                 return GestureVerdict(Candidate.SETTINGS, 1f, committed = true, claim = true)
             }
-            // Alejarse después de comprometerse lo deshace. Si se podía dibujar la inicial, el gesto
-            // vuelve a poder ser letra (dudar antes de empezarla no la pierde); si no, ya no hace nada.
+            // Alejarse después de comprometerse lo deshace; a partir de ahí ya no hace nada.
             committed = null
             alive.clear()
-            if (letterBeforeHold) alive += Candidate.LETTER
             return GestureVerdict(haptic = Haptic.RELEASE, claim = true)
         }
         if (!moved) return holdHint(point.t)
         val metrics = GestureMetrics.of(points, thresholds.turnStep)
         val direction = if (metrics.dy < 0f) Candidate.SEARCH else Candidate.NOTIFICATIONS
-        return if (Candidate.LETTER in alive) withLetter(metrics, direction) else withoutLetter(metrics, direction)
+        return withoutLetter(metrics, direction)
     }
 
-    /**
-     * Con la inicial posible, el deslizar se insinúa mientras vaya recto y en vertical, pero solo se
-     * decide al soltar: muchas letras empiezan con un tramo recto largo. Lo que se insinúa aquí es lo
-     * que [release] ejecuta: al soltar se aplican las mismas reglas.
-     */
-    private fun withLetter(metrics: GestureMetrics, direction: Candidate): GestureVerdict {
-        // Volver por el mismo camino recoge el deslizar: no es una letra que nadie dibuja.
-        retrace(metrics)?.let { back ->
-            if (back.direction !in alive) return GestureVerdict(claim = true)
-            return GestureVerdict(back.direction, back.along / thresholds.commit, claim = true).clamped()
-        }
-        if (shaped(metrics)) alive.removeAll(SWIPES)
-        val straightTrail = (
-            (TRAIL_HIDDEN_STRAIGHTNESS - metrics.straightness) /
-                (TRAIL_HIDDEN_STRAIGHTNESS - SWIPE_STRAIGHTNESS)
-            ).coerceIn(0f, 1f)
-        if (!swipeLeads(metrics, direction)) {
-            // El rastro aparece según se va viendo la letra: por lo torcido o por lo que sigue a la esquina.
-            val trail = maxOf(straightTrail, (metrics.afterCorner / thresholds.letterBox).coerceIn(0f, 1f))
-            return GestureVerdict(Candidate.LETTER, trail = trail, claim = true)
-        }
-        return GestureVerdict(direction, abs(metrics.dy) / thresholds.commit, trail = straightTrail, claim = true)
-            .clamped()
-    }
-
-    /**
-     * Si el trazo ya es letra para el resto del gesto: una esquina seguida de un tramo que se ve
-     * ([GestureThresholds.cornerTail]; un gancho al soltar un deslizar no lo es) o un trazo largo ya
-     * claramente torcido.
-     */
-    private fun shaped(metrics: GestureMetrics) =
-        (metrics.turn > CORNER_DEGREES && metrics.afterCorner >= thresholds.cornerTail) ||
-            (metrics.straightness < SWIPE_STRAIGHTNESS && metrics.path >= thresholds.letterBox)
-
-    private fun swipeLeads(metrics: GestureMetrics, direction: Candidate) =
-        direction in alive && metrics.inCone && metrics.straightness >= SWIPE_STRAIGHTNESS
-
-    /** Un deslizar que vuelve por su eje: hacia dónde fue, cuánto llegó a avanzar y cuánto le queda. */
-    private class Retrace(val direction: Candidate, val peak: Float, val along: Float)
-
-    /**
-     * Si el dedo ha ido en vertical y está volviendo por el mismo camino (estrecho, primero solo
-     * avanza y luego solo retrocede, con la holgura de temblor). Una «N» o una «B» se salen de lo
-     * estrecho en cuanto hacen su segundo trazo y vuelven a ser letra.
-     */
-    private fun retrace(metrics: GestureMetrics): Retrace? {
-        if (metrics.width > thresholds.retraceWidth) return null
-        val slop = thresholds.slop
-        val first = points.firstOrNull { abs(it.y - start.y) > slop } ?: return null
-        val sign = if (first.y < start.y) -1f else 1f
-        var peak = 0f
-        var peakAt = 0
-        points.forEachIndexed { i, p ->
-            val along = (p.y - start.y) * sign
-            if (along > peak) {
-                peak = along
-                peakAt = i
-            }
-        }
-        var high = 0f
-        for (i in 0..peakAt) {
-            val along = (points[i].y - start.y) * sign
-            if (along < high - slop) return null
-            high = maxOf(high, along)
-        }
-        var low = peak
-        for (i in peakAt + 1 until points.size) {
-            val along = (points[i].y - start.y) * sign
-            if (along > low + slop) return null
-            low = minOf(low, along)
-        }
-        val along = (points.last().y - start.y) * sign
-        if (along >= peak) return null
-        return Retrace(if (sign < 0f) Candidate.SEARCH else Candidate.NOTIFICATIONS, peak, along)
-    }
-
-    /** Sin inicial posible, el deslizar se compromete al pasar el umbral y se deshace al volver. */
+    /** El deslizar se compromete al pasar el umbral y se deshace al volver. */
     private fun withoutLetter(metrics: GestureMetrics, direction: Candidate): GestureVerdict {
         var haptic = Haptic.NONE
         committed?.let { current ->
@@ -396,30 +279,6 @@ class HomeGestureArbiter(
         return GestureVerdict(leader, progress, committed = committed != null, haptic = haptic, claim = true).clamped()
     }
 
-    /**
-     * Soltar un trazo que pudo ser letra, con las reglas de [withLetter]: lo que se veía venir es lo
-     * que pasa. Un deslizar recogido no hace nada si volvió por debajo de `uncommit`; lo recto que
-     * seguía vivo es deslizar; lo demás se lee como letra.
-     */
-    private fun release(): GestureVerdict {
-        val metrics = GestureMetrics.of(points, thresholds.turnStep)
-        retrace(metrics)?.let { back ->
-            val kept = back.direction in alive && back.peak >= thresholds.commit && back.along >= thresholds.uncommit
-            // Sin vibrar al deshacerlo: con la inicial posible nada se había comprometido antes.
-            return if (kept) GestureVerdict(fire = back.direction, haptic = Haptic.COMMIT) else GestureVerdict.IDLE
-        }
-        if (shaped(metrics)) alive.removeAll(SWIPES)
-        val direction = if (metrics.dy < 0f) Candidate.SEARCH else Candidate.NOTIFICATIONS
-        if (swipeLeads(metrics, direction) && abs(metrics.dy) >= thresholds.commit) {
-            return GestureVerdict(fire = direction, haptic = Haptic.COMMIT)
-        }
-        if (recognize(points)) return GestureVerdict(fire = Candidate.LETTER)
-        // Solo un intento claro de letra se dice («límite» lo pone quien la lee); un trazo recto que no
-        // es nada se queda en nada, sin vibrar.
-        val attempt = metrics.straightness < LETTER_MAX_STRAIGHTNESS && metrics.box >= thresholds.letterBox
-        return if (attempt) GestureVerdict(fire = Candidate.LETTER) else GestureVerdict.IDLE
-    }
-
     private fun tap(point: GesturePoint): GestureVerdict {
         if (Candidate.LOCK !in alive || point.t - start.t >= thresholds.holdMillis) return GestureVerdict.IDLE
         if (secondTap) return GestureVerdict(fire = Candidate.LOCK, haptic = Haptic.COMMIT)
@@ -430,7 +289,7 @@ class HomeGestureArbiter(
     private fun pinch(spread: Float?): GestureVerdict {
         if (!pinching) {
             pinching = true
-            // Dos dedos antes de comprometer nada: solo queda el pellizco, y el rastro se borra.
+            // Dos dedos antes de comprometer nada: solo queda el pellizco.
             alive.retainAll(setOf(Candidate.ZONES))
             committed = null
             pinchStart = 0f

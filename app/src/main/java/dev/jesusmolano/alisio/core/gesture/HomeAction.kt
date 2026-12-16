@@ -26,7 +26,7 @@ enum class HomeGesture(val candidate: Candidate, val default: HomeAction) {
     PINCH(Candidate.ZONES, HomeAction.ZONES);
 
     companion object {
-        /** El gesto asignable que reconoce [candidate]; `null` para deslizar arriba y la letra. */
+        /** El gesto asignable que reconoce [candidate]; `null` para deslizar arriba. */
         fun of(candidate: Candidate): HomeGesture? = entries.firstOrNull { it.candidate == candidate }
     }
 }
@@ -104,14 +104,12 @@ fun GestureAction.usable(canLock: Boolean, canNotify: Boolean, installed: (Strin
  */
 fun gestureOptionsFor(
     actions: HomeGestureActions,
-    drawInitial: Boolean,
     canLock: Boolean,
     canNotify: Boolean,
     installed: (String) -> Boolean
 ): GestureOptions {
     fun on(gesture: HomeGesture) = actions[gesture].usable(canLock, canNotify, installed)
     return GestureOptions(
-        drawInitial = drawInitial,
         swipeDown = on(HomeGesture.SWIPE_DOWN),
         doubleTap = on(HomeGesture.DOUBLE_TAP),
         pinch = on(HomeGesture.PINCH),

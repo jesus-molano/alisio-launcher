@@ -14,7 +14,7 @@ class SavedStylesTest {
             "surface_tone" to black,
             "font" to PrefValue.Text("inter"),
             "dock_slots" to PrefValue.Whole(4),
-            "paused_apps" to PrefValue.Texts(setOf("a"))
+            "live_muted" to PrefValue.Texts(setOf("a"))
         )
 
     // Una lectura de juguete: el tono de superficie es «graphite» sin escribir, como en `Prefs`.
@@ -36,7 +36,7 @@ class SavedStylesTest {
         assertNull(applied["surface_tone"])
         assertNull(applied["font"])
         assertEquals(PrefValue.Whole(4), applied["dock_slots"])
-        assertEquals(PrefValue.Texts(setOf("a")), applied["paused_apps"])
+        assertEquals(PrefValue.Texts(setOf("a")), applied["live_muted"])
     }
 
     @Test

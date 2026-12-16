@@ -795,7 +795,7 @@ fun SearchScreen(
 
     fun runClipWhatsapp(digits: String) {
         val label = whatsappLabel.orEmpty()
-        finish(viewModel.openPaused(WHATSAPP_PACKAGE, label, whatsappIcon) { context.openWhatsAppChat(digits) }, label)
+        finish(viewModel.openLocked(WHATSAPP_PACKAGE, label) { context.openWhatsAppChat(digits) }, label)
     }
 
     // Enter no hace nada solo con la barra vacía y sin nada copiado que pueda ejecutar. Lo usan la

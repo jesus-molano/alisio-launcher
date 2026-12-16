@@ -15,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -102,8 +101,6 @@ internal class GestureFeedback(private val scope: CoroutineScope) {
     private class Motion(val job: Job, val target: Float)
 
     private val motions = HashMap<Candidate, Motion>()
-    var trail by mutableFloatStateOf(0f)
-        private set
     private var leader: Candidate? = null
     private var committed = false
 
@@ -117,7 +114,6 @@ internal class GestureFeedback(private val scope: CoroutineScope) {
     fun homeAlpha(): Float = 1f - HOME_DIM * maxOf(of(Candidate.ZONES), of(Candidate.SETTINGS))
 
     fun show(verdict: GestureVerdict) {
-        trail = verdict.trail
         val next = verdict.leader
         Candidate.entries.forEach { if (it != next) retire(it) }
         if (next == null) {
@@ -142,7 +138,6 @@ internal class GestureFeedback(private val scope: CoroutineScope) {
 
     /** Vuelve a reposo: lo insinuado se recoge con `Follow` en vez de desaparecer de golpe. */
     fun settle() {
-        trail = 0f
         leader = null
         committed = false
         Candidate.entries.forEach(::retire)
@@ -211,20 +206,19 @@ internal fun Modifier.homeFingers(fingers: HomeFingers, claim: () -> Boolean): M
  * gestos existen) se pregunta en cada toque. Quitarlo cancelaría también los gestos de los hijos.
  *
  * @param fingers el recuento de [homeFingers], que va antes en la misma cadena.
- * @param paused si ahora no se escucha (algo encima del Inicio, un Trazo, la elección de la inicial).
+ * @param paused si ahora no se escucha (algo encima del Inicio o un Trazo).
  * @param areaOf dónde cae un dedo que ningún hijo ha tomado.
  * @param onHaptic la vibración que pide el árbitro, solo al comprometerse o deshacerse un gesto.
- * @param onFire ejecuta el gesto ganador al soltar; con [Candidate.LETTER] recibe el trazo.
+ * @param onFire ejecuta el gesto ganador al soltar.
  */
 internal fun Modifier.homeGestures(
     arbiter: HomeGestureArbiter,
     feedback: GestureFeedback,
     fingers: HomeFingers,
-    trail: SnapshotStateList<Offset>,
     paused: () -> Boolean,
     areaOf: (Offset) -> StartArea,
     onHaptic: (Haptic) -> Unit,
-    onFire: (Candidate, List<Offset>) -> Unit
+    onFire: (Candidate) -> Unit
 ): Modifier = pointerInput(arbiter) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
@@ -233,7 +227,6 @@ internal fun Modifier.homeGestures(
         val area =
             if (down.isConsumed && geometric != StartArea.SYSTEM) StartArea.TAPPED else geometric
         val downTime = down.uptimeMillis
-        val stroke = ArrayList<Offset>()
         var last = GesturePoint(down.position.x, down.position.y, downTime)
         var lastTime = downTime
         var previous = GestureVerdict.IDLE
@@ -251,16 +244,9 @@ internal fun Modifier.homeGestures(
             }
             previous = verdict
             feedback.show(verdict)
-            // El rastro se guarda mientras pueda ser letra y se ve según lo que diga el árbitro.
-            if (arbiter.letterPossible) {
-                if (trail.size < stroke.size) trail.addAll(stroke.subList(trail.size, stroke.size))
-            } else if (trail.isNotEmpty()) {
-                trail.clear()
-            }
         }
 
         apply(arbiter.down(last, area))
-        stroke += down.position
         try {
             while (true) {
                 // Con el dedo quieto, «mantener» se insinúa por fotogramas hasta su plazo.
@@ -300,19 +286,17 @@ internal fun Modifier.homeGestures(
                     if (previous.claim) event.changes.forEach(PointerInputChange::consume)
                     apply(verdict)
                     if (cancelled) Log.d(TAG, "cancelado por el sistema")
-                    verdict.fire?.let { onFire(it, if (it == Candidate.LETTER) stroke.toList() else emptyList()) }
+                    verdict.fire?.let { onFire(it) }
                     break
                 }
                 val spread =
                     if (pressed.size >= 2) (pressed[0].position - pressed[1].position).getDistance() else null
-                if (spread == null && primary != null && primary.pressed) stroke += primary.position
                 val verdict = arbiter.move(last, spread)
                 if (verdict.claim) event.changes.forEach(PointerInputChange::consume)
                 apply(verdict)
             }
         } finally {
             // También si el gesto se corta a medias (el nodo se va o cambia su clave): sin restos.
-            trail.clear()
             feedback.settle()
         }
     }

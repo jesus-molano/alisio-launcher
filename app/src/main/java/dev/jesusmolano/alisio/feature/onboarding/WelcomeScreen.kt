@@ -74,12 +74,12 @@ import dev.jesusmolano.alisio.ui.theme.nightAccentColor
 import kotlinx.coroutines.launch
 
 /** Los pasos de la bienvenida, en orden: primero lo que se ve, luego lo que se hace y al final lo que se pide. */
-private enum class WelcomeStep { HELLO, STYLE, SEARCH, TRACE, INITIAL, ZONES, MUSIC, ACCESS, HOME }
+private enum class WelcomeStep { HELLO, STYLE, SEARCH, TRACE, ZONES, MUSIC, ACCESS, HOME }
 
 /**
- * La bienvenida: un recorrido corto por lo que hace a Alisio distinto (la barra, Trazo, la inicial
- * dibujada y Zonas), con una demostración animada en cada paso, y lo que conviene elegir o permitir
- * al empezar. Todo se puede saltar y se repite desde los ajustes.
+ * La bienvenida: un recorrido corto por lo que hace a Alisio distinto (la barra, Trazo y Zonas),
+ * con una demostración animada en cada paso, y lo que conviene elegir o permitir al empezar. Todo se
+ * puede saltar y se repite desde los ajustes.
  *
  * @param apps las apps instaladas: de ellas salen los asistentes de IA y las apps de música.
  * @param musicPackages las apps que cuentan como de música (`MusicStarter.musicPackages`).
@@ -211,8 +211,6 @@ private fun StepPage(
 
             WelcomeStep.TRACE -> PhoneVideo(R.raw.welcome_trace, current)
 
-            WelcomeStep.INITIAL -> PhoneVideo(R.raw.welcome_initial, current)
-
             WelcomeStep.ZONES -> PhoneVideo(R.raw.welcome_zones, current)
 
             WelcomeStep.HOME ->
@@ -265,14 +263,6 @@ private fun StepPage(
                     )
                 }
             }
-
-            WelcomeStep.INITIAL ->
-                ItemRow(
-                    title = AnnotatedString(stringResource(R.string.welcome_initial_toggle)),
-                    leadingIcon = R.drawable.ic_gesture,
-                    checked = prefs.drawInitial,
-                    onClick = settings::toggleDrawInitial
-                )
 
             WelcomeStep.MUSIC ->
                 if (musicApps.isEmpty()) {
@@ -358,12 +348,6 @@ private fun Recap(prefs: Prefs, apps: List<AppEntry>, onGoTo: (WelcomeStep) -> U
         onClick = { onGoTo(WelcomeStep.SEARCH) }
     )
     ItemRow(
-        title = AnnotatedString(stringResource(R.string.welcome_initial_toggle)),
-        leadingIcon = R.drawable.ic_gesture,
-        subtitle = stringResource(if (prefs.drawInitial) R.string.welcome_recap_on else R.string.welcome_recap_off),
-        onClick = { onGoTo(WelcomeStep.INITIAL) }
-    )
-    ItemRow(
         title = AnnotatedString(stringResource(R.string.welcome_recap_music)),
         icon = music?.icon,
         leadingIcon = R.drawable.ic_music_note.takeIf { music == null },
@@ -381,8 +365,6 @@ private fun WelcomeStep.texts(isHome: Boolean): Pair<Int, Int> = when (this) {
     WelcomeStep.SEARCH -> R.string.welcome_search_title to R.string.welcome_search_body
 
     WelcomeStep.TRACE -> R.string.welcome_trace_title to R.string.welcome_trace_body
-
-    WelcomeStep.INITIAL -> R.string.welcome_initial_title to R.string.welcome_initial_body
 
     WelcomeStep.ZONES -> R.string.welcome_zones_title to R.string.welcome_zones_body
 

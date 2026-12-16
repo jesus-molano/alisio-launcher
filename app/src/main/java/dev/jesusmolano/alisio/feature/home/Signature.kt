@@ -4,15 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.provider.AlarmClock
 import android.util.Log
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,11 +18,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,8 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -60,7 +51,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -102,7 +92,6 @@ import dev.jesusmolano.alisio.ui.components.ProgressOutline
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.rememberTicker
-import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import java.time.Instant
@@ -120,10 +109,6 @@ private const val STRIKE_MILLIS = 260L
 // Con todas las notas abiertas, cuántas caben antes de que la lista compita con la hora.
 private const val EXPANDED_NOTES = 6
 
-// La elección de una inicial se va sola si no se toca nada; sin nada que elegir, antes.
-private const val CHOOSER_MILLIS = 6_000L
-private const val NOTHING_MILLIS = 1_800L
-
 // El anillo de lo que suena avanza cada segundo; el del temporizador, cada diez.
 private const val PROGRESS_TICK_MILLIS = 1_000L
 private const val TIMER_TICK_MILLIS = 10_000L
@@ -134,7 +119,6 @@ private val FavoriteSize = 44.dp
 // Ancho de cada cara con su nombre: con el del dock (52 dp) un nombre de pila como «Samuel» o uno
 // con emoji se cortaba. Las cinco favoritas (MAX_FAVORITES) caben en 384 dp.
 private val FavoriteCellWidth = 72.dp
-private val ChooserLetterGap = 16.dp
 
 /** El borde de la fila de caras: el mismo que el del dock, para que la primera cara caiga en el filo. */
 private val FavoritesInset = AlisioTokens.Edge - (FavoriteCellWidth - FavoriteSize) / 2
@@ -566,109 +550,3 @@ internal fun LiveAppIcon(
         else -> AppIcon(app.icon, size)
     }
 }
-
-/** Lo que se puede abrir dibujando su inicial: una app o una persona. */
-internal sealed interface InitialItem {
-    val key: String
-    val label: String
-
-    class App(val app: AppEntry) : InitialItem {
-        override val key: String = app.key.toString()
-        override val label: String = app.label
-    }
-
-    class Contact(val person: Person) : InitialItem {
-        override val key: String = personKey(person.lookupKey)
-        override val label: String = person.name
-    }
-}
-
-/** La letra dibujada y lo que hay para elegir con ella; vacío si nada empieza así. */
-internal class InitialChoice(val letter: Char, val items: List<InitialItem>, val at: Offset)
-
-/**
- * La elección tras dibujar una inicial: la letra reconocida, grande, y las dos o tres apps o
- * personas que empatan, cerca de donde se dibujó. Sin nada que elegir dice que no hay nada con esa
- * letra. Se va sola, o al tocar fuera.
- */
-@Composable
-internal fun InitialChooser(
-    choice: InitialChoice?,
-    photos: ContactPhotos?,
-    onPick: (InitialItem) -> Unit,
-    onDismiss: () -> Unit
-) {
-    LaunchedEffect(choice) {
-        val shown = choice ?: return@LaunchedEffect
-        delay(if (shown.items.isEmpty()) NOTHING_MILLIS else CHOOSER_MILLIS)
-        onDismiss()
-    }
-    // La última elección se guarda para que su salida tenga qué pintar.
-    var last by remember { mutableStateOf(choice) }
-    if (choice != null) last = choice
-    val density = LocalDensity.current
-    val rise = with(density) { AlisioMotion.enterRise.roundToPx() }
-    AnimatedVisibility(
-        visible = choice != null,
-        enter = fadeIn(AlisioMotion.fast()) + slideInVertically(AlisioMotion.move()) { rise },
-        exit = fadeOut(AlisioMotion.exit())
-    ) {
-        val shown = last ?: return@AnimatedVisibility
-        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } }) {
-            Row(
-                Modifier
-                    .offset { IntOffset(0, (shown.at.y - with(density) { 60.dp.toPx() }).toInt().coerceAtLeast(0)) }
-                    .padding(horizontal = AlisioTokens.Outset)
-                    .background(AlisioTokens.Plate, AlisioTokens.CardShape)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .widthIn(min = AlisioTokens.MinTouch),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = shown.letter.toString(),
-                    style = AlisioTokens.Numeral,
-                    color = AlisioTokens.Text,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-                Spacer(Modifier.width(ChooserLetterGap))
-                if (shown.items.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.draw_nothing, shown.letter.toString()),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = AlisioTokens.TextSecondary,
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
-                } else {
-                    shown.items.forEach { item -> ChooserItem(item, photos) { onPick(item) } }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChooserItem(item: InitialItem, photos: ContactPhotos?, onClick: () -> Unit) {
-    val size = AlisioTokens.DockIconSize
-    DockIcon(
-        label = item.label,
-        showLabel = true,
-        size = size,
-        modifier =
-            Modifier
-                .width(DockItemWidth)
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = stringResource(R.string.search_do_open),
-                    onClick = onClick
-                )
-                .padding(vertical = 6.dp)
-    ) {
-        when (item) {
-            is InitialItem.App -> AppIcon(item.app.icon, size)
-            is InitialItem.Contact -> Avatar(item.person.name, size, photo = rememberContactPhoto(item.person, photos))
-        }
-    }
-}
-
-/** Mínimo de lado de la caja del trazo para que cuente como letra: menos es un toque que se movió. */
-internal val MinLetterSize = 72.dp

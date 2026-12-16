@@ -38,7 +38,6 @@ import dev.jesusmolano.alisio.core.now.DayPhase
 import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.now.NowSlot
 import dev.jesusmolano.alisio.core.now.PLACE_CELL_METERS
-import dev.jesusmolano.alisio.core.pause.pausedFirst
 import dev.jesusmolano.alisio.core.settings.GeminiFeature
 import dev.jesusmolano.alisio.core.settings.GeminiSection
 import dev.jesusmolano.alisio.data.ai.GeminiNano
@@ -53,6 +52,7 @@ import dev.jesusmolano.alisio.ui.components.AppPickerSheet
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.rememberNow
+import dev.jesusmolano.alisio.ui.components.selectedFirst
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
@@ -522,7 +522,7 @@ private fun LiveMutedApps(context: SettingsContext) {
     }
     if (picking) {
         // El orden se fija al abrir la hoja: si cambiara con cada toque, la fila saltaría bajo el dedo.
-        val candidates = remember(apps) { pausedFirst(apps, prefs.liveMuted) { it.component.packageName } }
+        val candidates = remember(apps) { selectedFirst(apps, prefs.liveMuted) { it.component.packageName } }
         AppPickerSheet(
             title = stringResource(R.string.settings_live_muted),
             items = candidates,

@@ -49,9 +49,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -70,8 +68,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInParent
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
@@ -93,7 +89,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
@@ -111,10 +106,6 @@ import dev.jesusmolano.alisio.core.apps.Removal
 import dev.jesusmolano.alisio.core.clip.ClipContent
 import dev.jesusmolano.alisio.core.day.dayBriefParts
 import dev.jesusmolano.alisio.core.dock.MAX_DOCK_SLOTS
-import dev.jesusmolano.alisio.core.draw.InitialPick
-import dev.jesusmolano.alisio.core.draw.StrokePoint
-import dev.jesusmolano.alisio.core.draw.pickByInitial
-import dev.jesusmolano.alisio.core.draw.recognizeLetter
 import dev.jesusmolano.alisio.core.gesture.Candidate
 import dev.jesusmolano.alisio.core.gesture.GestureThresholds
 import dev.jesusmolano.alisio.core.gesture.Haptic
@@ -175,7 +166,6 @@ import dev.jesusmolano.alisio.ui.components.AppPicker
 import dev.jesusmolano.alisio.ui.components.Avatar
 import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ChipLine
-import dev.jesusmolano.alisio.ui.components.DrawTrail
 import dev.jesusmolano.alisio.ui.components.IconLabel
 import dev.jesusmolano.alisio.ui.components.ImageTarget
 import dev.jesusmolano.alisio.ui.components.ItemRow
@@ -461,11 +451,6 @@ fun HomeScreen(
     val liveLook = liveLookFor(prefs.iconStyle)
     // La persona favorita cuyos canales se enseñan, al mantener su cara.
     var channelsOf by remember { mutableStateOf<Person?>(null) }
-    // Dibujar una inicial: el rastro del dedo y lo que hay que elegir.
-    val trail = remember { mutableStateListOf<Offset>() }
-    var initialChoice by remember { mutableStateOf<InitialChoice?>(null) }
-    // Dónde acaba la hora con su línea y sus notas: por encima de ahí no se dibuja.
-    var clockBottom by remember { mutableFloatStateOf(0f) }
     var homeSize by remember { mutableStateOf(IntSize.Zero) }
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -475,7 +460,6 @@ fun HomeScreen(
         openStack = null
         appMenu = null
         channelsOf = null
-        initialChoice = null
         sceneShown = false
     }
     // La barra pide el Interior de una app que no está en el dock: se abre aquí, donde ya están sus
@@ -620,56 +604,15 @@ fun HomeScreen(
         if (!opened) launchFailed(person.name)
     }
 
-    fun openInitial(item: InitialItem) {
-        when (item) {
-            is InitialItem.App -> launch(item.app)
-            is InitialItem.Contact -> contactPerson(item.person, direct = false)
-        }
-    }
-
-    // Lo que hace un trazo al soltarlo: abre lo más usado con esa inicial o deja elegir si empatan.
-    fun onStroke(points: List<Offset>) {
-        val minSize = with(density) { MinLetterSize.toPx() }
-        val letter = recognizeLetter(points.map { StrokePoint(it.x, it.y) }, minSize)
-        // En el registro de gestos: el emulador no vibra y así se sabe qué letra se ha leído.
-        Log.d(GESTURE_TAG, "letra leída: ${letter ?: "ninguna"}")
-        if (letter == null) {
-            // Un trazo que no es ninguna letra no hace nada, pero lo dice al dedo.
-            AlisioHaptics.limit(view)
-            return
-        }
-        val center = Offset(points.sumOf { it.x.toDouble() }.toFloat() / points.size, points.minOf { it.y })
-        val items =
-            apps.orEmpty().filterNot { it.hidden }.map(InitialItem::App) + people.map(InitialItem::Contact)
-        when (val pick = pickByInitial(letter, items, { it.key }, { it.label }, viewModel.usageNow())) {
-            null -> {
-                AlisioHaptics.limit(view)
-                initialChoice = InitialChoice(letter, emptyList(), center)
-            }
-
-            is InitialPick.Open -> {
-                AlisioHaptics.done(view)
-                openInitial(pick.item)
-            }
-
-            is InitialPick.Choose -> {
-                AlisioHaptics.step(view)
-                initialChoice = InitialChoice(letter, pick.items, center)
-            }
-        }
-    }
-
     // Una app oculta no se abre con un gesto: se saltaría el candado de las ocultas.
     val gestureApps = remember(apps) { apps.orEmpty().filterNot { it.hidden }.associateBy { it.key.toString() } }
     val gestureActions = prefs.gestureActions
 
-    // Lo que hace cada gesto al ganar: deslizar arriba y la letra son fijos; el resto, lo que el dueño
-    // eligió en Gestos. El detector vive lo que vive la pantalla: lee siempre la orden de ahora.
-    val fire by rememberUpdatedState<(Candidate, List<Offset>) -> Unit> { candidate, stroke ->
+    // Lo que hace cada gesto al ganar: deslizar arriba es fijo; el resto, lo que el dueño eligió
+    // en Gestos. El detector vive lo que vive la pantalla: lee siempre la orden de ahora.
+    val fire by rememberUpdatedState<(Candidate) -> Unit> { candidate ->
         when (candidate) {
             Candidate.SEARCH -> onOpenSearch()
-
-            Candidate.LETTER -> onStroke(stroke)
 
             else -> {
                 val chosen = HomeGesture.of(candidate)?.let { gestureActions[it] }
@@ -688,7 +631,6 @@ fun HomeScreen(
     val gestureOptions =
         gestureOptionsFor(
             gestureActions,
-            drawInitial = prefs.drawInitial,
             canLock = canLock,
             canNotify = onShowNotifications != null,
             installed = gestureApps::containsKey
@@ -704,13 +646,7 @@ fun HomeScreen(
             longPressMillis = viewConfiguration.longPressTimeoutMillis,
             doubleTapMillis = viewConfiguration.doubleTapTimeoutMillis
         )
-    val arbiter =
-        remember {
-            HomeGestureArbiter(gestureOptions, gestureThresholds) { points ->
-                val minSize = with(density) { MinLetterSize.toPx() }
-                recognizeLetter(points.map { StrokePoint(it.x, it.y) }, minSize) != null
-            }
-        }
+    val arbiter = remember { HomeGestureArbiter(gestureOptions, gestureThresholds) }
     // Las opciones se leen al bajar el dedo: cambiarlas aquí no corta un gesto en curso.
     SideEffect {
         arbiter.options = gestureOptions
@@ -729,33 +665,23 @@ fun HomeScreen(
             .wallpaperVeil(prefs.wallpaperDim.factor, lightWallpaper)
             .nightDim(nightDimAlpha)
             .onSizeChanged { homeSize = it }
-            // Buscar, notificaciones, la inicial, mantener, dos toques y pellizcar comparten el
-            // centro: un solo árbitro decide por intención cuál gana (docs/PLAN.md §11, «Gestos sin
-            // pisarse»). Trazo, el dock y el reproductor se quedan antes sus propios gestos, salvo el
-            // pellizco: con dos dedos el Inicio se queda el evento antes que ellos. Las opciones del
-            // árbitro ya son las de ahora (SideEffect), y el detector guarda la primera lambda.
+            // Buscar, notificaciones, mantener, dos toques y pellizcar comparten el centro: un solo
+            // árbitro decide por intención cuál gana (docs/PLAN.md §11, «Gestos sin pisarse»). Trazo, el
+            // dock y el reproductor se quedan antes sus propios gestos, salvo el pellizco: con dos dedos
+            // el Inicio se queda el evento antes que ellos. Las opciones del árbitro ya son las de ahora
+            // (SideEffect), y el detector guarda la primera lambda.
             .homeFingers(fingers) { arbiter.options.pinch && !searchOpenNow }
             .homeGestures(
                 arbiter = arbiter,
                 feedback = feedback,
                 fingers = fingers,
-                trail = trail,
                 // Lee estados, no valores de esta composición: el detector guarda la primera lambda.
-                paused = { searchOpenNow || tracing || initialChoice != null },
+                paused = { searchOpenNow || tracing },
                 areaOf = { at ->
                     val top = statusBars.getTop(density)
                     val bottom = homeSize.height - systemGestures.getBottom(density)
-                    val left = systemGestures.getLeft(density, LayoutDirection.Ltr) + with(density) { 8.dp.toPx() }
-                    val footerTop = homeSize.height - with(density) { footerHeight.toPx() }
-                    val railStart = homeSize.width - with(density) { (AlisioTokens.Edge + RailClearance * 2).toPx() }
                     when {
                         at.y < top || at.y > bottom -> StartArea.SYSTEM
-
-                        at.x < left -> StartArea.LEFT_EDGE
-
-                        // La inicial solo en el hueco libre entre la hora y el pie, lejos del índice.
-                        at.y > clockBottom && at.y < footerTop && at.x < railStart -> StartArea.DRAW
-
                         else -> StartArea.FREE
                     }
                 },
@@ -766,7 +692,7 @@ fun HomeScreen(
                         Haptic.NONE -> Unit
                     }
                 },
-                onFire = { candidate, stroke -> fire(candidate, stroke) }
+                onFire = { candidate -> fire(candidate) }
             )
     ) {
         val glanceData by viewModel.glance.collectAsStateWithLifecycle()
@@ -811,7 +737,6 @@ fun HomeScreen(
             modifier =
                 Modifier
                     .align(Alignment.TopStart)
-                    .onGloballyPositioned { clockBottom = it.boundsInParent().bottom }
                     // La seña acaba donde empieza el pie, con el aire de una placa: las notas que no
                     // caben pasan a «+N» (NotesLine) y nunca quedan debajo de las placas. Hasta medir
                     // los dos no hay tope.
@@ -1527,18 +1452,6 @@ fun HomeScreen(
         }
         // La persiana propia: la de verdad es del sistema y no se puede enseñar a medias.
         NotificationsShade(progress = { if (swipeShowsShade) feedback.of(Candidate.NOTIFICATIONS) else 0f })
-        // El rastro se ve según lo probable que sea letra: un deslizar recto no pinta nada.
-        DrawTrail(trail, Modifier.graphicsLayer { alpha = feedback.trail })
-        InitialChooser(
-            choice = initialChoice,
-            photos = photos,
-            onPick = {
-                initialChoice = null
-                AlisioHaptics.done(view)
-                openInitial(it)
-            },
-            onDismiss = { initialChoice = null }
-        )
     }
 
     channelsOf?.let { person ->
@@ -1794,19 +1707,7 @@ fun HomeScreen(
                                 }
                             } else {
                                 null
-                            },
-                        paused = app.component.packageName in prefs.pausedApps,
-                        // Quitarla avisa con deshacer, como en Ajustes → Pausa; ponerla se ve en el interruptor.
-                        onTogglePause = {
-                            val wasPaused = app.component.packageName in prefs.pausedApps
-                            val restore = viewModel.togglePause(app)
-                            if (wasPaused) {
-                                undo.show(
-                                    resources.getString(R.string.undo_pause_removed, app.label),
-                                    restore
-                                )
                             }
-                        }
                     ),
                 // La hoja se cierra al pedirlo: si se cancela el diálogo, se vuelve al Inicio.
                 onUninstall =

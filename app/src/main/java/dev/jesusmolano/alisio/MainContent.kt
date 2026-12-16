@@ -29,13 +29,10 @@ import dev.jesusmolano.alisio.core.settings.GeminiSection
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.theme.MotionStyle
 import dev.jesusmolano.alisio.core.zones.ZoneId
-import dev.jesusmolano.alisio.data.pause.PendingLaunch
 import dev.jesusmolano.alisio.data.settings.Prefs
-import dev.jesusmolano.alisio.data.usage.AppToday
 import dev.jesusmolano.alisio.feature.home.AppMenuRequest
 import dev.jesusmolano.alisio.feature.home.HomeScreen
 import dev.jesusmolano.alisio.feature.onboarding.WelcomeScreen
-import dev.jesusmolano.alisio.feature.pause.PauseScreen
 import dev.jesusmolano.alisio.feature.search.LocalNanoQuotaUntil
 import dev.jesusmolano.alisio.feature.search.LocalOpenGeminiSettings
 import dev.jesusmolano.alisio.feature.search.SearchScreen
@@ -127,7 +124,6 @@ internal fun MainActivity.MainContent() {
         ) {
             // Atrás cierra lo que haya encima del Inicio; en el Inicio no hace nada.
             val container = (application as AlisioApp).container
-            val pendingPause by container.launchPause.pending.collectAsStateWithLifecycle()
             val accessibilityEnabled by container.globalActions.enabled.collectAsStateWithLifecycle()
             // El gesto mueve con el dedo la capa que va a cerrar (docs/IDEAS.md §2.2).
             val back = rememberBackFollow()
@@ -143,15 +139,13 @@ internal fun MainActivity.MainContent() {
             }
             FollowingBackHandler(
                 back,
-                // De arriba abajo: la pausa, el aviso de accesibilidad, los ajustes, la barra y,
-                // debajo de todos, Zonas. De una subpágina de los ajustes se vuelve a su
-                // portada: la capa es la propia subpágina.
+                // De arriba abajo: el aviso de accesibilidad, los ajustes, la barra y, debajo de
+                // todos, Zonas. De una subpágina de los ajustes se vuelve a su portada: la capa es
+                // la propia subpágina.
                 layer = {
                     when {
                         // La bienvenida lleva su propio Atrás, de paso en paso.
                         !prefs.welcomeDone -> null
-
-                        pendingPause != null -> Layer.PAUSE
 
                         layers.accessibilityNoticeOpen -> Layer.NOTICE
 
@@ -169,7 +163,6 @@ internal fun MainActivity.MainContent() {
                 },
                 onBack = { layer ->
                     when (layer) {
-                        Layer.PAUSE -> container.launchPause.cancel()
                         Layer.NOTICE -> layers.accessibilityNoticeOpen = false
                         is SettingsDestination -> layers.backSettings()
                         Layer.SETTINGS -> layers.settingsOpen = false
@@ -193,7 +186,7 @@ internal fun MainActivity.MainContent() {
                         homePresses = layers.homePresses,
                         // Con algo encima, Trazo se retira.
                         searchOpen =
-                            layers.searchOpen || layers.settingsOpen || layers.zonesOpen || pendingPause != null,
+                            layers.searchOpen || layers.settingsOpen || layers.zonesOpen,
                         prefs = prefs,
                         onOpenSettings = { layers.openSettings() },
                         onGrantUsage = this@MainContent::openUsageAccess,
@@ -328,7 +321,6 @@ internal fun MainActivity.MainContent() {
                                 contacts = contacts,
                                 gemini = container.gemini,
                                 onWallpaper = pickers::openWallpaperPicker,
-                                onPreviewPause = { container.launchPause.preview(it, prefs.pauseSeconds) },
                                 backup = pickers.backupActions
                             )
                         }
@@ -343,47 +335,6 @@ internal fun MainActivity.MainContent() {
                                 onContinue = this@MainContent::openAccessibilitySettings,
                                 onDismiss = { layers.accessibilityNoticeOpen = false }
                             )
-                        }
-                    }
-                    // La pausa va encima de todo: una app se abre desde el Inicio, la barra o Zonas.
-                    // Se guarda la última para que su salida animada siga teniendo qué pintar.
-                    var shownPause by remember { mutableStateOf<PendingLaunch?>(null) }
-                    LaunchedEffect(pendingPause) { pendingPause?.let { shownPause = it } }
-                    AnimatedVisibility(
-                        visible = pendingPause != null,
-                        // Entra como las demás pantallas que tapan el Inicio: subiendo
-                        // AlisioMotion.enterRise (12 dp en Sereno, 24 en Expresivo).
-                        enter = AlisioMotion.screenEnter(),
-                        exit = AlisioMotion.screenExit()
-                    ) {
-                        (pendingPause ?: shownPause)?.let { pause ->
-                            // Lo de hoy según el sistema; sin acceso a uso, o apagado, no hay línea.
-                            val today by produceState<AppToday?>(null, pause, prefs.pauseStats) {
-                                value =
-                                    if (prefs.pauseStats) {
-                                        container.usageAccess.todayVisits(
-                                            pause.packageName
-                                        )
-                                    } else {
-                                        null
-                                    }
-                            }
-                            // Sin acceso a uso no llega nada: guardarle el sitio dejaría un hueco fijo.
-                            val usageGranted by homeViewModel.usageGranted.collectAsStateWithLifecycle()
-                            BackFollowLayer(back, Layer.PAUSE) {
-                                PauseScreen(
-                                    launch = pause,
-                                    today = today,
-                                    statsExpected = prefs.pauseStats && usageGranted,
-                                    ring = prefs.pauseRing,
-                                    onOpen = {
-                                        if (!container.launchPause.confirm()) {
-                                            undo.inform(getString(R.string.app_launch_failed, pause.label))
-                                        }
-                                    },
-                                    onCancel = container.launchPause::cancel
-                                )
-                            }
                         }
                     }
                     val roleLostMessage = stringResource(R.string.home_role_lost)

@@ -36,7 +36,6 @@ import dev.jesusmolano.alisio.data.media.MediaSessions
 import dev.jesusmolano.alisio.data.media.PendingMessage
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
 import dev.jesusmolano.alisio.data.now.NowFeedbackRepository
-import dev.jesusmolano.alisio.data.pause.LaunchPause
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.usage.UsageAccess
 import dev.jesusmolano.alisio.feature.people.WHATSAPP_FALLBACK_LABEL
@@ -50,10 +49,7 @@ import dev.jesusmolano.alisio.feature.people.whatsappApp
  * delegación (`HomeAppActions by HomeAppActionsImpl`): quien los llama los ve como miembros suyos.
  */
 interface HomeAppActions {
-    /**
-     * Abre la app y lo apunta en el historial. Devuelve `false` si no se ha podido abrir. Si la app
-     * lleva pausa ([LaunchPause.open]), abrir y apuntar esperan a que la pausa se confirme.
-     */
+    /** Abre la app y lo apunta en el historial. Devuelve `false` si no se ha podido abrir. */
     fun launch(app: AppEntry): Boolean
 
     /** Abre el acceso directo y lo apunta en el historial, igual que desde la barra. */
@@ -78,11 +74,6 @@ interface HomeAppActions {
     fun openNotificationSettings(app: AppEntry): Boolean
 
     fun shareStoreLink(app: AppEntry, title: String): Boolean
-
-    /**
-     * Pone o quita la pausa antes de abrir de la app, que va por paquete. Devuelve cómo deshacerlo.
-     */
-    fun togglePause(app: AppEntry): () -> Unit
 
     /**
      * Quita un acceso fijado a Alisio. Devuelve cómo deshacerlo: volver a fijarlo, que el sistema
@@ -189,7 +180,7 @@ interface HomeAppActions {
 
     /**
      * Contacta por [channel] con [action]. Los canales de WhatsApp pasan por la puerta de WhatsApp
-     * (`LaunchPause.open`, perfil principal, donde se abre el intent): con la app oculta y el
+     * (`AppLock.open`, perfil principal, donde se abre el intent): con la app oculta y el
      * candado encendido, el canal de una persona pide la huella como abrir la app.
      */
     fun openChannel(channel: Channel, action: () -> Boolean): Boolean
@@ -225,7 +216,6 @@ internal class HomeAppActionsImpl(
     private val iconGestures: IconGestureRepository,
     private val history: LaunchHistory,
     private val usageAccess: UsageAccess,
-    private val pause: LaunchPause,
     private val appCustom: AppCustomRepository,
     private val iconPacks: IconPackCatalog,
     private val appLock: AppLock,
@@ -235,13 +225,13 @@ internal class HomeAppActionsImpl(
     private val forgotten: ForgottenRepository,
     private val clock: Clock
 ) : HomeAppActions {
-    override fun launch(app: AppEntry): Boolean = pause.open(app) {
+    override fun launch(app: AppEntry): Boolean = appLock.open(app) {
         val launched = appsRepository.launch(app)
         if (launched) history.record(LaunchHistory.TYPE_APP, app.key.toString())
         launched
     }
 
-    override fun launch(shortcut: ShortcutEntry): Boolean = pause.open(shortcut) {
+    override fun launch(shortcut: ShortcutEntry): Boolean = appLock.open(shortcut) {
         val launched = appsRepository.launch(shortcut)
         if (launched) history.record(LaunchHistory.TYPE_SHORTCUT, shortcut.key)
         launched
@@ -284,12 +274,6 @@ internal class HomeAppActionsImpl(
 
     override fun shareStoreLink(app: AppEntry, title: String): Boolean = appsRepository.shareStoreLink(app, title)
 
-    override fun togglePause(app: AppEntry): () -> Unit {
-        val packageName = app.component.packageName
-        settings.togglePauseFor(packageName)
-        return { settings.togglePauseFor(packageName) }
-    }
-
     override fun unpinShortcut(shortcut: ShortcutEntry): () -> Unit {
         appsRepository.unpin(shortcut)
         val pin = Triple(shortcut.info.`package`, shortcut.info.id, shortcut.app.key.userSerial)
@@ -322,7 +306,7 @@ internal class HomeAppActionsImpl(
     override fun openPlayerApp(): Boolean {
         val playing = mediaSessions.playing.value ?: return false
         // Las sesiones multimedia no dicen de qué perfil son: cuenta el principal (lockTarget).
-        return pause.open(playing.packageName, user = null, playing.appLabel, icon = null) { mediaSessions.openApp() }
+        return appLock.open(playing.packageName, user = null, playing.appLabel) { mediaSessions.openApp() }
     }
 
     override fun restoreSuggestion(app: AppEntry) = nowFeedback.restore(app.key.toString())
@@ -396,14 +380,14 @@ internal class HomeAppActionsImpl(
     override fun openChannel(channel: Channel, action: () -> Boolean): Boolean {
         if (!channel.opensWhatsApp) return action()
         val app = whatsappApp(appsRepository.apps.value)
-        return pause.open(WHATSAPP_PACKAGE, user = null, app?.label ?: WHATSAPP_FALLBACK_LABEL, app?.icon, action)
+        return appLock.open(WHATSAPP_PACKAGE, user = null, app?.label ?: WHATSAPP_FALLBACK_LABEL, action)
     }
 
     override fun openLive(live: LiveNow, label: String, icon: Bitmap?, send: () -> Boolean): Boolean =
-        pause.open(live.packageName, live.user, label, icon, send)
+        appLock.open(live.packageName, live.user, label, send)
 
     override fun openMessage(message: PendingMessage, label: String, icon: Bitmap?, send: () -> Boolean): Boolean =
-        pause.open(message.packageName, message.user, label, icon, send)
+        appLock.open(message.packageName, message.user, label, send)
 
     override fun forgetNow(suggestion: NowSuggestion): () -> Unit =
         forgotten.forget(suggestion.rule.id, suggestion.appKey)

@@ -128,21 +128,18 @@ class DockPlacement(
 )
 
 /**
- * Lo que se hace con la app fuera de Alisio (ficha, Play Store, compartir, notificaciones) y su
- * pausa antes de abrir. Quien abre la hoja cierra antes de salir a otra pantalla.
+ * Lo que se hace con la app fuera de Alisio (ficha, Play Store, compartir, notificaciones). Quien
+ * abre la hoja cierra antes de salir a otra pantalla.
  *
  * @param fromPlay si se instaló desde Play Store: solo entonces hay ficha de Play que ver o compartir.
  * @param onNotifications `null` si la app es de otro perfil, cuyos ajustes no se pueden abrir desde aquí.
- * @param paused si la app lleva la pausa antes de abrir (va por paquete).
  */
 class AppActions(
     val fromPlay: suspend () -> Boolean,
     val onAppInfo: () -> Unit,
     val onPlayStore: () -> Unit,
     val onShare: () -> Unit,
-    val onNotifications: (() -> Unit)?,
-    val paused: Boolean,
-    val onTogglePause: () -> Unit
+    val onNotifications: (() -> Unit)?
 )
 
 /** Una isla de Zonas con el nombre que se enseña. */
@@ -393,7 +390,7 @@ private fun MainStep(
                 )
             }
         }
-        // La zona de quitar, sin etiqueta y aparte: ocultar, la pausa y vaciar el hueco se pueden deshacer.
+        // La zona de quitar, sin etiqueta y aparte: ocultar y vaciar el hueco se pueden deshacer.
         Spacer(Modifier.height(AlisioTokens.GroupGap))
         // Lo más leve de la zona de quitar, y lo primero: solo la esconde de Recientes hasta que se abra.
         if (onRemoveRecent != null) {
@@ -405,13 +402,6 @@ private fun MainStep(
             )
         }
         HideRow(app, onHide = { look.onHide(app, it) })
-        ItemRow(
-            title = AnnotatedString(stringResource(R.string.appmenu_pause)),
-            leadingIcon = R.drawable.ic_hourglass,
-            subtitle = stringResource(R.string.appmenu_pause_hint),
-            checked = actions.paused,
-            onClick = actions.onTogglePause
-        )
         if (slot != null) {
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.picker_clear)),

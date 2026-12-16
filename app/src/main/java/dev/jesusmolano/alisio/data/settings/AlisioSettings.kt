@@ -39,8 +39,6 @@ import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.icons.PackFallback
 import dev.jesusmolano.alisio.core.lock.HIDDEN_LOCK_KEY
 import dev.jesusmolano.alisio.core.notify.UnreadStyle
-import dev.jesusmolano.alisio.core.pause.DEFAULT_PAUSE_SECONDS
-import dev.jesusmolano.alisio.core.pause.normalizePauseSeconds
 import dev.jesusmolano.alisio.core.people.formatFavorites
 import dev.jesusmolano.alisio.core.people.parseFavorites
 import dev.jesusmolano.alisio.core.people.toggleFavorite as toggledFavorites
@@ -149,8 +147,6 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param zonesGeminiNew si «Ordenar con Gemini» busca además islas nuevas para las apps que no encajan
  *   en ninguna; cada una se acepta o no en la revisión. Encendido de serie: nada se crea sin aceptarlo.
  * @param clipboardActions si la barra mira el portapapeles al abrirse para ofrecer su acción.
- * @param pausedApps paquetes que Alisio abre tras una pausa; vacío, la pausa está apagada.
- * @param pauseSeconds cuánto dura esa pausa.
  * @param contactPhotos si el avatar de una persona es su foto de la agenda; apagado, o si no tiene
  *   foto, son sus iniciales.
  * @param traceRail cuándo se ve el índice de Trazo; con [TraceRail.NEVER] no hay índice.
@@ -194,10 +190,6 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   serie y no viaja en la copia.
  * @param notificationAiExcluded paquetes cuyos avisos Alisio no lee nunca (respuestas rápidas y lo
  *   que venga con Gemini). Va por paquete: la copia de una app en el perfil de trabajo cuenta igual.
- * @param pauseStats si la pausa dice cuántas veces se ha abierto la app hoy y cuánto tiempo
- *   (docs/IDEAS.md §2.4). Necesita el acceso a uso.
- * @param pauseRing si la cuenta atrás de la pausa lleva, alrededor del icono, un anillo en el acento
- *   que se vacía con ella. Apagado de serie: la pausa de siempre solo enseña la cifra.
  * @param homeNotes si las notas («+ texto» en la barra o compartidas desde otra app) salen bajo la hora.
  * @param noteActions si una nota que lleva fecha («dentista viernes 10») ofrece crear su evento o
  *   poner su alarma con un icono detrás. Solo usa el lector local de la agenda, sin permisos.
@@ -257,8 +249,6 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   ⋮ para poder quitar uno y dejar el otro.
  * @param searchDial si un teléfono escrito en la barra sale como fila «Llamar al …» con Enter, que
  *   abre el marcador; apagada, Enter vuelve a ser preguntar o buscar en la web.
- * @param drawInitial si dibujar una letra en una zona vacía del Inicio abre la app o la persona más
- *   usada con esa inicial.
  * @param hideStatusBar si Alisio oculta la barra de estado; se ve un momento al deslizar desde arriba.
  * @param motion cómo se mueve Alisio: Sereno (el de siempre) o Expresivo, con muelles.
  * @param clockAnimate si las cifras de la hora que cambian se funden al pasar el minuto; apagado, la
@@ -351,8 +341,6 @@ data class Prefs(
     val zonesGeminiManual: Boolean = false,
     val zonesGeminiNew: Boolean = true,
     val clipboardActions: Boolean = true,
-    val pausedApps: Set<String> = DEFAULT_PAUSED_APPS,
-    val pauseSeconds: Int = DEFAULT_PAUSE_SECONDS,
     val contactPhotos: Boolean = true,
     val traceRail: TraceRail = TraceRail.ALWAYS,
     val traceHoldMenu: Boolean = true,
@@ -383,8 +371,6 @@ data class Prefs(
     val quickRepliesGemini: Boolean = false,
     val quickRepliesGeminiAuto: Boolean = false,
     val notificationAiExcluded: Set<String> = emptySet(),
-    val pauseStats: Boolean = true,
-    val pauseRing: Boolean = false,
     val homeNotes: Boolean = true,
     val noteActions: Boolean = true,
     val noteActionsGemini: Boolean = false,
@@ -412,9 +398,6 @@ data class Prefs(
     val searchAppOptions: Boolean = true,
     val searchAppShortcuts: Boolean = true,
     val searchDial: Boolean = true,
-    // Apagado de serie: reconocer una letra abre una app al momento, y un arco o un deslizar curvo
-    // podría tomarse por letra (IDEAS §0, que no se abra nada sin querer).
-    val drawInitial: Boolean = false,
     val liveIcons: Boolean = false,
     val hideStatusBar: Boolean = false,
     val motion: MotionStyle = MotionStyle.SERENE,
@@ -579,9 +562,6 @@ data class Prefs(
     }
 }
 
-/** X y YouTube llevan pausa de entrada (§3 «Opcional»); si no están instaladas, no pintan nada. */
-val DEFAULT_PAUSED_APPS: Set<String> = setOf("com.twitter.android", "com.google.android.youtube")
-
 /** X viene con el punto apagado (§5.5): lo suyo rara vez es algo pendiente de leer. */
 val DEFAULT_UNREAD_MUTED: Set<String> = setOf("com.twitter.android")
 
@@ -678,8 +658,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         zonesGeminiManual = stored[ZONES_GEMINI_MANUAL] ?: false,
         zonesGeminiNew = stored[ZONES_GEMINI_NEW] ?: true,
         clipboardActions = stored[CLIPBOARD_ACTIONS] ?: true,
-        pausedApps = stored[PAUSED_APPS] ?: DEFAULT_PAUSED_APPS,
-        pauseSeconds = normalizePauseSeconds(stored[PAUSE_SECONDS_KEY]),
         contactPhotos = stored[CONTACT_PHOTOS] ?: true,
         traceRail = TraceRail.parse(stored[TRACE_RAIL]),
         traceHoldMenu = stored[TRACE_HOLD_MENU] ?: true,
@@ -709,8 +687,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         quickRepliesGemini = stored[QUICK_REPLIES_GEMINI] ?: false,
         quickRepliesGeminiAuto = stored[QUICK_REPLIES_GEMINI_AUTO] ?: false,
         notificationAiExcluded = stored[NOTIFICATION_AI_EXCLUDED] ?: emptySet(),
-        pauseStats = stored[PAUSE_STATS] ?: true,
-        pauseRing = stored[PAUSE_RING] ?: false,
         homeNotes = stored[HOME_NOTES] ?: true,
         noteActions = stored[NOTE_ACTIONS] ?: true,
         noteActionsGemini = stored[NOTE_ACTIONS_GEMINI] ?: false,
@@ -738,7 +714,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         searchAppOptions = stored[SEARCH_APP_OPTIONS] ?: true,
         searchAppShortcuts = stored[SEARCH_APP_SHORTCUTS] ?: true,
         searchDial = stored[SEARCH_DIAL] ?: true,
-        drawInitial = stored[DRAW_INITIAL] ?: false,
         liveIcons = stored[LIVE_ICONS] ?: false,
         hideStatusBar = stored[HIDE_STATUS_BAR] ?: false,
         motion = MotionStyle.parse(stored[MOTION]),
@@ -905,12 +880,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun setTraceHoldMenu(on: Boolean) = write { it[TRACE_HOLD_MENU] = on }
 
-    /** Vuelve a poner la pausa a una app, al deshacer haberla quitado. */
-    fun addPauseFor(packageName: String) = write {
-        it[PAUSED_APPS] =
-            (it[PAUSED_APPS] ?: DEFAULT_PAUSED_APPS) + packageName
-    }
-
     /** Desde aquí los nombres del dock no dependen del número de huecos: los ha elegido el dueño. */
     fun setDockLabels(shown: Boolean) = write { it[DOCK_LABELS] = shown }
 
@@ -1045,14 +1014,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         it[UNREAD_MUTED] = if (packageName in muted) muted - packageName else muted + packageName
     }
 
-    /** Pone o quita la pausa de una app. Mientras no se toque ninguna valen las de por defecto. */
-    fun togglePauseFor(packageName: String) = write {
-        val paused = it[PAUSED_APPS] ?: DEFAULT_PAUSED_APPS
-        it[PAUSED_APPS] = if (packageName in paused) paused - packageName else paused + packageName
-    }
-
-    fun setPauseSeconds(seconds: Int) = write { it[PAUSE_SECONDS_KEY] = seconds }
-
     fun toggleContactPhotos() = write { it[CONTACT_PHOTOS] = !(it[CONTACT_PHOTOS] ?: true) }
 
     fun toggleLiveNow() = write { it[LIVE_NOW] = !(it[LIVE_NOW] ?: false) }
@@ -1092,10 +1053,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     fun setClockAnimate(animate: Boolean) = write { it[CLOCK_ANIMATE] = animate }
 
     fun setHaptics(level: HapticLevel) = write { it[HAPTICS] = level.id }
-
-    fun setPauseStats(shown: Boolean) = write { it[PAUSE_STATS] = shown }
-
-    fun setPauseRing(shown: Boolean) = write { it[PAUSE_RING] = shown }
 
     fun toggleHomeNotes() = write { it[HOME_NOTES] = !(it[HOME_NOTES] ?: true) }
 
@@ -1165,9 +1122,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     fun toggleSearchAppShortcuts() = write { it[SEARCH_APP_SHORTCUTS] = !(it[SEARCH_APP_SHORTCUTS] ?: true) }
 
     fun toggleSearchDial() = write { it[SEARCH_DIAL] = !(it[SEARCH_DIAL] ?: true) }
-
-    // Sin guardar vale apagado, como al leerlo: con «?: true» el primer toque no la encendía.
-    fun toggleDrawInitial() = write { it[DRAW_INITIAL] = !(it[DRAW_INITIAL] ?: false) }
 
     fun setLiveIcons(on: Boolean) = write { it[LIVE_ICONS] = on }
 
@@ -1623,8 +1577,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val CLIPBOARD_ACTIONS = bool("clipboard_actions")
         val LOCK_DOUBLE_TAP = bool("lock_double_tap")
         val NOTIFICATIONS_SWIPE = bool("notifications_swipe")
-        val PAUSED_APPS = texts("paused_apps")
-        val PAUSE_SECONDS_KEY = whole("pause_seconds")
         val CONTACT_PHOTOS = bool("contact_photos")
         val TRACE_RAIL = text("trace_rail")
         val TRACE_HOLD_MENU = bool("trace_hold_menu")
@@ -1634,7 +1586,17 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
         // Opciones quitadas: lo guardado en el teléfono se queda sin leer, pero no sale en la copia.
         val RETIRED_KEYS =
-            setOf("expense_template", "notification_digest", "notification_digest_gemini", "now_pending")
+            setOf(
+                "expense_template",
+                "notification_digest",
+                "notification_digest_gemini",
+                "now_pending",
+                "draw_initial",
+                "paused_apps",
+                "pause_seconds",
+                "pause_stats",
+                "pause_ring"
+            )
 
         val LIVE_NOW = bool("live_now")
         val LIVE_MUTED = texts("live_muted")
@@ -1643,8 +1605,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val QUICK_REPLIES_GEMINI = bool("quick_replies_gemini")
         val QUICK_REPLIES_GEMINI_AUTO = bool("quick_replies_gemini_auto")
         val NOTIFICATION_AI_EXCLUDED = texts("notification_ai_excluded")
-        val PAUSE_STATS = bool("pause_stats")
-        val PAUSE_RING = bool("pause_ring")
         val DOCK_SLOTS = whole("dock_slots")
         val CLOCK_FORMAT = text("clock_format")
         val CLOCK_SIZE = text("clock_size")
@@ -1700,7 +1660,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val SEARCH_APP_OPTIONS = bool("search_app_options")
         val SEARCH_APP_SHORTCUTS = bool("search_app_shortcuts")
         val SEARCH_DIAL = bool("search_dial")
-        val DRAW_INITIAL = bool("draw_initial")
         val LIVE_ICONS = bool("live_icons")
         val HIDE_STATUS_BAR = bool("hide_status_bar")
         val MOTION = text("motion")

@@ -95,6 +95,15 @@ fun <T> AppPicker(
 }
 
 /**
+ * Reordena [items] colocando primero los que están en [selected], manteniendo el orden relativo de
+ * ambos grupos (por ejemplo, al abrir una hoja de selección múltiple).
+ */
+fun <T> selectedFirst(items: List<T>, selected: Set<String>, keyOf: (T) -> String): List<T> {
+    val (chosen, rest) = items.partition { keyOf(it) in selected }
+    return chosen + rest
+}
+
+/**
  * [AppPicker] en su propia hoja, para elegir desde una fila de ajustes: la fila solo enseña lo
  * elegido y esta hoja ofrece el resto.
  */

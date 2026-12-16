@@ -66,8 +66,6 @@ import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.calc.convertUnits
 import dev.jesusmolano.alisio.core.command.PhoneCommand
 import dev.jesusmolano.alisio.core.command.Switch
-import dev.jesusmolano.alisio.core.draw.LETTER_TEMPLATES
-import dev.jesusmolano.alisio.core.draw.initialOf
 import dev.jesusmolano.alisio.core.media.musicAppFor
 import dev.jesusmolano.alisio.core.people.MAX_FAVORITES
 import dev.jesusmolano.alisio.core.people.personKey
@@ -105,7 +103,6 @@ import dev.jesusmolano.alisio.ui.components.Avatar
 import dev.jesusmolano.alisio.ui.components.CalendarLiveIcon
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ClockLiveIcon
-import dev.jesusmolano.alisio.ui.components.DrawTrail
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.Note
@@ -133,7 +130,6 @@ import java.time.format.TextStyle as DateTextStyle
 
 private val SampleIconSize = 40.dp
 private val SampleGap = 12.dp
-private val DrawSampleSize = 72.dp
 private val StripHeight = 28.dp
 private val StripMarkWidth = 2.dp
 private val WallpaperThumbWidth = 72.dp
@@ -347,59 +343,6 @@ internal fun FavoritesOptions(context: SettingsContext, home: HomeViewModel) {
             onDismiss = { picking = false },
             multiple = true
         )
-    }
-}
-
-/**
- * Dibujar la inicial: un interruptor (es un gesto) con su ejemplo debajo, hecho con lo real: la
- * letra de la app más usada del dock dibujada como se dibuja, y esa app.
- */
-@Composable
-internal fun DrawInitialOption(context: SettingsContext) {
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_draw_initial)),
-        leadingIcon = R.drawable.ic_gesture,
-        subtitle = stringResource(R.string.settings_draw_initial_hint),
-        subtitleLines = Int.MAX_VALUE,
-        checked = context.prefs.drawInitial,
-        onClick = { context.settings.toggleDrawInitial() }
-    )
-    // Las apps del dock primero: son las que más se usan y la muestra se reconoce de un vistazo.
-    val sample =
-        remember(context.apps, context.dock) {
-            (context.dock.dockApps() + context.apps).filterNot { it.hidden }.firstOrNull { app ->
-                val letter = initialOf(app.label)
-                LETTER_TEMPLATES.any { it.first == letter }
-            }
-        } ?: return
-    val letter = initialOf(sample.label) ?: return
-    val template = remember(letter) { LETTER_TEMPLATES.first { it.first == letter }.second }
-    val density = LocalDensity.current
-    val side = with(density) { DrawSampleSize.toPx() }
-    // La plantilla a escala de la muestra, con un margen para que el trazo no toque el borde.
-    val points = remember(template, side) {
-        template.map {
-            Offset(
-                side * (0.15f + it.x * 0.7f),
-                side * (0.1f + it.y * 0.8f)
-            )
-        }
-    }
-    SettingsExample(
-        description = stringResource(R.string.settings_draw_initial_example, letter.toString(), sample.label)
-    ) {
-        Row(Modifier.padding(horizontal = ExampleInset), verticalAlignment = Alignment.CenterVertically) {
-            DrawTrail(points, Modifier.size(DrawSampleSize))
-            Spacer(Modifier.width(SampleGap))
-            AppIcon(sample.icon, SampleIconSize)
-            Spacer(Modifier.width(SampleGap))
-            Text(
-                sample.label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = AlisioTokens.Text,
-                maxLines = 1
-            )
-        }
     }
 }
 
