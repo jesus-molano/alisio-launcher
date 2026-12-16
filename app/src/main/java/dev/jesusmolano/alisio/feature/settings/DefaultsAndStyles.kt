@@ -49,11 +49,15 @@ import dev.jesusmolano.alisio.core.settings.nextStyleName
 import dev.jesusmolano.alisio.core.settings.styleName
 import dev.jesusmolano.alisio.core.theme.MonoTint
 import dev.jesusmolano.alisio.core.time.ClockAlign
+import dev.jesusmolano.alisio.core.time.ClockLayout
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.settings.PageDefaults
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
+import dev.jesusmolano.alisio.feature.home.STACKED_CLOCK_SCALE
+import dev.jesusmolano.alisio.feature.home.STACKED_LINE_HEIGHT_RATIO
+import dev.jesusmolano.alisio.feature.home.STACKED_MINUTE_ALPHA
 import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
@@ -68,12 +72,14 @@ import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.TitleTextField
 import dev.jesusmolano.alisio.ui.components.formatClock
+import dev.jesusmolano.alisio.ui.components.formatClockParts
 import dev.jesusmolano.alisio.ui.components.rememberAccentColor
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioSurfaces
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.IconOutlineShape
 import dev.jesusmolano.alisio.ui.theme.LocalSurfaces
+import dev.jesusmolano.alisio.ui.theme.cristalPlate
 import dev.jesusmolano.alisio.ui.theme.fontsFor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -360,6 +366,8 @@ private data class LookSample(val values: List<Any?>) {
                 prefs.clockWeight,
                 prefs.clockFormat,
                 prefs.clockAlign,
+                prefs.clockLayout,
+                prefs.showSearchPill,
                 prefs.iconStyle,
                 prefs.monoTint,
                 prefs.iconShape,
@@ -426,26 +434,22 @@ private val StylePillHeight = 18.dp
 @Composable
 private fun StyleFooter(look: Prefs, icons: List<Bitmap>) {
     val fonts = remember(look.font) { fontsFor(look.font) }
-    val time = formatClock(rememberNow(), look.clockFormat)
+    val now = rememberNow()
     val headline = MaterialTheme.typography.headlineSmall
     val center = look.clockAlign == ClockAlign.CENTER
     val iconSize = (look.iconScale.sizeDp(APP_ICON_DP) * STYLE_ICON_FACTOR).dp
+    val clockStyle =
+        headline.copy(
+            fontFamily = fonts.display,
+            fontWeight = AlisioTokens.clockWeight(look.clockWeight),
+            fontSize = headline.fontSize * AlisioTokens.clockScale(look.clockSize)
+        )
     Column(
         Modifier.fillMaxWidth().clearAndSetSemantics {},
         horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(StyleIconGap)
     ) {
-        Text(
-            text = time,
-            style =
-                headline.copy(
-                    fontFamily = fonts.display,
-                    fontWeight = AlisioTokens.clockWeight(look.clockWeight),
-                    fontSize = headline.fontSize * AlisioTokens.clockScale(look.clockSize)
-                ),
-            color = AlisioTokens.Text,
-            maxLines = 1
-        )
+        SampleMiniClock(now, look, clockStyle, center)
         // Solo los iconos que caben enteros: con Grande el tercero salía encogido al borde de la tesela.
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val fits = ((maxWidth + StyleIconGap) / (iconSize + StyleIconGap)).toInt().coerceAtLeast(1)
@@ -453,11 +457,46 @@ private fun StyleFooter(look: Prefs, icons: List<Bitmap>) {
                 icons.take(fits).forEach { AppIcon(it, iconSize) }
             }
         }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(StylePillHeight)
-                .background(AlisioTokens.homePlate(look.plateOpacity, look.plateDensity).fill, AlisioTokens.PillShape)
+        if (look.showSearchPill) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(StylePillHeight)
+                    .cristalPlate(
+                        AlisioTokens.PillShape,
+                        AlisioTokens.homePlate(look.plateOpacity, look.plateDensity).fill
+                    )
+            )
+        }
+    }
+}
+
+@Composable
+private fun SampleMiniClock(
+    now: java.time.ZonedDateTime,
+    look: Prefs,
+    base: androidx.compose.ui.text.TextStyle,
+    center: Boolean
+) {
+    if (look.clockLayout == ClockLayout.STACKED) {
+        val stackedSize = base.fontSize * STACKED_CLOCK_SCALE
+        val stacked = base.copy(fontSize = stackedSize, lineHeight = stackedSize * STACKED_LINE_HEIGHT_RATIO)
+        val (hour, minute) = formatClockParts(now, look.clockFormat)
+        Column(horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start) {
+            Text(text = hour, style = stacked, color = AlisioTokens.Text, maxLines = 1)
+            Text(
+                text = minute,
+                style = stacked,
+                color = AlisioTokens.Text.copy(alpha = STACKED_MINUTE_ALPHA),
+                maxLines = 1
+            )
+        }
+    } else {
+        Text(
+            text = formatClock(now, look.clockFormat),
+            style = base,
+            color = AlisioTokens.Text,
+            maxLines = 1
         )
     }
 }
@@ -513,7 +552,7 @@ private fun StyleCompare(label: String, look: Prefs, modifier: Modifier) {
 @Composable
 private fun StyleSample(look: Prefs, accent: Color) {
     val fonts = remember(look.font) { fontsFor(look.font) }
-    val time = formatClock(rememberNow(), look.clockFormat)
+    val now = rememberNow()
     val headline = MaterialTheme.typography.headlineSmall
     val center = look.clockAlign == ClockAlign.CENTER
     val iconColors =
@@ -527,22 +566,18 @@ private fun StyleSample(look: Prefs, accent: Color) {
         }
     val iconSize = (StyleIconBase.value * look.iconScale.factor).roundToInt().dp
     val shape = IconOutlineShape.of(look.iconShape)
+    val clockStyle =
+        headline.copy(
+            fontFamily = fonts.display,
+            fontWeight = AlisioTokens.clockWeight(look.clockWeight),
+            fontSize = headline.fontSize * AlisioTokens.clockScale(look.clockSize)
+        )
     Column(
         Modifier.fillMaxWidth().clearAndSetSemantics {},
         horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(StyleIconGap)
     ) {
-        Text(
-            text = time,
-            style =
-                headline.copy(
-                    fontFamily = fonts.display,
-                    fontWeight = AlisioTokens.clockWeight(look.clockWeight),
-                    fontSize = headline.fontSize * AlisioTokens.clockScale(look.clockSize)
-                ),
-            color = AlisioTokens.Text,
-            maxLines = 1
-        )
+        SampleMiniClock(now, look, clockStyle, center)
         // Como en StyleFooter: solo los iconos que caben enteros.
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val fits = ((maxWidth + StyleIconGap) / (iconSize + StyleIconGap)).toInt().coerceAtLeast(1)

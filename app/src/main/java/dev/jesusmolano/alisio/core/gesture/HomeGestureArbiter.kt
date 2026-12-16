@@ -6,10 +6,11 @@ import kotlin.math.hypot
 
 /**
  * Los gestos del Inicio que comparten la pantalla y que el árbitro reparte. Se llaman por su acción
- * de serie, pero cada uno es un gesto: [LOCK] es dos toques, [NOTIFICATIONS] deslizar abajo,
- * [SETTINGS] mantener y [ZONES] pellizcar. Lo que hacen al ganar lo dice [HomeGesture].
+ * de serie, pero cada uno es un gesto: [SEARCH] deslizar arriba, [NOTIFICATIONS] deslizar abajo,
+ * [TODAY] deslizar a la derecha, [SETTINGS] mantener, [LOCK] dos toques y [ZONES] pellizcar. Lo que
+ * hacen al ganar lo dice [HomeGesture].
  */
-enum class Candidate { SEARCH, NOTIFICATIONS, SETTINGS, LOCK, ZONES }
+enum class Candidate { SEARCH, NOTIFICATIONS, TODAY, SETTINGS, LOCK, ZONES }
 
 /**
  * Dónde empieza un gesto, que ya descarta algunos.
@@ -28,7 +29,13 @@ enum class Haptic { NONE, COMMIT, RELEASE }
  * Qué gestos del Inicio se escuchan ahora: los que tienen una acción que puede hacer algo (lo calcula
  * [gestureOptionsFor]). Deslizar arriba se escucha siempre.
  */
-data class GestureOptions(val swipeDown: Boolean, val doubleTap: Boolean, val pinch: Boolean, val hold: Boolean = true)
+data class GestureOptions(
+    val swipeDown: Boolean,
+    val doubleTap: Boolean,
+    val pinch: Boolean,
+    val hold: Boolean = true,
+    val swipeRight: Boolean = false
+)
 
 /**
  * Umbrales del árbitro, ya en píxeles y milisegundos. [of] los saca de dp con la densidad de la
@@ -44,6 +51,8 @@ data class GestureThresholds(
     val doubleTapDistance: Float,
     val pinchMinDistance: Float,
     val turnStep: Float,
+    val flingVelocity: Float,
+    val flingStepMin: Float,
     val holdMillis: Long,
     val doubleTapMillis: Long
 ) {
@@ -59,6 +68,8 @@ data class GestureThresholds(
             doubleTapDistance = 48f * density,
             pinchMinDistance = 48f * density,
             turnStep = 12f * density,
+            flingVelocity = FLING_DP_PER_MS * density,
+            flingStepMin = FLING_STEP_MIN_DP * density,
             holdMillis = longPressMillis,
             doubleTapMillis = doubleTapMillis
         )
@@ -89,6 +100,45 @@ data class GestureVerdict(
 
 // El pellizco comprometido se deshace al volver a separar los dedos hasta aquí (histéresis).
 private const val PINCH_RELEASE_RATIO = 0.80f
+
+// Ventana temporal usada al soltar para distinguir un fling rápido de un arrastre lento.
+internal const val FLING_WINDOW_MILLIS = 80L
+internal const val FLING_DP_PER_MS = 0.75f
+internal const val FLING_STEP_MIN_DP = 0.25f
+
+/**
+ * Comprueba si una serie de muestras `(avancePositivoPx, tiempoMs)` termina sin retroceso brusco y
+ * supera [minVelocityPxPerMs] dentro de la ventana de [FLING_WINDOW_MILLIS].
+ */
+internal fun isAxisFling(
+    samples: List<Pair<Float, Long>>,
+    endTimeMs: Long,
+    minStepPx: Float,
+    minVelocityPxPerMs: Float
+): Boolean {
+    if (samples.size < 2) return false
+    val last = samples.last()
+    for (i in samples.lastIndex downTo 1) {
+        val delta = samples[i].first - samples[i - 1].first
+        if (abs(delta) > minStepPx) {
+            if (delta <= 0f) return false
+            break
+        }
+    }
+    val endTime = maxOf(last.second, endTimeMs)
+    val cutoff = endTime - FLING_WINDOW_MILLIS
+    val anchorIdx =
+        samples.indexOfFirst { it.second >= cutoff }.let { idx ->
+            when {
+                idx < 0 -> samples.lastIndex - 1
+                idx >= samples.lastIndex -> samples.lastIndex - 1
+                else -> idx
+            }
+        }
+    val anchor = samples[anchorIdx]
+    val dt = endTime - anchor.second
+    return dt > 0L && (last.first - anchor.first) / dt >= minVelocityPxPerMs
+}
 
 // «Mantener» empieza a insinuarse pasado este margen (antes sería atenuar con cada toque) y crece
 // por fotogramas hasta [HOLD_HINT_MAX]; el compromiso lo lleva a 1, así se nota el salto.
@@ -152,6 +202,7 @@ class HomeGestureArbiter(var options: GestureOptions, var thresholds: GestureThr
         if (area != StartArea.SYSTEM) {
             alive += Candidate.SEARCH
             if (options.swipeDown) alive += Candidate.NOTIFICATIONS
+            if (options.swipeRight) alive += Candidate.TODAY
             if (options.pinch) alive += Candidate.ZONES
             // Sobre un hijo, su toque y su pulsación larga son suyos.
             if (area != StartArea.TAPPED) {
@@ -213,11 +264,18 @@ class HomeGestureArbiter(var options: GestureOptions, var thresholds: GestureThr
         when (val winner = committed) {
             Candidate.SETTINGS -> return GestureVerdict(fire = winner)
 
-            Candidate.SEARCH, Candidate.NOTIFICATIONS ->
+            Candidate.SEARCH, Candidate.NOTIFICATIONS, Candidate.TODAY ->
                 // La vibración de compromiso ya sonó al pasar el umbral, salvo que pase justo ahora.
                 return GestureVerdict(fire = winner, haptic = haptic.takeIf { it == Haptic.COMMIT } ?: Haptic.NONE)
 
             else -> Unit
+        }
+        val leader = last.leader
+        if (moved && isDirectional(leader) && leader != null && isFastFling(leader)) {
+            return GestureVerdict(
+                fire = leader,
+                haptic = if (haptic == Haptic.COMMIT) Haptic.NONE else Haptic.COMMIT
+            )
         }
         if (!moved) return tap(point)
         // Lo que no se comprometió al moverse no hace nada al soltar.
@@ -255,28 +313,62 @@ class HomeGestureArbiter(var options: GestureOptions, var thresholds: GestureThr
         }
         if (!moved) return holdHint(point.t)
         val metrics = GestureMetrics.of(points, thresholds.turnStep)
-        val direction = if (metrics.dy < 0f) Candidate.SEARCH else Candidate.NOTIFICATIONS
+        val direction =
+            when {
+                metrics.inCone -> if (metrics.dy < 0f) Candidate.SEARCH else Candidate.NOTIFICATIONS
+                metrics.dx > 0f && metrics.inHorizontalCone && Candidate.TODAY in alive -> Candidate.TODAY
+                else -> null
+            }
         return withoutLetter(metrics, direction)
     }
 
     /** El deslizar se compromete al pasar el umbral y se deshace al volver. */
-    private fun withoutLetter(metrics: GestureMetrics, direction: Candidate): GestureVerdict {
+    private fun withoutLetter(metrics: GestureMetrics, direction: Candidate?): GestureVerdict {
         var haptic = Haptic.NONE
         committed?.let { current ->
-            val along = if (current == Candidate.SEARCH) -metrics.dy else metrics.dy
+            val along = axisProgress(current, metrics)
             if (along < thresholds.uncommit) {
                 committed = null
                 haptic = Haptic.RELEASE
             }
         }
-        if (committed == null && direction in alive && metrics.inCone && abs(metrics.dy) >= thresholds.commit) {
+        if (committed == null && direction != null && direction in alive &&
+            axisProgress(direction, metrics) >= thresholds.commit
+        ) {
             committed = direction
             // Si en el mismo paso se deshizo uno y se comprometió el contrario, suena solo el nuevo.
             haptic = Haptic.COMMIT
         }
-        val leader = committed ?: direction.takeIf { it in alive && metrics.inCone }
-        val progress = if (leader == null) 0f else abs(metrics.dy) / thresholds.commit
+        val leader = committed ?: direction?.takeIf { it in alive }
+        val progress = if (leader == null) 0f else axisProgress(leader, metrics) / thresholds.commit
         return GestureVerdict(leader, progress, committed = committed != null, haptic = haptic, claim = true).clamped()
+    }
+
+    private fun isDirectional(candidate: Candidate?): Boolean =
+        candidate == Candidate.SEARCH || candidate == Candidate.NOTIFICATIONS || candidate == Candidate.TODAY
+
+    private fun axisProgress(candidate: Candidate, metrics: GestureMetrics): Float = when (candidate) {
+        Candidate.SEARCH -> -metrics.dy
+        Candidate.NOTIFICATIONS -> metrics.dy
+        Candidate.TODAY -> metrics.dx
+        else -> 0f
+    }
+
+    private fun axisDelta(candidate: Candidate, from: GesturePoint, to: GesturePoint): Float = when (candidate) {
+        Candidate.SEARCH -> from.y - to.y
+        Candidate.NOTIFICATIONS -> to.y - from.y
+        Candidate.TODAY -> to.x - from.x
+        else -> 0f
+    }
+
+    /** Un fling corto (>= uncommit) a >= flingVelocity y sin retroceso al final compromete al soltar. */
+    private fun isFastFling(direction: Candidate): Boolean {
+        if (points.size < 2) return false
+        val end = points.last()
+        val axisTotal = axisDelta(direction, start, end)
+        if (axisTotal < thresholds.uncommit) return false
+        val samples = points.map { point -> axisDelta(direction, start, point) to point.t }
+        return isAxisFling(samples, end.t, thresholds.flingStepMin, thresholds.flingVelocity)
     }
 
     private fun tap(point: GesturePoint): GestureVerdict {

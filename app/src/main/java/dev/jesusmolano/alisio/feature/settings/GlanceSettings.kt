@@ -75,6 +75,7 @@ import dev.jesusmolano.alisio.core.media.musicAppsFirst
 import dev.jesusmolano.alisio.core.settings.PreviewAnchor
 import dev.jesusmolano.alisio.core.time.ClockAlign
 import dev.jesusmolano.alisio.core.time.ClockFormat
+import dev.jesusmolano.alisio.core.time.ClockLayout
 import dev.jesusmolano.alisio.core.time.ClockSize
 import dev.jesusmolano.alisio.core.time.ClockWeight
 import dev.jesusmolano.alisio.core.time.DateStyle
@@ -86,6 +87,9 @@ import dev.jesusmolano.alisio.feature.home.GlancePiece
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.MusicGlance
 import dev.jesusmolano.alisio.feature.home.PreviewHint
+import dev.jesusmolano.alisio.feature.home.STACKED_CLOCK_SCALE
+import dev.jesusmolano.alisio.feature.home.STACKED_LINE_HEIGHT_RATIO
+import dev.jesusmolano.alisio.feature.home.STACKED_MINUTE_ALPHA
 import dev.jesusmolano.alisio.feature.home.formatHomeDate
 import dev.jesusmolano.alisio.feature.home.glancePieces
 import dev.jesusmolano.alisio.feature.home.scaled
@@ -102,6 +106,7 @@ import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.clockAutoSize
 import dev.jesusmolano.alisio.ui.components.formatClock
+import dev.jesusmolano.alisio.ui.components.formatClockParts
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
@@ -199,6 +204,7 @@ internal fun ClockChoices(context: SettingsContext) {
     SettingAnchor("home.clock_size") { ClockSizeChoices(context, now, clock) }
     SettingAnchor("home.clock_format") { ClockFormatChoices(context, clock) }
     SettingAnchor("home.clock_align") { ClockAlignChoices(context, now) }
+    SettingAnchor("home.clock_layout") { ClockLayoutChoices(context, now, clock) }
     SettingAnchor("home.clock_animate") { ClockAnimateChoices(context, now, clock) }
     SettingAnchor("home.clock_app") {
         ChosenAppRow(
@@ -662,6 +668,56 @@ private fun ChosenAppRow(
             }
         )
     }
+}
+
+@Composable
+private fun ClockLayoutChoices(context: SettingsContext, now: ZonedDateTime, clock: TextStyle) {
+    val prefs = context.prefs
+    val (hour, minute) = formatClockParts(now, prefs.clockFormat)
+    val tileClock = clock.scaled(ALIGN_TILE_RATIO)
+    SubLabel(stringResource(R.string.settings_clock_layout))
+    ChoiceRow(ClockLayout.entries.size) { tile ->
+        ClockLayout.entries.forEach { layout ->
+            PreviewChoice(
+                label = stringResource(layout.label()),
+                selected = prefs.clockLayout == layout,
+                onClick = { context.settings.setClockLayout(layout) },
+                modifier = tile
+            ) {
+                if (layout == ClockLayout.STACKED) {
+                    val stackedSize = tileClock.fontSize * STACKED_CLOCK_SCALE
+                    val stacked =
+                        tileClock.copy(
+                            fontSize = stackedSize,
+                            lineHeight = stackedSize * STACKED_LINE_HEIGHT_RATIO
+                        )
+                    Column(horizontalAlignment = Alignment.Start) {
+                        Text(text = hour, style = stacked, color = AlisioTokens.Text, maxLines = 1)
+                        Text(
+                            text = minute,
+                            style = stacked,
+                            color = AlisioTokens.Text.copy(alpha = STACKED_MINUTE_ALPHA),
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    Text(
+                        text = formatClock(now, prefs.clockFormat),
+                        style = tileClock,
+                        color = AlisioTokens.Text,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+@StringRes
+private fun ClockLayout.label(): Int = when (this) {
+    ClockLayout.HORIZONTAL -> R.string.settings_clock_layout_horizontal
+    ClockLayout.STACKED -> R.string.settings_clock_layout_stacked
 }
 
 @StringRes

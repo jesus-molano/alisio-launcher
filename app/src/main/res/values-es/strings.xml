@@ -434,6 +434,9 @@
     <string name="search_keyboard_scroll_stay">Se queda</string>
     <string name="search_keyboard_scroll_hide">Se esconde</string>
     <string name="settings_search_backdrop">Detrás de la barra</string>
+    <string name="settings_home_search_pill">Píldora en el Inicio</string>
+    <string name="settings_home_search_pill_hidden">Oculta</string>
+    <string name="settings_home_search_pill_visible">Visible</string>
     <string name="search_backdrop_opaque">Opaco</string>
     <string name="search_backdrop_veil">Velo</string>
     <string name="search_section_recents">Recientes</string>
@@ -734,6 +737,9 @@
     <string name="settings_clock_align">Posición</string>
     <string name="settings_clock_align_start">Izquierda</string>
     <string name="settings_clock_align_center">Centro</string>
+    <string name="settings_clock_layout">Disposición</string>
+    <string name="settings_clock_layout_horizontal">En línea</string>
+    <string name="settings_clock_layout_stacked">Apilada</string>
     <string name="settings_date_style">Fecha</string>
     <string name="settings_date_long">Larga</string>
     <string name="settings_date_short">Corta</string>

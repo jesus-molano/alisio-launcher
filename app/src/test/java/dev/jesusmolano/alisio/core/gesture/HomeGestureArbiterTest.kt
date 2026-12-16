@@ -300,6 +300,64 @@ class HomeGestureArbiterTest {
             assertEquals(1, it.commits)
         }
     }
+
+    @Test
+    fun `un fling rapido corto hacia arriba abre la barra, un arrastre lento corto no`() {
+        val fling = arbiter().stroke(540f to 1800f, 540f to 1710f, millis = 30L)
+        assertEquals(Candidate.SEARCH, fling.fire)
+        assertEquals(1, fling.commits)
+
+        val slow = arbiter().stroke(540f to 1800f, 540f to 1710f, millis = 250L)
+        assertNull(slow.fire)
+        assertEquals(0, slow.commits)
+    }
+
+    @Test
+    fun `deslizar a la derecha abre Hoy solo con swipeRight activo`() {
+        val enabled = arbiter(ALL.copy(swipeRight = true)).stroke(200f to 1400f, 600f to 1400f)
+        assertEquals(Candidate.TODAY, enabled.fire)
+        assertEquals(1, enabled.commits)
+
+        val disabled = arbiter(ALL.copy(swipeRight = false)).stroke(200f to 1400f, 600f to 1400f)
+        assertNull(disabled.fire)
+        assertEquals(0, disabled.commits)
+    }
+
+    @Test
+    fun `una diagonal con swipeRight activo no dispara Hoy`() {
+        val diagonal = arbiter(ALL.copy(swipeRight = true)).stroke(300f to 1200f, 700f to 1650f)
+        assertNull(diagonal.fire)
+        assertEquals(0, diagonal.commits)
+    }
+
+    @Test
+    fun `un fling rapido corto hacia abajo y a la derecha disparan notificaciones y Hoy`() {
+        val down = arbiter().stroke(540f to 1200f, 540f to 1290f, millis = 30L)
+        assertEquals(Candidate.NOTIFICATIONS, down.fire)
+        assertEquals(1, down.commits)
+
+        val right = arbiter(ALL.copy(swipeRight = true)).stroke(200f to 1400f, 290f to 1400f, millis = 30L)
+        assertEquals(Candidate.TODAY, right.fire)
+        assertEquals(1, right.commits)
+    }
+
+    @Test
+    fun `frenar hacia atras antes de soltar anula el fling y cancelar o distancia minima no disparan`() {
+        // Sube rápido pero da un pequeño paso atrás antes de soltar.
+        val braked = arbiter().stroke(540f to 1800f, 540f to 1680f, 540f to 1690f, millis = 20L)
+        assertNull(braked.fire)
+        assertEquals(0, braked.commits)
+
+        // Recorre menos de uncommit (24 dp = 72 px).
+        val tooShort = arbiter().stroke(540f to 1800f, 540f to 1740f, millis = 15L)
+        assertNull(tooShort.fire)
+
+        // Cancelación tras fling corto.
+        val cancelled = arbiter()
+        cancelled.stroke(540f to 1800f, 540f to 1710f, millis = 25L, lift = false)
+        assertEquals(GestureVerdict.IDLE, cancelled.cancel())
+        assertNull(cancelled.up(GesturePoint(540f, 1710f, 50L)).fire)
+    }
 }
 
 class GestureMetricsTest {
@@ -344,5 +402,12 @@ class GestureMetricsTest {
     fun `el cono deja pasar un arco de pulgar y no una diagonal`() {
         assertTrue(GestureMetrics.of(points(950f to 1850f, 700f to 1250f), 36f).inCone)
         assertTrue(!GestureMetrics.of(points(300f to 1200f, 700f to 1650f), 36f).inCone)
+    }
+
+    @Test
+    fun `el cono horizontal acepta recta a la derecha y rechaza vertical o diagonal`() {
+        assertTrue(GestureMetrics.of(points(200f to 1400f, 400f to 1400f), 36f).inHorizontalCone)
+        assertTrue(!GestureMetrics.of(points(540f to 1400f, 540f to 1200f), 36f).inHorizontalCone)
+        assertTrue(!GestureMetrics.of(points(300f to 1200f, 700f to 1650f), 36f).inHorizontalCone)
     }
 }

@@ -577,6 +577,8 @@ fun HomeScreen(
         when (candidate) {
             Candidate.SEARCH -> onOpenSearch()
 
+            Candidate.TODAY -> Unit
+
             else -> {
                 val chosen = HomeGesture.of(candidate)?.let { gestureActions[it] }
                 when (chosen?.action) {
@@ -743,6 +745,17 @@ fun HomeScreen(
             // copiado > Tu día > la sugerencia. Tu día, la ruta y la sugerencia cambian con la misma
             // lectura al volver y esperan invisibles con ella (NowFade): el pie y el índice de Trazo
             // se mueven una sola vez, nunca bajo el pulgar.
+            val sceneDock =
+                when {
+                    scene?.kind == SceneKind.CAR -> carDock
+                    scene?.kind == SceneKind.NIGHT && prefs.nightDock -> nightDock
+                    else -> emptyList()
+                }.takeIf { it.isNotEmpty() }
+            val hasDock = sceneDock != null || dock.isNotEmpty()
+            val showPill = prefs.showSearchPill
+            val playerFirst = scene?.kind.playerFirst()
+            val nowGap = if ((!playerFirst && player != null) || hasDock || showPill) AlisioTokens.PlateGap else 0.dp
+            val playerGap = if ((playerFirst && slot != null) || hasDock || showPill) AlisioTokens.PlateGap else 0.dp
             val nowBlock: @Composable ColumnScope.() -> Unit = {
                 val pending = message
                 // Lo que está en curso va antes que la sugerencia: es lo que importa en este momento.
@@ -786,7 +799,7 @@ fun HomeScreen(
                             }
                         )
                     }
-                    Spacer(Modifier.height(AlisioTokens.PlateGap))
+                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                 } else if (slot == NowSlot.REPLY && pending != null) {
                     // Un mensaje sin contestar va antes que la sugerencia: se puede abrir su chat ya.
                     val messageApp = apps.orEmpty().firstOrNull { it.component.packageName == pending.packageName }
@@ -823,7 +836,7 @@ fun HomeScreen(
                             }
                         )
                     }
-                    Spacer(Modifier.height(AlisioTokens.PlateGap))
+                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                 } else if (slot == NowSlot.ROUTE && route != null) {
                     val event = route
                     val hideRoute = {
@@ -847,7 +860,7 @@ fun HomeScreen(
                             modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                         )
                     }
-                    Spacer(Modifier.height(AlisioTokens.PlateGap))
+                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                 } else if (slot == NowSlot.NIGHT && nightShown != null) {
                     val shown = nightShown
                     val alarm = nightPlate?.alarm
@@ -878,7 +891,7 @@ fun HomeScreen(
                             modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                         )
                     }
-                    Spacer(Modifier.height(AlisioTokens.PlateGap))
+                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                 } else if (slot == NowSlot.CLIP && clipShown != null) {
                     val offer = clipShown
                     val hideClip = {
@@ -914,7 +927,7 @@ fun HomeScreen(
                             modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                         )
                     }
-                    Spacer(Modifier.height(AlisioTokens.PlateGap))
+                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                 } else if (slot == NowSlot.DAY && briefParts != null) {
                     val hideBrief = {
                         undo.show(resources.getString(R.string.undo_day_brief_hidden), viewModel.dismissDayBrief())
@@ -944,7 +957,7 @@ fun HomeScreen(
                             modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                         )
                     }
-                    Spacer(Modifier.height(AlisioTokens.PlateGap))
+                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                 } else if (slot == NowSlot.DAY && dayLater != null) {
                     val later = dayLater
                     val hideLater = {
@@ -973,7 +986,7 @@ fun HomeScreen(
                             modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                         )
                     }
-                    Spacer(Modifier.height(AlisioTokens.PlateGap))
+                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                 } else if (slot == NowSlot.HABIT) {
                     now?.let { (suggestion, app) ->
                         val musicArt by viewModel.musicArt.collectAsStateWithLifecycle()
@@ -1065,7 +1078,7 @@ fun HomeScreen(
                                 modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                             )
                         }
-                        Spacer(Modifier.height(AlisioTokens.PlateGap))
+                        if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                     }
                 }
             }
@@ -1133,11 +1146,10 @@ fun HomeScreen(
                             },
                             modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                         )
-                        Spacer(Modifier.height(AlisioTokens.PlateGap))
+                        if (playerGap > 0.dp) Spacer(Modifier.height(playerGap))
                     }
                 }
             }
-            val playerFirst = scene?.kind.playerFirst()
             // Fuera de la rama: si la escena acaba con el Inicio delante, la rama deja de componerse y
             // el alto guardado seguiría ahí cuando la escena vuelva sin pasar por ON_STOP.
             LaunchedEffect(playerFirst) { if (!playerFirst) reservedNow = 0 }
@@ -1159,14 +1171,6 @@ fun HomeScreen(
                 nowBlock()
                 playerBlock()
             }
-            // En el coche, el dock del coche sustituye al de siempre mientras dure la escena; de noche, el
-            // de la noche si está encendido.
-            val sceneDock =
-                when {
-                    scene?.kind == SceneKind.CAR -> carDock
-                    scene?.kind == SceneKind.NIGHT && prefs.nightDock -> nightDock
-                    else -> emptyList()
-                }.takeIf { it.isNotEmpty() }
             // Con más huecos los iconos encogen para caber de filo a filo; sin huecos no hay dock.
             val iconSize = rememberDockIconSize(sceneDock?.size ?: dock.size)
             if (sceneDock != null) {
@@ -1188,7 +1192,7 @@ fun HomeScreen(
                         }
                     }
                 )
-                Spacer(Modifier.height(AlisioTokens.PlateGap))
+                if (showPill) Spacer(Modifier.height(AlisioTokens.PlateGap))
             } else if (dock.isNotEmpty()) {
                 dockDrag.animated = AlisioMotion.animationsOn()
                 val identities = dock.map { it.identity() }
@@ -1331,18 +1335,20 @@ fun HomeScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(AlisioTokens.PlateGap))
+                if (showPill) Spacer(Modifier.height(AlisioTokens.PlateGap))
             }
-            // También depende de las apps instaladas: instalar o quitar el asistente cambia el texto.
-            val assistant = remember(prefs.assistantPackage, apps) { context.appLabel(prefs.assistantPackage) }
-            SearchPill(
-                searchHint(assistant),
-                onOpenSearch,
-                Modifier
-                    .padding(horizontal = AlisioTokens.Outset)
-                    // La píldora sube con el dedo hasta el umbral: soltar ya abre la barra.
-                    .graphicsLayer { translationY = -feedback.of(Candidate.SEARCH) * AlisioMotion.Rise.toPx() }
-            )
+            if (showPill) {
+                // También depende de las apps instaladas: instalar o quitar el asistente cambia el texto.
+                val assistant = remember(prefs.assistantPackage, apps) { context.appLabel(prefs.assistantPackage) }
+                SearchPill(
+                    searchHint(assistant),
+                    onOpenSearch,
+                    Modifier
+                        .padding(horizontal = AlisioTokens.Outset)
+                        // La píldora sube con el dedo hasta el umbral: soltar ya abre la barra.
+                        .graphicsLayer { translationY = -feedback.of(Candidate.SEARCH) * AlisioMotion.Rise.toPx() }
+                )
+            }
         }
 
         // Una app oculta no sale en Trazo: solo se llega a ella buscando su nombre.

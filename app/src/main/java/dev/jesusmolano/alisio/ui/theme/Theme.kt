@@ -2,7 +2,10 @@ package dev.jesusmolano.alisio.ui.theme
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,10 +24,18 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -527,6 +538,67 @@ private val OnWallpaperShadowBlur = 10.dp
 fun TextStyle.onWallpaper(): TextStyle {
     val blur = with(LocalDensity.current) { OnWallpaperShadowBlur.toPx() }
     return copy(color = AlisioTokens.Text, shadow = Shadow(OnWallpaperShadowColor, Offset.Zero, blur))
+}
+
+private const val CRISTAL_BORDER_TOP_ALPHA = 0.14f
+private const val CRISTAL_BORDER_BOTTOM_ALPHA = 0.04f
+private const val CRISTAL_SHEET_TOP_ALPHA = 0.12f
+private const val CRISTAL_VISIBLE_FILL_THRESHOLD = 0.05f
+
+/**
+ * Superficie «Cristal Oscuro»: fondo ahumado con recorte limpio y un borde especular cenital de 1 dp
+ * que se atenúa hacia abajo sin cajas anidadas ni barras laterales. Las placas transparentes no pintan
+ * contorno.
+ */
+fun Modifier.cristalPlate(shape: Shape = AlisioTokens.CardShape, fill: Color, borderAlpha: Float = 1f): Modifier {
+    val base = clip(shape).background(fill, shape)
+    if (fill.alpha <= CRISTAL_VISIBLE_FILL_THRESHOLD || borderAlpha <= 0f) return base
+    return base.border(
+        width = 1.dp,
+        brush =
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = CRISTAL_BORDER_TOP_ALPHA * borderAlpha),
+                    Color.White.copy(alpha = CRISTAL_BORDER_BOTTOM_ALPHA * borderAlpha)
+                )
+            ),
+        shape = shape
+    )
+}
+
+/**
+ * Brillo cenital discreto solo en el filo curvo superior de hojas y láminas modales, sin trazar los
+ * bordes verticales laterales.
+ */
+fun Modifier.cristalSheetEdge(shape: CornerBasedShape = AlisioTokens.SheetShape): Modifier = drawWithContent {
+    drawContent()
+    val stroke = 1.dp.toPx()
+    val half = stroke / 2f
+    val topLeft = shape.topStart.toPx(size, this).coerceAtLeast(half)
+    val topRight = shape.topEnd.toPx(size, this).coerceAtLeast(half)
+    val w = size.width
+    val path =
+        Path().apply {
+            moveTo(half, topLeft)
+            arcTo(
+                rect = Rect(half, half, topLeft * 2f - half, topLeft * 2f - half),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false
+            )
+            lineTo(w - topRight, half)
+            arcTo(
+                rect = Rect(w - topRight * 2f + half, half, w - half, topRight * 2f - half),
+                startAngleDegrees = 270f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false
+            )
+        }
+    drawPath(
+        path = path,
+        color = Color.White.copy(alpha = CRISTAL_SHEET_TOP_ALPHA),
+        style = Stroke(width = stroke)
+    )
 }
 
 private fun colorScheme(accent: Color, surfaces: AlisioSurfaces): androidx.compose.material3.ColorScheme {

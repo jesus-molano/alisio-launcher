@@ -2,7 +2,6 @@ package dev.jesusmolano.alisio.feature.home
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -39,6 +37,7 @@ import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
+import dev.jesusmolano.alisio.ui.theme.cristalPlate
 
 /**
  * Placa de Ahora: una sola sugerencia con su motivo. Tocarla abre la app; el aspa la oculta seis
@@ -265,8 +264,7 @@ internal fun NowPlate(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(LocalHomePlate.current.fill, shape)
+            .cristalPlate(shape, LocalHomePlate.current.fill)
     ) {
         val spoken = stringResource(R.string.now_description, title, reason)
         NowPlateRow(icon, onOpen, onLongPress, enabled, onClickLabel = null, trailing) {
@@ -331,8 +329,7 @@ internal fun NowTextPlate(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(LocalHomePlate.current.fill, shape)
+            .cristalPlate(shape, LocalHomePlate.current.fill)
     ) {
         NowPlateRow(icon, onOpen, onLongPress, enabled, onClickLabel, trailing) {
             Text(

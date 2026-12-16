@@ -60,14 +60,14 @@ object AlisioMotion {
     private const val SPRING_DAMPING = 0.72f
     private const val SPRING_STIFFNESS = 380f
 
-    // Expresivo es algo más pausado que Sereno en fundidos y tamaños, pero sin rebote.
-    private const val SERENE_STANDARD_MS = 220
+    // Ajustado para respuesta rápida a 120 Hz: Sereno sin rebote, Expresivo algo más pausado.
+    private const val SERENE_STANDARD_MS = 190
     private const val EXPRESSIVE_STANDARD_MS = 280
-    private const val SERENE_SCREEN_MS = 320
+    private const val SERENE_SCREEN_MS = 260
     private const val EXPRESSIVE_SCREEN_MS = 380
 
-    // Lo que espera la alfa de una pantalla que entra: algo más de la mitad de [exit] (160 ms).
-    private const val SCREEN_FADE_DELAY_MS = 100
+    // Lo que espera la alfa de una pantalla que entra para no encimarse con el Inicio que sale.
+    private const val SCREEN_FADE_DELAY_MS = 40
 
     // Lo que tarda en irse la página vieja; la nueva no empieza a verse hasta entonces.
     private const val PAGE_OUT_MS = 90
@@ -117,10 +117,10 @@ object AlisioMotion {
         if (style == MotionStyle.EXPRESSIVE) expressive() else screen(style)
 
     /** Toda salida. */
-    fun <T> exit(): FiniteAnimationSpec<T> = tween(160, easing = Leave)
+    fun <T> exit(): FiniteAnimationSpec<T> = tween(140, easing = Leave)
 
     /** Lo que sigue al dedo y vuelve a su sitio al soltar. */
-    fun <T> follow(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.9f, stiffness = 500f)
+    fun <T> follow(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.92f, stiffness = 650f)
 
     /** Un icono pulsado que vuelve a su tamaño: [follow] en Sereno y un rebote corto en Expresivo. */
     fun <T> release(): FiniteAnimationSpec<T> = if (style == MotionStyle.EXPRESSIVE) {

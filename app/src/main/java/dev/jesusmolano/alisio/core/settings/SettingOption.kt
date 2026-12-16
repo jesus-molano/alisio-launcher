@@ -154,6 +154,7 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("clock_size", "clock", "clock_size")
             option("clock_format", "clock", "clock_format")
             option("clock_align", "clock", "clock_align")
+            option("clock_layout", "clock", "clock_layout")
             option("clock_animate", "clock", "clock_animate")
             option("clock_app", "clock", "clock_app")
             option("date_style", "date", "date_style")
@@ -205,6 +206,7 @@ val SETTING_OPTIONS: List<SettingOption> =
         } +
         page(SettingsDestination.SEARCH) {
             option("veil", "bar", "search_veil")
+            option("home_pill", "bar", "show_search_pill")
             option("recents", "bar", "search_recents")
             option("recents_skip_dock", "bar", "recents_skip_dock")
             option("keyboard_open", "keyboard", "search_keyboard_on_open")

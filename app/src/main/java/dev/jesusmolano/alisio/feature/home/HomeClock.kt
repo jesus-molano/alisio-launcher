@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,16 +23,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.time.ClockAlign
+import dev.jesusmolano.alisio.core.time.ClockLayout
 import dev.jesusmolano.alisio.core.time.DateStyle
 import dev.jesusmolano.alisio.core.time.dateSkeleton
 import dev.jesusmolano.alisio.data.apps.AppEntry
@@ -42,6 +47,7 @@ import dev.jesusmolano.alisio.feature.search.openCalendar
 import dev.jesusmolano.alisio.ui.components.ClockText
 import dev.jesusmolano.alisio.ui.components.clockAutoSize
 import dev.jesusmolano.alisio.ui.components.formatClock
+import dev.jesusmolano.alisio.ui.components.formatClockParts
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
@@ -49,6 +55,9 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 private const val TAG = "HomeScreen"
+internal const val STACKED_CLOCK_SCALE = 0.78f
+internal const val STACKED_LINE_HEIGHT_RATIO = 0.88f
+internal const val STACKED_MINUTE_ALPHA = 0.84f
 
 /**
  * Arriba del Inicio: la hora con el formato y el tamaño elegidos, la fecha y, debajo, la línea con
@@ -75,6 +84,7 @@ internal fun ClockAndDate(
 ) {
     val now = rememberNow()
     val time = formatClock(now, prefs.clockFormat)
+    val (hour, minute) = formatClockParts(now, prefs.clockFormat)
     val date = formatHomeDate(now, prefs.dateStyle)
     val noRipple = remember { MutableInteractionSource() }
     val clock =
@@ -96,6 +106,8 @@ internal fun ClockAndDate(
             opener,
             clock,
             time,
+            hour,
+            minute,
             date,
             pieces,
             notes,
@@ -117,6 +129,8 @@ private fun ClockDateColumn(
     opener: HomeAppOpener,
     clock: TextStyle,
     time: String,
+    hour: String,
+    minute: String,
     date: String?,
     pieces: List<GlancePiece>,
     notes: List<HomeNote>,
@@ -130,28 +144,57 @@ private fun ClockDateColumn(
     val context = LocalContext.current
     val resources = LocalResources.current
     val centered = prefs.clockAlign == ClockAlign.CENTER
+    val clockClick =
+        Modifier.clickable(
+            interactionSource = noRipple,
+            indication = null,
+            onClickLabel = stringResource(R.string.home_open_clock),
+            role = Role.Button
+        ) {
+            if (!context.openClockApp(opener, prefs.clockApp)) {
+                onOpenFailed(resources.getString(R.string.search_clock_app))
+            }
+        }
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
     ) {
-        ClockText(
-            text = time,
-            style = clock,
-            autoSize = clockAutoSize(clock),
-            inkToEdge = !centered,
-            animate = prefs.clockAnimate,
-            modifier =
-                Modifier.clickable(
-                    interactionSource = noRipple,
-                    indication = null,
-                    onClickLabel = stringResource(R.string.home_open_clock),
-                    role = Role.Button
-                ) {
-                    if (!context.openClockApp(opener, prefs.clockApp)) {
-                        onOpenFailed(resources.getString(R.string.search_clock_app))
-                    }
+        if (prefs.clockLayout == ClockLayout.STACKED) {
+            val stackedBase =
+                clock.scaled(STACKED_CLOCK_SCALE).let {
+                    it.copy(lineHeight = it.fontSize * STACKED_LINE_HEIGHT_RATIO)
                 }
-        )
+            BoxWithConstraints {
+                // Mide "88" en un paso compartido para que horas y minutos no encogan por separado.
+                val stacked = rememberUniformStackedStyle(stackedBase, constraints.maxWidth)
+                Column(
+                    modifier = clockClick,
+                    horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
+                ) {
+                    ClockText(
+                        text = hour,
+                        style = stacked,
+                        inkToEdge = !centered,
+                        animate = prefs.clockAnimate
+                    )
+                    ClockText(
+                        text = minute,
+                        style = stacked.copy(color = stacked.color.copy(alpha = STACKED_MINUTE_ALPHA)),
+                        inkToEdge = !centered,
+                        animate = prefs.clockAnimate
+                    )
+                }
+            }
+        } else {
+            ClockText(
+                text = time,
+                style = clock,
+                autoSize = clockAutoSize(clock),
+                inkToEdge = !centered,
+                animate = prefs.clockAnimate,
+                modifier = clockClick
+            )
+        }
         val below = pieces.isNotEmpty()
         if (date != null) {
             Text(
@@ -206,6 +249,31 @@ private fun ClockDateColumn(
         }
     }
 }
+
+/** Reduce [base] si hace falta para que dos cifras tabulares quepan en [maxWidthPx] sin encoger cada línea aparte. */
+@Composable
+private fun rememberUniformStackedStyle(base: TextStyle, maxWidthPx: Int): TextStyle {
+    if (maxWidthPx <= 0) return base
+    val measurer = rememberTextMeasurer()
+    val resolver = LocalFontFamilyResolver.current
+    return remember(base, maxWidthPx, resolver) {
+        val minSize = base.fontSize * STACKED_MIN_SCALE
+        val step = base.fontSize * STACKED_STEP_SCALE
+        var candidate = base
+        while (candidate.fontSize > minSize) {
+            val fits =
+                measurer.measure("88", style = candidate, maxLines = 1, softWrap = false).size.width <= maxWidthPx
+            if (fits) break
+            val next = (candidate.fontSize.value - step.value).sp
+            if (next < minSize) break
+            candidate = candidate.copy(fontSize = next, lineHeight = next * STACKED_LINE_HEIGHT_RATIO)
+        }
+        candidate
+    }
+}
+
+private const val STACKED_MIN_SCALE = 0.5f
+private const val STACKED_STEP_SCALE = 0.05f
 
 /**
  * La fecha del Inicio con el estilo elegido («Lunes, 16 de noviembre» o «Lun, 16 nov»), igual en su

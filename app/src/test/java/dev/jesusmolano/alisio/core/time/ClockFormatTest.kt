@@ -27,4 +27,16 @@ class ClockFormatTest {
         assertEquals(ClockWeight.LIGHT, ClockWeight.parse("otro"))
         assertEquals(ClockWeight.LIGHT, ClockWeight.parse(null))
     }
+
+    @Test
+    fun `la disposición apilada se lee bien y usa dos cifras en 24h`() {
+        assertEquals(ClockLayout.STACKED, ClockLayout.parse(null))
+        assertEquals(ClockLayout.STACKED, ClockLayout.parse("desconocida"))
+        assertEquals(ClockLayout.HORIZONTAL, ClockLayout.parse("horizontal"))
+        assertEquals(ClockLayout.STACKED, ClockLayout.parse("stacked"))
+        assertEquals("HH", clockHourPattern(ClockFormat.H24, system24 = false))
+        assertEquals("h", clockHourPattern(ClockFormat.H12, system24 = true))
+        assertEquals("HH", clockHourPattern(ClockFormat.SYSTEM, system24 = true))
+        assertEquals("h", clockHourPattern(ClockFormat.SYSTEM, system24 = false))
+    }
 }

@@ -66,6 +66,7 @@ import dev.jesusmolano.alisio.core.scene.normalizeNightDim
 import dev.jesusmolano.alisio.core.theme.calmAccent
 import dev.jesusmolano.alisio.core.time.ClockAlign
 import dev.jesusmolano.alisio.core.time.ClockFormat
+import dev.jesusmolano.alisio.core.time.ClockLayout
 import dev.jesusmolano.alisio.core.wallpaper.veilOver
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
@@ -82,6 +83,7 @@ import dev.jesusmolano.alisio.ui.components.ClockText
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.SwipeMarkSize
 import dev.jesusmolano.alisio.ui.components.formatClock
+import dev.jesusmolano.alisio.ui.components.formatClockParts
 import dev.jesusmolano.alisio.ui.components.formatShortTime
 import dev.jesusmolano.alisio.ui.components.liveLookFor
 import dev.jesusmolano.alisio.ui.components.nightDim
@@ -336,13 +338,42 @@ fun HomePreview(
                 ) {
                     // La hora y, con una escena, su icono arriba a la derecha, como en el Inicio (ClockAndDate).
                     Box(Modifier.fillMaxWidth()) {
-                        ClockText(
-                            text = formatClock(now, prefs.clockFormat),
-                            style = clock.copy(fontSize = clockSize, lineHeight = clockSize).onWallpaper(),
-                            inkToEdge = !centered,
-                            animate = prefs.clockAnimate,
-                            modifier = Modifier.align(if (centered) Alignment.TopCenter else Alignment.TopStart)
-                        )
+                        if (prefs.clockLayout == ClockLayout.STACKED) {
+                            val stackedSize = clockSize * STACKED_CLOCK_SCALE
+                            val stackedStyle =
+                                clock.copy(
+                                    fontSize = stackedSize,
+                                    lineHeight = stackedSize * STACKED_LINE_HEIGHT_RATIO
+                                ).onWallpaper()
+                            val (hour, minute) = formatClockParts(now, prefs.clockFormat)
+                            Column(
+                                modifier = Modifier.align(if (centered) Alignment.TopCenter else Alignment.TopStart),
+                                horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
+                            ) {
+                                ClockText(
+                                    text = hour,
+                                    style = stackedStyle,
+                                    inkToEdge = !centered,
+                                    animate = prefs.clockAnimate
+                                )
+                                ClockText(
+                                    text = minute,
+                                    style = stackedStyle.copy(
+                                        color = stackedStyle.color.copy(alpha = STACKED_MINUTE_ALPHA)
+                                    ),
+                                    inkToEdge = !centered,
+                                    animate = prefs.clockAnimate
+                                )
+                            }
+                        } else {
+                            ClockText(
+                                text = formatClock(now, prefs.clockFormat),
+                                style = clock.copy(fontSize = clockSize, lineHeight = clockSize).onWallpaper(),
+                                inkToEdge = !centered,
+                                animate = prefs.clockAnimate,
+                                modifier = Modifier.align(if (centered) Alignment.TopCenter else Alignment.TopStart)
+                            )
+                        }
                         if (scene != null) {
                             SceneBadge(
                                 scene,
@@ -431,9 +462,25 @@ fun HomePreview(
                         .wrapContentHeight(Alignment.Bottom, unbounded = true)
                         .onSizeChanged { bottomPx = it.height }
                 ) {
-                    // El mismo orden que el Inicio: con el coche o los auriculares, el reproductor primero.
+                    val sceneDock =
+                        when {
+                            scene == SceneKind.CAR -> carDock
+                            scene == SceneKind.NIGHT && prefs.nightDock -> nightDock
+                            else -> emptyList()
+                        }.takeIf { it.isNotEmpty() }
+                    val hasDock = sceneDock != null || dock.isNotEmpty()
                     val playerShown = prefs.playerEnabled && notificationsGranted
-                    if (scene.playerFirst() && playerShown) SamplePlayer(musicIcon, musicLabel)
+                    val showPill = prefs.showSearchPill
+                    val nowGap =
+                        if ((!scene.playerFirst() && playerShown) || hasDock || showPill) {
+                            AlisioTokens.PlateGap
+                        } else {
+                            0.dp
+                        }
+                    val playerGap = if (hasDock || showPill) AlisioTokens.PlateGap else 0.dp
+                    if (scene.playerFirst() && playerShown) {
+                        SamplePlayer(musicIcon, musicLabel, gap = AlisioTokens.PlateGap)
+                    }
                     // Ahora o En curso se miden aparte: no cuentan en el pie que queda a la vista al plegar.
                     // Sin tarjeta, la columna mide 0.
                     Column(Modifier.onSizeChanged { nowPx = it.height }) {
@@ -465,7 +512,7 @@ fun HomePreview(
                                 modifier = nowModifier,
                                 onDismiss = {}
                             )
-                            Spacer(Modifier.height(AlisioTokens.PlateGap))
+                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                         } else if (sampleSlot == NowSlot.REPLY) {
                             val sender =
                                 stringResource(
@@ -485,7 +532,7 @@ fun HomePreview(
                                 onDismiss = {},
                                 modifier = nowModifier
                             )
-                            Spacer(Modifier.height(AlisioTokens.PlateGap))
+                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                         } else if (sampleSlot == NowSlot.ROUTE) {
                             // La ruta de muestra: un evento con lugar dentro de 40 minutos.
                             RouteCard(
@@ -505,7 +552,7 @@ fun HomePreview(
                                 onExplain = {},
                                 modifier = nowModifier
                             )
-                            Spacer(Modifier.height(AlisioTokens.PlateGap))
+                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                         } else if (sampleSlot == NowSlot.NIGHT) {
                             // La placa de la noche de muestra, con las partes encendidas: la alarma de
                             // dentro de unas horas y poca batería sin cargar.
@@ -521,7 +568,7 @@ fun HomePreview(
                                 onExplain = {},
                                 modifier = nowModifier
                             )
-                            Spacer(Modifier.height(AlisioTokens.PlateGap))
+                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                         } else if (sampleSlot == NowSlot.CLIP) {
                             ClipCard(
                                 offer =
@@ -535,7 +582,7 @@ fun HomePreview(
                                 onExplain = {},
                                 modifier = nowModifier
                             )
-                            Spacer(Modifier.height(AlisioTokens.PlateGap))
+                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                         } else if (sampleSlot == NowSlot.DAY && prefs.dayPhasesOn()) {
                             // Tu día de la tarde: lo que queda, con «en 20 min».
                             DayLaterCard(
@@ -558,7 +605,7 @@ fun HomePreview(
                                 onExplain = {},
                                 modifier = nowModifier
                             )
-                            Spacer(Modifier.height(AlisioTokens.PlateGap))
+                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                         } else if (sampleSlot == NowSlot.DAY) {
                             // Tu día, con datos fijos de muestra y no los reales: se ve dónde sale y cómo se lee.
                             val sample = sampleDayBrief(prefs, nowMillis)
@@ -570,7 +617,7 @@ fun HomePreview(
                                 line = if (prefs.dayBriefNano()) sampleDayLine(sample, prefs.clockFormat) else null,
                                 modifier = nowModifier
                             )
-                            Spacer(Modifier.height(AlisioTokens.PlateGap))
+                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                         } else if (sampleSlot == NowSlot.HABIT && sampleApp != null) {
                             val sample =
                                 sampleSuggestion(
@@ -589,18 +636,10 @@ fun HomePreview(
                                 onDismiss = {},
                                 modifier = nowModifier
                             )
-                            Spacer(Modifier.height(AlisioTokens.PlateGap))
+                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                         }
                     }
-                    if (!scene.playerFirst() && playerShown) SamplePlayer(musicIcon, musicLabel)
-                    // En el coche, su dock (de solo lectura en el Inicio) en lugar del de siempre; de
-                    // noche, el de la noche si está encendido.
-                    val sceneDock =
-                        when {
-                            scene == SceneKind.CAR -> carDock
-                            scene == SceneKind.NIGHT && prefs.nightDock -> nightDock
-                            else -> emptyList()
-                        }.takeIf { it.isNotEmpty() }
+                    if (!scene.playerFirst() && playerShown) SamplePlayer(musicIcon, musicLabel, gap = playerGap)
                     val iconSize = rememberDockIconSize(sceneDock?.size ?: dock.size)
                     if (sceneDock != null) {
                         DockRow(plate = prefs.dockPlate) {
@@ -614,7 +653,7 @@ fun HomePreview(
                                 ) { dockIcon(app, iconSize) }
                             }
                         }
-                        Spacer(Modifier.height(AlisioTokens.PlateGap))
+                        if (showPill) Spacer(Modifier.height(AlisioTokens.PlateGap))
                     } else if (dock.isNotEmpty()) {
                         DockRow(plate = prefs.dockPlate) {
                             dock.forEachIndexed { position, slot ->
@@ -641,9 +680,15 @@ fun HomePreview(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(AlisioTokens.PlateGap))
+                        if (showPill) Spacer(Modifier.height(AlisioTokens.PlateGap))
                     }
-                    SearchPill(searchHint(assistant), onClick = {}, Modifier.padding(horizontal = AlisioTokens.Outset))
+                    if (showPill) {
+                        SearchPill(
+                            searchHint(assistant),
+                            onClick = {},
+                            Modifier.padding(horizontal = AlisioTokens.Outset)
+                        )
+                    }
                 }
             }
         }
@@ -706,7 +751,7 @@ private fun sampleLive(nowMillis: Long) = LiveNow(
  * defecto elegida, lleva su icono y su nombre: así se ve qué cambia al elegirla.
  */
 @Composable
-private fun SamplePlayer(icon: Bitmap?, label: String?) {
+private fun SamplePlayer(icon: Bitmap?, label: String?, gap: Dp) {
     PlayerBar(
         player = samplePlayer(label),
         appIcon = icon,
@@ -716,7 +761,7 @@ private fun SamplePlayer(icon: Bitmap?, label: String?) {
         onHide = {},
         modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
     )
-    Spacer(Modifier.height(AlisioTokens.PlateGap))
+    if (gap > 0.dp) Spacer(Modifier.height(gap))
 }
 
 /**

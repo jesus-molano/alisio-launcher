@@ -281,7 +281,12 @@ internal fun Modifier.homeGestures(
                 if (pressed.isEmpty()) {
                     // Levantar y cancelar llegan igual; la hora del cancelar de la actividad los separa.
                     val cancelled = SystemCancel.at >= downTime
-                    val end = last.copy(t = lastTime)
+                    val end =
+                        if (!cancelled && primary != null) {
+                            GesturePoint(primary.position.x, primary.position.y, primary.uptimeMillis)
+                        } else {
+                            last.copy(t = lastTime)
+                        }
                     val verdict = if (cancelled) arbiter.cancel() else arbiter.up(end)
                     if (previous.claim) event.changes.forEach(PointerInputChange::consume)
                     apply(verdict)

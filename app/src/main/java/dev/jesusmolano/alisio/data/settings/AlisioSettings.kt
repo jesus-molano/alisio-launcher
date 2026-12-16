@@ -85,6 +85,7 @@ import dev.jesusmolano.alisio.core.theme.parseRecentAccents
 import dev.jesusmolano.alisio.core.theme.rememberRecentAccent
 import dev.jesusmolano.alisio.core.time.ClockAlign
 import dev.jesusmolano.alisio.core.time.ClockFormat
+import dev.jesusmolano.alisio.core.time.ClockLayout
 import dev.jesusmolano.alisio.core.time.ClockSize
 import dev.jesusmolano.alisio.core.time.ClockWeight
 import dev.jesusmolano.alisio.core.time.DateStyle
@@ -323,6 +324,7 @@ data class Prefs(
     val clockSize: ClockSize = ClockSize.LARGE,
     val clockWeight: ClockWeight = ClockWeight.LIGHT,
     val clockAlign: ClockAlign = ClockAlign.START,
+    val clockLayout: ClockLayout = ClockLayout.STACKED,
     val dateStyle: DateStyle = DateStyle.LONG,
     val clockApp: String? = null,
     val calendarApp: String? = null,
@@ -361,6 +363,7 @@ data class Prefs(
     val searchKeyboardOnOpen: Boolean = true,
     val searchHideKeyboardOnScroll: Boolean = false,
     val searchVeil: Boolean = false,
+    val showSearchPill: Boolean = true,
     val searchAppOptions: Boolean = true,
     val searchAppShortcuts: Boolean = true,
     val searchDial: Boolean = true,
@@ -587,6 +590,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         clockSize = ClockSize.parse(stored[CLOCK_SIZE]),
         clockWeight = ClockWeight.parse(stored[CLOCK_WEIGHT]),
         clockAlign = ClockAlign.parse(stored[CLOCK_ALIGN]),
+        clockLayout = ClockLayout.parse(stored[CLOCK_LAYOUT]),
         dateStyle = DateStyle.parse(stored[DATE_STYLE]),
         clockApp = stored[CLOCK_APP],
         calendarApp = stored[CALENDAR_APP],
@@ -625,6 +629,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         searchKeyboardOnOpen = stored[SEARCH_KEYBOARD_ON_OPEN] ?: true,
         searchHideKeyboardOnScroll = stored[SEARCH_HIDE_KEYBOARD_ON_SCROLL] ?: false,
         searchVeil = stored[SEARCH_VEIL] ?: false,
+        showSearchPill = stored[SHOW_SEARCH_PILL] ?: true,
         searchAppOptions = stored[SEARCH_APP_OPTIONS] ?: true,
         searchAppShortcuts = stored[SEARCH_APP_SHORTCUTS] ?: true,
         searchDial = stored[SEARCH_DIAL] ?: true,
@@ -808,6 +813,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     fun setClockWeight(weight: ClockWeight) = write { it[CLOCK_WEIGHT] = weight.id }
 
     fun setClockAlign(align: ClockAlign) = write { it[CLOCK_ALIGN] = align.id }
+
+    fun setClockLayout(layout: ClockLayout) = write { it[CLOCK_LAYOUT] = layout.id }
 
     fun setDateStyle(style: DateStyle) = write { it[DATE_STYLE] = style.id }
 
@@ -1006,6 +1013,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     }
 
     fun toggleSearchVeil() = write { it[SEARCH_VEIL] = !(it[SEARCH_VEIL] ?: false) }
+
+    fun setShowSearchPill(show: Boolean) = write { it[SHOW_SEARCH_PILL] = show }
 
     fun toggleSearchAppOptions() = write { it[SEARCH_APP_OPTIONS] = !(it[SEARCH_APP_OPTIONS] ?: true) }
 
@@ -1507,6 +1516,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val CLOCK_SIZE = text("clock_size")
         val CLOCK_WEIGHT = text("clock_weight")
         val CLOCK_ALIGN = text("clock_align")
+        val CLOCK_LAYOUT = text("clock_layout")
         val DATE_STYLE = text("date_style")
         val CLOCK_APP = text("clock_app")
         val CALENDAR_APP = text("calendar_app")
@@ -1549,6 +1559,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val SEARCH_KEYBOARD_ON_OPEN = bool("search_keyboard_on_open")
         val SEARCH_HIDE_KEYBOARD_ON_SCROLL = bool("search_hide_keyboard_on_scroll")
         val SEARCH_VEIL = bool("search_veil")
+        val SHOW_SEARCH_PILL = bool("show_search_pill")
         val SEARCH_APP_OPTIONS = bool("search_app_options")
         val SEARCH_APP_SHORTCUTS = bool("search_app_shortcuts")
         val SEARCH_DIAL = bool("search_dial")

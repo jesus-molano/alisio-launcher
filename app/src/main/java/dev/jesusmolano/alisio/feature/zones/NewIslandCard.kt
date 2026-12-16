@@ -15,7 +15,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -89,8 +88,7 @@ internal fun NewIslandCard(
     val base =
         modifier
             .fillMaxWidth()
-            .clip(AlisioTokens.CardShape)
-            .islandPlate(AlisioTokens.CardShape, fill)
+            .islandPlate(AlisioTokens.CardShape, fill, specular = decision != IslandDecision.CREATE)
             .then(if (sample) Modifier.clearAndSetSemantics {} else Modifier)
     when (decision) {
         IslandDecision.SKIP -> Row(

@@ -1,7 +1,6 @@
 package dev.jesusmolano.alisio.ui.components
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -38,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.cristalPlate
 
 private val FieldMinHeight = 56.dp
 private val FieldIconSize = 20.dp
@@ -73,8 +73,9 @@ private fun rememberFieldValue(
 }
 
 /**
- * Campo de texto en píldora: la barra de búsqueda y los campos de las hojas. Sin borde, también al
- * escribir; con texto lleva un botón para borrarlo. Crece si el texto no cabe en su alto mínimo.
+ * Campo de texto en píldora: la barra de búsqueda y los campos de las hojas. Lleva el material
+ * Cristal Oscuro con un brillo cenital discreto; con texto muestra el botón para borrarlo y crece
+ * si el texto no cabe en su alto mínimo.
  *
  * @param leadingIcon dibujo al principio, como la lupa de un buscador.
  * @param maxLines más de una línea para textos largos, como una dirección.
@@ -133,7 +134,7 @@ fun PillTextField(
             Row(
                 Modifier
                     .heightIn(min = FieldMinHeight)
-                    .background(AlisioTokens.Fill, AlisioTokens.PillShape)
+                    .cristalPlate(AlisioTokens.PillShape, AlisioTokens.Fill)
                     .padding(start = 20.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

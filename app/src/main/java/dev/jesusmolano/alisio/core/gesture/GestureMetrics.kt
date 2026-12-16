@@ -36,6 +36,9 @@ class GestureMetrics(
     /** Si va casi en vertical: lo que se desvía a lo ancho no pasa de [CONE_RATIO] de lo que baja o sube. */
     val inCone: Boolean get() = dy != 0f && abs(dx) <= CONE_RATIO * abs(dy)
 
+    /** Si va casi en horizontal: lo que se desvía en vertical no pasa de [CONE_RATIO] de lo lateral. */
+    val inHorizontalCone: Boolean get() = dx != 0f && abs(dy) <= CONE_RATIO * abs(dx)
+
     companion object {
         /**
          * Mide [points]. Los giros se miden entre tramos de al menos [turnStep] píxeles: con tramos más

@@ -432,6 +432,9 @@
     <string name="search_keyboard_scroll_stay">Stays</string>
     <string name="search_keyboard_scroll_hide">Hides</string>
     <string name="settings_search_backdrop">Behind the bar</string>
+    <string name="settings_home_search_pill">Home pill</string>
+    <string name="settings_home_search_pill_hidden">Hidden</string>
+    <string name="settings_home_search_pill_visible">Visible</string>
     <string name="search_backdrop_opaque">Opaque</string>
     <string name="search_backdrop_veil">Veil</string>
     <string name="search_section_recents">Recent</string>
@@ -744,6 +747,9 @@
     <string name="settings_clock_align">Position</string>
     <string name="settings_clock_align_start">Left</string>
     <string name="settings_clock_align_center">Center</string>
+    <string name="settings_clock_layout">Layout</string>
+    <string name="settings_clock_layout_horizontal">Inline</string>
+    <string name="settings_clock_layout_stacked">Stacked</string>
     <string name="settings_date_style">Date</string>
     <string name="settings_date_long">Long</string>
     <string name="settings_date_short">Short</string>

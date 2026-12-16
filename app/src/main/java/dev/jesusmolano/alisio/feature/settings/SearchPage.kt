@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -55,6 +56,7 @@ import dev.jesusmolano.alisio.core.search.SearchRecents
 import dev.jesusmolano.alisio.core.search.visibleOutputs
 import dev.jesusmolano.alisio.core.settings.GeminiFeature
 import dev.jesusmolano.alisio.core.settings.GeminiSection
+import dev.jesusmolano.alisio.core.settings.PreviewAnchor
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
@@ -75,6 +77,7 @@ import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.cristalPlate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -132,6 +135,36 @@ internal fun SearchPage(
             SubLabel(stringResource(R.string.settings_search_backdrop), first = true)
             BackdropChoices(prefs.searchVeil) { veil ->
                 if (veil != prefs.searchVeil) settings.toggleSearchVeil()
+            }
+        }
+        SettingAnchor("search.home_pill") {
+            SubLabel(stringResource(R.string.settings_home_search_pill))
+            SwitchChoices(
+                checked = prefs.showSearchPill,
+                onCheckedChange = { show ->
+                    settings.setShowSearchPill(show)
+                    context.revealPreview(PreviewAnchor.BOTTOM)
+                },
+                offLabel = stringResource(R.string.settings_home_search_pill_hidden),
+                onLabel = stringResource(R.string.settings_home_search_pill_visible)
+            ) { on ->
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .clip(AlisioTokens.RowShape)
+                        .exampleHomeBackdrop(prefs.wallpaperDim)
+                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                ) {
+                    if (on) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(16.dp)
+                                .cristalPlate(AlisioTokens.PillShape, AlisioTokens.Plate)
+                        )
+                    }
+                }
             }
         }
         SettingAnchor("search.recents") {
@@ -548,7 +581,7 @@ private fun MiniField(typed: Boolean = false, cursor: Boolean = false, touch: Bo
         Modifier
             .fillMaxWidth()
             .height(MiniFieldHeight)
-            .background(MiniFieldColor, AlisioTokens.PillShape)
+            .cristalPlate(AlisioTokens.PillShape, MiniFieldColor)
             .padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically

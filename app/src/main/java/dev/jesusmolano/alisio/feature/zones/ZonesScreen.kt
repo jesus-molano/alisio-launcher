@@ -50,9 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -115,6 +113,7 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.LocalIconScale
 import dev.jesusmolano.alisio.ui.theme.appIconSize
+import dev.jesusmolano.alisio.ui.theme.cristalPlate
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import kotlin.math.roundToInt
 
@@ -640,6 +639,7 @@ private fun Modifier.islandSurface(
     zone: ZoneId,
     drag: DragState?,
     shape: Shape,
+    specular: Boolean = true,
     ring: @Composable Modifier.(hovered: Boolean) -> Modifier
 ): Modifier {
     val hovered = drag != null && drag.over == zone && drag.accepts(zone)
@@ -648,7 +648,7 @@ private fun Modifier.islandSurface(
     return this
         .alpha(if (blocked) AlisioTokens.DISABLED_ALPHA else 1f)
         // La opacidad elegida para Zonas (`Prefs.zonesPlateOpacity`), que ZonesScreen pone en LocalHomePlate.
-        .islandPlate(shape, LocalHomePlate.current.fill)
+        .islandPlate(shape, LocalHomePlate.current.fill, specular = specular && !hovered)
         .ring(hovered)
 }
 
@@ -658,8 +658,10 @@ private fun Modifier.islandSurface(
  *
  * @param fill el relleno: la placa de Zonas (`LocalHomePlate`) sobre el fondo de pantalla; dentro de una hoja, que ya
  *   es opaca, [AlisioTokens.Fill] (docs/DISENO.md §2.4).
+ * @param specular `false` en tramos contiguos de Resto para evitar costuras horizontales entre filas.
  */
-internal fun Modifier.islandPlate(shape: Shape, fill: Color): Modifier = background(fill, shape)
+internal fun Modifier.islandPlate(shape: Shape, fill: Color, specular: Boolean = true): Modifier =
+    if (specular) cristalPlate(shape, fill) else background(fill, shape)
 
 /**
  * Una isla que no es Resto: su nombre y sus apps en tantas columnas como ocupa de ancho.
@@ -868,7 +870,9 @@ private fun RestPart(
             .onGloballyPositioned { coords ->
                 geometry.areas.getOrPut(key) { Geometry.Area(ZoneId.Rest, coords) }.coords = coords
             }
-            .islandSurface(ZoneId.Rest, drag, shape) { selectedTileSegment(it, top, bottom, IslandShape) }
+            .islandSurface(ZoneId.Rest, drag, shape, specular = false) {
+                selectedTileSegment(it, top, bottom, IslandShape)
+            }
     ) { content() }
 }
 

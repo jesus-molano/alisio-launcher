@@ -1,8 +1,7 @@
 package dev.jesusmolano.alisio.feature.home
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -22,16 +21,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -47,6 +50,9 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.dock.DOCK_ITEM_SPARE_DP
 import dev.jesusmolano.alisio.core.dock.dockIconSize
 import dev.jesusmolano.alisio.core.dock.dockItemSpareDp
+import dev.jesusmolano.alisio.core.gesture.FLING_DP_PER_MS
+import dev.jesusmolano.alisio.core.gesture.FLING_STEP_MIN_DP
+import dev.jesusmolano.alisio.core.gesture.isAxisFling
 import dev.jesusmolano.alisio.core.notify.unreadCountFor
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.home.StackIcon
@@ -61,7 +67,9 @@ import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.LocalIconScale
+import dev.jesusmolano.alisio.ui.theme.cristalPlate
 import kotlin.math.abs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private val DockIconSize = AlisioTokens.DockIconSize
@@ -72,8 +80,9 @@ internal val DockItemWidth = DockIconSize + DOCK_ITEM_SPARE_DP.dp
 private val PillMinHeight = 56.dp
 private val DockHeight = 86.dp
 
-// Recorrido hacia arriba sobre un icono del dock que abre su destino secundario.
+// Recorrido hacia arriba sobre un icono del dock que abre su destino secundario, o fling rápido desde aquí.
 private val SwipeOpenDrag = 40.dp
+private val SwipeFlingMinDrag = 24.dp
 private val SwipeMaxLift = 14.dp
 private const val SWIPE_LIFT_RATIO = 0.5f
 
@@ -82,7 +91,7 @@ private const val SWIPE_LIFT_RATIO = 0.5f
  * píldora no salte. Los huecos se reparten de filo a filo: el primer icono empieza donde empiezan el
  * reloj y la fecha.
  *
- * @param plate el dock va sobre la placa del Inicio (`LocalHomePlate`, `PillShape`), con `Outset` a
+ * @param plate el dock va sobre la placa del Inicio (`LocalHomePlate`, `CardShape`), con `Outset` a
  *   cada lado como la píldora. Los iconos no se mueven de lado: el relleno de dentro descuenta ese margen.
  */
 @Composable
@@ -99,12 +108,11 @@ internal fun DockRow(modifier: Modifier = Modifier, plate: Boolean = false, cont
         )
         return
     }
-    // Sin borde ni sombra (DISENO §5). Centrados en alto: sin nombres, arriba dejarían la placa coja.
     Row(
         modifier
             .fillMaxWidth()
             .padding(horizontal = AlisioTokens.Outset)
-            .background(LocalHomePlate.current.fill, AlisioTokens.PillShape)
+            .cristalPlate(AlisioTokens.CardShape, LocalHomePlate.current.fill)
             .heightIn(min = DockHeight)
             .padding(horizontal = inset - AlisioTokens.Outset, vertical = AlisioTokens.TightGap),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -184,9 +192,12 @@ internal fun DockItem(
     val currentDrag by rememberUpdatedState(drag)
     val currentLongClick by rememberUpdatedState(onLongClick)
     val movable = drag != null
-    val lift = remember { Animatable(0f) }
+    var liftPx by remember { mutableFloatStateOf(0f) }
+    var liftJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val view = LocalView.current
+    val density = LocalDensity.current
+    val config = LocalViewConfiguration.current
     // El mismo origen da el clic y el pulsado del icono: el deslizar y el arrastre consumen el gesto,
     // el clic lo cancela y el icono recupera su tamaño al despegarse.
     val interactions = remember { MutableInteractionSource() }
@@ -198,7 +209,7 @@ internal fun DockItem(
         unreadCount = unread.takeIf { unreadNumber },
         swipeMark = swipe != null,
         onWallpaper = !onPlate,
-        iconModifier = Modifier.graphicsLayer { translationY = lift.value }.pressScale(interactions),
+        iconModifier = Modifier.graphicsLayer { translationY = liftPx }.pressScale(interactions),
         modifier =
             modifier
                 .combinedClickable(
@@ -218,8 +229,11 @@ internal fun DockItem(
                         // Va en el propio icono para ganarle el arrastre al Inicio: al consumirlo aquí,
                         // el árbitro del Inicio lo da por perdido. Solo se lo queda hacia arriba: hacia
                         // abajo, o de lado, sigue siendo del Inicio (bajar las notificaciones).
-                        Modifier.pointerInput(Unit) {
+                        Modifier.pointerInput(config, density) {
                             val openAt = -SwipeOpenDrag.toPx()
+                            val flingMinDrag = -SwipeFlingMinDrag.toPx()
+                            val flingVelocity = FLING_DP_PER_MS * this.density
+                            val flingStepMin = FLING_STEP_MIN_DP * this.density
                             val maxLift = SwipeMaxLift.toPx()
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -232,12 +246,16 @@ internal fun DockItem(
                                     if (moved.getDistance() <= viewConfiguration.touchSlop) continue
                                     if (moved.y >= 0f || abs(moved.x) > abs(moved.y)) return@awaitEachGesture
                                     claimed = true
+                                    liftJob?.cancel()
                                     change.consume()
                                 }
                                 var dragged = 0f
                                 var armed = false
                                 var released = false
+                                var upTime = down.uptimeMillis
                                 val start = down.position.y
+                                val samples = ArrayList<Pair<Float, Long>>(16)
+                                samples += 0f to down.uptimeMillis
                                 try {
                                     while (true) {
                                         val change =
@@ -247,26 +265,40 @@ internal fun DockItem(
                                         if (change.isConsumed) break
                                         if (!change.pressed) {
                                             released = true
+                                            upTime = change.uptimeMillis
+                                            dragged = change.position.y - start
+                                            samples += -dragged to upTime
                                             change.consume()
                                             break
                                         }
                                         change.consume()
                                         dragged = change.position.y - start
+                                        samples += -dragged to change.uptimeMillis
                                         // Una sola vibración por sentido: al cruzar el umbral (soltar ya
                                         // abre el destino) y al volver atrás (soltar ya no hace nada).
                                         val nowArmed = dragged <= openAt
                                         if (nowArmed != armed) AlisioHaptics.threshold(view, nowArmed)
                                         armed = nowArmed
-                                        // El icono acompaña al dedo a medio paso y con tope: se nota que
-                                        // responde sin que parezca que se puede arrastrar a otro sitio.
-                                        val target = (dragged * SWIPE_LIFT_RATIO).coerceIn(-maxLift, 0f)
-                                        scope.launch { lift.snapTo(target) }
+                                        // Escribe directo al estado de snapshot sin crear corrutinas a 120 Hz.
+                                        liftPx = (dragged * SWIPE_LIFT_RATIO).coerceIn(-maxLift, 0f)
                                     }
                                 } finally {
-                                    scope.launch { lift.animateTo(0f, AlisioMotion.follow()) }
+                                    liftJob?.cancel()
+                                    liftJob =
+                                        scope.launch {
+                                            animate(liftPx, 0f, animationSpec = AlisioMotion.follow()) { v, _ ->
+                                                liftPx = v
+                                            }
+                                        }
                                 }
-                                // Ya vibró al armarse: abrir no vuelve a vibrar.
-                                if (released && armed) currentSwipe?.open?.invoke()
+                                val cancelled = SystemCancel.at >= down.uptimeMillis
+                                if (released && !cancelled) {
+                                    val fling =
+                                        !armed && dragged <= flingMinDrag &&
+                                            isAxisFling(samples, upTime, flingStepMin, flingVelocity)
+                                    if (fling) AlisioHaptics.threshold(view, true)
+                                    if (armed || fling) currentSwipe?.open?.invoke()
+                                }
                             }
                         }
                     }
@@ -413,8 +445,7 @@ internal fun SearchPill(hint: String, onClick: () -> Unit, modifier: Modifier = 
         modifier
             .fillMaxWidth()
             .heightIn(min = if (compact) AlisioTokens.PlateMinHeightCompact else PillMinHeight)
-            .clip(shape)
-            .background(LocalHomePlate.current.fill, shape)
+            .cristalPlate(shape, LocalHomePlate.current.fill)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = if (compact) AlisioTokens.TightGap else 8.dp),
         verticalAlignment = Alignment.CenterVertically

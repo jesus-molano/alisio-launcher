@@ -1,7 +1,7 @@
 package dev.jesusmolano.alisio.feature.home
 
 import android.graphics.Bitmap
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,9 +23,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +37,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -49,7 +54,9 @@ import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.LocalIconShape
+import dev.jesusmolano.alisio.ui.theme.cristalPlate
 import kotlin.math.abs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private val PlayerMinHeight = 64.dp
@@ -78,14 +85,17 @@ internal fun PlayerBar(
     onHide: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = AlisioTokens.PillShape
+    val shape = AlisioTokens.CardShape
     val hideLabel = stringResource(R.string.player_hide)
     // Lo que la placa se ha movido tras el dedo; al soltar vuelve a su sitio o se va.
-    val slide = remember { Animatable(0f) }
+    var slidePx by remember { mutableFloatStateOf(0f) }
+    var slideJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val hide by rememberUpdatedState(onHide)
     val compact = LocalHomePlate.current.compact
     val vertical = if (compact) AlisioTokens.TightGap else AlisioTokens.ControlPadding
+    val density = LocalDensity.current
+    val config = LocalViewConfiguration.current
     Row(
         modifier =
             modifier
@@ -94,7 +104,7 @@ internal fun PlayerBar(
                 // Deslizarla a un lado la aparta y pausa lo que suena (HomeViewModel.hidePlayer): una
                 // sesión en pausa puede quedarse horas en el Inicio, y la música puesta sin abrir la app
                 // no se puede cerrar desde Recientes.
-                .pointerInput(Unit) {
+                .pointerInput(config, density) {
                     val hideAt = HideDrag.toPx()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -106,32 +116,39 @@ internal fun PlayerBar(
                             val moved = change.position - down.position
                             if (moved.getDistance() <= viewConfiguration.touchSlop) continue
                             if (abs(moved.x) < SIDEWAYS_RATIO * abs(moved.y)) return@awaitEachGesture
+                            slideJob?.cancel()
                             change.consume()
                             break
                         }
-                        // El recorrido se suma aquí y no sobre `slide.value`: cada `snapTo` va en su
-                        // corrutina y varios leerían el mismo valor viejo, así que se perdía arrastre y
-                        // al soltar no llegaba al umbral.
-                        var offset = slide.value
-                        // `horizontalDrag` da `false` si el gesto se cancela: entonces no se aparta.
-                        val finished =
-                            horizontalDrag(down.id) { change ->
-                                offset += change.positionChange().x
-                                val target = offset
-                                scope.launch { slide.snapTo(target) }
-                                change.consume()
-                            }
-                        if (finished && abs(offset) >= hideAt) hide()
-                        scope.launch { slide.animateTo(0f, AlisioMotion.follow()) }
+                        var offset = slidePx
+                        var finished = false
+                        try {
+                            // `horizontalDrag` da `false` si el gesto se cancela: entonces no se aparta.
+                            finished =
+                                horizontalDrag(down.id) { change ->
+                                    offset += change.positionChange().x
+                                    slidePx = offset
+                                    change.consume()
+                                }
+                        } finally {
+                            slideJob?.cancel()
+                            slideJob =
+                                scope.launch {
+                                    animate(slidePx, 0f, animationSpec = AlisioMotion.follow()) { v, _ ->
+                                        slidePx = v
+                                    }
+                                }
+                        }
+                        val cancelled = SystemCancel.at >= down.uptimeMillis
+                        if (finished && !cancelled && abs(offset) >= hideAt) hide()
                     }
                 }
                 .graphicsLayer {
-                    translationX = slide.value
+                    translationX = slidePx
                     // Se desvanece según se aleja: al pasar el umbral ya casi no está.
-                    alpha = (1f - abs(slide.value) / (2 * HideDrag.toPx())).coerceIn(0f, 1f)
+                    alpha = (1f - abs(slidePx) / (2 * HideDrag.toPx())).coerceIn(0f, 1f)
                 }
-                .clip(shape)
-                .background(LocalHomePlate.current.fill, shape)
+                .cristalPlate(shape, LocalHomePlate.current.fill)
                 .clickable(onClickLabel = stringResource(R.string.player_open, player.appLabel), onClick = onOpen)
                 // El gesto no existe para TalkBack: apartar el reproductor va como acción con nombre.
                 .semantics {

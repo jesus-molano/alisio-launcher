@@ -302,7 +302,9 @@ private fun summary(
                 listOfNotNull(
                     stringResource(prefs.clockWeight.label()).takeIf { prefs.clockWeight != defaults.clockWeight },
                     stringResource(prefs.clockSize.label()).takeIf { prefs.clockSize != defaults.clockSize },
-                    stringResource(prefs.clockFormat.label()).takeIf { prefs.clockFormat != defaults.clockFormat }
+                    stringResource(prefs.clockFormat.label()).takeIf { prefs.clockFormat != defaults.clockFormat },
+                    stringResource(R.string.settings_clock_layout_horizontal)
+                        .takeIf { prefs.clockLayout != defaults.clockLayout }
                 ).take(CLOCK_SUMMARY_ITEMS)
                     .ifEmpty { listOf(stringResource(R.string.settings_clock)) }
                     .joinToString(separator)
@@ -403,8 +405,9 @@ private fun summary(
                         SearchRecents.NONE -> R.string.recents_none
                     }
                 ),
+                stringResource(R.string.settings_home_search_pill_hidden).takeIf { !prefs.showSearchPill },
                 assistant
-            ).joinToString(separator)
+            ).take(SUMMARY_ITEMS).joinToString(separator)
         }
 
         SettingsDestination.SCENES ->

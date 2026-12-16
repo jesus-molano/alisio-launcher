@@ -39,6 +39,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.jesusmolano.alisio.core.theme.MotionStyle
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.core.time.changedDigits
+import dev.jesusmolano.alisio.core.time.clockHourPattern
 import dev.jesusmolano.alisio.core.time.clockPattern
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
@@ -201,6 +202,19 @@ fun formatClock(now: ZonedDateTime, format: ClockFormat = ClockFormat.SYSTEM): S
     val locale = LocalConfiguration.current.locales[0]
     return remember(now, locale, format) {
         now.format(DateTimeFormatter.ofPattern(clockPattern(format, DateFormat.is24HourFormat(context)), locale))
+    }
+}
+
+/** Horas y minutos por separado para el reloj apilado. */
+@Composable
+fun formatClockParts(now: ZonedDateTime, format: ClockFormat = ClockFormat.SYSTEM): Pair<String, String> {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(now, locale, format) {
+        val hourPattern = clockHourPattern(format, DateFormat.is24HourFormat(context))
+        val hour = now.format(DateTimeFormatter.ofPattern(hourPattern, locale))
+        val minute = now.format(DateTimeFormatter.ofPattern("mm", locale))
+        hour to minute
     }
 }
 
