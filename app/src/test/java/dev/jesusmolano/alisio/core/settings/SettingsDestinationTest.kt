@@ -290,16 +290,16 @@ class SettingsDestinationTest {
 
     @Test
     fun `listo, el resumen cuenta las funciones encendidas`() {
-        val on = setOf(GeminiFeature.WEB, GeminiFeature.ZONES, GeminiFeature.DAY_BRIEF)
+        val on = setOf(GeminiFeature.COMMANDS, GeminiFeature.ZONES, GeminiFeature.DAY_BRIEF)
         assertEquals(GeminiSummary.Ready(3), geminiSummary(enabled = true, ready = true, on = on))
         assertEquals(GeminiSummary.Ready(0), geminiSummary(enabled = true, ready = true, on = emptySet()))
     }
 
     @Test
     fun `un enlace cuenta solo sus funciones`() {
-        val on = setOf(GeminiFeature.WEB, GeminiFeature.QUICK_REPLIES)
-        val messages = GeminiFeature.entries.filter { it.section == GeminiSection.MESSAGES }
-        assertEquals(GeminiCount(on = 1, total = 2), geminiCount(on, messages))
+        val on = setOf(GeminiFeature.COMMANDS, GeminiFeature.ZONES)
+        val zones = GeminiFeature.entries.filter { it.section == GeminiSection.ZONES }
+        assertEquals(GeminiCount(on = 1, total = 1), geminiCount(on, zones))
         assertEquals(GeminiCount(on = 0, total = 1), geminiCount(on, listOf(GeminiFeature.DAY_BRIEF)))
         assertEquals(GeminiCount(on = 2, total = GeminiFeature.entries.size), geminiCount(on))
     }
@@ -310,9 +310,7 @@ class SettingsDestinationTest {
         assertEquals(
             setOf(
                 GeminiSection.BAR,
-                GeminiSection.CLIP,
                 GeminiSection.NOW,
-                GeminiSection.MESSAGES,
                 GeminiSection.NOTES,
                 GeminiSection.ZONES
             ),

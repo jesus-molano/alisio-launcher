@@ -1,8 +1,5 @@
 package dev.jesusmolano.alisio.core.scene
 
-import dev.jesusmolano.alisio.core.now.WhySubject
-import dev.jesusmolano.alisio.core.now.whyFacts
-import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -107,13 +104,6 @@ class NightNowTest {
             NightDndStep(turnOn = null, ours = false),
             nightDndStep(false, ours = false, off = false, asLeft = true)
         )
-    }
-
-    @Test
-    fun `el porque de la placa de la noche solo lleva lo que ensena`() {
-        val facts = whyFacts(WhySubject.Night(NightNow(alarmAt = null, chargePercent = 23)), now, ZoneOffset.UTC)
-        assertTrue(facts.any { "23%" in it })
-        assertFalse(facts.any { "alarm" in it })
     }
 
     @Test

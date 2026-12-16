@@ -9,7 +9,6 @@ import androidx.room.Room
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.data.accessibility.GlobalActions
 import dev.jesusmolano.alisio.data.ai.GeminiNano
-import dev.jesusmolano.alisio.data.ai.ReplySuggester
 import dev.jesusmolano.alisio.data.apps.AppCustomRepository
 import dev.jesusmolano.alisio.data.apps.AppsRepository
 import dev.jesusmolano.alisio.data.apps.CustomImages
@@ -39,7 +38,6 @@ import dev.jesusmolano.alisio.data.lock.AppLock
 import dev.jesusmolano.alisio.data.media.MediaSessions
 import dev.jesusmolano.alisio.data.media.MusicStarter
 import dev.jesusmolano.alisio.data.media.NotificationAccess
-import dev.jesusmolano.alisio.data.media.ReplySender
 import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
 import dev.jesusmolano.alisio.data.now.NearbySource
@@ -155,7 +153,6 @@ class AppContainer(context: Context) {
     val forgotten = ForgottenRepository(database.forgotten(), clock, appScope)
     val backup = BackupRepository(context, database.backup(), settings, customImages, appsRepository)
     val notificationAccess = NotificationAccess(context)
-    val replySender = ReplySender(context, appScope)
     val mediaSessions =
         MediaSessions(context, notificationAccess, settings.mediaWanted, appScope, settings.chosenMusicApp)
     val music = MusicStarter(context, mediaSessions, settings, appsRepository.apps, launchHistory, clock, appScope)
@@ -169,7 +166,6 @@ class AppContainer(context: Context) {
     val phoneControls = PhoneControls(context)
     val currencyRates = CurrencyRatesSource(context, clock, appScope)
     val gemini = GeminiNano(clock, appScope)
-    val replySuggester = ReplySuggester(gemini, clock, appScope)
     val wallpaperRotation = WallpaperRotation(context)
 
     init {
@@ -188,13 +184,12 @@ class AppContainer(context: Context) {
                 )
             }
         }
-        // Las respuestas rápidas se vuelven a leer al cambiar sus opciones o el candado: apagarlas
+        // Los mensajes de Ahora se vuelven a leer al cambiar sus opciones o el candado: apagarlos
         // borra lo leído al momento, y una app recién excluida u ocultada deja la placa sin esperar.
-        // Con Gemini se leen además los mensajes de antes (y apagarlo los olvida).
         appScope.launch {
             combine(
                 settings.prefs.filterNotNull().map {
-                    listOf(it.quickRepliesOn(), it.quickRepliesGroups, it.notificationAiExcluded, it.quickRepliesNano())
+                    listOf(it.quickRepliesOn(), it.quickRepliesGroups, it.notificationAiExcluded)
                 },
                 // known: al cargar las apps en frío se lee lo que hasta entonces se callaba por prudencia.
                 appLock.state.map { Triple(it.enabled, it.locked, it.known) }

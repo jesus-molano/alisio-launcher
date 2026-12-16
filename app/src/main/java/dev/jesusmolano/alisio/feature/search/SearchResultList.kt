@@ -16,17 +16,12 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
-import dev.jesusmolano.alisio.core.ai.GeminiAnswer
-import dev.jesusmolano.alisio.core.ai.looksLikeCommand
-import dev.jesusmolano.alisio.core.ai.offersGemini
 import dev.jesusmolano.alisio.core.calc.Calculation
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.personKey
 import dev.jesusmolano.alisio.core.search.SearchRecents
 import dev.jesusmolano.alisio.core.search.highlightRuns
 import dev.jesusmolano.alisio.core.search.namesApp
-import dev.jesusmolano.alisio.core.search.offersFindApps
-import dev.jesusmolano.alisio.data.ai.GeminiReply
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
@@ -161,51 +156,22 @@ internal fun LazyListScope.results(
             )
         }
     }
-    // Encima del respaldo y sin Enter: la respuesta, si ya se ha pedido, o la oferta de pedirla. Con
+    // Encima del respaldo y sin Enter: lo que Gemini ha entendido o la oferta de pedirlo. Con
     // resultados la oferta va arriba del todo (al final de la lista): no aparta la fila de Enter de la barra.
     if (gemini != null) {
-        // La orden entendida va más cerca de la barra que la respuesta: si lo escrito parece una
-        // orden, es lo que más probablemente se quiere. Sin Enter, como todo lo de Gemini.
         val intent = gemini.intent
         if (intent != null) {
             item(key = "gemini-intent") {
                 GeminiIntentRow(
                     reply = intent,
                     handlers = gemini.intentHandlers,
-                    onRetry = gemini.onUnderstand,
-                    onAnswer = gemini.onAsk.takeIf { gemini.reply == null && gemini.offered }
+                    onRetry = gemini.onUnderstand
                 )
             }
         }
-        // Las apps que sirven van antes que la respuesta: si lo escrito describe una app, abrirla es
-        // lo que se quiere. Ni la oferta ni sus filas toman Enter, y solo se piden con un toque.
-        val apps = gemini.apps
-        if (apps != null) {
-            item(key = "gemini-apps") {
-                GeminiAppsResult(
-                    reply = apps,
-                    onOpen = gemini.onOpenApp,
-                    onAppMenu = onAppMenu,
-                    onRetry = gemini.onRetryApps
-                )
-            }
+        if (state.fallback && intent == null && gemini.intentOffered) {
+            item(key = "gemini-understand") { GeminiUnderstandRow(gemini.icon, gemini.onUnderstand) }
         }
-        val reply = gemini.reply
-        if (reply != null) {
-            item(key = "gemini-answer") {
-                GeminiAnswerCard(
-                    reply = reply,
-                    title = gemini.question,
-                    continueLabel = gemini.continueLabel,
-                    onRetry = gemini.onAsk,
-                    onCopy = gemini.onCopy,
-                    onContinue = gemini.onContinue
-                )
-            }
-        }
-        // Lo que aún se puede pedir, en una sola pieza (criterio 1 del dueño): tres filas de Gemini
-        // seguidas tapaban el respaldo. Detrás de lo ya pedido, como las filas a las que sustituye.
-        if (state.fallback && gemini.hasOffers) item(key = "gemini-offers") { GeminiOffersFor(gemini) }
     }
     // Encima del respaldo y sin Enter: lo escrito puede ser una pregunta, no una canción.
     state.musicOffer?.let { offer ->
@@ -324,54 +290,24 @@ internal fun LazyListScope.results(
         }
     }
     // Con resultados, arriba del todo (al final de la lista): no aparta la fila de Enter de la barra.
-    if (gemini != null && gemini.hasOffers && !state.fallback) {
-        item(key = "gemini-offers") { GeminiOffersFor(gemini) }
+    if (gemini != null && gemini.intent == null && gemini.intentOffered && !state.fallback) {
+        item(key = "gemini-understand") { GeminiUnderstandRow(gemini.icon, gemini.onUnderstand) }
     }
-}
-
-@Composable
-private fun GeminiOffersFor(gemini: GeminiSlot) {
-    GeminiOffers(gemini.icon, gemini.understandOffer, gemini.appsOffer, gemini.askOffer, gemini.web)
 }
 
 /**
  * Lo que la lista de resultados necesita de Gemini para lo escrito.
  *
- * @param reply la respuesta, solo si es de [question]; `null` si no se ha pedido.
- * @param offered si se ofrece preguntarle ([offersGemini]).
- * @param intent lo entendido como orden, solo si es de [question]; `null` si no se ha pedido.
- * @param intentOffered si se ofrece «Entender con Gemini» ([looksLikeCommand]).
- * @param apps las apps que sirven, solo si son de [question]; `null` si no se han pedido.
- * @param appsOffered si se ofrece «Buscar apps que sirvan» ([offersFindApps]).
- * @param onRetryApps vuelve a preguntar sin mirar la memoria de respuestas.
- * @param web «Buscar antes en internet» encendido: la oferta de responder dice que sale a la red.
+ * @param intent lo entendido como orden, solo si es de lo escrito; `null` si no se ha pedido.
+ * @param intentOffered si se ofrece «Entender con Gemini» (`looksLikeCommand`).
  */
 internal class GeminiSlot(
-    val reply: GeminiReply?,
-    val offered: Boolean,
-    val web: Boolean,
-    val question: String,
     val icon: Bitmap?,
-    val continueLabel: String?,
-    val onAsk: () -> Unit,
-    val onCopy: (GeminiAnswer) -> Unit,
-    val onContinue: () -> Unit,
     val intent: IntentReply?,
     val intentOffered: Boolean,
     val onUnderstand: () -> Unit,
-    val apps: AppsReply?,
-    val appsOffered: Boolean,
-    val onFindApps: () -> Unit,
-    val onRetryApps: () -> Unit,
-    val onOpenApp: (AppEntry) -> Unit,
     val intentHandlers: IntentHandlers
-) {
-    // Lo que aún se puede pedir: lo ya pedido sale con su resultado y deja de ofrecerse.
-    val understandOffer: (() -> Unit)? get() = onUnderstand.takeIf { intent == null && intentOffered }
-    val appsOffer: (() -> Unit)? get() = onFindApps.takeIf { apps == null && appsOffered }
-    val askOffer: (() -> Unit)? get() = onAsk.takeIf { reply == null && offered }
-    val hasOffers: Boolean get() = understandOffer != null || appsOffer != null || askOffer != null
-}
+)
 
 internal val Target.title: String
     get() =

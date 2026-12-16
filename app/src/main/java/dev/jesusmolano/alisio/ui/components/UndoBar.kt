@@ -68,7 +68,7 @@ class UndoState internal constructor(
 
     /**
      * Igual, y [onReplaced] corre si otra barra la sustituye o se retira antes de que venza el plazo:
-     * desde entonces ya no se puede deshacer, así que lo que esperaba debe hacerse ya (ReplySender.flush).
+     * desde entonces ya no se puede deshacer, así que lo que esperaba debe ejecutarse ya.
      */
     fun show(message: String, millis: Long, onUndo: () -> Unit, onReplaced: () -> Unit) =
         show(message, actionLabel, onUndo, millis, onReplaced)

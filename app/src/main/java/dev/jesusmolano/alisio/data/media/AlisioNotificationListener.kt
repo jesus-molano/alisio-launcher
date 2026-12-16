@@ -1,7 +1,6 @@
 package dev.jesusmolano.alisio.data.media
 
 import android.app.Notification
-import android.app.RemoteInput
 import android.content.pm.LauncherApps
 import android.graphics.Bitmap
 import android.os.Build
@@ -14,12 +13,9 @@ import androidx.core.app.Person
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.graphics.drawable.toBitmap
 import dev.jesusmolano.alisio.AlisioApp
-import dev.jesusmolano.alisio.core.ai.ChatLine
-import dev.jesusmolano.alisio.core.ai.REPLY_PROMPT_MESSAGES
 import dev.jesusmolano.alisio.core.notify.MessageSignals
 import dev.jesusmolano.alisio.core.notify.NotificationFacts
 import dev.jesusmolano.alisio.core.notify.isGroupConversation
-import dev.jesusmolano.alisio.core.notify.looksLikeCode
 import dev.jesusmolano.alisio.core.notify.mayReadMessages
 import dev.jesusmolano.alisio.core.notify.replyCandidate
 import dev.jesusmolano.alisio.core.notify.unreadByPackage
@@ -36,11 +32,9 @@ import dev.jesusmolano.alisio.core.now.chooseLive
  * contenido no se lee, no se guarda y no se escribe en el registro. Hay dos excepciones, las dos
  * apagadas de serie y solo en memoria:
  * - «En curso»: de lo que está en curso, el título y el texto corto que la placa de Ahora enseña.
- * - «Respuestas rápidas»: de los mensajes, quién escribe, el último texto y las respuestas que dan
- *   la app y Android. Solo al volver al Inicio o, con Alisio a la vista, al llegar un mensaje; nunca
- *   de las apps excluidas ni de las que protege el candado (`mayReadMessages`). Con «Sugerir con
- *   Gemini» encendido, del mensaje elegido también los últimos mensajes, que solo lee Gemini Nano en
- *   el teléfono.
+ * - Mensajes en Ahora: de los mensajes, quién escribe y el último texto, para abrir el chat con un
+ *   toque. Solo al volver al Inicio o, con Alisio a la vista, al llegar un mensaje; nunca de las apps
+ *   excluidas ni de las que protege el candado (`mayReadMessages`).
  */
 class AlisioNotificationListener : NotificationListenerService() {
     // Por clave de notificación: así cada aviso cuesta una entrada del mapa, en vez de pedirle al
@@ -202,12 +196,6 @@ class AlisioNotificationListener : NotificationListenerService() {
                 Log.w(TAG, "No se han podido leer los mensajes", e)
                 return
             }
-        val ranking =
-            try {
-                currentRanking
-            } catch (_: RuntimeException) {
-                null
-            }
         val lock = container.appLock.state.value
         val excluded = prefs.notificationAiExcluded
         val read =
@@ -215,7 +203,7 @@ class AlisioNotificationListener : NotificationListenerService() {
                 if (sbn.packageName == packageName) return@mapNotNull null
                 val target = container.appLock.target(sbn.packageName, sbn.user)
                 if (!mayReadMessages(target, excluded, lock.enabled, lock.locked, lock.known)) return@mapNotNull null
-                sbn.readMessage(target.userSerial, ranking)
+                sbn.readMessage(target.userSerial)
             }
         val chosen =
             replyCandidate(
@@ -228,12 +216,7 @@ class AlisioNotificationListener : NotificationListenerService() {
                 access.hiddenMessages(),
                 prefs.quickRepliesGroups
             )
-        // Los mensajes de antes solo se leen del elegido y solo si Gemini va a sugerir respuestas.
-        access.setMessage(
-            chosen?.let { target ->
-                read.first { it.signals.key == target.key }.toPending(target.replies, prefs.quickRepliesNano())
-            }
-        )
+        access.setMessage(chosen?.let { target -> read.first { it.signals.key == target.key }.toPending() })
     }
 
     /**
@@ -247,24 +230,20 @@ class AlisioNotificationListener : NotificationListenerService() {
             notification.extras?.getString(Notification.EXTRA_TEMPLATE) == Notification.MessagingStyle::class.java.name
     }
 
-    /** Un mensaje leído, con lo que hace falta para enseñarlo y contestarlo si sale elegido. */
+    /** Un mensaje leído, con lo que hace falta para enseñarlo en Ahora. */
     private class ReadMessage(
         val signals: MessageSignals,
         val sbn: StatusBarNotification,
         val title: String,
-        val avatar: IconCompat?,
-        val reply: ReplyAction,
-        val style: NotificationCompat.MessagingStyle?,
-        // La entrada admite texto libre: solo entonces cabe una respuesta escrita por Gemini.
-        val freeForm: Boolean
+        val avatar: IconCompat?
     )
 
-    private fun StatusBarNotification.readMessage(userSerial: Long, ranking: RankingMap?): ReadMessage? {
+    private fun StatusBarNotification.readMessage(userSerial: Long): ReadMessage? {
         val n = notification
         if (isOngoing || n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
         if (style == null && n.category != Notification.CATEGORY_MESSAGE) return null
-        val (action, input) = n.replyAction() ?: return null
+        if (!n.hasReplyAction()) return null
         val extras = n.extras
         val last = style?.messages?.lastOrNull()
         val sender = last?.person?.name?.toString()
@@ -278,11 +257,6 @@ class AlisioNotificationListener : NotificationListenerService() {
         val text = (last?.text ?: extras?.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.takeIf {
             it.isNotBlank()
         }
-        val smartReplies =
-            ranking?.let { map ->
-                val entry = Ranking()
-                if (map.getRanking(key, entry)) entry.smartReplies.map { it.toString() } else null
-            }.orEmpty()
         val signals =
             MessageSignals(
                 key = key,
@@ -292,18 +266,13 @@ class AlisioNotificationListener : NotificationListenerService() {
                 group = group,
                 lastFromOwner = lastFromOwner,
                 secret = n.visibility == Notification.VISIBILITY_SECRET,
-                lastText = text,
-                choices = action.remoteInputs.flatMap { it.choices.orEmpty().map(CharSequence::toString) },
-                smartReplies = smartReplies
+                lastText = text
             )
         return ReadMessage(
             signals = signals,
             sbn = this,
             title = title,
-            avatar = last?.person?.icon.takeUnless { group },
-            reply = ReplyAction(action.actionIntent, action.remoteInputs, input.resultKey),
-            style = style,
-            freeForm = input.allowFreeFormInput
+            avatar = last?.person?.icon.takeUnless { group }
         )
     }
 
@@ -315,60 +284,25 @@ class AlisioNotificationListener : NotificationListenerService() {
             (sender != null && sender == owner?.name?.toString())
     }
 
-    /**
-     * Los últimos mensajes de la conversación para Gemini (G4k), con quién los escribió. Sin
-     * `MessagingStyle`, el último texto con el título como remitente. Vacía si la entrada no admite
-     * texto libre: la app solo aceptaría sus respuestas fijas.
-     */
-    private fun ReadMessage.conversation(): List<ChatLine> {
-        if (!freeForm) return emptyList()
-        val owner = style?.user
-        val lines =
-            style?.messages.orEmpty().takeLast(REPLY_PROMPT_MESSAGES).mapNotNull { message ->
-                val text = message.text?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                // Un código de un mensaje anterior no llega a Nano: podría devolverlo en un chip.
-                if (looksLikeCode(text)) return@mapNotNull null
-                val fromOwner = message.isFromOwner(owner)
-                ChatLine(if (fromOwner) null else message.person?.name?.toString(), text, fromOwner)
-            }
-        if (lines.isNotEmpty()) return lines
-        return listOfNotNull(signals.lastText?.let { ChatLine(title, it) })
-    }
-
-    /**
-     * La acción de responder y la entrada que se rellena: la marcada como respuesta o, si no, la
-     * primera con texto libre o respuestas fijas. Algunas apps solo la ponen para el reloj.
-     */
-    private fun Notification.replyAction(): Pair<Notification.Action, RemoteInput>? {
+    /** Si la notificación trae una acción de responder utilizable (identifica mensajes respondibles). */
+    private fun Notification.hasReplyAction(): Boolean {
         val actions = actions.orEmpty().toList() + Notification.WearableExtender(this).actions
-        val usable =
-            actions.filter { action ->
-                action.actionIntent != null &&
-                    action.remoteInputs.orEmpty().any { it.allowFreeFormInput || !it.choices.isNullOrEmpty() }
-            }
-        val action =
-            usable.firstOrNull { it.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY }
-                ?: usable.firstOrNull()
-                ?: return null
-        val inputs = action.remoteInputs
-        val input = inputs.firstOrNull { it.allowFreeFormInput } ?: inputs.first { !it.choices.isNullOrEmpty() }
-        return action to input
+        return actions.any { action ->
+            action.actionIntent != null &&
+                action.remoteInputs.orEmpty().any { it.allowFreeFormInput || !it.choices.isNullOrEmpty() }
+        }
     }
 
-    private fun ReadMessage.toPending(replies: List<String>, withConversation: Boolean): PendingMessage =
-        PendingMessage(
-            key = signals.key,
-            packageName = signals.packageName,
-            title = title,
-            text = signals.lastText,
-            avatar = avatar?.loadedBitmap(),
-            postedAt = signals.postedAt,
-            replies = replies,
-            reply = reply,
-            open = sbn.notification.contentIntent,
-            user = sbn.user,
-            conversation = if (withConversation) conversation() else emptyList()
-        )
+    private fun ReadMessage.toPending(): PendingMessage = PendingMessage(
+        key = signals.key,
+        packageName = signals.packageName,
+        title = title,
+        text = signals.lastText,
+        avatar = avatar?.loadedBitmap(),
+        postedAt = signals.postedAt,
+        open = sbn.notification.contentIntent,
+        user = sbn.user
+    )
 
     /**
      * La foto del remitente si ya viene cargada en la notificación. Una que va por URI se dejaría

@@ -177,19 +177,13 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   sugerencia (docs/IDEAS.md §2.7). Apagado de serie: no se ha probado en el S26.
  * @param liveMuted paquetes cuyo «En curso» no sale nunca en Ahora («No enseñar lo que está en curso
  *   de esta app», desde la hoja del porqué). Viaja en la copia, como la lista de apps que Gemini no lee.
- * @param quickReplies si Ahora ofrece contestar al último mensaje con las respuestas que dan la app
- *   o Android, en chips con plazo para deshacer. Lee el texto del mensaje, en memoria y solo al
- *   volver al Inicio: apagado de serie y no viaja en la copia.
- * @param quickRepliesGroups si también se ofrece en grupos; apagado, contestar a un grupo por error
- *   sale caro. No viaja en la copia.
- * @param quickRepliesGemini si, cuando la app y Android no dan respuestas, la placa ofrece «Sugerir
- *   respuestas»: con un toque, Gemini Nano lee los últimos mensajes en el teléfono y propone tres.
- *   Depende de [quickReplies] y del general [geminiAnswers]; apagado de serie y no viaja en la copia.
- * @param quickRepliesGeminiAuto si las sugiere solo al volver al Inicio, sin toque (decisión D1 del
- *   dueño): siempre en primer plano y una vez por mensaje. Depende de [quickRepliesGemini]; apagado de
- *   serie y no viaja en la copia.
- * @param notificationAiExcluded paquetes cuyos avisos Alisio no lee nunca (respuestas rápidas y lo
- *   que venga con Gemini). Va por paquete: la copia de una app en el perfil de trabajo cuenta igual.
+ * @param quickReplies si Ahora enseña el último mensaje sin contestar para abrir su chat con un toque.
+ *   Lee el texto del mensaje, en memoria y solo al volver al Inicio: apagado de serie y no viaja en
+ *   la copia.
+ * @param quickRepliesGroups si también se ofrece en grupos; apagado, no salen en Ahora. No viaja en
+ *   la copia.
+ * @param notificationAiExcluded paquetes cuyos mensajes Alisio no lee nunca. Va por paquete: la copia
+ *   de una app en el perfil de trabajo cuenta igual.
  * @param homeNotes si las notas («+ texto» en la barra o compartidas desde otra app) salen bajo la hora.
  * @param noteActions si una nota que lleva fecha («dentista viernes 10») ofrece crear su evento o
  *   poner su alarma con un icono detrás. Solo usa el lector local de la agenda, sin permisos.
@@ -214,27 +208,11 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   (docs/PLAN.md §7), y sin [inlineAnswers] no hace nada.
  * @param musicSearch si «pon godsmack» busca y pone eso en la app de música, y si se ofrece ponerlo
  *   cuando la barra no encuentra nada. No usa la red de Alisio: lo hace la app de música.
- * @param geminiAnswers si la barra ofrece «Responder aquí con Gemini» y «Resumir con Gemini» para lo
- *   copiado, con Gemini Nano en el propio teléfono: sin red ni clave. Apagado por defecto, y aun
- *   encendido solo pregunta con un toque.
- * @param geminiWeb si antes de responder se busca lo escrito en Google Noticias y en Wikipedia y se le
- *   pasa a Nano con la fecha, para lo que pasa hoy. Es lo único de Gemini que usa la red: apagado por
- *   defecto.
+ * @param geminiAnswers interruptor general de Gemini Nano en el teléfono.
  * @param geminiCommands si la barra ofrece «Entender con Gemini» cuando lo escrito parece una orden que
  *   la agenda no lee: una alarma, un evento o un recordatorio, y también llamar o escribir a alguien o
  *   abrir una app (`intentPrompt(actions = true)`). Depende de [geminiAnswers]; encendido de serie
  *   porque no usa la red ni otros datos, y solo pregunta con un toque.
- * @param geminiClipTools si lo copiado lleva los chips de Nano «Resumir», «Corregir», «Traducir» y
- *   «Reescribir», y si una frase corta copiada da fila (solo para ellos). Depende de [geminiAnswers];
- *   encendido de serie porque es local, como el resumen.
- * @param geminiFindApps si la barra, cuando no encuentra nada, ofrece «Buscar apps que sirvan»: Nano
- *   elige entre las apps instaladas (sin las ocultas) por lo que hacen. Depende de [geminiAnswers];
- *   encendido de serie porque es local, y solo pregunta con un toque: no hay modo automático.
- * @param geminiClipImages si una imagen copiada da la fila «Imagen copiada» con «Describir» y «Sacar
- *   el texto»: Nano la mira en el teléfono, solo al tocar. Depende de [geminiAnswers] y de
- *   [clipboardActions]; apagado de serie porque lee una imagen del dueño, y no viaja en la copia.
- * @param geminiTranslateTo el idioma al que «Traducir» lleva lo que está en el del sistema, como
- *   «fr»; vacío es Automático (`translateTarget`: inglés, o español con el sistema en inglés).
  * @param searchOutputs cuándo enseña la barra sus salidas (el asistente, Web y Play Store).
  * @param searchRecents qué recientes enseña la barra con el campo vacío.
  * @param recentsSkipDock si las apps del dock no salen en esos recientes: ya están a un toque.
@@ -306,11 +284,6 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   las próximas tres horas, Ahora ofrece abrir la ruta. Lee el lugar de los eventos del calendario.
  * @param nowClip «Lo copiado»: una dirección o una fecha copiadas salen en Ahora como «Ir a…» o «Crear
  *   evento». Lee el portapapeles al volver al Inicio, una vez por copia (Android lo avisa).
- * @param nowWhyGemini si, al mantener la placa, Gemini Nano dice en una frase por qué la propone.
- *   Cuelga del general [geminiAnswers]; sin el modelo, el motivo de la regla.
- * @param nowClipTools «Lo copiado en el Inicio»: una frase, un texto o una imagen copiados hace poco
- *   salen en Ahora con los chips de Nano, que abren la barra con la tarea. Cuelga de Ahora y de
- *   [geminiClipTools] ([nowClipToolsOn]); lee el portapapeles al volver al Inicio, una vez por copia.
  * @param savedStyles los estilos propios de Aspecto › Mis estilos, sin los de serie ([BUILT_IN_STYLES]).
  */
 data class Prefs(
@@ -368,8 +341,6 @@ data class Prefs(
     val liveMuted: Set<String> = emptySet(),
     val quickReplies: Boolean = false,
     val quickRepliesGroups: Boolean = false,
-    val quickRepliesGemini: Boolean = false,
-    val quickRepliesGeminiAuto: Boolean = false,
     val notificationAiExcluded: Set<String> = emptySet(),
     val homeNotes: Boolean = true,
     val noteActions: Boolean = true,
@@ -382,12 +353,7 @@ data class Prefs(
     val inlineAnswers: Boolean = true,
     val currencyRates: Boolean = false,
     val geminiAnswers: Boolean = false,
-    val geminiWeb: Boolean = false,
     val geminiCommands: Boolean = true,
-    val geminiClipTools: Boolean = true,
-    val geminiFindApps: Boolean = true,
-    val geminiClipImages: Boolean = false,
-    val geminiTranslateTo: String = "",
     val musicSearch: Boolean = true,
     val searchOutputs: SearchOutputs = SearchOutputs.WHILE_TYPING,
     val searchRecents: SearchRecents = SearchRecents.APPS_AND_PEOPLE,
@@ -448,8 +414,6 @@ data class Prefs(
     val nowDayPhases: Boolean = false,
     val nowRoute: Boolean = false,
     val nowClip: Boolean = false,
-    val nowWhyGemini: Boolean = false,
-    val nowClipTools: Boolean = false,
     val savedStyles: List<SavedStyle> = emptyList()
 ) {
     /** Si el dock enseña los nombres bajo los iconos ([dockLabelsShown]). */
@@ -465,27 +429,16 @@ data class Prefs(
     /**
      * Alguna opción del Inicio usa Gemini Nano al volver (docs/PLAN.md §8, G4, decisión D1): entonces
      * `onResume` mira si el modelo está, porque sin abrir la barra ni los ajustes su estado sigue en
-     * UNKNOWN. Cada una se suma aquí detrás del interruptor general. Las notas no llaman a Nano al
-     * volver (solo con un toque), pero necesitan saber si está para enseñar «Entender con Gemini»; las
-     * respuestas rápidas, para ofrecer «Sugerir respuestas» y, con su opción, pedirlas al volver; Tu
-     * día, para pedir su frase al volver; el porqué de Ahora, para saber si
-     * puede pedirlo al mantener la placa (nunca al volver); lo copiado en el Inicio, para ofrecer sus
-     * chips solo con el modelo listo.
+     * UNKNOWN. Las notas necesitan saber si está para enseñar «Entender con Gemini» y Tu día para
+     * pedir su frase al volver.
      */
-    fun usesNanoOnHome(): Boolean =
-        noteGemini() || quickRepliesNano() || dayBriefNano() || nowWhyNano() || nowClipToolsOn()
+    fun usesNanoOnHome(): Boolean = noteGemini() || dayBriefNano()
 
     /**
      * Si Tu día pide su frase a Gemini Nano al volver al Inicio: cuelga de Tu día y del general de
      * Gemini. Falta, además, que el modelo esté en el teléfono.
      */
     fun dayBriefNano(): Boolean = dayBrief && geminiAnswers && dayBriefGemini
-
-    /**
-     * Si mantener la placa de Ahora pide a Gemini Nano la frase del porqué: cuelga de Ahora y del
-     * general de Gemini. Solo con un toque, nunca al volver al Inicio. Falta, además, el modelo.
-     */
-    fun nowWhyNano(): Boolean = nowEnabled && geminiAnswers && nowWhyGemini
 
     /** Si Tu día cambia con la franja del día: cuelga de Tu día, que sale aunque Ahora esté apagado. */
     fun dayPhasesOn(): Boolean = dayBrief && nowDayPhases
@@ -502,21 +455,6 @@ data class Prefs(
      */
     fun noteGemini(): Boolean = geminiAnswers && homeNotes && noteActions && noteActionsGemini
 
-    /** Si lo copiado lleva los chips de Nano: cuelgan del general. Falta, además, que el modelo esté. */
-    fun clipTools(): Boolean = geminiAnswers && geminiClipTools
-
-    /** Si Ahora ofrece lo copiado con los chips de Nano: cuelga de Ahora y de [clipTools]. */
-    fun nowClipToolsOn(): Boolean = nowEnabled && clipTools() && nowClipTools
-
-    /** Si la barra ofrece «Buscar apps que sirvan»: cuelga del general. Falta, además, que el modelo esté. */
-    fun findApps(): Boolean = geminiAnswers && geminiFindApps
-
-    /**
-     * Si una imagen copiada da su fila en la barra: cuelga del general y de mirar el portapapeles.
-     * Falta, además, que el modelo esté y que acepte imágenes (`GeminiNano.imageInput`).
-     */
-    fun clipImages(): Boolean = geminiAnswers && clipboardActions && geminiClipImages
-
     /** Si Zonas ofrece «Ordenar con Gemini»: cuelga del general. Falta, además, que el modelo esté. */
     fun zonesSort(): Boolean = geminiAnswers && zonesGemini
 
@@ -527,19 +465,10 @@ data class Prefs(
     fun zonesIconSize(): IconScale = zonesIconScale ?: iconScale
 
     /**
-     * Si se ofrecen respuestas rápidas: van en el sitio de Ahora, así que sin Ahora no tienen dónde
-     * salir. No cuelgan de Gemini: las respuestas sin Nano salen de la app o de Android.
+     * Si Ahora enseña el último mensaje sin contestar: sin Ahora no tiene dónde salir. No cuelga de
+     * Gemini.
      */
     fun quickRepliesOn(): Boolean = nowEnabled && quickReplies
-
-    /**
-     * Si la placa del mensaje puede pedir respuestas a Gemini Nano: cuelga de las respuestas rápidas y
-     * del general de Gemini. Falta, además, que el modelo esté en el teléfono.
-     */
-    fun quickRepliesNano(): Boolean = quickRepliesOn() && geminiAnswers && quickRepliesGemini
-
-    /** Si las pide solo al volver al Inicio (D1), sin esperar al toque. */
-    fun quickRepliesNanoAuto(): Boolean = quickRepliesNano() && quickRepliesGeminiAuto
 
     /**
      * Las funciones de Gemini Nano que trabajan con lo elegido ahora: su interruptor y todo aquello de
@@ -547,16 +476,8 @@ data class Prefs(
      * no hace nada. Las cuentan la portada y los enlaces al panel (`geminiCount`).
      */
     fun geminiFeatures(): Set<GeminiFeature> = buildSet {
-        if (geminiAnswers && geminiWeb) add(GeminiFeature.WEB)
         if (geminiAnswers && geminiCommands) add(GeminiFeature.COMMANDS)
-        if (findApps()) add(GeminiFeature.FIND_APPS)
-        if (clipTools()) add(GeminiFeature.CLIP_TOOLS)
-        if (clipImages()) add(GeminiFeature.CLIP_IMAGES)
-        if (nowClipToolsOn()) add(GeminiFeature.NOW_CLIP_TOOLS)
-        if (nowWhyNano()) add(GeminiFeature.NOW_WHY)
         if (dayBriefNano()) add(GeminiFeature.DAY_BRIEF)
-        if (quickRepliesNano()) add(GeminiFeature.QUICK_REPLIES)
-        if (quickRepliesNanoAuto()) add(GeminiFeature.QUICK_REPLIES_AUTO)
         if (noteGemini()) add(GeminiFeature.NOTES)
         if (zonesSort()) add(GeminiFeature.ZONES)
     }
@@ -684,8 +605,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         liveMuted = stored[LIVE_MUTED] ?: emptySet(),
         quickReplies = stored[QUICK_REPLIES] ?: false,
         quickRepliesGroups = stored[QUICK_REPLIES_GROUPS] ?: false,
-        quickRepliesGemini = stored[QUICK_REPLIES_GEMINI] ?: false,
-        quickRepliesGeminiAuto = stored[QUICK_REPLIES_GEMINI_AUTO] ?: false,
         notificationAiExcluded = stored[NOTIFICATION_AI_EXCLUDED] ?: emptySet(),
         homeNotes = stored[HOME_NOTES] ?: true,
         noteActions = stored[NOTE_ACTIONS] ?: true,
@@ -698,12 +617,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         inlineAnswers = stored[INLINE_ANSWERS] ?: true,
         currencyRates = stored[CURRENCY_RATES] ?: false,
         geminiAnswers = stored[GEMINI_ANSWERS] ?: false,
-        geminiWeb = stored[GEMINI_WEB] ?: false,
         geminiCommands = stored[GEMINI_COMMANDS] ?: true,
-        geminiClipTools = stored[GEMINI_CLIP_TOOLS] ?: true,
-        geminiFindApps = stored[GEMINI_FIND_APPS] ?: true,
-        geminiClipImages = stored[GEMINI_CLIP_IMAGES] ?: false,
-        geminiTranslateTo = stored[GEMINI_TRANSLATE_TO] ?: "",
         musicSearch = stored[MUSIC_SEARCH] ?: true,
         searchOutputs = SearchOutputs.parse(stored[SEARCH_OUTPUTS]),
         searchRecents = SearchRecents.parse(stored[SEARCH_RECENTS]),
@@ -759,8 +673,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         nowDayPhases = stored[NOW_DAY_PHASES] ?: false,
         nowRoute = stored[NOW_ROUTE] ?: false,
         nowClip = stored[NOW_CLIP] ?: false,
-        nowWhyGemini = stored[NOW_WHY_GEMINI] ?: false,
-        nowClipTools = stored[NOW_CLIP_TOOLS] ?: false,
         savedStyles = decodeStyles(stored[SAVED_STYLES])
     )
 
@@ -1028,12 +940,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun toggleQuickRepliesGroups() = write { it[QUICK_REPLIES_GROUPS] = !(it[QUICK_REPLIES_GROUPS] ?: false) }
 
-    fun toggleQuickRepliesGemini() = write { it[QUICK_REPLIES_GEMINI] = !(it[QUICK_REPLIES_GEMINI] ?: false) }
-
-    fun toggleQuickRepliesGeminiAuto() = write {
-        it[QUICK_REPLIES_GEMINI_AUTO] = !(it[QUICK_REPLIES_GEMINI_AUTO] ?: false)
-    }
-
     /** Deja de leer los avisos de una app, o vuelve a leerlos. */
     fun toggleNotificationAiExcluded(packageName: String) = write {
         val excluded = it[NOTIFICATION_AI_EXCLUDED] ?: emptySet()
@@ -1073,10 +979,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun toggleNowClip() = write { it[NOW_CLIP] = !(it[NOW_CLIP] ?: false) }
 
-    fun toggleNowWhyGemini() = write { it[NOW_WHY_GEMINI] = !(it[NOW_WHY_GEMINI] ?: false) }
-
-    fun toggleNowClipTools() = write { it[NOW_CLIP_TOOLS] = !(it[NOW_CLIP_TOOLS] ?: false) }
-
     fun togglePhoneCommands() = write { it[PHONE_COMMANDS] = !(it[PHONE_COMMANDS] ?: true) }
 
     fun toggleNaturalAgenda() = write { it[NATURAL_AGENDA] = !(it[NATURAL_AGENDA] ?: true) }
@@ -1087,19 +989,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun toggleGeminiAnswers() = write { it[GEMINI_ANSWERS] = !(it[GEMINI_ANSWERS] ?: false) }
 
-    fun toggleGeminiWeb() = write { it[GEMINI_WEB] = !(it[GEMINI_WEB] ?: false) }
-
     fun toggleGeminiCommands() = write { it[GEMINI_COMMANDS] = !(it[GEMINI_COMMANDS] ?: true) }
-
-    fun toggleGeminiClipTools() = write { it[GEMINI_CLIP_TOOLS] = !(it[GEMINI_CLIP_TOOLS] ?: true) }
-
-    fun toggleGeminiFindApps() = write { it[GEMINI_FIND_APPS] = !(it[GEMINI_FIND_APPS] ?: true) }
-
-    fun toggleGeminiClipImages() = write { it[GEMINI_CLIP_IMAGES] = !(it[GEMINI_CLIP_IMAGES] ?: false) }
-
-    fun setGeminiTranslateTo(language: String) = write {
-        if (language.isEmpty()) it.remove(GEMINI_TRANSLATE_TO) else it[GEMINI_TRANSLATE_TO] = language
-    }
 
     fun toggleMusicSearch() = write { it[MUSIC_SEARCH] = !(it[MUSIC_SEARCH] ?: true) }
 
@@ -1595,15 +1485,22 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
                 "paused_apps",
                 "pause_seconds",
                 "pause_stats",
-                "pause_ring"
+                "pause_ring",
+                "gemini_web",
+                "gemini_clip_tools",
+                "gemini_find_apps",
+                "gemini_clip_images",
+                "gemini_translate_to",
+                "now_clip_tools",
+                "now_why_gemini",
+                "quick_replies_gemini",
+                "quick_replies_gemini_auto"
             )
 
         val LIVE_NOW = bool("live_now")
         val LIVE_MUTED = texts("live_muted")
         val QUICK_REPLIES = bool("quick_replies")
         val QUICK_REPLIES_GROUPS = bool("quick_replies_groups")
-        val QUICK_REPLIES_GEMINI = bool("quick_replies_gemini")
-        val QUICK_REPLIES_GEMINI_AUTO = bool("quick_replies_gemini_auto")
         val NOTIFICATION_AI_EXCLUDED = texts("notification_ai_excluded")
         val DOCK_SLOTS = whole("dock_slots")
         val CLOCK_FORMAT = text("clock_format")
@@ -1644,12 +1541,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val INLINE_ANSWERS = bool("inline_answers")
         val CURRENCY_RATES = bool("currency_rates")
         val GEMINI_ANSWERS = bool("gemini_answers")
-        val GEMINI_WEB = bool("gemini_web")
         val GEMINI_COMMANDS = bool("gemini_commands")
-        val GEMINI_CLIP_TOOLS = bool("gemini_clip_tools")
-        val GEMINI_FIND_APPS = bool("gemini_find_apps")
-        val GEMINI_CLIP_IMAGES = bool("gemini_clip_images")
-        val GEMINI_TRANSLATE_TO = text("gemini_translate_to")
         val MUSIC_SEARCH = bool("music_search")
         val SEARCH_OUTPUTS = text("search_outputs")
         val SEARCH_RECENTS = text("search_recents")
@@ -1717,8 +1609,6 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val NOW_DAY_PHASES = bool("now_day_phases")
         val NOW_ROUTE = bool("now_route")
         val NOW_CLIP = bool("now_clip")
-        val NOW_WHY_GEMINI = bool("now_why_gemini")
-        val NOW_CLIP_TOOLS = bool("now_clip_tools")
 
         // Los estilos propios, en JSON (encodeStyles). Viajan en la copia como un texto más.
         val SAVED_STYLES = text("saved_styles")
@@ -1728,12 +1618,10 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         // El candado también: una copia que lo apagara se saltaría la huella (HIDDEN_LOCK_KEY). Y las
         // reglas de Ahora que usan ubicación o llamadas: cada una se enciende en este teléfono con su
         // interruptor (PLAN §7), y una copia las encendería sin tocarlo si el permiso ya está dado.
-        // Las respuestas rápidas leen el texto de los mensajes: igual. La lista de excluidas sí viaja.
-        // Tu día lee el calendario: igual. Y las imágenes
-        // copiadas, que Nano mira en este teléfono.
+        // Los mensajes de Ahora leen el texto del aviso: igual. La lista de excluidas sí viaja.
+        // Tu día lee el calendario: igual.
         val DEVICE_KEYS =
             setOf(
-                GEMINI_CLIP_IMAGES.name,
                 DAY_BRIEF.name,
                 DAY_BRIEF_GEMINI.name,
                 WELCOME_DONE.name,
@@ -1748,12 +1636,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
                 NOW_DAY_PHASES.name,
                 NOW_ROUTE.name,
                 NOW_CLIP.name,
-                NOW_CLIP_TOOLS.name,
-                NOW_WHY_GEMINI.name,
                 QUICK_REPLIES.name,
                 QUICK_REPLIES_GROUPS.name,
-                QUICK_REPLIES_GEMINI.name,
-                QUICK_REPLIES_GEMINI_AUTO.name,
                 // «No molestar» de noche usa el acceso a su política de este teléfono, y quién lo
                 // encendió solo vale aquí: una copia no los enciende ni los pisa.
                 NIGHT_DND.name,

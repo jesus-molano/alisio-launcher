@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.jesusmolano.alisio.core.ai.GeminiTask
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.settings.settingDestination
 
@@ -22,11 +21,6 @@ internal class MainLayers {
     // Sube en cada apertura de la barra: así empieza siempre de cero, aunque se reabra antes de que
     // termine su animación de salida y su contenido siga montado.
     var searchSession by mutableIntStateOf(0)
-
-    // La placa de lo copiado de Ahora abre la barra con lo copiado y, si se tocó un chip, su tarea.
-    // Se fijan en cada apertura: abrir la barra de otra forma las vuelve a poner a cero.
-    var searchFromClip by mutableStateOf(false)
-    var searchClipTask by mutableStateOf<GeminiTask?>(null)
     var settingsOpen by mutableStateOf(false)
 
     // La página de los ajustes que se enseña. Vive aquí para que el gesto atrás vuelva de una

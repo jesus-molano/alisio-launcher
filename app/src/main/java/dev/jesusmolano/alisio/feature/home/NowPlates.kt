@@ -1,7 +1,6 @@
 package dev.jesusmolano.alisio.feature.home
 
 import android.graphics.Bitmap
-import android.text.format.DateFormat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -21,36 +19,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
-import dev.jesusmolano.alisio.core.ai.NanoFailure
 import dev.jesusmolano.alisio.core.now.NearbyKind
 import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.now.NowSuggestion
-import dev.jesusmolano.alisio.data.ai.ReplySuggestion
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.media.LiveNow
-import dev.jesusmolano.alisio.feature.search.LocalNanoQuotaUntil
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.Avatar
-import dev.jesusmolano.alisio.ui.components.Chip
-import dev.jesusmolano.alisio.ui.components.ChipLine
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
-import java.util.Date
 
 /**
  * Placa de Ahora: una sola sugerencia con su motivo. Tocarla abre la app; el aspa la oculta seis
@@ -213,18 +201,11 @@ internal fun LiveCard(
 }
 
 /**
- * Respuesta rápida en el sitio de Ahora: quién escribe, la app y el mensaje en una línea, y debajo
- * las respuestas en chips que se envían con plazo para deshacer. Los chips van en una sola fila que
- * no se desplaza ni salta de línea (DISENO §5): cada uno encoge con puntos suspensivos y TalkBack
- * lee la respuesta entera. Esa fila mide siempre 48 dp, así la placa no cambia de alto mientras dura.
- *
- * Sin [replies], la fila es la de Gemini ([SuggestChip]): «Sugerir respuestas», mientras piensa, o
- * por qué no ha dado ninguna; al llegar, sus respuestas ocupan la misma fila sin mover el pie.
+ * Mensaje pendiente en el sitio de Ahora: quién escribe, la app y el mensaje en una línea.
+ * Tocarla abre la conversación; × la descarta hasta que llegue otro mensaje; mantenerla explica por
+ * qué sale.
  *
  * @param avatar la foto del remitente; sin ella, [appIcon] o, sin nada, sus iniciales.
- * @param suggestion con [replies] vacía, en qué está la petición a Gemini; `null` sin pedir.
- * @param onSuggest pide respuestas a Gemini (también «Reintentar»).
- * @param fromGemini [replies] las ha escrito Gemini, no la app ni Android.
  * @param onExplain mantenerla abre la hoja del porqué, como en las demás placas de Ahora.
  */
 @Composable
@@ -232,16 +213,11 @@ internal fun MessageCard(
     title: String,
     appLabel: String,
     text: String?,
-    replies: List<String>,
     avatar: Bitmap?,
     appIcon: Bitmap?,
     onOpen: () -> Unit,
-    onReply: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    suggestion: ReplySuggestion? = null,
-    onSuggest: () -> Unit = {},
-    fromGemini: Boolean = false,
     onExplain: (() -> Unit)? = null
 ) {
     val reason = listOfNotNull(appLabel, text).joinToString(stringResource(R.string.list_separator))
@@ -258,36 +234,7 @@ internal fun MessageCard(
         reason = reason,
         onOpen = onOpen,
         modifier = modifier,
-        onLongPress = onExplain,
-        below = {
-            // Mínimo y no fijo: con la letra grande un chip pasa de 48 dp y no se recorta. El alto sigue
-            // estable entre estados porque todos usan el mismo Chip.
-            val chipRow =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = AlisioTokens.MinTouch)
-                    .padding(horizontal = AlisioTokens.ChipRowInset)
-            if (replies.isEmpty()) {
-                Row(chipRow, verticalAlignment = Alignment.CenterVertically) { SuggestChip(suggestion, onSuggest) }
-            } else {
-                val replyDescription =
-                    if (fromGemini) R.string.reply_chip_gemini_description else R.string.reply_chip_description
-                // Una respuesta a medias no dice qué se enviará: la que no cabe entera se queda fuera.
-                ChipLine(chipRow) {
-                    replies.forEachIndexed { index, reply ->
-                        // Las de Gemini se distinguen de las de la app: ✦ en la primera y TalkBack lo dice
-                        // en todas, porque las ha escrito una IA y conviene leerlas antes de enviarlas.
-                        Chip(
-                            label = reply,
-                            icon = R.drawable.ic_auto_awesome.takeIf { fromGemini && index == 0 },
-                            contentDescription = stringResource(replyDescription, title, reply),
-                            onClick = { onReply(reply) }
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(AlisioTokens.ChipRowInset))
-        }
+        onLongPress = onExplain
     ) {
         RoundIconButton(
             R.drawable.ic_close,
@@ -300,78 +247,8 @@ internal fun MessageCard(
 }
 
 /**
- * La fila de Gemini en [MessageCard]: «Sugerir respuestas» sin pedir; mientras piensa, el mismo chip
- * con la rueda y sin toque; «Reintentar» tras un fallo que se arregla esperando un poco. Si Gemini no
- * ha dado nada que valga o Android lo ha parado por batería, no hay chip (repetir no serviría): un
- * renglón dice por qué, con la hora de la cuota si se sabe ([LocalNanoQuotaUntil]). Ningún estado se
- * atenúa, porque ninguno está desactivado. TalkBack lee los cambios sin mover el foco.
- */
-@Composable
-private fun RowScope.SuggestChip(suggestion: ReplySuggestion?, onSuggest: () -> Unit) {
-    val live = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-    val quotaUntil = LocalNanoQuotaUntil.current
-    val context = LocalContext.current
-    // Sin chip: el motivo en un renglón de la misma fila de 48 dp, así la placa no cambia de alto.
-    val notice =
-        when {
-            suggestion is ReplySuggestion.Done -> stringResource(R.string.reply_suggest_none)
-
-            (suggestion as? ReplySuggestion.Failed)?.reason == NanoFailure.QUOTA ->
-                if (quotaUntil > System.currentTimeMillis()) {
-                    stringResource(
-                        R.string.reply_suggest_paused_until,
-                        DateFormat.getTimeFormat(context).format(Date(quotaUntil))
-                    )
-                } else {
-                    stringResource(R.string.reply_suggest_paused)
-                }
-
-            else -> null
-        }
-    if (notice != null) {
-        Text(
-            text = notice,
-            style = MaterialTheme.typography.bodyMedium,
-            color = LocalHomePlate.current.secondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = live.weight(1f, fill = false).padding(horizontal = 8.dp)
-        )
-        return
-    }
-    val failed = stringResource(R.string.search_gemini_failed)
-    val retry = stringResource(R.string.search_gemini_retry)
-    when (suggestion) {
-        null -> Chip(
-            label = stringResource(R.string.reply_suggest),
-            icon = R.drawable.ic_auto_awesome,
-            onClick = onSuggest,
-            modifier = live.weight(1f, fill = false)
-        )
-
-        ReplySuggestion.Loading -> Chip(
-            label = stringResource(R.string.search_gemini_thinking),
-            busy = true,
-            onClick = {},
-            modifier = live.weight(1f, fill = false)
-        )
-
-        else -> Chip(
-            label = retry,
-            icon = R.drawable.ic_auto_awesome,
-            contentDescription = stringResource(R.string.two_sentences, failed, retry),
-            onClick = onSuggest,
-            modifier = live.weight(1f, fill = false)
-        )
-    }
-}
-
-/**
  * La placa de Ahora: icono, título y motivo, y al final lo que haga falta (descartar). Mantenerla
  * explica por qué sale, si se puede ([onLongPress]); para TalkBack es una acción con nombre.
- *
- * @param below una fila bajo el título, dentro de la placa y fuera de su toque (los chips de
- *   respuesta de [MessageCard]). Sin ella la placa es la de siempre.
  */
 @Composable
 internal fun NowPlate(
@@ -382,7 +259,6 @@ internal fun NowPlate(
     modifier: Modifier = Modifier,
     onLongPress: (() -> Unit)? = null,
     enabled: Boolean = true,
-    below: (@Composable () -> Unit)? = null,
     trailing: @Composable () -> Unit = {}
 ) {
     val shape = AlisioTokens.CardShape
@@ -428,7 +304,6 @@ internal fun NowPlate(
                 }
             }
         }
-        below?.invoke()
     }
 }
 

@@ -449,7 +449,7 @@ fun HomePreview(
                                 if (scene == SceneKind.NIGHT && (prefs.nightAlarm || prefs.nightCharge)) {
                                     add(NowSlot.NIGHT)
                                 }
-                                if (prefs.nowEnabled && (prefs.nowClip || prefs.nowClipToolsOn())) add(NowSlot.CLIP)
+                                if (prefs.nowEnabled && prefs.nowClip) add(NowSlot.CLIP)
                                 if (prefs.dayBrief) add(NowSlot.DAY)
                                 if (prefs.nowEnabled && sampleApp != null) add(NowSlot.HABIT)
                             }
@@ -467,11 +467,6 @@ fun HomePreview(
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
                         } else if (sampleSlot == NowSlot.REPLY) {
-                            // Con «Respuestas rápidas», un mensaje de muestra con sus chips en el sitio de
-                            // Ahora: así se ve cuánto sube el pie mientras hay uno sin contestar.
-                            // Con «Sugerir con Gemini» a un toque, el mensaje de muestra sale sin respuestas
-                            // de la app y con «Sugerir respuestas»; al volver al Inicio, ya con las de Gemini.
-                            // Con «También en grupos», la muestra es un grupo: se ve que esa opción ya cuenta.
                             val sender =
                                 stringResource(
                                     if (prefs.quickRepliesGroups) {
@@ -480,30 +475,15 @@ fun HomePreview(
                                         R.string.settings_preview_reply_sender
                                     }
                                 )
-                            val sampleReplies =
-                                listOf(
-                                    stringResource(R.string.settings_preview_reply_1),
-                                    stringResource(R.string.settings_preview_reply_2),
-                                    stringResource(R.string.settings_preview_reply_3)
-                                )
                             MessageCard(
                                 title = sender,
                                 appLabel = stringResource(R.string.settings_preview_reply_app),
                                 text = stringResource(R.string.settings_preview_reply_text),
-                                replies =
-                                    if (prefs.quickRepliesNano() && !prefs.quickRepliesNanoAuto()) {
-                                        emptyList()
-                                    } else {
-                                        sampleReplies
-                                    },
                                 avatar = null,
                                 appIcon = null,
                                 onOpen = {},
-                                onReply = {},
                                 onDismiss = {},
-                                modifier = nowModifier,
-                                // Con Gemini, las respuestas de muestra son suyas y llevan su ✦.
-                                fromGemini = prefs.quickRepliesNano()
+                                modifier = nowModifier
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
                         } else if (sampleSlot == NowSlot.ROUTE) {
@@ -543,17 +523,12 @@ fun HomePreview(
                             )
                             Spacer(Modifier.height(AlisioTokens.PlateGap))
                         } else if (sampleSlot == NowSlot.CLIP) {
-                            // Sin «Lo copiado» la muestra es la frase con los chips de Nano.
                             ClipCard(
                                 offer =
-                                    if (prefs.nowClip) {
-                                        ClipOffer.Place(
-                                            stringResource(R.string.settings_preview_clip_address),
-                                            key = ""
-                                        )
-                                    } else {
-                                        sampleClipText()
-                                    },
+                                    ClipOffer.Place(
+                                        stringResource(R.string.settings_preview_clip_address),
+                                        key = ""
+                                    ),
                                 clockFormat = prefs.clockFormat,
                                 onOpen = {},
                                 onDismiss = {},

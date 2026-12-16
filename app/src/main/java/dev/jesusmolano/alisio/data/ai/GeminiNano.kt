@@ -1,6 +1,5 @@
 package dev.jesusmolano.alisio.data.ai
 
-import android.graphics.Bitmap
 import android.util.Log
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
@@ -8,40 +7,20 @@ import com.google.mlkit.genai.common.GenAiException
 import com.google.mlkit.genai.prompt.GenerateContentRequest
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
-import com.google.mlkit.genai.prompt.ImagePart
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.generateContentRequest
-import dev.jesusmolano.alisio.core.ai.GeminiAnswer
 import dev.jesusmolano.alisio.core.ai.GeminiTask
-import dev.jesusmolano.alisio.core.ai.IMAGE_TASKS
 import dev.jesusmolano.alisio.core.ai.NanoAvailability
 import dev.jesusmolano.alisio.core.ai.NanoFailure
 import dev.jesusmolano.alisio.core.ai.NanoReason
 import dev.jesusmolano.alisio.core.ai.NanoResult
-import dev.jesusmolano.alisio.core.ai.Output
-import dev.jesusmolano.alisio.core.ai.REWRITE_TASKS
-import dev.jesusmolano.alisio.core.ai.RewriteResult
 import dev.jesusmolano.alisio.core.ai.TaskSpec
-import dev.jesusmolano.alisio.core.ai.WebContext
-import dev.jesusmolano.alisio.core.ai.cleanRewrite
-import dev.jesusmolano.alisio.core.ai.geminiPrompt
-import dev.jesusmolano.alisio.core.ai.imagePrompt
 import dev.jesusmolano.alisio.core.ai.nanoBackoff
 import dev.jesusmolano.alisio.core.ai.nanoFailure
 import dev.jesusmolano.alisio.core.ai.nanoOutput
 import dev.jesusmolano.alisio.core.ai.nanoReason
-import dev.jesusmolano.alisio.core.ai.newsUrl
-import dev.jesusmolano.alisio.core.ai.parseNewsRss
-import dev.jesusmolano.alisio.core.ai.parseWikiExtract
-import dev.jesusmolano.alisio.core.ai.rewritePrompt
 import dev.jesusmolano.alisio.core.ai.specOf
-import dev.jesusmolano.alisio.core.ai.translateSteps
-import dev.jesusmolano.alisio.core.ai.wikiUrl
 import dev.jesusmolano.alisio.core.time.Clock
-import dev.jesusmolano.alisio.data.net.httpGetText
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -63,23 +42,9 @@ private const val CACHE_MILLIS = 30 * 60_000L
 private const val CACHE_SIZE = 12
 
 /**
- * Qué es la petición: lo escrito en la barra o lo copiado. Cada una tiene su propia respuesta.
- *
- * @param target con TRANSLATE, el idioma de `translateTarget`: va en la clave de la caché para que
- *   cambiar «Traducir a» no devuelva la traducción de antes.
+ * Qué es la petición en caché para [GeminiNano.generateCached].
  */
 data class GeminiRequest(val task: GeminiTask, val input: String, val target: String = "")
-
-/** En qué está la respuesta de una [GeminiRequest]. */
-sealed interface GeminiReply {
-    val request: GeminiRequest
-
-    data class Loading(override val request: GeminiRequest) : GeminiReply
-
-    data class Done(override val request: GeminiRequest, val answer: GeminiAnswer) : GeminiReply
-
-    data class Failed(override val request: GeminiRequest, val reason: NanoFailure) : GeminiReply
-}
 
 /**
  * En qué está el modelo en el teléfono.
@@ -111,11 +76,8 @@ private const val MAX_RETRY_WAIT_MILLIS = 32_000L
  */
 class GeminiNano(private val clock: Clock, private val scope: CoroutineScope) {
     private val model: GenerativeModel by lazy { Generation.getClient() }
-    private val current = MutableStateFlow<GeminiReply?>(null)
     private val statusFlow = MutableStateFlow(NanoStatus(NanoAvailability.UNKNOWN))
     private val quota = MutableStateFlow(0L)
-    private val imageFlow = MutableStateFlow<Boolean?>(null)
-    private val cache = LinkedHashMap<Pair<GeminiRequest, Boolean>, Pair<Long, GeminiAnswer>>()
 
     // La salida cruda de las tareas que lee un programa (generateCached); la comprueba quien la pide.
     private val rawCache = LinkedHashMap<GeminiRequest, Pair<Long, String>>()
@@ -125,11 +87,7 @@ class GeminiNano(private val clock: Clock, private val scope: CoroutineScope) {
 
     // El trabajo en curso que cede ante la barra (TaskSpec.yields).
     private val yielding = mutableSetOf<Job>()
-    private var job: Job? = null
     private var downloadJob: Job? = null
-
-    /** La última petición y en qué está; `null` hasta la primera. */
-    val reply: StateFlow<GeminiReply?> = current.asStateFlow()
 
     /** Si el modelo está en el teléfono. Se pone al día con [refresh], no solo. */
     val status: StateFlow<NanoStatus> = statusFlow.asStateFlow()
@@ -139,14 +97,6 @@ class GeminiNano(private val clock: Clock, private val scope: CoroutineScope) {
      * pasada si no. La cuota es por app: mientras dura, [generate] no llama a AICore.
      */
     val quotaUntil: StateFlow<Long> = quota.asStateFlow()
-
-    /**
-     * Si Nano acepta imágenes en este teléfono: `null` hasta la primera petición con imagen, `true` si
-     * ha respondido a una y `false` si AICore la ha rechazado ([NanoFailure.NO_IMAGE]). ML Kit 1.0.0 no
-     * lo dice de antemano (`getAvailableFeatures` no tiene una función de imagen), así que se sabe al
-     * probar. Vive en memoria: tras una actualización de AICore se vuelve a probar al abrir Alisio.
-     */
-    val imageInput: StateFlow<Boolean?> = imageFlow.asStateFlow()
 
     /** Mira si el modelo está (al abrir los ajustes o al volver a ellos). No baja nada. */
     fun refresh() {
@@ -201,16 +151,14 @@ class GeminiNano(private val clock: Clock, private val scope: CoroutineScope) {
      * con BUSY solo [TaskSpec.busyRetries] veces. Una petición que no cede (la barra) cancela antes el
      * trabajo que sí cede, que entonces devuelve [NanoResult.Yielded]. Cancelar a quien llama cancela la
      * petición. Solo con Alisio a la vista.
-     *
-     * @param image una imagen que va delante de [prompt] en la misma petición (Prompt API multimodal).
      */
-    suspend fun generate(prompt: String, spec: TaskSpec, image: Bitmap? = null): NanoResult {
+    suspend fun generate(prompt: String, spec: TaskSpec): NanoResult {
         blockedByQuota()?.let { return it }
         if (!spec.yields) cancelYielding()
         return if (spec.yields) {
-            yieldable { withRetries(prompt, spec, image) }
+            yieldable { withRetries(prompt, spec) }
         } else {
-            withRetries(prompt, spec, image)
+            withRetries(prompt, spec)
         }
     }
 
@@ -274,152 +222,6 @@ class GeminiNano(private val clock: Clock, private val scope: CoroutineScope) {
         }
     }
 
-    /**
-     * Pregunta [request] a Nano. Con [web], antes busca lo escrito en Google Noticias y en Wikipedia
-     * (a la vez, en el idioma y el país de [locale]) y se lo pasa con la fecha de hoy: es lo único que
-     * sale del teléfono, y solo en las preguntas. Lo respondido hace poco sale de memoria. Una
-     * petición nueva cancela la anterior: solo se ve una respuesta a la vez. Las de [REWRITE_TASKS]
-     * devuelven el texto sin limpiar del todo ([Output.VERBATIM]); lo comprueba quien lo pinta con
-     * `cleanRewrite`.
-     *
-     * @param fresh no mira la memoria: «Reintentar» tras una salida que `cleanRewrite` no acepta.
-     */
-    fun ask(request: GeminiRequest, locale: Locale, web: Boolean, fresh: Boolean = false) {
-        val language = locale.language
-        val useWiki = web && request.task == GeminiTask.ANSWER
-        val cacheKey = request to useWiki
-        val now = clock.now()
-        if (!fresh) {
-            cache[cacheKey]?.let { (at, answer) ->
-                if (now - at < CACHE_MILLIS) {
-                    current.value = GeminiReply.Done(request, answer)
-                    return
-                }
-            }
-        }
-        job?.cancel()
-        current.value = GeminiReply.Loading(request)
-        job =
-            scope.launch {
-                val context = if (useWiki) web(request.input, locale).takeUnless { it.isEmpty } else null
-                val result =
-                    when (request.task) {
-                        GeminiTask.TRANSLATE -> translate(request, language)
-
-                        in REWRITE_TASKS ->
-                            generate(
-                                rewritePrompt(request.task, request.input, language, request.target),
-                                specOf(request.task)
-                            )
-
-                        else -> generate(
-                            geminiPrompt(request.task, request.input, language, context),
-                            specOf(request.task)
-                        )
-                    }
-                current.value =
-                    when (result) {
-                        is NanoResult.Ok -> {
-                            val answer = GeminiAnswer(result.text, context?.let(::sourcesOf).orEmpty())
-                            remember(cacheKey, answer, clock.now())
-                            GeminiReply.Done(request, answer)
-                        }
-
-                        is NanoResult.Failed -> GeminiReply.Failed(request, result.reason)
-
-                        // Las tareas de la barra no ceden (specOf); si pasara, es como si estuviera ocupado.
-                        NanoResult.Yielded -> GeminiReply.Failed(request, NanoFailure.BUSY)
-                    }
-            }
-    }
-
-    // Traducir prueba los idiomas de translateSteps en orden: si Nano deja el texto igual, ya estaba en
-    // ese idioma y se pasa al siguiente. Si todos lo dejan igual, la última salida dice «nada que cambiar».
-    private suspend fun translate(request: GeminiRequest, language: String): NanoResult {
-        val steps = translateSteps(language, request.target)
-        var last: NanoResult = NanoResult.Failed(NanoFailure.BUSY)
-        for (target in steps) {
-            last =
-                generate(
-                    rewritePrompt(GeminiTask.TRANSLATE, request.input, language, target),
-                    specOf(GeminiTask.TRANSLATE)
-                )
-            if (last !is NanoResult.Ok) return last
-            if (cleanRewrite(GeminiTask.TRANSLATE, request.input, last.text) !is RewriteResult.Unchanged) return last
-        }
-        return last
-    }
-
-    /**
-     * Pide a Nano que describa o copie el texto de una imagen ([IMAGE_TASKS]), con la respuesta en
-     * [reply] como [ask]. [request] lleva en `input` una clave de la imagen (no sus píxeles), para que
-     * volver a tocar el mismo chip salga de memoria sin leer la imagen otra vez. [load] la lee y la
-     * reduce solo si hace falta preguntar; `null` si ya no se puede leer. La imagen no se guarda ni sale
-     * del teléfono. Si AICore no acepta imágenes, falla con [NanoFailure.NO_IMAGE] y [imageInput] pasa
-     * a `false`.
-     */
-    fun askImage(request: GeminiRequest, locale: Locale, load: suspend () -> Bitmap?) {
-        require(request.task in IMAGE_TASKS) { "${request.task} no es una tarea de imagen" }
-        val cacheKey = request to false
-        cache[cacheKey]?.let { (at, answer) ->
-            if (clock.now() - at < CACHE_MILLIS) {
-                current.value = GeminiReply.Done(request, answer)
-                return
-            }
-        }
-        job?.cancel()
-        current.value = GeminiReply.Loading(request)
-        job =
-            scope.launch {
-                val image = load()
-                if (image == null) {
-                    current.value = GeminiReply.Failed(request, NanoFailure.OTHER)
-                    return@launch
-                }
-                val prompt = imagePrompt(request.task, locale.language)
-                current.value =
-                    when (val result = generate(prompt, specOf(request.task), image)) {
-                        is NanoResult.Ok -> {
-                            val answer = GeminiAnswer(result.text)
-                            remember(cacheKey, answer, clock.now())
-                            GeminiReply.Done(request, answer)
-                        }
-
-                        is NanoResult.Failed -> GeminiReply.Failed(request, result.reason)
-
-                        NanoResult.Yielded -> GeminiReply.Failed(request, NanoFailure.BUSY)
-                    }
-            }
-    }
-
-    /** Olvida la respuesta a la vista (al cerrar la barra), sin tocar la memoria de lo respondido. */
-    fun clear() {
-        job?.cancel()
-        current.value = null
-    }
-
-    /** Noticias y Wikipedia a la vez: lo que tarde la más lenta, con el tope de `httpGetText`. */
-    private suspend fun web(query: String, locale: Locale): WebContext = coroutineScope {
-        val news = async { httpGetText(newsUrl(query, locale.language, locale.country), TAG, "Google News") }
-        val wiki = async { httpGetText(wikiUrl(query, locale.language), TAG, "Wikipedia") }
-        WebContext(
-            today = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.ENGLISH)),
-            wiki = wiki.await()?.let(::parseWikiExtract),
-            headlines = news.await()?.let(::parseNewsRss).orEmpty()
-        )
-    }
-
-    private fun sourcesOf(context: WebContext): List<String> = listOfNotNull(
-        "Google News".takeIf { context.headlines.isNotEmpty() },
-        context.wiki?.let { "Wikipedia · ${it.title}" }
-    )
-
-    private fun remember(key: Pair<GeminiRequest, Boolean>, answer: GeminiAnswer, at: Long) {
-        cache.remove(key)
-        cache[key] = at to answer
-        while (cache.size > CACHE_SIZE) cache.remove(cache.keys.first())
-    }
-
     /** El estado según AICore, con el motivo si no está. */
     private suspend fun check(): NanoStatus = try {
         val availability = availability(model.checkStatus())
@@ -464,10 +266,10 @@ class GeminiNano(private val clock: Clock, private val scope: CoroutineScope) {
     }
 
     /** Repite con BUSY tras la espera de [nanoBackoff], fuera de la fila para no frenar a los demás. */
-    private suspend fun withRetries(prompt: String, spec: TaskSpec, image: Bitmap?): NanoResult {
+    private suspend fun withRetries(prompt: String, spec: TaskSpec): NanoResult {
         var attempt = 0
         while (true) {
-            val tried = once(prompt, spec, image)
+            val tried = once(prompt, spec)
             val result = tried.result
             if (result !is NanoResult.Failed || result.reason != NanoFailure.BUSY || attempt >= spec.busyRetries) {
                 return result
@@ -480,7 +282,7 @@ class GeminiNano(private val clock: Clock, private val scope: CoroutineScope) {
         }
     }
 
-    private suspend fun once(prompt: String, spec: TaskSpec, image: Bitmap?): Attempt = turn.withLock {
+    private suspend fun once(prompt: String, spec: TaskSpec): Attempt = turn.withLock {
         // Otra petición ha podido agotar la cuota mientras esta esperaba su turno.
         blockedByQuota()?.let { return@withLock Attempt(it) }
         try {
@@ -488,55 +290,29 @@ class GeminiNano(private val clock: Clock, private val scope: CoroutineScope) {
                 temperature = spec.temperature
                 maxOutputTokens = spec.maxOutputTokens
             }
-            val request =
-                if (image != null) {
-                    generateContentRequest(ImagePart(image), TextPart(prompt), config)
-                } else {
-                    generateContentRequest(TextPart(prompt), config)
-                }
+            val request = generateContentRequest(TextPart(prompt), config)
             val response = model.generateContent(request)
-            if (image != null) imageFlow.value = true
             val text = nanoOutput(response.candidates.firstOrNull()?.text.orEmpty(), spec.output)
-            // Con VERBATIM una salida vacía puede ser la respuesta («no hay texto en la imagen»): la
-            // lee quien la pidió. Con lo demás, vacía es que no ha respondido.
-            val empty = text.isBlank() && !(image != null && spec.output == Output.VERBATIM)
-            Attempt(if (empty) NanoResult.Failed(NanoFailure.NO_ANSWER) else NanoResult.Ok(text))
+            Attempt(if (text.isBlank()) NanoResult.Failed(NanoFailure.NO_ANSWER) else NanoResult.Ok(text))
         } catch (e: CancellationException) {
             throw e
         } catch (e: GenAiException) {
             // Al registro va solo el código: ni lo escrito ni la respuesta.
-            Log.i(TAG, "Nano no ha respondido${if (image != null) " (con imagen)" else ""}: ${e.errorCode}")
-            val failure = imageFailure(image, nanoFailure(e.errorCode))
+            Log.i(TAG, "Nano no ha respondido: ${e.errorCode}")
+            val failure = nanoFailure(e.errorCode)
             val retryDelay = e.retryDelay?.toMillis() ?: 0L
             if (failure == NanoFailure.QUOTA) {
                 quota.value = nanoBackoff(failure, retryDelay, clock.now()) ?: 0L
             }
             Attempt(NanoResult.Failed(failure), retryDelay)
         } catch (e: IllegalArgumentException) {
-            // ML Kit rechaza así una parte que este modelo no admite (la imagen en un Nano solo de texto).
             Log.w(TAG, "Nano no admite la petición", e)
-            Attempt(NanoResult.Failed(imageFailure(image, NanoFailure.OTHER, rejected = true)))
+            Attempt(NanoResult.Failed(NanoFailure.OTHER))
         } catch (e: RuntimeException) {
             // AICore puede fallar de otras formas (servicio caído, actualización a medias).
             Log.w(TAG, "Nano ha fallado", e)
             Attempt(NanoResult.Failed(NanoFailure.OTHER))
         }
-    }
-
-    /**
-     * Con imagen, un «no está» con el modelo listo o el rechazo de ML Kit a la parte de imagen
-     * ([rejected], su IllegalArgumentException) es que este Nano no acepta imágenes: se recuerda en
-     * [imageInput] para no volver a ofrecerlas hasta reiniciar Alisio. Un OTHER de AICore no cuenta:
-     * llega también por fallos pasajeros, y apagaría la función toda la sesión. Sin imagen, [failure] tal cual.
-     */
-    private fun imageFailure(image: Bitmap?, failure: NanoFailure, rejected: Boolean = false): NanoFailure {
-        if (image == null) return failure
-        val modelReady = statusFlow.value.availability == NanoAvailability.AVAILABLE
-        if (!rejected && !(failure == NanoFailure.NOT_READY && modelReady)) return failure
-        // Si ya ha respondido a una imagen, el fallo es de esta petición, no del teléfono.
-        if (imageFlow.value == true) return failure
-        imageFlow.value = false
-        return NanoFailure.NO_IMAGE
     }
 
     private fun availability(status: Int): NanoAvailability = when (status) {

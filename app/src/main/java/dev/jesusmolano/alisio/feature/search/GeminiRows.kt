@@ -2,11 +2,8 @@ package dev.jesusmolano.alisio.feature.search
 
 import android.graphics.Bitmap
 import android.text.format.DateFormat
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -21,11 +18,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -34,15 +29,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
-import dev.jesusmolano.alisio.core.ai.GeminiAnswer
-import dev.jesusmolano.alisio.core.ai.GeminiTask
 import dev.jesusmolano.alisio.core.ai.NanoFailure
-import dev.jesusmolano.alisio.core.ai.RewriteResult
-import dev.jesusmolano.alisio.core.ai.cleanRewrite
-import dev.jesusmolano.alisio.core.ai.cleanTranscript
-import dev.jesusmolano.alisio.core.ai.rewriteFits
 import dev.jesusmolano.alisio.core.people.Channel
-import dev.jesusmolano.alisio.data.ai.GeminiReply
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
 import dev.jesusmolano.alisio.data.contacts.Person
@@ -52,171 +40,14 @@ import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.GeminiMark
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
-import dev.jesusmolano.alisio.ui.components.SectionLabel
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import java.util.Date
-import java.util.Locale
-
-/** El paquete de la app de Gemini: «Seguir en Gemini» lleva la pregunta allí. */
-internal const val GEMINI_PACKAGE = "com.google.android.apps.bard"
-
-/**
- * La oferta de la barra: «Responder aquí con Gemini». Nunca es la fila de Enter: Nano gasta batería
- * y, con la búsqueda en internet, lo escrito sale del teléfono, así que solo con un toque.
- *
- * @param web «Buscar antes en internet» encendido: el subtítulo lo dice en lugar de «en el teléfono»,
- *   porque lo escrito saldrá hacia Google Noticias y Wikipedia.
- */
-@Composable
-internal fun GeminiOfferRow(geminiIcon: Bitmap?, web: Boolean, onAsk: () -> Unit) {
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.search_gemini_ask)),
-        icon = geminiIcon,
-        leadingIcon = R.drawable.ic_auto_awesome,
-        subtitle = stringResource(if (web) R.string.search_gemini_ask_sub_web else R.string.search_gemini_ask_sub),
-        onClickLabel = stringResource(R.string.search_do_ask),
-        onClick = onAsk
-    )
-}
-
-/**
- * Todas las ofertas de Gemini para lo escrito en una sola pieza, sin Enter. Con una, su fila de
- * siempre ([GeminiUnderstandRow], [GeminiFindAppsRow] o [GeminiOfferRow]); con varias, el icono de
- * Gemini y un chip por oferta: tres filas seguidas casi iguales tapaban el resto de la barra
- * (criterio 1 del dueño). Una oferta es `null` si no aplica; sin ninguna no pinta nada.
- *
- * @param web «Buscar antes en internet» encendido: solo «Responder» sale a la red, así que solo esa
- *   oferta lo dice (su subtítulo o, entre chips, lo que lee TalkBack).
- */
-@Composable
-internal fun GeminiOffers(
-    geminiIcon: Bitmap?,
-    onUnderstand: (() -> Unit)?,
-    onFindApps: (() -> Unit)?,
-    onAsk: (() -> Unit)?,
-    web: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val count = listOfNotNull(onUnderstand, onFindApps, onAsk).size
-    if (count == 0) return
-    if (count == 1) {
-        Box(modifier) {
-            when {
-                onUnderstand != null -> GeminiUnderstandRow(geminiIcon, onUnderstand)
-                onFindApps != null -> GeminiFindAppsRow(geminiIcon, onFindApps)
-                onAsk != null -> GeminiOfferRow(geminiIcon, web, onAsk)
-            }
-        }
-        return
-    }
-    Column(
-        modifier.padding(
-            start = AlisioTokens.Outset,
-            end = AlisioTokens.Outset,
-            top = AlisioTokens.InlineGap,
-            bottom = AlisioTokens.TightGap
-        )
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            GeminiMark()
-            Spacer(Modifier.width(AlisioTokens.InlineGap))
-            Text(
-                text = stringResource(R.string.search_gemini_offers),
-                style = MaterialTheme.typography.bodyMedium,
-                color = AlisioTokens.TextSecondary
-            )
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap)) {
-            if (onUnderstand != null) {
-                Chip(
-                    stringResource(R.string.search_gemini_chip_understand),
-                    contentDescription = stringResource(R.string.search_gemini_understand),
-                    onClick = onUnderstand
-                )
-            }
-            if (onFindApps != null) {
-                Chip(
-                    stringResource(R.string.search_gemini_chip_find_apps),
-                    contentDescription = stringResource(R.string.search_gemini_find_apps),
-                    onClick = onFindApps
-                )
-            }
-            if (onAsk != null) {
-                val ask = stringResource(R.string.search_gemini_ask)
-                Chip(
-                    stringResource(R.string.search_gemini_chip_ask),
-                    contentDescription =
-                        if (web) "$ask. ${stringResource(R.string.search_gemini_ask_sub_web)}" else ask,
-                    onClick = onAsk
-                )
-            }
-        }
-    }
-}
 
 private val ProgressSize = 20.dp
 
 /**
- * La respuesta de Gemini dentro de la barra: mientras piensa, una línea con su rueda; respondida, el
- * texto entero y de dónde ha leído (si ha buscado en internet), con «Copiar» y «Seguir en Gemini»;
- * si falla, el motivo y «Reintentar».
- * TalkBack la anuncia al cambiar (región viva), porque llega sin que se toque nada.
- *
- * @param title encima de la respuesta: lo preguntado, o «Resumen de lo copiado».
- * @param continueLabel el nombre de la app de Gemini; `null` si no está instalada, y no hay botón.
- */
-@Composable
-internal fun GeminiAnswerCard(
-    reply: GeminiReply,
-    title: String,
-    continueLabel: String?,
-    onRetry: () -> Unit,
-    onCopy: (GeminiAnswer) -> Unit,
-    onContinue: () -> Unit,
-    modifier: Modifier = Modifier,
-    framed: Boolean = true
-) {
-    GeminiCard(title, modifier, framed) {
-        when (reply) {
-            is GeminiReply.Loading -> GeminiThinking()
-
-            is GeminiReply.Done -> {
-                Text(reply.answer.text, style = MaterialTheme.typography.bodyLarge, color = AlisioTokens.Text)
-                if (reply.answer.sources.isNotEmpty()) {
-                    Spacer(Modifier.size(AlisioTokens.TightGap))
-                    Text(
-                        stringResource(
-                            R.string.search_gemini_sources,
-                            reply.answer.sources.joinToString(stringResource(R.string.list_separator))
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AlisioTokens.TextSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap)) {
-                    Chip(stringResource(R.string.search_gemini_copy), icon = R.drawable.ic_content_copy) {
-                        onCopy(reply.answer)
-                    }
-                    if (continueLabel != null) {
-                        Chip(
-                            stringResource(R.string.search_gemini_continue, continueLabel),
-                            icon = R.drawable.ic_open_in_new,
-                            onClick = onContinue
-                        )
-                    }
-                }
-            }
-
-            is GeminiReply.Failed -> GeminiFailure(reply.reason, onRetry)
-        }
-    }
-}
-
-/**
- * La oferta de entender lo escrito como una orden: «Entender con Gemini». Como [GeminiOfferRow],
- * nunca es la fila de Enter: Nano solo trabaja con un toque.
+ * La oferta de entender lo escrito como una orden: «Entender con Gemini». Nunca es la fila de
+ * Enter: Nano solo trabaja con un toque.
  */
 @Composable
 internal fun GeminiUnderstandRow(geminiIcon: Bitmap?, onUnderstand: () -> Unit) {
@@ -253,18 +84,14 @@ internal class IntentHandlers(
  * «Entendido por Gemini · revísalo» debajo: la de la agenda ([AgendaRow]), una por persona para
  * llamar o escribir, o una por app. El dueño ve qué, a quién y por dónde antes de tocar; con un
  * nombre ambiguo salen todas las que encajan y elige. Sin Contactos, la fila los pide. Sin acción,
- * o sin nadie o nada con ese nombre, lo dice y ofrece responder ([onAnswer]); si falla, el motivo y
- * «Reintentar». Mientras piensa, la misma tarjeta que una respuesta.
+ * o sin nadie o nada con ese nombre, lo dice; si falla, el motivo y «Reintentar».
  * TalkBack anuncia el cambio (región viva), porque llega sin que se toque nada.
- *
- * @param onAnswer `null` si «Responder aquí» no se ofrece para lo escrito.
  */
 @Composable
 internal fun GeminiIntentRow(
     reply: IntentReply,
     handlers: IntentHandlers,
     onRetry: () -> Unit,
-    onAnswer: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val action = (reply as? IntentReply.Done)?.action
@@ -378,88 +205,12 @@ internal fun GeminiIntentRow(
                             style = MaterialTheme.typography.bodyLarge,
                             color = AlisioTokens.Text
                         )
-                        if (onAnswer != null) {
-                            Chip(
-                                stringResource(R.string.search_gemini_ask),
-                                icon = R.drawable.ic_auto_awesome,
-                                onClick = onAnswer
-                            )
-                        } else {
-                            Spacer(Modifier.size(AlisioTokens.TightGap))
-                        }
+                        Spacer(Modifier.size(AlisioTokens.TightGap))
                     }
 
                     is IntentReply.Failed -> GeminiFailure(reply.reason, onRetry)
                 }
             }
-    }
-}
-
-/**
- * La oferta de buscar entre las apps instaladas por lo que hacen: «Buscar apps que sirvan». Como
- * [GeminiOfferRow], nunca es la fila de Enter ni se pide sola: Nano solo trabaja con un toque.
- */
-@Composable
-internal fun GeminiFindAppsRow(geminiIcon: Bitmap?, onFind: () -> Unit) {
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.search_gemini_find_apps)),
-        icon = geminiIcon,
-        leadingIcon = R.drawable.ic_auto_awesome,
-        subtitle = stringResource(R.string.search_gemini_find_apps_sub),
-        onClickLabel = stringResource(R.string.search_gemini_chip_find_apps),
-        onClick = onFind
-    )
-}
-
-/**
- * Las apps que Gemini propone para lo escrito: el grupo «Apps que sirven» con las filas de app de
- * siempre (abrir y su menú), sin Enter, y debajo «Según Gemini». Sin ninguna, lo dice; si falla, el
- * motivo y «Reintentar»; mientras piensa, la misma tarjeta que una respuesta. TalkBack anuncia el
- * cambio (región viva), porque llega sin que se toque nada.
- *
- * @param query lo escrito: título de la tarjeta mientras piensa o si no sirve ninguna.
- */
-@Composable
-internal fun GeminiAppsResult(
-    reply: AppsReply,
-    onOpen: (AppEntry) -> Unit,
-    onAppMenu: (AppEntry) -> Unit,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
-    framed: Boolean = true
-) {
-    if (reply is AppsReply.Done && reply.apps.isNotEmpty()) {
-        Column(modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-            SectionLabel(stringResource(R.string.search_section_gemini_apps))
-            reply.apps.forEach { app ->
-                ItemRow(
-                    title = AnnotatedString(app.label),
-                    icon = app.icon,
-                    onClickLabel = stringResource(R.string.search_do_open),
-                    onLongClick = { onAppMenu(app) },
-                    onLongClickLabel = stringResource(R.string.dock_app_menu),
-                    onClick = { onOpen(app) }
-                )
-            }
-            Note(stringResource(R.string.search_gemini_by_gemini))
-        }
-        return
-    }
-    GeminiCard(reply.query, modifier, framed) {
-        when (reply) {
-            is AppsReply.Loading -> GeminiThinking()
-
-            is AppsReply.Done -> {
-                Text(
-                    stringResource(R.string.search_gemini_no_apps),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = AlisioTokens.Text
-                )
-                Spacer(Modifier.size(AlisioTokens.TightGap))
-            }
-
-            is AppsReply.Failed -> GeminiFailure(reply.reason, onRetry)
-        }
     }
 }
 
@@ -613,7 +364,6 @@ internal fun GeminiFailure(
                     NanoFailure.NOT_READY -> R.string.search_gemini_not_ready
                     NanoFailure.TOO_LARGE -> R.string.search_gemini_too_large
                     NanoFailure.NO_ANSWER -> R.string.search_gemini_no_answer
-                    NanoFailure.NO_IMAGE -> R.string.search_gemini_no_image
                     NanoFailure.BACKGROUND -> R.string.settings_gemini_reason_background
                     NanoFailure.OTHER -> R.string.search_gemini_other
                 }
@@ -622,302 +372,15 @@ internal fun GeminiFailure(
         style = MaterialTheme.typography.bodySmall,
         color = AlisioTokens.TextSecondary
     )
-    // Sin imágenes en este Nano, reintentar daría lo mismo.
-    if (reason == NanoFailure.NO_IMAGE) {
-        Spacer(Modifier.size(AlisioTokens.TightGap))
-    } else {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap)) {
-            Chip(stringResource(R.string.search_gemini_retry), icon = R.drawable.ic_refresh, onClick = onRetry)
-            // Sin el modelo, «Míralo en Ajustes» no decía dónde: el chip lleva a la página de Gemini.
-            if (reason == NanoFailure.NOT_READY && onOpenSettings != null) {
-                Chip(
-                    stringResource(R.string.search_gemini_settings),
-                    icon = R.drawable.ic_settings,
-                    onClick = onOpenSettings
-                )
-            }
-        }
-    }
-}
-
-/**
- * Una acción de Gemini Nano sobre lo copiado: su tarea, su verbo corto, su icono y lo que dice
- * TalkBack, que nombra lo copiado. La misma pieza en la barra, en el ejemplo de Ajustes y en Ahora.
- */
-internal class ClipTool(
-    val task: GeminiTask,
-    @StringRes val label: Int,
-    @StringRes val description: Int,
-    @DrawableRes val icon: Int
-)
-
-private val SummarizeTool =
-    ClipTool(
-        GeminiTask.SUMMARY,
-        R.string.search_gemini_summary_chip,
-        R.string.search_gemini_summarize,
-        R.drawable.ic_summarize
-    )
-private val FixTool =
-    ClipTool(
-        GeminiTask.FIX,
-        R.string.search_gemini_fix,
-        R.string.search_gemini_fix_description,
-        R.drawable.ic_spellcheck
-    )
-private val TranslateTool =
-    ClipTool(
-        GeminiTask.TRANSLATE,
-        R.string.search_gemini_translate,
-        R.string.search_gemini_translate_description,
-        R.drawable.ic_translate
-    )
-private val ShortenTool =
-    ClipTool(
-        GeminiTask.REWRITE_SHORT,
-        R.string.search_gemini_shorter,
-        R.string.search_gemini_shorter_description,
-        R.drawable.ic_short_text
-    )
-private val FormalTool =
-    ClipTool(
-        GeminiTask.REWRITE_FORMAL,
-        R.string.search_gemini_formal,
-        R.string.search_gemini_formal_description,
-        R.drawable.ic_work
-    )
-
-/** Las acciones de una imagen copiada: «Describir» y «Sacar texto», en ese orden. */
-internal val ImageClipTools: List<ClipTool> =
-    listOf(
-        ClipTool(
-            GeminiTask.IMAGE_DESCRIBE,
-            R.string.search_gemini_describe,
-            R.string.search_gemini_describe_description,
-            R.drawable.ic_image_search
-        ),
-        ClipTool(
-            GeminiTask.IMAGE_TEXT,
-            R.string.search_gemini_read_text,
-            R.string.search_gemini_read_text_description,
-            R.drawable.ic_document_scanner
-        )
-    )
-
-/** Cuántas acciones caben en la fila de la placa de Ahora, que no salta de línea. */
-private const val PLATE_CLIP_TOOLS = 3
-
-/**
- * Las acciones de un texto copiado, en orden. En la barra: un texto largo empieza por «Resumir» y
- * siguen Corregir, Traducir, Acortar y Formal. En la placa de Ahora ([plate]) solo caben tres: una
- * frase da Corregir, Traducir y Acortar; un texto largo, Resumir, Traducir y Acortar. Por encima del
- * tope de `rewriteFits` ([fits] falso) solo queda Resumir: la salida de los de arreglar ocupa lo mismo
- * que la entrada, y un chip apagado no sirve de nada.
- */
-internal fun textClipTools(long: Boolean, fits: Boolean, plate: Boolean = false): List<ClipTool> {
-    val rewrite = if (fits) listOf(FixTool, TranslateTool, ShortenTool, FormalTool) else emptyList()
-    val all = if (long) listOf(SummarizeTool) + rewrite else rewrite
-    // Un texto largo se resume antes que corregirse: en la placa, Corregir cede su hueco a Resumir.
-    return if (plate) all.filterNot { long && it.task == GeminiTask.FIX }.take(PLATE_CLIP_TOOLS) else all
-}
-
-/** Un chip de acción sobre lo copiado: icono y verbo, y TalkBack lee la acción entera. */
-@Composable
-internal fun ClipToolChip(tool: ClipTool, onTask: (GeminiTask) -> Unit, modifier: Modifier = Modifier) {
-    Chip(
-        stringResource(tool.label),
-        modifier = modifier,
-        icon = tool.icon,
-        contentDescription = stringResource(tool.description)
-    ) { onTask(tool.task) }
-}
-
-/**
- * Los chips de Gemini Nano bajo lo copiado (docs/PLAN.md §8, G4g), cada uno en un toque y con su
- * icono ([textClipTools]). Pasan a otra línea si no caben: DISENO §5 no admite filas que se desplazan.
- *
- * @param summarize lo copiado es un texto largo: el primer chip es «Resumir».
- */
-@Composable
-internal fun ClipTools(text: String, summarize: Boolean, onTask: (GeminiTask) -> Unit, modifier: Modifier = Modifier) {
-    val tools = textClipTools(long = summarize, fits = rewriteFits(GeminiTask.FIX, text))
-    ClipToolRow(tools, onTask, modifier)
-}
-
-/** Unos chips de acción en una [FlowRow], con el aire de siempre entre ellos. */
-@Composable
-internal fun ClipToolRow(tools: List<ClipTool>, onTask: (GeminiTask) -> Unit, modifier: Modifier = Modifier) {
-    if (tools.isEmpty()) return
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap)) {
-        tools.forEach { tool -> ClipToolChip(tool, onTask) }
-    }
-}
-
-/**
- * La fila de una imagen copiada (docs/PLAN.md §8, G4o): tocarla describe, y sus chips «Describir» y
- * «Sacar texto» lo dicen a la vista. Solo icono, sin miniatura: enseñarla obligaría a leer la imagen al
- * abrir la barra, y Android avisa de cada lectura. La imagen se lee al tocar. Nunca es la fila de
- * Enter: Nano solo trabaja con un toque.
- */
-@Composable
-internal fun ClipImageRow(onTask: (GeminiTask) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        ItemRow(
-            title = AnnotatedString(stringResource(R.string.search_clip_image)),
-            leadingIcon = R.drawable.ic_image,
-            subtitle = stringResource(R.string.search_clip_image_sub),
-            subtitleLines = 2,
-            onClickLabel = stringResource(R.string.search_gemini_describe),
-            onClick = { onTask(GeminiTask.IMAGE_DESCRIBE) }
-        )
-        ClipToolRow(
-            ImageClipTools,
-            onTask,
-            Modifier.padding(start = AlisioTokens.Outset, end = AlisioTokens.Outset, bottom = AlisioTokens.TightGap)
-        )
-    }
-}
-
-/**
- * Lo que Nano ha visto en la imagen copiada: la descripción, o el texto tal cual (pasado por
- * [cleanTranscript]) con el aviso de que una cifra puede estar mal leída; si no hay texto, lo dice.
- * «Copiar» pone el resultado en el portapapeles. Mientras piensa o si falla, lo de [GeminiAnswerCard].
- */
-@Composable
-internal fun GeminiImageCard(
-    reply: GeminiReply,
-    onRetry: () -> Unit,
-    onCopy: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    framed: Boolean = true
-) {
-    val reading = reply.request.task == GeminiTask.IMAGE_TEXT
-    val title =
-        stringResource(if (reading) R.string.search_gemini_image_text_title else R.string.search_gemini_image_title)
-    GeminiCard(title, modifier, framed) {
-        when (reply) {
-            is GeminiReply.Loading -> GeminiThinking()
-
-            is GeminiReply.Done -> {
-                val text = remember(reply) { if (reading) cleanTranscript(reply.answer.text) else reply.answer.text }
-                if (text == null) {
-                    Text(
-                        stringResource(R.string.search_gemini_no_text),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = AlisioTokens.Text,
-                        modifier = Modifier.padding(bottom = AlisioTokens.TightGap)
-                    )
-                } else {
-                    Text(text, style = MaterialTheme.typography.bodyLarge, color = AlisioTokens.Text)
-                    if (reading) {
-                        Spacer(Modifier.size(AlisioTokens.TightGap))
-                        Text(
-                            stringResource(R.string.search_gemini_misread),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AlisioTokens.TextSecondary
-                        )
-                    }
-                    Chip(stringResource(R.string.search_gemini_copy), icon = R.drawable.ic_content_copy) {
-                        onCopy(text)
-                    }
-                }
-            }
-
-            is GeminiReply.Failed -> GeminiFailure(reply.reason, onRetry)
-        }
-    }
-}
-
-/**
- * El título de la tarjeta de lo arreglado: «Corregido», «Versión formal», «Versión más corta» o, al
- * traducir, los dos idiomas: la dirección la decide Nano según en qué idioma esté lo copiado
- * (`rewritePrompt`), así que no se puede decir solo uno.
- *
- * @param language el idioma del sistema; [target], el de `translateTarget`.
- */
-@Composable
-internal fun rewriteTitle(task: GeminiTask, language: String, target: String): String = when (task) {
-    GeminiTask.TRANSLATE -> {
-        val shown = LocalResources.current.configuration.locales[0]
-        stringResource(
-            R.string.search_gemini_translated_title,
-            Locale.forLanguageTag(language).getDisplayLanguage(shown),
-            Locale.forLanguageTag(target).getDisplayLanguage(shown)
-        )
-    }
-
-    GeminiTask.REWRITE_FORMAL -> stringResource(R.string.search_gemini_formal_title)
-
-    GeminiTask.REWRITE_SHORT -> stringResource(R.string.search_gemini_shorter_title)
-
-    else -> stringResource(R.string.search_gemini_fixed_title)
-}
-
-/**
- * Lo copiado ya arreglado por Nano, con la salida pasada por [cleanRewrite]: el texto y «Copiar»
- * (con el aviso si falta una cifra, un enlace o un correo); «nada que cambiar» sin botón; o, si la
- * salida no vale, «Reintentar» sin la memoria de `GeminiNano.ask` (si no, daría lo mismo). Mientras
- * piensa o si falla, lo de [GeminiAnswerCard].
- *
- * @param onRetry tras un fallo de Nano; [onRetryFresh], tras una salida que no vale.
- */
-@Composable
-internal fun GeminiRewriteCard(
-    reply: GeminiReply,
-    title: String,
-    onRetry: () -> Unit,
-    onRetryFresh: () -> Unit,
-    onCopy: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    framed: Boolean = true
-) {
-    GeminiCard(title, modifier, framed) {
-        when (reply) {
-            is GeminiReply.Loading -> GeminiThinking()
-
-            is GeminiReply.Done -> {
-                val request = reply.request
-                val result = remember(reply) { cleanRewrite(request.task, request.input, reply.answer.text) }
-                when (result) {
-                    is RewriteResult.Ok -> {
-                        Text(result.text, style = MaterialTheme.typography.bodyLarge, color = AlisioTokens.Text)
-                        if (result.check) {
-                            Spacer(Modifier.size(AlisioTokens.TightGap))
-                            Text(
-                                stringResource(R.string.search_gemini_check_numbers),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AlisioTokens.TextSecondary
-                            )
-                        }
-                        Chip(stringResource(R.string.search_gemini_copy), icon = R.drawable.ic_content_copy) {
-                            onCopy(result.text)
-                        }
-                    }
-
-                    RewriteResult.Unchanged ->
-                        Text(
-                            stringResource(R.string.search_gemini_no_changes),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = AlisioTokens.Text,
-                            modifier = Modifier.padding(bottom = AlisioTokens.TightGap)
-                        )
-
-                    RewriteResult.Rejected -> {
-                        Text(
-                            stringResource(R.string.search_gemini_rewrite_rejected),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = AlisioTokens.Text
-                        )
-                        Chip(
-                            stringResource(R.string.search_gemini_retry),
-                            icon = R.drawable.ic_refresh,
-                            onClick = onRetryFresh
-                        )
-                    }
-                }
-            }
-
-            is GeminiReply.Failed -> GeminiFailure(reply.reason, onRetry)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap)) {
+        Chip(stringResource(R.string.search_gemini_retry), icon = R.drawable.ic_refresh, onClick = onRetry)
+        // Sin el modelo, «Míralo en Ajustes» no decía dónde: el chip lleva a la página de Gemini.
+        if (reason == NanoFailure.NOT_READY && onOpenSettings != null) {
+            Chip(
+                stringResource(R.string.search_gemini_settings),
+                icon = R.drawable.ic_settings,
+                onClick = onOpenSettings
+            )
         }
     }
 }

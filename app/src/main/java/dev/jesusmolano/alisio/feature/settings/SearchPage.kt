@@ -244,17 +244,11 @@ internal fun SearchPage(
         ClipboardPreview(prefs.clipboardActions)
         // Encendido, el aviso del sistema, que es por lo que se apagaría; el secundario sigue diciendo para qué es.
         if (prefs.clipboardActions) Note(stringResource(R.string.settings_clipboard_on))
-        // Un solo enlace para todo lo de Gemini en la barra: lo copiado y las respuestas van al mismo panel.
+        // Enlace a las órdenes con Gemini en la barra.
         GeminiLink(
             R.string.settings_gemini_link_bar,
             GeminiSection.BAR,
-            listOf(
-                GeminiFeature.WEB,
-                GeminiFeature.COMMANDS,
-                GeminiFeature.FIND_APPS,
-                GeminiFeature.CLIP_TOOLS,
-                GeminiFeature.CLIP_IMAGES
-            ),
+            listOf(GeminiFeature.COMMANDS),
             prefs,
             gemini,
             onOpenGemini

@@ -6,8 +6,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.UserHandle
-import dev.jesusmolano.alisio.core.ai.ChatLine
-import dev.jesusmolano.alisio.core.ai.ReplyKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,23 +28,14 @@ class LiveNow(
 )
 
 /**
- * Cómo contestar a un mensaje sin abrir su app: la acción de responder de la notificación y la
- * entrada de texto que hay que rellenar. Solo vive en memoria; nunca va a Room ni al registro.
- */
-class ReplyAction(val intent: PendingIntent, val inputs: Array<android.app.RemoteInput>, val resultKey: String)
-
-/**
- * Un mensaje sin contestar para la placa de Ahora, con las respuestas que se ofrecen (respuestas
- * rápidas, docs/PLAN.md §8, G4j). Se lee solo con la opción encendida y solo vive en memoria.
+ * Un mensaje sin contestar para la placa de Ahora (tocar abre el chat; X lo descarta). Se lee
+ * solo con la opción encendida y solo vive en memoria.
  *
  * @param title quién escribe, o el nombre del grupo.
  * @param avatar la foto del remitente si la notificación la trae ya cargada; si no, el icono de la app.
  * @param postedAt la hora del aviso: ocultarlo vale hasta que llegue uno más nuevo.
- * @param replies las respuestas de la app o de Android, ya limpias; vacía si no hay ninguna.
  * @param open lo que abre la conversación al tocar la placa; `null` si no abre nada.
  * @param user el perfil de la app: el candado distingue un clon de la app principal.
- * @param conversation los últimos mensajes, para que Gemini Nano sugiera respuestas (G4k). Vacía si
- *   «Sugerir con Gemini» está apagado: entonces no se lee más que el último texto.
  */
 class PendingMessage(
     val key: String,
@@ -55,15 +44,9 @@ class PendingMessage(
     val text: String?,
     val avatar: Bitmap?,
     val postedAt: Long,
-    val replies: List<String>,
-    val reply: ReplyAction,
     val open: PendingIntent?,
-    val user: UserHandle?,
-    val conversation: List<ChatLine> = emptyList()
-) {
-    /** A qué mensaje se sugieren respuestas: un mensaje nuevo en la conversación pide otras. */
-    val replyKey: ReplyKey get() = ReplyKey(key, postedAt, text.hashCode())
-}
+    val user: UserHandle?
+)
 
 /**
  * El acceso a notificaciones (§7) y lo que da para los puntos de no leído: cuántas notificaciones sin

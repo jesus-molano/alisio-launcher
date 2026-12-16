@@ -151,20 +151,12 @@ internal fun NowPage(
 
     // Grupo propio para no pasar de unas seis filas por grupo (DISENO §4.2).
     SettingsGroup(stringResource(R.string.settings_section_messages_ai), id = "now.messages") {
-        MessagesOptions(context, gemini = gemini, onOpenGemini = onOpenGemini)
+        MessagesOptions(context)
     }
 
     // Lo que Ahora puede enseñar además de la sugerencia, siempre de una en una (docs/PLAN.md §8, N17).
     SettingsGroup(stringResource(R.string.settings_section_now_more), id = "now.more") {
         NowMoreOptions(context)
-        GeminiLink(
-            R.string.settings_gemini_link_now,
-            GeminiSection.NOW,
-            listOf(GeminiFeature.NOW_WHY),
-            prefs,
-            gemini,
-            onOpenGemini
-        )
     }
 
     // Lo que Ahora mira para elegir la sugerencia: cada regla se puede apagar por separado.

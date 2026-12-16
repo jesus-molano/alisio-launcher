@@ -7,8 +7,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CalendarContract
@@ -20,7 +18,6 @@ import androidx.core.net.toUri
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
 import dev.jesusmolano.alisio.core.agenda.begin
 import dev.jesusmolano.alisio.core.agenda.end
-import dev.jesusmolano.alisio.core.ai.imageTarget
 import dev.jesusmolano.alisio.core.clip.ClipContent
 import dev.jesusmolano.alisio.core.clip.detectClip
 import dev.jesusmolano.alisio.core.extras.ClockCommand
@@ -28,11 +25,8 @@ import dev.jesusmolano.alisio.core.media.MusicSearchTarget
 import dev.jesusmolano.alisio.core.media.searchUrl
 import dev.jesusmolano.alisio.data.settings.SystemSetting
 import dev.jesusmolano.alisio.feature.people.waMe
-import java.io.IOException
 import java.time.ZoneId
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private const val TAG = "Outbound"
 
@@ -226,7 +220,7 @@ internal fun Context.openClip(content: ClipContent, assistantPackage: String): B
 
             is ClipContent.LongText -> return askAssistant(assistantPackage, content.text)
 
-            // Una frase corta solo se arregla con Nano en la barra (ClipTools): no sale a otra app.
+            // Las frases cortas solo salen al pegarse si el dueño quiere procesarlas en otra app.
             is ClipContent.Sentence -> return false
         }
     return open(intent, secret = true)
@@ -308,95 +302,6 @@ internal fun Context.clipboardTextKey(): String? = try {
         ?.let { "txt:${it.timestamp}" }
 } catch (_: RuntimeException) {
     null
-}
-
-/**
- * Cuándo se copió lo que hay en el portapapeles (`ClipDescription.getTimestamp`), mirando solo la
- * descripción. Va en el reloj de pared: compararla con `System.currentTimeMillis`, no con
- * `SystemClock.elapsedRealtime` (en el S26 da una hora de 2026, no el tiempo desde el arranque).
- * `null` si no se puede saber.
- */
-internal fun Context.clipboardCopiedAt(): Long? = try {
-    getSystemService(ClipboardManager::class.java).primaryClipDescription?.timestamp
-} catch (_: RuntimeException) {
-    null
-}
-
-/**
- * Una imagen en el portapapeles, conocida solo por su descripción: ni sus píxeles ni su dirección.
- *
- * @param key distingue esta copia de la siguiente (la hora en que se copió) sin leerla: es la clave de
- *   la memoria de respuestas de Gemini, para que tocar otra vez el mismo chip no la lea de nuevo.
- */
-internal data class ClipImage(val key: String)
-
-private fun ClipDescription.isReadableImage(): Boolean =
-    hasMimeType("image/*") && extras?.getBoolean(EXTRA_IS_SENSITIVE) != true
-
-// La hora en que se copió: cambia con cada copia y se lee sin abrir lo copiado.
-private fun ClipDescription.imageKey(): String = "img:$timestamp"
-
-/**
- * Si lo copiado es una imagen, mirando solo la descripción: no dispara el aviso de Android «Alisio ha
- * pegado…», así que puede llamarse al abrir la barra. Las imágenes marcadas como sensibles no cuentan.
- */
-internal fun Context.clipboardImage(): ClipImage? = try {
-    val description = getSystemService(ClipboardManager::class.java).primaryClipDescription
-    if (description != null && description.isReadableImage()) ClipImage(description.imageKey()) else null
-} catch (_: RuntimeException) {
-    null
-}
-
-/**
- * Lee la imagen copiada (su `ClipData`, con la dirección en el primer elemento). Android avisa al
- * usuario de esta lectura, así que solo se llama al tocar «Describir» o «Sacar el texto». El `ClipData`
- * sirve también para devolver la imagen al portapapeles con Deshacer ([restoreClip]). `null` si ya no
- * está la imagen de [image] (se ha copiado otra cosa desde que se abrió la barra) o el sistema niega
- * la lectura: así la respuesta nunca es de una imagen distinta de la que guarda su clave.
- */
-internal fun Context.readClipboardImage(image: ClipImage): ClipData? = try {
-    val clipboard = getSystemService(ClipboardManager::class.java)
-    val description = clipboard.primaryClipDescription
-    if (description != null && description.isReadableImage() && description.imageKey() == image.key) {
-        clipboard.primaryClip?.takeIf { it.itemCount > 0 && it.getItemAt(0).uri != null }
-    } else {
-        null
-    }
-} catch (_: RuntimeException) {
-    null
-}
-
-/**
- * Decodifica [uri] reducida para que su lado mayor no pase de `IMAGE_MAX_SIDE` ([imageTarget]), fuera
- * del hilo principal y en memoria normal: Nano lee los píxeles, y un bitmap de hardware no se puede
- * leer. `null` si no se puede abrir; al registro va solo el tipo del error, no la dirección.
- */
-internal suspend fun Context.decodeClipImage(uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
-    try {
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
-            val (width, height) = imageTarget(info.size.width, info.size.height)
-            decoder.setTargetSize(width, height)
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        }
-    } catch (e: IOException) {
-        Log.w(TAG, "No se ha podido leer la imagen copiada: ${e.javaClass.simpleName}")
-        null
-    } catch (e: RuntimeException) {
-        Log.w(TAG, "No se ha podido leer la imagen copiada: ${e.javaClass.simpleName}")
-        null
-    }
-}
-
-/**
- * Vuelve a poner [clip] en el portapapeles (Deshacer tras copiar lo leído de una imagen). Android puede
- * negarlo si la dirección de la imagen era de otra app y su permiso ya ha caducado: devuelve `false`.
- */
-internal fun Context.restoreClip(clip: ClipData): Boolean = try {
-    getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-    true
-} catch (e: RuntimeException) {
-    Log.w(TAG, "No se ha podido devolver lo copiado: ${e.javaClass.simpleName}")
-    false
 }
 
 /** @param secret el intent lleva algo del usuario (lo copiado): no se escribe en el registro. */

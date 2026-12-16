@@ -206,14 +206,6 @@ internal fun MainActivity.MainContent() {
                                 null
                             },
                         onOpenSearch = {
-                            layers.searchFromClip = false
-                            layers.searchClipTask = null
-                            layers.searchSession++
-                            layers.searchOpen = true
-                        },
-                        onOpenClip = { task ->
-                            layers.searchFromClip = true
-                            layers.searchClipTask = task
                             layers.searchSession++
                             layers.searchOpen = true
                         },
@@ -266,8 +258,6 @@ internal fun MainActivity.MainContent() {
                                         menuRequest = AppMenuRequest(it.key.toString(), fromRecents = true)
                                     },
                                     prefs = prefs,
-                                    fromClip = layers.searchFromClip,
-                                    clipTask = layers.searchClipTask,
                                     onOpenSettings = { page, focus ->
                                         layers.searchOpen = false
                                         layers.openSettings(page, focus)

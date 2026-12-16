@@ -88,12 +88,9 @@ val SETTING_GROUPS: List<SettingGroup> =
             SettingsDestination.GEMINI,
             "gemini.top",
             "gemini.bar",
-            "gemini.clip",
             "gemini.now",
-            "gemini.messages",
             "gemini.notes",
-            "gemini.zones",
-            "gemini.privacy"
+            "gemini.zones"
         ) +
         groups(SettingsDestination.SCENES, "scenes.top", "scenes.car", "scenes.night", "scenes.headphones") +
         groups(SettingsDestination.ZONES, "zones.top", "zones.islands", "zones.look", "zones.order", "zones.hidden")
@@ -198,6 +195,7 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("day_phases", "day_brief", "now_day_phases")
             option("quick_replies", "messages", "quick_replies")
             option("quick_replies_groups", "messages", "quick_replies_groups")
+            option("messages_excluded", "messages", "notification_ai_excluded", dependsOn = "quick_replies")
             option("route", "more", "now_route")
             option("clip", "more", "now_clip")
             option("place", "inputs", "now_place")
@@ -239,22 +237,12 @@ val SETTING_OPTIONS: List<SettingOption> =
         page(SettingsDestination.GEMINI) {
             option("nano", "top", "gemini_answers")
             option("model", "top")
-            option("web", "bar", "gemini_web", dependsOn = "nano")
             option("commands", "bar", "gemini_commands", dependsOn = "nano")
-            option("find_apps", "bar", "gemini_find_apps", dependsOn = "nano")
-            option("clip_tools", "clip", "gemini_clip_tools", dependsOn = "nano")
-            option("translate_to", "clip", "gemini_translate_to", dependsOn = "clip_tools")
-            option("clip_images", "clip", "gemini_clip_images", dependsOn = "nano")
-            option("now_clip_tools", "clip", "now_clip_tools", dependsOn = "nano")
-            option("now_why", "now", "now_why_gemini", dependsOn = "nano")
             option("day_brief", "now", "day_brief_gemini", dependsOn = "nano")
-            option("quick_replies", "messages", "quick_replies_gemini", dependsOn = "nano")
-            option("quick_replies_auto", "messages", "quick_replies_gemini_auto", dependsOn = "quick_replies")
             option("note_actions", "notes", "note_actions_gemini", dependsOn = "nano")
             option("zones_sort", "zones", "zones_gemini", dependsOn = "nano")
             option("zones_manual", "zones", "zones_gemini_manual", dependsOn = "zones_sort")
             option("zones_new", "zones", "zones_gemini_new", dependsOn = "zones_sort")
-            option("ai_excluded", "privacy", "notification_ai_excluded")
         } +
         page(SettingsDestination.SCENES) {
             option("car_on", "car", "scene_car")

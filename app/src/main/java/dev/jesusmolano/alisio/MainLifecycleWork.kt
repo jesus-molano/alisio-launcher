@@ -40,12 +40,6 @@ internal fun MainActivity.refreshOnResume() {
     val container = (application as AlisioApp).container
     // Una mirada barata a AICore (no baja nada) solo si el Inicio va a pedir algo a Nano.
     if (container.settings.prefs.value?.usesNanoOnHome() == true) container.gemini.refresh()
-    // Respuestas de Gemini sin toque, solo con «Al volver al Inicio» encendido (decisión D1): en
-    // primer plano, una vez por mensaje (ReplySuggester guarda lo validado) y cediendo ante la barra.
-    if (container.settings.prefs.value?.quickRepliesNanoAuto() == true) {
-        val access = container.notificationAccess
-        container.replySuggester.autoSuggest(access.message.value) { access.messagesWatched }
-    }
     writeSettingsGranted = container.phoneControls.canWriteSettings()
     dndGranted = container.phoneControls.dndGranted()
     wallpaperImageGranted = canReadWallpaperImage()
@@ -74,8 +68,6 @@ internal fun MainActivity.leaveHome() {
     (application as AlisioApp).container.glance.stop()
     // Fuera de Alisio no se lee ningún mensaje al llegar: solo al volver (onResume).
     (application as AlisioApp).container.notificationAccess.messagesWatched = false
-    // Una sugerencia de respuestas a medias se cancela: AICore no atiende en segundo plano.
-    (application as AlisioApp).container.replySuggester.cancel()
     // Al volver, la placa de Ahora espera invisible al cálculo nuevo de onResume (refreshNow).
     homeViewModel.onHomeStopped()
     // El orden de Zonas por lotes, igual: para con lo ya leído.

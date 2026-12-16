@@ -357,45 +357,19 @@
         <item quantity="other">Ready · %d on</item>
     </plurals>
     <string name="settings_gemini_section_bar">In the search bar</string>
-    <string name="settings_gemini_section_clip">With what you copy</string>
-    <string name="settings_gemini_section_now">In Now and Your day</string>
-    <string name="settings_gemini_section_messages">Messages</string>
+    <string name="settings_gemini_section_now">In Your day</string>
     <string name="settings_gemini_section_notes">Notes</string>
     <string name="settings_gemini_section_zones">Zones</string>
-    <string name="settings_gemini_section_privacy">Privacy</string>
-    <string name="settings_gemini_answer_here">Answer here</string>
-    <string name="settings_gemini_answer_here_note">Turns on with Gemini Nano. Tap “Answer here with Gemini” under what you type</string>
-    <string name="settings_gemini_needs_clipboard">Needs “Copied text in the bar” (Search)</string>
-    <string name="settings_gemini_needs_now">Needs “Now” (Now)</string>
     <string name="settings_gemini_needs_day_brief">Needs “Your day” (Now)</string>
-    <string name="settings_gemini_needs_quick_replies">Needs “Quick replies” (Now)</string>
     <string name="settings_gemini_needs_note_actions">Needs “Event or alarm from a note” (Home)</string>
     <string name="settings_zones_gemini_note">Use it from the ✦ button in Zones.</string>
-    <string name="settings_gemini_why_sample_title">Music</string>
-    <string name="settings_gemini_why_sample_reason">You usually open it now</string>
-    <string name="settings_gemini_why_sample">You open it most weekday mornings, around this time</string>
     <string name="settings_gemini_link_bar">Gemini in the search bar</string>
-    <string name="settings_gemini_link_messages">Gemini in messages</string>
-    <string name="settings_gemini_link_now">Gemini in Now</string>
     <string name="settings_gemini_link_day">Gemini in Your day</string>
     <string name="settings_gemini_link_notes">Gemini in notes</string>
     <string name="settings_gemini_link_zones">Gemini in Zones</string>
-    <string name="settings_gemini_note">It works on the phone and nothing leaves it, except “Search the internet first”. Some features also work when you return Home: each one says so.</string>
-    <string name="settings_gemini_web_note">Only what you type goes out, and only in questions. It is the only Gemini feature that uses the network.</string>
-    <string name="settings_gemini_find_apps_note">It only sees your visible apps.</string>
-    <string name="settings_gemini_clip_images_note">It isn\'t saved.</string>
-    <string name="settings_now_clip_tools">Actions on copied text in Now</string>
-    <string name="settings_now_clip_tools_hint">Offers these actions in Now after you copy</string>
-    <plurals name="settings_now_clip_tools_note">
-        <item quantity="one">Read only when you return Home, never codes or passwords. It goes away after %1$d minute.</item>
-        <item quantity="other">Read only when you return Home, never codes or passwords. It goes away after %1$d minutes.</item>
-    </plurals>
-    <string name="settings_now_clip_tools_text_only">Text only: images need “Copied images”, above.</string>
+    <string name="settings_gemini_note">It works on the phone and nothing leaves it. Passive features work on demand or when you return Home.</string>
     <string name="settings_quick_replies_note">Read only while Alisio is on screen; nothing leaves the phone.</string>
-    <string name="settings_quick_replies_gemini_note">It reads the last messages on the phone, only when you tap.</string>
-    <string name="settings_quick_replies_gemini_auto_note">Uses a little battery and Android\'s Gemini quota.</string>
-    <string name="settings_ai_excluded_note">Not for replies or Now. It goes by app, work profile included.</string>
-    <string name="settings_now_why_gemini_note">Only when you hold it.</string>
+    <string name="settings_ai_excluded_note">Applies per app, work profile included.</string>
     <string name="settings_day_brief_gemini_note">When you return Home, once a day. If the sentence doesn\'t match your day, the plain card stays.</string>
     <string name="settings_icons">Icons</string>
     <string name="icons_color">Color</string>
@@ -941,7 +915,6 @@
     <string name="now_why_day_morning">In the morning, Your day sums up today\'s calendar, weather and alarm.</string>
     <string name="now_why_day_afternoon">In the afternoon, Your day shows what\'s left today.</string>
     <string name="now_why_day_evening">In the evening, Your day shows tomorrow.</string>
-    <string name="now_why_gemini_thinking">Gemini is thinking…</string>
     <string name="now_why_hide">Hide this for now</string>
     <string name="now_why_hide_hint">The same as its ✕: it comes back the next time it fits.</string>
     <string name="now_why_silence">Don\'t suggest it again</string>
@@ -956,10 +929,6 @@
     <string name="now_clip_event_title">Create event: %1$s</string>
     <string name="now_clip_event_reason">%1$s · You copied it</string>
     <string name="now_clip_dismiss">Hide copied item</string>
-    <string name="now_clip_text_title">Copied: “%1$s”</string>
-    <string name="now_clip_text_reason">Gemini helps on the phone</string>
-    <string name="now_why_clip_text">You copied it a moment ago. Gemini can work with it on the phone.</string>
-    <string name="now_why_clip_image">You copied an image a moment ago. Gemini can look at it on the phone.</string>
     <string name="undo_clip_hidden">Copied item hidden</string>
     <string name="day_later_event">%1$s at %2$s</string>
     <string name="day_later_left">What\'s left today</string>
@@ -1003,43 +972,27 @@
     <string name="now_why_live_hide_hint">The same as its ✕: it stays away while this lasts.</string>
     <string name="now_why_live_silence">Don\'t show ongoing items from this app</string>
     <string name="undo_message_hidden">Message hidden</string>
-    <string name="undo_message_app_excluded">%1$s won\'t get quick replies</string>
-    <string name="now_why_message">A message from %1$s you haven\'t answered. You can reply from here, so it goes before routes and suggestions.</string>
+    <string name="undo_message_app_excluded">%1$s won\'t show messages</string>
+    <string name="now_why_message">A message from %1$s you haven\'t answered. Tap to open the chat, so it goes before routes and suggestions.</string>
     <string name="now_why_message_hide_hint">The same as its ✕: it comes back if a newer message arrives.</string>
-    <string name="now_why_message_silence">Don\'t offer replies from %1$s</string>
-    <string name="now_why_message_silence_hint">It joins Apps Gemini doesn\'t read, in Settings → Gemini Nano.</string>
+    <string name="now_why_message_silence">Hide messages from %1$s</string>
+    <string name="now_why_message_silence_hint">Joins Excluded apps under Settings → Now → Messages.</string>
     <string name="undo_scene_left">Left “%1$s” until next time</string>
     <string name="undo_player_hidden">Player hidden</string>
     <string name="undo_player_paused_hidden">Paused and hidden</string>
-    <!-- Respuestas rápidas (G4j). -->
+    <!-- Mensajes pendientes en Ahora. -->
     <string name="settings_section_messages_ai">Messages</string>
-    <string name="settings_quick_replies">Quick replies</string>
-    <string name="settings_quick_replies_hint">Reply to your latest message from Now</string>
+    <string name="settings_quick_replies">Pending messages</string>
+    <string name="settings_quick_replies_hint">Show your latest message in Now to open the chat</string>
     <string name="settings_quick_replies_groups">Also in group chats</string>
-    <string name="settings_quick_replies_groups_hint">Off, a stray tap can\'t reply to a whole group.</string>
-    <string name="settings_quick_replies_gemini">Suggest replies</string>
-    <string name="settings_quick_replies_gemini_hint">Writes three replies when the app offers none</string>
-    <string name="settings_quick_replies_gemini_auto">When you return Home</string>
-    <string name="settings_quick_replies_gemini_auto_hint">Asks for them without a tap, once per message</string>
-    <string name="settings_ai_excluded">Apps Gemini doesn\'t read</string>
-    <string name="settings_ai_excluded_hint">Their notifications never reach Gemini</string>
+    <string name="settings_quick_replies_groups_hint">Off, group chats stay out of Now.</string>
+    <string name="settings_ai_excluded">Excluded apps</string>
+    <string name="settings_ai_excluded_hint">Their notifications don\'t appear in Now</string>
     <string name="settings_preview_reply_sender">Sam</string>
     <string name="settings_preview_reply_group">Family</string>
     <string name="settings_preview_reply_app">Messages</string>
     <string name="settings_preview_reply_text">Dinner tonight?</string>
-    <string name="settings_preview_reply_1">Sure</string>
-    <string name="settings_preview_reply_2">Can\'t today</string>
-    <string name="settings_preview_reply_3">What time?</string>
-    <string name="reply_sending">Sending to %1$s: \"%2$s\"</string>
-    <string name="reply_failed">Couldn\'t send</string>
-    <string name="reply_open">Open</string>
-    <string name="reply_chip_description">Reply to %1$s: %2$s</string>
-    <string name="reply_chip_gemini_description">Reply suggested by Gemini, to %1$s: %2$s</string>
     <string name="reply_dismiss">Hide this message</string>
-    <string name="reply_suggest">Suggest replies</string>
-    <string name="reply_suggest_none">No replies from Gemini</string>
-    <string name="reply_suggest_paused">Gemini paused to save battery</string>
-    <string name="reply_suggest_paused_until">Gemini paused until %1$s</string>
     <string name="settings_hide_status_bar">Hide the status bar</string>
     <string name="settings_hide_status_bar_hint">Swipe down from the top to see it for a moment</string>
     <string name="settings_motion">Motion</string>
@@ -1281,8 +1234,8 @@
     <string name="welcome_music_none">We couldn\'t find a music app. You can pick one later in Settings.</string>
     <string name="welcome_assistant_none">We couldn\'t find a known AI assistant. You can pick any app later in Settings → Search.</string>
     <string name="welcome_access_title">You decide what Alisio sees</string>
-    <string name="welcome_access_body">Each row turns on something specific and asks only for the permission it needs. You can do it now or later in Settings. What Alisio reads stays on your phone. Only a few things use the internet, each with its own switch: the weather, with your approximate location; currency exchange and Gemini\'s internet search in the bar; and nearby places in Now.</string>
-    <string name="welcome_access_notifications_why">The player, what\'s ongoing, quick replies and the dots on apps</string>
+    <string name="welcome_access_body">Each row turns on something specific and asks only for the permission it needs. You can do it now or later in Settings. What Alisio reads stays on your phone. Only a few things use the internet, each with its own switch: the weather, with your approximate location; currency exchange in the bar; and nearby places in Now.</string>
+    <string name="welcome_access_notifications_why">The player, what\'s ongoing, pending messages and the dots on apps</string>
     <string name="welcome_access_contacts_why">Your people in the search bar</string>
     <string name="welcome_access_calendar_why">Your next event, under the clock</string>
     <string name="welcome_access_location_why">The weather and sunset</string>
@@ -1473,15 +1426,8 @@
     <string name="settings_preview_caller">Laura</string>
     <string name="settings_preview_device">Car</string>
 
-    <!-- Gemini Nano en la barra (fase 7, G1–G2). -->
-    <string name="gemini_name" translatable="false">Gemini</string>
-    <string name="search_gemini_ask">Answer here with Gemini</string>
-    <string name="search_gemini_ask_sub">Gemini Nano, on this phone</string>
-    <string name="search_gemini_ask_sub_web">Gemini Nano · checks news and Wikipedia first</string>
-    <string name="search_gemini_offers">Gemini Nano, on this phone, can…</string>
+    <!-- Gemini Nano (órdenes pasivas en barra, Tu día, notas y Zonas). -->
     <string name="search_gemini_chip_understand">Understand</string>
-    <string name="search_gemini_chip_find_apps">Find apps</string>
-    <string name="search_gemini_chip_ask">Answer</string>
     <string name="search_gemini_thinking">Gemini is thinking…</string>
     <string name="search_gemini_failed">Gemini didn\'t answer</string>
     <string name="search_gemini_busy">It\'s busy with another app. Try again in a moment.</string>
@@ -1493,11 +1439,6 @@
     <string name="search_gemini_no_answer">It couldn\'t answer that.</string>
     <string name="search_gemini_other">Something went wrong. Try again.</string>
     <string name="search_gemini_retry">Retry</string>
-    <string name="search_gemini_copy">Copy</string>
-    <string name="search_gemini_continue">Continue in %1$s</string>
-    <string name="search_gemini_sources">Read: %1$s</string>
-    <string name="search_gemini_summarize">Summarize with Gemini</string>
-    <string name="search_gemini_summary_of">Summary of what you copied</string>
     <string name="search_gemini_understand">Understand with Gemini</string>
     <string name="search_gemini_understand_sub">Turns it into an action. You confirm.</string>
     <string name="search_gemini_understood">Understood by Gemini · check it</string>
@@ -1512,34 +1453,7 @@
     <string name="search_gemini_open_app">Open %s</string>
     <string name="search_gemini_no_person">Can\'t find “%s” in your contacts</string>
     <string name="search_gemini_no_app">Can\'t find the app “%s”</string>
-    <!-- Buscar apps por lo que hacen con Gemini Nano (fase 7, G4h). -->
-    <string name="search_gemini_find_apps">Find apps that can do it</string>
-    <string name="search_gemini_find_apps_sub">Gemini picks from your apps, on the phone</string>
-    <string name="search_section_gemini_apps">Apps that can help</string>
-    <string name="search_gemini_by_gemini">Suggested by Gemini</string>
-    <string name="search_gemini_no_apps">None of your apps seems to do that</string>
-    <string name="settings_gemini_find_apps">Find apps by what they do</string>
-    <string name="settings_gemini_find_apps_hint">Finds apps for what you want to do</string>
-    <string name="settings_gemini_find_apps_preview">something to edit photos</string>
-    <!-- Arreglar lo copiado con Gemini Nano (fase 7, G4g). -->
     <string name="search_clip_sentence">Copied text</string>
-    <string name="search_gemini_summary_chip">Summarize</string>
-    <string name="search_gemini_fix">Fix</string>
-    <string name="search_gemini_translate">Translate</string>
-    <string name="search_gemini_formal">Formal</string>
-    <string name="search_gemini_shorter">Shorten</string>
-    <string name="search_gemini_fix_description">Fix the copied text with Gemini</string>
-    <string name="search_gemini_translate_description">Translate the copied text with Gemini</string>
-    <string name="search_gemini_formal_description">Rewrite the copied text in a formal tone with Gemini</string>
-    <string name="search_gemini_shorter_description">Shorten the copied text with Gemini</string>
-    <string name="search_gemini_fixed_title">Fixed</string>
-    <string name="search_gemini_translated_title">Translated · %1$s ↔ %2$s</string>
-    <string name="search_gemini_formal_title">Formal version</string>
-    <string name="search_gemini_shorter_title">Shorter version</string>
-    <string name="search_gemini_no_changes">Gemini leaves it as it is: nothing to change.</string>
-    <string name="search_gemini_check_numbers">Check it: a number, link or email changed or is missing.</string>
-    <string name="search_gemini_rewrite_rejected">Gemini didn\'t give usable text. Try again.</string>
-    <string name="undo_clip_replaced">New text copied</string>
     <string name="settings_gemini">Gemini Nano</string>
     <string name="settings_gemini_hint">The phone\'s own AI, for the bar, Home, notes and Zones</string>
     <string name="settings_gemini_status">On this phone</string>
@@ -1561,38 +1475,10 @@
     <string name="settings_gemini_download_failed">The last download didn\'t finish: %1$s</string>
     <string name="settings_gemini_quota_until">Ready, but Android has paused it for Alisio to save battery until %1$s.</string>
     <string name="settings_gemini_download">Download</string>
-    <string name="settings_gemini_web">Search the internet first</string>
-    <string name="settings_gemini_web_hint">Checks Google News and Wikipedia before answering</string>
-    <string name="settings_gemini_preview_question">how tall is the eiffel tower</string>
-    <string name="settings_gemini_preview_answer">330 m to the tip of its antenna. It was built for the 1889 World\'s Fair.</string>
     <string name="settings_gemini_commands">Understand commands</string>
     <string name="settings_gemini_commands_hint">Turns what you write into an action you check</string>
     <string name="settings_gemini_commands_preview">Call mom</string>
     <string name="settings_gemini_commands_typed">call mom on friday at 7pm</string>
-    <string name="settings_gemini_clip_tools">Actions on what you copy</string>
-    <string name="settings_gemini_clip_tools_hint">Fix, translate, shorten or summarize copied text</string>
-    <string name="settings_gemini_clip_tools_preview">see you tmrw at 10, ill bring the book</string>
-    <string name="settings_gemini_translate_to">Translate to</string>
-    <string name="settings_gemini_translate_auto">Automatic</string>
-    <!-- Imagen copiada con Gemini Nano (fase 7, G4o). -->
-    <string name="search_clip_image">Copied image</string>
-    <string name="search_clip_image_sub">Gemini looks at it on the phone, only when you tap</string>
-    <string name="search_gemini_describe">Describe</string>
-    <string name="search_gemini_read_text">Get text</string>
-    <string name="search_gemini_describe_description">Describe the copied image with Gemini</string>
-    <string name="search_gemini_read_text_description">Get the text of the copied image with Gemini</string>
-    <string name="search_gemini_image_title">The copied image</string>
-    <string name="search_gemini_image_text_title">Text in the image</string>
-    <string name="search_gemini_no_text">Gemini sees no text in the image.</string>
-    <string name="search_gemini_in_image">In the image</string>
-    <string name="search_gemini_misread">Check it: Gemini can misread a digit.</string>
-    <string name="search_gemini_no_image">Gemini Nano on this phone only reads text for now.</string>
-    <string name="search_copy_item">Copy %1$s</string>
-    <string name="search_clip_image_not_restored">Couldn\'t put the image back</string>
-    <string name="settings_gemini_clip_images">Copied images</string>
-    <string name="settings_gemini_clip_images_hint">Describes a copied image and gets its text</string>
-    <string name="settings_gemini_clip_images_preview">A receipt from Café Sol: 23.40 € paid by card on 12 May.</string>
-    <string name="settings_gemini_clip_images_preview_phone">600 123 456</string>
 
     <!-- Settings: structure by groups (docs/AJUSTES.md) -->
     <string name="settings_group_what_you_see">What you see</string>
@@ -1618,8 +1504,6 @@
         <item quantity="one">%1$d hidden with fingerprint</item>
         <item quantity="other">%1$d hidden with fingerprint</item>
     </plurals>
-    <!-- Spoken description of a sample message: sender, text and what follows (replies or a chip). -->
-    <string name="settings_example_message">%1$s: %2$s · %3$s</string>
     <!-- Two sentences said one after the other. -->
     <string name="two_sentences">%1$s. %2$s</string>
     <!-- A converted amount and its currency code. -->
@@ -1833,7 +1717,7 @@
         <item>daily brief</item>
     </string-array>
     <string-array name="settings_syn_now_quick_replies">
-        <item>reply</item>
+        <item>pending messages</item>
         <item>messages</item>
     </string-array>
     <string-array name="settings_syn_now_call_back">
@@ -1922,21 +1806,8 @@
     <string-array name="settings_syn_gemini_nano">
         <item>download model</item>
     </string-array>
-    <string-array name="settings_syn_gemini_web">
-        <item>answer here</item>
-    </string-array>
     <string-array name="settings_syn_gemini_commands">
         <item>understand with Gemini</item>
-    </string-array>
-    <string-array name="settings_syn_gemini_clip_tools">
-        <item>fix text</item>
-        <item>translate</item>
-        <item>rewrite</item>
-        <item>summarize</item>
-    </string-array>
-    <string-array name="settings_syn_gemini_clip_images">
-        <item>describe image</item>
-        <item>get the text</item>
     </string-array>
     <string-array name="settings_syn_gemini_day_brief">
         <item>Gemini sentence</item>

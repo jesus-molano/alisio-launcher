@@ -1,15 +1,10 @@
 package dev.jesusmolano.alisio.feature.home
 
-import dev.jesusmolano.alisio.core.ai.NanoAvailability
-import dev.jesusmolano.alisio.core.clip.copiedRecently
 import dev.jesusmolano.alisio.core.now.ClipOffer
 import dev.jesusmolano.alisio.core.now.clipOffer
 import dev.jesusmolano.alisio.core.now.clipOfferShown
-import dev.jesusmolano.alisio.core.now.imageClipOffer
 import dev.jesusmolano.alisio.core.time.Clock
-import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
-import dev.jesusmolano.alisio.data.settings.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +25,6 @@ private class ClipSeen(val offer: ClipOffer?, val seenAt: Long)
  */
 internal class HomeClipboardOffers(
     private val settings: AlisioSettings,
-    private val gemini: GeminiNano,
     private val clock: Clock,
     private val scope: CoroutineScope
 ) {
@@ -50,59 +44,30 @@ internal class HomeClipboardOffers(
             clipSeen,
             closedClips,
             clipCheck,
-            settings.prefs,
-            combine(gemini.status, gemini.imageInput, ::Pair)
-        ) { seen, closed, at, prefs, (nano, images) ->
+            settings.prefs
+        ) { seen, closed, at, prefs ->
             seen?.offer?.takeIf {
                 // La copia vista tras la última vuelta (el foco llega después de onResume) cuenta desde que se vio.
-                prefs != null && clipOfferAllowed(it, prefs, nano.availability == NanoAvailability.AVAILABLE, images) &&
+                prefs != null && prefs.nowEnabled && prefs.nowClip &&
                     clipOfferShown(it, seen.seenAt, maxOf(at, seen.seenAt), closed)
             }
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    // Cada clase de oferta con su opción: la dirección y la fecha con «Lo copiado»; el texto y la imagen
-    // con «Lo copiado en el Inicio» (la imagen, además, con «Imágenes copiadas»). Sus chips los hace
-    // Nano en la barra, que no lanza nada sin el modelo listo (SearchScreen, `clipToolsOn`): sin él, o
-    // con un Nano que rechaza imágenes, la placa abriría una barra vacía y gastaría la copia.
-    private fun clipOfferAllowed(offer: ClipOffer, prefs: Prefs, nanoReady: Boolean, images: Boolean?): Boolean =
-        when (offer) {
-            is ClipOffer.Place, is ClipOffer.Event -> prefs.nowEnabled && prefs.nowClip
-            is ClipOffer.Text -> prefs.nowClipToolsOn() && nanoReady
-            is ClipOffer.Image -> prefs.nowClipToolsOn() && prefs.clipImages() && nanoReady && images != false
-        }
-
     /** Ver [HomeViewModel.onClipboard]. */
-    fun onClipboard(textKey: String?, imageKey: String?, copiedAt: Long?, clockNow: Long, read: () -> String?) {
+    fun onClipboard(textKey: String?, read: () -> String?) {
         val prefs = settings.prefs.value ?: return
-        val places = prefs.nowEnabled && prefs.nowClip
-        val tools = prefs.nowClipToolsOn()
-        if (!places && !tools) return
-        val key = textKey ?: imageKey
-        if (key == null) {
+        if (!(prefs.nowEnabled && prefs.nowClip)) return
+        if (textKey == null) {
             clipSeen.value = null
             lastClipKey = null
             return
         }
-        if (key == lastClipKey) return
-        lastClipKey = key
-        val fresh = copiedRecently(copiedAt, clockNow)
+        if (textKey == lastClipKey) return
+        lastClipKey = textKey
         val seenAt = clock.now()
-        if (textKey == null) {
-            clipSeen.value = ClipSeen(imageClipOffer(key, tools && prefs.clipImages(), copiedAt, clockNow), seenAt)
-            return
-        }
-        // Sin «Lo copiado», una copia vieja no da nada: ni se lee, porque Android avisa de cada lectura.
-        // La oferta de la copia anterior tampoco sigue: el portapapeles ya guarda otra.
-        if (!places && !fresh) {
-            clipSeen.value = null
-            return
-        }
         val text = read() ?: return
         scope.launch {
-            val offer =
-                withContext(Dispatchers.Default) {
-                    clipOffer(text, key, zonedNow(clock), places, tools, copiedAt, clockNow)
-                }
+            val offer = withContext(Dispatchers.Default) { clipOffer(text, textKey, zonedNow(clock)) }
             clipSeen.value = ClipSeen(offer, seenAt)
         }
     }

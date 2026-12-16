@@ -144,21 +144,6 @@ sealed interface IntentAction {
 }
 
 /**
- * En qué está «Buscar apps que sirvan» para lo escrito en [query]. La pantalla solo lo pinta si
- * [query] sigue siendo lo escrito.
- */
-sealed interface AppsReply {
-    val query: String
-
-    data class Loading(override val query: String) : AppsReply
-
-    /** Las apps que propone Nano, la mejor primero; vacía si ninguna sirve. */
-    data class Done(override val query: String, val apps: List<AppEntry>) : AppsReply
-
-    data class Failed(override val query: String, val reason: NanoFailure) : AppsReply
-}
-
-/**
  * Dónde se puede buscar música ([MusicSearchTarget]) y la app instalada que lo abre.
  *
  * @param playsFromSearch si la app sabe poner directamente lo pedido (`MEDIA_PLAY_FROM_SEARCH`);

@@ -19,9 +19,7 @@ class ReplyTest {
         postedAt: Long = now - 60_000L,
         group: Boolean = false,
         lastFromOwner: Boolean = false,
-        lastText: String? = "¿Quedamos esta noche?",
-        choices: List<String> = listOf("Vale", "Ahora no"),
-        smartReplies: List<String> = emptyList()
+        lastText: String? = "¿Quedamos esta noche?"
     ) = MessageSignals(
         key = key,
         packageName = packageName,
@@ -29,9 +27,7 @@ class ReplyTest {
         postedAt = postedAt,
         group = group,
         lastFromOwner = lastFromOwner,
-        lastText = lastText,
-        choices = choices,
-        smartReplies = smartReplies
+        lastText = lastText
     )
 
     private fun candidate(
@@ -152,18 +148,6 @@ class ReplyTest {
     }
 
     @Test
-    fun `las respuestas de la app van antes que las de Android y sin repetir`() {
-        val replies = quickReplies(listOf("Vale", " ok "), listOf("OK", "Te llamo luego", "Gracias"), "Hola")
-        assertEquals(listOf("Vale", "ok", "Te llamo luego"), replies)
-    }
-
-    @Test
-    fun `una respuesta larga vacia o igual al mensaje se descarta`() {
-        val long = "x".repeat(QUICK_REPLY_MAX_CHARS + 1)
-        assertEquals(listOf("Sí"), quickReplies(listOf(long, " ", "Hola"), listOf("Sí"), "hola"))
-    }
-
-    @Test
     fun `sin MessagingStyle no se sabe si es un grupo y cuenta como tal`() {
         assertTrue(isGroupConversation(null))
         assertTrue(isGroupConversation(true))
@@ -171,10 +155,5 @@ class ReplyTest {
         val unknown = message(group = isGroupConversation(null))
         assertNull(candidate(listOf(unknown)))
         assertEquals("a", candidate(listOf(unknown), groups = true)?.key)
-    }
-
-    @Test
-    fun `sin respuestas la conversacion sale con la lista vacia`() {
-        assertEquals(emptyList<String>(), candidate(listOf(message(choices = emptyList())))?.replies)
     }
 }

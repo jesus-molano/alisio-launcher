@@ -11,61 +11,46 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
-import dev.jesusmolano.alisio.core.now.CLIP_OFFER_MILLIS
 import dev.jesusmolano.alisio.core.search.AppCategory
 import dev.jesusmolano.alisio.core.settings.GeminiSection
 import dev.jesusmolano.alisio.core.zones.ZoneId
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.db.HomeNote
-import dev.jesusmolano.alisio.feature.home.ClipCard
 import dev.jesusmolano.alisio.feature.home.DayBriefCard
-import dev.jesusmolano.alisio.feature.home.GeminiWhy
-import dev.jesusmolano.alisio.feature.home.MessageCard
 import dev.jesusmolano.alisio.feature.home.NotesLine
-import dev.jesusmolano.alisio.feature.home.NowPlate
-import dev.jesusmolano.alisio.feature.home.sampleClipText
 import dev.jesusmolano.alisio.feature.home.sampleDayBrief
 import dev.jesusmolano.alisio.feature.home.sampleDayLine
-import dev.jesusmolano.alisio.feature.search.textClipTools
 import dev.jesusmolano.alisio.feature.zones.IslandDecision
 import dev.jesusmolano.alisio.feature.zones.NewIslandCard
 import dev.jesusmolano.alisio.feature.zones.NewIslandMember
 import dev.jesusmolano.alisio.feature.zones.zoneName
-import dev.jesusmolano.alisio.ui.components.AppPickerSheet
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.SubLabel
-import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.rememberNow
-import dev.jesusmolano.alisio.ui.components.selectedFirst
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * El panel de Gemini Nano (docs/PLAN.md §8): todo lo que usa Gemini, en secciones según la parte de
- * Alisio con la que tiene relación (la barra, lo copiado, Ahora y Tu día, los mensajes, las notas,
- * Zonas y la privacidad). Arriba, el interruptor general y el estado del modelo con «Bajar». Cada
- * función es un bloque: su interruptor con una frase de para qué, su ejemplo siempre a la vista y,
- * si hace falta, una nota con lo que no cabe en la frase. Lo que falta en otra página (Ahora, Tu
- * día…) lo dice una fila «Necesita…» que abre esa página con la opción resaltada. Los enlaces de
- * las otras páginas llegan a su sección por el id de grupo de [GeminiSection].
+ * Alisio con la que tiene relación (la barra, Tu día, las notas y Zonas). Arriba, el interruptor
+ * general y el estado del modelo con «Bajar». Cada función es un bloque: su interruptor con una
+ * frase de para qué, su ejemplo siempre a la vista y, si hace falta, una nota con lo que no cabe en
+ * la frase. Lo que falta en otra página (Tu día, Notas…) lo dice una fila «Necesita…» que abre esa
+ * página con la opción resaltada. Los enlaces de las otras páginas llegan a su sección por el id de
+ * grupo de [GeminiSection].
  */
 @Composable
 internal fun GeminiPage(context: SettingsContext, gemini: GeminiNano) {
@@ -88,24 +73,6 @@ internal fun GeminiPage(context: SettingsContext, gemini: GeminiNano) {
     }
 
     GeminiGroup(GeminiSection.BAR, R.string.settings_gemini_section_bar) {
-        // Responder aquí no tiene interruptor propio: es el general, justo encima.
-        SubLabel(stringResource(R.string.settings_gemini_answer_here), first = true)
-        Note(stringResource(R.string.settings_gemini_answer_here_note))
-        GeminiPreview(web = false)
-        BlockGap()
-        DependentSwitch(
-            title = R.string.settings_gemini_web,
-            icon = R.drawable.ic_wifi,
-            on = prefs.geminiWeb,
-            met = prefs.geminiAnswers,
-            onToggle = { settings.toggleGeminiWeb() },
-            subtitle = stringResource(R.string.settings_gemini_web_hint),
-            modifier = Modifier.settingAnchor("gemini.web")
-        )
-        GeminiPreview(web = true)
-        // Es el aviso de privacidad de lo único que usa la red.
-        Note(stringResource(R.string.settings_gemini_web_note))
-        BlockGap()
         DependentSwitch(
             title = R.string.settings_gemini_commands,
             icon = R.drawable.ic_bolt,
@@ -116,85 +83,10 @@ internal fun GeminiPage(context: SettingsContext, gemini: GeminiNano) {
             modifier = Modifier.settingAnchor("gemini.commands")
         )
         GeminiCommandsPreview()
-        BlockGap()
-        DependentSwitch(
-            title = R.string.settings_gemini_find_apps,
-            icon = R.drawable.ic_apps,
-            on = prefs.geminiFindApps,
-            met = prefs.geminiAnswers,
-            onToggle = { settings.toggleGeminiFindApps() },
-            subtitle = stringResource(R.string.settings_gemini_find_apps_hint),
-            modifier = Modifier.settingAnchor("gemini.find_apps")
-        )
-        FindAppsPreview(context.apps)
-        Note(stringResource(R.string.settings_gemini_find_apps_note))
-    }
-
-    GeminiGroup(GeminiSection.CLIP, R.string.settings_gemini_section_clip) {
-        DependentSwitch(
-            title = R.string.settings_gemini_clip_tools,
-            icon = R.drawable.ic_text_fields,
-            on = prefs.geminiClipTools,
-            met = prefs.geminiAnswers,
-            onToggle = { settings.toggleGeminiClipTools() },
-            subtitle = stringResource(R.string.settings_gemini_clip_tools_hint),
-            modifier = Modifier.settingAnchor("gemini.clip_tools")
-        )
-        ClipToolsPreview()
-        SettingAnchor("gemini.translate_to") {
-            TranslateToChoice(prefs.geminiTranslateTo) { settings.setGeminiTranslateTo(it) }
-        }
-        BlockGap()
-        // Lee imágenes del dueño: además del general, pide que la barra mire el portapapeles.
-        if (!prefs.clipboardActions) {
-            RequirementRow(
-                R.string.settings_gemini_needs_clipboard,
-                { openFocus("search.clipboard") },
-                action = R.string.settings_open
-            )
-        }
-        DependentSwitch(
-            title = R.string.settings_gemini_clip_images,
-            icon = R.drawable.ic_image,
-            on = prefs.geminiClipImages,
-            met = prefs.geminiAnswers && prefs.clipboardActions,
-            onToggle = { settings.toggleGeminiClipImages() },
-            subtitle = stringResource(R.string.settings_gemini_clip_images_hint),
-            modifier = Modifier.settingAnchor("gemini.clip_images")
-        )
-        ClipImagesPreview()
-        Note(stringResource(R.string.settings_gemini_clip_images_note))
-        BlockGap()
-        // Ofrece en Ahora las mismas acciones: cuelga de ellas (encima) y de Ahora, en su página.
-        if (!prefs.nowEnabled) {
-            RequirementRow(
-                R.string.settings_gemini_needs_now,
-                { openFocus("now.enabled") },
-                action = R.string.settings_open
-            )
-        }
-        DependentSwitch(
-            title = R.string.settings_now_clip_tools,
-            icon = R.drawable.ic_content_copy,
-            on = prefs.nowClipTools,
-            met = prefs.nowEnabled && prefs.clipTools(),
-            onToggle = { settings.toggleNowClipTools() },
-            subtitle = stringResource(R.string.settings_now_clip_tools_hint),
-            modifier = Modifier.settingAnchor("gemini.now_clip_tools")
-        )
-        ClipHomeExample(context)
-        val clipMinutes = CLIP_OFFER_MILLIS.milliseconds.inWholeMinutes.toInt()
-        Note(pluralStringResource(R.plurals.settings_now_clip_tools_note, clipMinutes, clipMinutes))
-        // Una imagen copiada solo llega a Ahora con «Imágenes copiadas», de encima (`Prefs.clipImages`).
-        if (!prefs.clipImages()) Note(stringResource(R.string.settings_now_clip_tools_text_only))
     }
 
     GeminiGroup(GeminiSection.NOW, R.string.settings_gemini_section_now) {
         NowGeminiBlocks(context, openFocus)
-    }
-
-    GeminiGroup(GeminiSection.MESSAGES, R.string.settings_gemini_section_messages) {
-        MessagesGeminiBlocks(context, openFocus)
     }
 
     GeminiGroup(GeminiSection.NOTES, R.string.settings_gemini_section_notes) {
@@ -232,10 +124,6 @@ internal fun GeminiPage(context: SettingsContext, gemini: GeminiNano) {
         SettingAnchor("gemini.zones_new") { ZonesNewChoices(context) }
         // Ordenar y deshacer siguen en Zonas, donde se ve el resultado: aquí solo se elige cómo.
         Note(stringResource(R.string.settings_zones_gemini_note))
-    }
-
-    GeminiGroup(GeminiSection.PRIVACY, R.string.settings_gemini_section_privacy) {
-        SettingAnchor("gemini.ai_excluded") { ExcludedApps(context) }
     }
 }
 
@@ -292,33 +180,11 @@ private fun GeminiGroup(section: GeminiSection, title: Int?, first: Boolean = fa
     SettingsGroup(title?.let { stringResource(it) }, first = first, id = section.group, content = content)
 }
 
-/** El aire entre dos funciones de una misma sección: ningún bloque toca al siguiente. */
-@Composable
-private fun BlockGap() {
-    Spacer(Modifier.height(AlisioTokens.GroupGap))
-}
-
-/**
- * Ahora y Tu día con Gemini: el porqué al mantener una placa y Tu día en una frase. Cada una cuelga
- * de su opción de la página Ahora; sin Tu día, la fila «Necesita…» abre esa página. «Necesita Ahora»
- * no se repite aquí: ya sale en la sección de lo copiado, que va antes (cada requisito, una vez).
- */
+/** Tu día en una frase con Gemini: cuelga de Tu día en la página Ahora. */
 @Composable
 private fun NowGeminiBlocks(context: SettingsContext, openFocus: (String) -> Unit) {
     val prefs = context.prefs
     val settings = context.settings
-    DependentSwitch(
-        title = R.string.settings_now_why_gemini,
-        icon = R.drawable.ic_help,
-        on = prefs.nowWhyGemini,
-        met = prefs.nowEnabled && prefs.geminiAnswers,
-        onToggle = { settings.toggleNowWhyGemini() },
-        subtitle = stringResource(R.string.settings_now_why_gemini_hint),
-        modifier = Modifier.settingAnchor("gemini.now_why")
-    )
-    NowWhyExample(context)
-    Note(stringResource(R.string.settings_now_why_gemini_note))
-    BlockGap()
     if (!prefs.dayBrief) {
         RequirementRow(R.string.settings_gemini_needs_day_brief, { openFocus("now.your_day") }, R.string.settings_open)
     }
@@ -335,143 +201,8 @@ private fun NowGeminiBlocks(context: SettingsContext, openFocus: (String) -> Uni
     Note(stringResource(R.string.settings_day_brief_gemini_note))
 }
 
-/**
- * Las respuestas de Gemini en la placa del mensaje: a un toque y, además, al volver al Inicio.
- * Cuelgan de las respuestas rápidas (Ahora → Mensajes).
- */
-@Composable
-private fun MessagesGeminiBlocks(context: SettingsContext, openFocus: (String) -> Unit) {
-    val prefs = context.prefs
-    val settings = context.settings
-    val access = context.access
-    val met = access.notifications && prefs.quickRepliesOn()
-    when {
-        !access.notifications -> RequirementRow(R.string.settings_needs_notifications, access.onNotifications)
-
-        !prefs.quickRepliesOn() -> RequirementRow(
-            R.string.settings_gemini_needs_quick_replies,
-            { openFocus("now.quick_replies") },
-            R.string.settings_open
-        )
-    }
-    DependentSwitch(
-        title = R.string.settings_quick_replies_gemini,
-        icon = R.drawable.ic_channel_chat,
-        on = prefs.quickRepliesGemini,
-        met = met && prefs.geminiAnswers,
-        onToggle = { settings.toggleQuickRepliesGemini() },
-        subtitle = stringResource(R.string.settings_quick_replies_gemini_hint),
-        modifier = Modifier.settingAnchor("gemini.quick_replies")
-    )
-    MessageExample(context, auto = false)
-    Note(stringResource(R.string.settings_quick_replies_gemini_note))
-    BlockGap()
-    DependentSwitch(
-        title = R.string.settings_quick_replies_gemini_auto,
-        icon = R.drawable.ic_home,
-        on = prefs.quickRepliesGeminiAuto,
-        met = met && prefs.quickRepliesNano(),
-        onToggle = { settings.toggleQuickRepliesGeminiAuto() },
-        subtitle = stringResource(R.string.settings_quick_replies_gemini_auto_hint),
-        modifier = Modifier.settingAnchor("gemini.quick_replies_auto")
-    )
-    MessageExample(context, auto = true)
-    Note(stringResource(R.string.settings_quick_replies_gemini_auto_note))
-}
-
 // Las placas de los ejemplos del Inicio llevan dentro el mismo margen que las filas de la barra.
 private val HomeExampleModifier = Modifier.padding(horizontal = ExampleInset)
-
-/**
- * El mensaje de muestra de la miniatura del Inicio. Sin [auto], primero con el chip «Sugerir
- * respuestas» y debajo la misma placa con las tres de Gemini; con [auto], solo con ellas ya puestas.
- */
-@Composable
-private fun MessageExample(context: SettingsContext, auto: Boolean) {
-    val sender = stringResource(R.string.settings_preview_reply_sender)
-    val app = stringResource(R.string.settings_preview_reply_app)
-    val text = stringResource(R.string.settings_preview_reply_text)
-    val replies =
-        listOf(
-            stringResource(R.string.settings_preview_reply_1),
-            stringResource(R.string.settings_preview_reply_2),
-            stringResource(R.string.settings_preview_reply_3)
-        )
-    val after =
-        if (auto) {
-            replies.joinToString(
-                stringResource(R.string.list_separator)
-            )
-        } else {
-            stringResource(R.string.reply_suggest)
-        }
-    val description = stringResource(R.string.settings_example_message, sender, text, after)
-    SettingsExample(description, backdrop = ExampleBackdrop.HOME, dim = context.prefs.wallpaperDim) {
-        val card: @Composable (List<String>) -> Unit = { shown ->
-            MessageCard(
-                title = sender,
-                appLabel = app,
-                text = text,
-                replies = shown,
-                avatar = null,
-                appIcon = null,
-                onOpen = {},
-                onReply = {},
-                onDismiss = {},
-                modifier = HomeExampleModifier,
-                fromGemini = shown.isNotEmpty()
-            )
-        }
-        if (!auto) {
-            card(emptyList())
-            Spacer(Modifier.height(AlisioTokens.PlateGap))
-        }
-        card(replies)
-    }
-}
-
-/** La placa de lo copiado de muestra, con su fila de chips de Nano, como sale en Ahora al copiar. */
-@Composable
-private fun ClipHomeExample(context: SettingsContext) {
-    val offer = sampleClipText()
-    val resources = LocalResources.current
-    val separator = stringResource(R.string.list_separator)
-    val tools = textClipTools(long = false, fits = true, plate = true)
-    val description =
-        stringResource(R.string.now_clip_text_title, offer.preview) + separator +
-            tools.joinToString(separator) { resources.getString(it.label) }
-    SettingsExample(description, backdrop = ExampleBackdrop.HOME, dim = context.prefs.wallpaperDim) {
-        ClipCard(
-            offer = offer,
-            clockFormat = context.prefs.clockFormat,
-            onOpen = {},
-            onDismiss = {},
-            onExplain = {},
-            modifier = HomeExampleModifier
-        )
-    }
-}
-
-/** Una placa de Ahora de muestra con la frase de Gemini dentro, como al mantenerla. */
-@Composable
-private fun NowWhyExample(context: SettingsContext) {
-    val title = stringResource(R.string.settings_gemini_why_sample_title)
-    val reason = stringResource(R.string.settings_gemini_why_sample_reason)
-    val why = stringResource(R.string.settings_gemini_why_sample)
-    SettingsExample("$title: $why", backdrop = ExampleBackdrop.HOME, dim = context.prefs.wallpaperDim) {
-        NowPlate(
-            icon = { VectorTileIcon(R.drawable.ic_music_note, size = AlisioTokens.IconSlot) },
-            title = title,
-            reason = reason,
-            onOpen = {},
-            modifier = HomeExampleModifier,
-            below = {
-                GeminiWhy(why, secondary = false)
-                Spacer(Modifier.height(8.dp))
-            }
-        )
-    }
-}
 
 /** La placa de Tu día con la frase de muestra, la misma que enseña la miniatura con la opción. */
 @Composable
@@ -537,8 +268,7 @@ private class PreviewSort(
 /**
  * Una revisión de muestra, como la de Zonas: una isla nueva en su tarjeta, sin decidir, con tres apps
  * del teléfono de la misma categoría ([PreviewIslands]), y debajo una app de otra categoría que va a una
- * isla que ya existe. Nunca
- * enseña una oculta, en pausa o que no se sugiere, como `FindAppsPreview`. No pregunta a Nano.
+ * isla que ya existe. Nunca enseña una oculta, en pausa o que no se sugiere. No pregunta a Nano.
  *
  * @param restName el nombre que el dueño ha dado a Resto (`Prefs.zoneNames`), si lo ha renombrado.
  */
@@ -664,48 +394,6 @@ private fun SampleLine(name: String, checked: Boolean) {
             name,
             style = MaterialTheme.typography.bodySmall,
             color = if (checked) AlisioTokens.Text else AlisioTokens.TextSecondary
-        )
-    }
-}
-
-/**
- * «Apps que Gemini no lee»: sus avisos no llegan nunca a Gemini, ni para responder ni para Ahora. La hoja deja marcar varias; las ocultas no salen en ella para no delatarlas.
- */
-@Composable
-private fun ExcludedApps(context: SettingsContext) {
-    val prefs = context.prefs
-    var picking by remember { mutableStateOf(false) }
-    // Una app por paquete: la exclusión va por paquete, y la del perfil de trabajo repetiría fila.
-    val apps = remember(context.apps) { context.apps.filter { !it.hidden }.distinctBy { it.component.packageName } }
-    val excluded = apps.filter { it.component.packageName in prefs.notificationAiExcluded }
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_ai_excluded)),
-        leadingIcon = R.drawable.ic_visibility_off,
-        subtitle =
-            if (excluded.isEmpty()) {
-                stringResource(R.string.settings_ai_excluded_hint)
-            } else {
-                excluded.joinToString(stringResource(R.string.list_separator)) { it.label }
-            },
-        subtitleLines = Int.MAX_VALUE,
-        trailing = stringResource(R.string.settings_change),
-        onClick = { picking = true }
-    )
-    Note(stringResource(R.string.settings_ai_excluded_note))
-    if (picking) {
-        // El orden se fija al abrir la hoja: si cambiara con cada toque, la fila saltaría bajo el dedo.
-        val candidates =
-            remember(apps) { selectedFirst(apps, prefs.notificationAiExcluded) { it.component.packageName } }
-        AppPickerSheet(
-            title = stringResource(R.string.settings_ai_excluded),
-            items = candidates,
-            key = { it.component.packageName },
-            label = { it.label },
-            icon = { it.icon },
-            chosen = { it.component.packageName in prefs.notificationAiExcluded },
-            onPick = { context.settings.toggleNotificationAiExcluded(it.component.packageName) },
-            onDismiss = { picking = false },
-            multiple = true
         )
     }
 }

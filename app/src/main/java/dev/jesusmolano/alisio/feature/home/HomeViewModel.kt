@@ -7,8 +7,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.jesusmolano.alisio.AppContainer
-import dev.jesusmolano.alisio.core.ai.GeminiTask
-import dev.jesusmolano.alisio.core.ai.NanoAvailability
 import dev.jesusmolano.alisio.core.ai.intentPrompt
 import dev.jesusmolano.alisio.core.day.DayBrief
 import dev.jesusmolano.alisio.core.day.dayBriefVisible
@@ -27,7 +25,6 @@ import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.now.NowSuggestion
 import dev.jesusmolano.alisio.core.now.NowView
 import dev.jesusmolano.alisio.core.now.SeenApps
-import dev.jesusmolano.alisio.core.now.WhySubject
 import dev.jesusmolano.alisio.core.now.bluetoothCases
 import dev.jesusmolano.alisio.core.now.clipOffer
 import dev.jesusmolano.alisio.core.now.dayLater
@@ -38,8 +35,6 @@ import dev.jesusmolano.alisio.core.now.nextNowView
 import dev.jesusmolano.alisio.core.now.nowNearby
 import dev.jesusmolano.alisio.core.now.sameNumber
 import dev.jesusmolano.alisio.core.now.suggest
-import dev.jesusmolano.alisio.core.now.validWhy
-import dev.jesusmolano.alisio.core.now.whyPrompt
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.channelKey
 import dev.jesusmolano.alisio.core.people.forgetChannels
@@ -59,8 +54,6 @@ import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.core.zones.ZoneId as IslandId
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.ai.NanoStatus
-import dev.jesusmolano.alisio.data.ai.ReplySuggester
-import dev.jesusmolano.alisio.data.ai.ReplySuggestion
 import dev.jesusmolano.alisio.data.apps.AppCustomRepository
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.AppsRepository
@@ -94,7 +87,6 @@ import dev.jesusmolano.alisio.data.media.MusicStarter
 import dev.jesusmolano.alisio.data.media.NotificationAccess
 import dev.jesusmolano.alisio.data.media.NowPlaying
 import dev.jesusmolano.alisio.data.media.PendingMessage
-import dev.jesusmolano.alisio.data.media.ReplySender
 import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
 import dev.jesusmolano.alisio.data.now.NearbySource
@@ -107,7 +99,6 @@ import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -159,8 +150,6 @@ class HomeViewModel(
     private val systemApps: SystemApps,
     private val callLog: CallLogSource,
     private val gemini: GeminiNano,
-    private val replySender: ReplySender,
-    private val replySuggester: ReplySuggester,
     private val dayBriefs: DayBriefRepository,
     private val phoneControls: PhoneControls
 ) : ViewModel(),
@@ -823,7 +812,7 @@ class HomeViewModel(
     fun dismissNight(): () -> Unit = dayPlates.dismissNight()
 
     // Lo copiado que ofrece Ahora: su [HomeClipboardOffers.clipOffer] empieza a escuchar al crearse.
-    private val clipboard = HomeClipboardOffers(settings, gemini, clock, viewModelScope)
+    private val clipboard = HomeClipboardOffers(settings, clock, viewModelScope)
 
     /**
      * Lo copiado que Ahora ofrece («Ir a…», «Crear evento»), o `null`: con su opción encendida, en su
@@ -832,36 +821,15 @@ class HomeViewModel(
     val clipOffer: StateFlow<ClipOffer?> = clipboard.clipOffer
 
     /**
-     * El Inicio tiene el foco y el portapapeles guarda la copia de texto [textKey] o la imagen
-     * [imageKey] (su hora; las dos `null` sin nada que mirar, y ninguna si Android la marca como
-     * sensible). Si es una copia nueva y su opción está encendida, lee el texto con [read] en este
-     * hilo, que es donde lo pide Android, y lo entiende fuera de él. La imagen no se lee: basta su
-     * descripción. La misma copia no se vuelve a mirar.
-     *
-     * @param copiedAt y [clockNow] cuándo se copió y la hora, en el reloj de pared
-     *   (`System.currentTimeMillis`), que es el de `ClipDescription.getTimestamp`: el texto y la imagen
-     *   para Nano solo cuentan si se copiaron hace poco (`copiedRecently`).
+     * El Inicio tiene el foco y el portapapeles guarda el texto de clave [textKey] (`null` sin nada
+     * que mirar, o si Android lo marca como sensible). Si es una copia nueva y su opción está
+     * encendida, lee el texto con [read] en este hilo, que es donde lo pide Android, y lo entiende
+     * fuera de él. La misma copia no se vuelve a mirar.
      */
-    fun onClipboard(textKey: String?, imageKey: String?, copiedAt: Long?, clockNow: Long, read: () -> String?) =
-        clipboard.onClipboard(textKey, imageKey, copiedAt, clockNow, read)
+    fun onClipboard(textKey: String?, read: () -> String?) = clipboard.onClipboard(textKey, read)
 
     /** Usada o descartada: esa copia no se vuelve a ofrecer. Devuelve cómo deshacerlo. */
     fun closeClip(offer: ClipOffer): () -> Unit = clipboard.closeClip(offer)
-
-    private val whyExplainer = WhyExplainer(settings, gemini, clock, viewModelScope)
-
-    /** La frase de Gemini del porqué que enseña la hoja, o `null` sin pedirla (sin opción o sin modelo). */
-    val why: StateFlow<WhyLine?> = whyExplainer.why
-
-    /**
-     * Mantener una placa: con «Por qué, con Gemini» y el modelo listo, Gemini Nano dice el porqué en
-     * una frase ([whyPrompt]) validada con [validWhy]. Es un toque del dueño (decisión D1); cede ante
-     * la barra ([GeminiTask.NOW_WHY] es `yields`) y respeta la cuota de `GeminiNano.generate`.
-     */
-    fun explain(subject: WhySubject) = whyExplainer.explain(subject)
-
-    /** La hoja del porqué se cierra: lo que se estuviera pidiendo ya no hace falta. */
-    fun closeWhy() = whyExplainer.closeWhy()
 
     /**
      * La escena que manda en el Inicio (`core/scene`), o `null`. Solo cambia al volver al Inicio
@@ -929,81 +897,43 @@ class HomeViewModel(
         noteState.onHomeStopped()
         // Una frase de Tu día a medias se cancela sin gastar intento: se pedirá en otra vuelta.
         dayPlates.cancelDayLine()
-        // AICore no atiende fuera de primer plano: el porqué a medias se deja.
-        whyExplainer.cancel()
         nowClockJob?.cancel()
         nowClockJob = null
         nowFreshFrom.value = seenRequests + 1
     }
 
     /**
-     * El mensaje al que ofrecer respuesta rápida, o `null`. Se vuelve a filtrar aquí con las
-     * opciones y el candado de ahora: una app recién excluida u ocultada no espera a otra lectura.
-     * Sin respuestas de la app ni de Android, la placa solo sale si Gemini puede sugerirlas («Sugerir
-     * respuestas»); si no, sería una copia de la notificación. En la escena Noche, con «Solo mensajes
-     * de favoritas», solo sale el de una persona favorita ([fromFavorite], por su nombre en la agenda).
+     * El mensaje pendiente que Ahora muestra para abrir su chat, o `null`. Se vuelve a filtrar aquí
+     * con las opciones y el candado de ahora: una app recién excluida u ocultada no espera a otra
+     * lectura. En la escena Noche, con «Solo mensajes de favoritas», solo sale el de una persona
+     * favorita ([fromFavorite], por su nombre en la agenda).
      */
-    val message: StateFlow<MessagePlate?> =
+    val message: StateFlow<PendingMessage?> =
         combine(
             notificationAccess.message,
             combine(settings.prefs, _scene, contacts.people, ::Triple),
-            appLock.state,
-            gemini.status,
-            replySuggester.state
-        ) { message, (prefs, scene, people), lock, status, _ ->
+            appLock.state
+        ) { message, (prefs, scene, people), lock ->
             val favoritesOnly = scene?.kind == SceneKind.NIGHT && prefs?.nightFavoriteMessages == true
-            val readable =
-                message?.takeIf {
-                    prefs?.quickRepliesOn() == true &&
-                        (
-                            !favoritesOnly ||
-                                fromFavorite(
-                                    it.title,
-                                    people.filter { person -> person.lookupKey in prefs.favoritePeople }
-                                        .map { person -> person.name }
-                                )
-                            ) &&
-                        mayReadMessages(
-                            appLock.target(it.packageName, it.user),
-                            prefs.notificationAiExcluded,
-                            lock.enabled,
-                            lock.locked,
-                            lock.known
-                        )
-                } ?: return@combine null
-            if (readable.replies.isNotEmpty()) return@combine MessagePlate(readable, readable.replies, null)
-            val nano =
-                prefs?.quickRepliesNano() == true &&
-                    status.availability == NanoAvailability.AVAILABLE &&
-                    readable.conversation.isNotEmpty()
-            if (!nano) return@combine null
-            // Lo guardado sale al momento: volver con el mismo mensaje no vuelve a preguntar.
-            val suggestion = replySuggester.suggestionFor(readable.replyKey)
-            MessagePlate(readable, (suggestion as? ReplySuggestion.Done)?.replies.orEmpty(), suggestion)
+            message?.takeIf {
+                prefs?.quickRepliesOn() == true &&
+                    (
+                        !favoritesOnly ||
+                            fromFavorite(
+                                it.title,
+                                people.filter { person -> person.lookupKey in prefs.favoritePeople }
+                                    .map { person -> person.name }
+                            )
+                        ) &&
+                    mayReadMessages(
+                        appLock.target(it.packageName, it.user),
+                        prefs.notificationAiExcluded,
+                        lock.enabled,
+                        lock.locked,
+                        lock.known
+                    )
+            }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    /** «Sugerir respuestas» (o «Reintentar»): Gemini Nano propone respuestas para [message]. */
-    fun suggestReplies(message: PendingMessage) = replySuggester.suggest(message)
-
-    /** Los envíos que no han salido, para avisar con «Abrir» aunque llegue tarde. */
-    val replyFailures: Flow<PendingMessage> = replySender.failures
-
-    /**
-     * Envía [text] a [message] al acabar [delayMillis], el plazo de la barra de deshacer. Mientras
-     * tanto la placa se va: un segundo toque no puede enviar dos veces.
-     */
-    fun sendReply(message: PendingMessage, text: String, delayMillis: Long) {
-        notificationAccess.hideMessage(message.key, message.postedAt)
-        replySender.schedule(message, text, delayMillis)
-    }
-
-    /** La barra de [message] se fue antes del plazo (otra la sustituyó): ya no se puede deshacer, sale ya. */
-    fun flushReply(message: PendingMessage) = replySender.flush(message)
-
-    /** «Deshacer» de un envío: no sale y la placa vuelve. */
-    fun cancelReply() {
-        replySender.cancel()?.let { notificationAccess.unhideMessage(it.key) }
-    }
 
     /**
      * La X de la placa: ese mensaje no vuelve hasta que llegue otro de la misma conversación. Devuelve
@@ -1015,9 +945,9 @@ class HomeViewModel(
     }
 
     /**
-     * «No ofrecer respuestas de esta app», desde la hoja del porqué: la añade a las apps cuyos avisos
-     * Alisio no lee (`Prefs.notificationAiExcluded`), la misma lista de Ajustes → Gemini. Devuelve cómo
-     * deshacerlo.
+     * «No enseñar mensajes de esta app», desde la hoja del porqué: la añade a las apps cuyos avisos
+     * Alisio no lee (`Prefs.notificationAiExcluded`), la misma lista de Ajustes → Ahora → Mensajes.
+     * Devuelve cómo deshacerlo.
      */
     fun excludeMessageApp(packageName: String): () -> Unit {
         settings.setNotificationAiExcluded(packageName, true)
@@ -1071,8 +1001,6 @@ class HomeViewModel(
                     container.systemApps,
                     container.callLog,
                     container.gemini,
-                    container.replySender,
-                    container.replySuggester,
                     container.dayBriefs,
                     container.phoneControls
                 )

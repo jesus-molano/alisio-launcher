@@ -21,7 +21,7 @@ import dev.jesusmolano.alisio.core.search.AppCategory
  * @param hideFromSuggestions el sistema pide no sugerirla (`shouldHideFromSuggestions`): Ahora y
  *   Recientes no la proponen, aunque sigue en todas partes donde se la busca.
  * @param removal lo que el Interior de app ofrece quitar; se calcula al cargar, fuera del hilo principal.
- * @param category la categoría que declara la app; la lee Nano en «Buscar apps» (`core/search/AppFinder`).
+ * @param category la categoría que declara la app en Android (`core/search/AppCategory`).
  */
 class AppEntry(
     val key: AppKey,

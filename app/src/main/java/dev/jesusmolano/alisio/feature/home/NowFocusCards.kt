@@ -1,34 +1,21 @@
 package dev.jesusmolano.alisio.feature.home
 
 import android.text.format.DateFormat
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.agenda.begin
-import dev.jesusmolano.alisio.core.ai.GeminiTask
 import dev.jesusmolano.alisio.core.glance.CalendarEvent
 import dev.jesusmolano.alisio.core.now.ClipOffer
-import dev.jesusmolano.alisio.core.now.ClipTextKind
 import dev.jesusmolano.alisio.core.now.DAY_SOON_MILLIS
 import dev.jesusmolano.alisio.core.now.DayLater
 import dev.jesusmolano.alisio.core.now.DayPhase
@@ -38,14 +25,9 @@ import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.now.NowSuggestion
 import dev.jesusmolano.alisio.core.now.PLACE_HABIT_DAYS
 import dev.jesusmolano.alisio.core.now.WhySubject
-import dev.jesusmolano.alisio.core.now.clipPreview
 import dev.jesusmolano.alisio.core.scene.NightNow
 import dev.jesusmolano.alisio.core.time.ClockFormat
-import dev.jesusmolano.alisio.feature.search.ClipToolChip
-import dev.jesusmolano.alisio.feature.search.ImageClipTools
-import dev.jesusmolano.alisio.feature.search.textClipTools
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
-import dev.jesusmolano.alisio.ui.components.ChipLine
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
@@ -132,12 +114,7 @@ internal fun NightCard(
 
 /**
  * Lo copiado, sin abrir la barra: «Ir a Gran Vía 28» abre el mapa y «Crear evento: Cena con Ana»
- * abre el editor del calendario ya relleno (el editor es quien guarda). Una frase, un texto o una
- * imagen llevan dentro de la placa una sola fila de chips de Gemini Nano ([textClipTools]) en una
- * [ChipLine]: no salta de línea, y el chip que no cabe entero se queda fuera, así la placa mide
- * siempre lo mismo. La X no la vuelve a ofrecer.
- *
- * @param onTask un chip de Nano: abre la barra con esa tarea.
+ * abre el editor del calendario ya relleno (el editor es quien guarda). La X no la vuelve a ofrecer.
  */
 @Composable
 internal fun ClipCard(
@@ -147,8 +124,7 @@ internal fun ClipCard(
     onDismiss: () -> Unit,
     onExplain: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onTask: (GeminiTask) -> Unit = {}
+    enabled: Boolean = true
 ) {
     val (icon, title, reason) =
         when (offer) {
@@ -163,24 +139,6 @@ internal fun ClipCard(
                 stringResource(R.string.now_clip_event_title, offer.event.title),
                 stringResource(R.string.now_clip_event_reason, clipEventWhen(offer, clockFormat))
             )
-
-            is ClipOffer.Text -> Triple(
-                R.drawable.ic_content_copy,
-                stringResource(R.string.now_clip_text_title, offer.preview),
-                stringResource(R.string.now_clip_text_reason)
-            )
-
-            is ClipOffer.Image -> Triple(
-                R.drawable.ic_image,
-                stringResource(R.string.search_clip_image),
-                stringResource(R.string.search_clip_image_sub)
-            )
-        }
-    val tools =
-        when (offer) {
-            is ClipOffer.Text -> textClipTools(offer.kind == ClipTextKind.LONG, offer.fits, plate = true)
-            is ClipOffer.Image -> ImageClipTools
-            else -> emptyList()
         }
     NowPlate(
         icon = { VectorTileIcon(icon, size = AlisioTokens.IconSlot) },
@@ -189,33 +147,9 @@ internal fun ClipCard(
         onOpen = onOpen,
         onLongPress = onExplain,
         modifier = modifier,
-        enabled = enabled,
-        below =
-            tools.takeIf { it.isNotEmpty() }?.let {
-                {
-                    ChipLine(
-                        Modifier
-                            .fillMaxWidth()
-                            // Mínimo y no fijo, como en MessageCard: con la letra grande el chip no se recorta.
-                            .heightIn(min = AlisioTokens.MinTouch)
-                            .padding(horizontal = AlisioTokens.ChipRowInset)
-                    ) {
-                        tools.forEach { tool -> ClipToolChip(tool, onTask = { if (enabled) onTask(it) }) }
-                    }
-                    Spacer(Modifier.height(AlisioTokens.ChipRowInset))
-                }
-            }
+        enabled = enabled
     ) { DismissButton(R.string.now_clip_dismiss, onDismiss, enabled) }
 }
-
-/** La frase copiada de muestra: la de la miniatura del Inicio y la del ejemplo del panel de Gemini. */
-@Composable
-internal fun sampleClipText(): ClipOffer.Text = ClipOffer.Text(
-    ClipTextKind.SENTENCE,
-    clipPreview(stringResource(R.string.settings_gemini_clip_tools_preview)),
-    fits = true,
-    key = ""
-)
 
 /** El día y la hora del evento copiado en el formato del teléfono: «sáb 19 dic · 21:00». */
 @Composable
@@ -343,7 +277,6 @@ internal fun DismissButton(label: Int, onDismiss: () -> Unit, enabled: Boolean =
 internal fun NowWhySheet(
     subject: WhySubject,
     title: String,
-    why: WhyLine?,
     clockFormat: ClockFormat,
     onHide: () -> Unit,
     onForget: (() -> Unit)?,
@@ -355,11 +288,6 @@ internal fun NowWhySheet(
         // Las filas llevan su margen, como en las demás hojas: así su contenido cae en el filo.
         Column(Modifier.padding(horizontal = AlisioTokens.Outset)) {
             Note(whyReason(subject, clockFormat))
-            when (why) {
-                WhyLine.Asking -> GeminiWhy(stringResource(R.string.now_why_gemini_thinking), secondary = true)
-                is WhyLine.Said -> GeminiWhy(why.text, secondary = false)
-                WhyLine.Unsaid, null -> Unit
-            }
             Spacer(Modifier.height(8.dp))
             if (onForget != null) {
                 val suggestion = (subject as? WhySubject.Suggested)?.suggestion
@@ -419,28 +347,7 @@ internal fun NowWhySheet(
     }
 }
 
-/** La frase de Gemini bajo el motivo, con su estrella; mientras piensa, en gris. TalkBack la lee al llegar. */
-@Composable
-internal fun GeminiWhy(text: String, secondary: Boolean) {
-    // El mismo margen que `Note`, para que la estrella caiga bajo el motivo.
-    Row(
-        Modifier
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp)
-            .heightIn(min = AlisioTokens.MinTouch)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        VectorTileIcon(R.drawable.ic_auto_awesome, size = 24.dp)
-        Spacer(Modifier.width(AlisioTokens.IconGap))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (secondary) AlisioTokens.TextSecondary else AlisioTokens.Text
-        )
-    }
-}
-
-/** El motivo de la regla, con sus propios textos: lo que se ve sin Gemini. */
+/** El motivo de la regla, con sus propios textos. */
 @Composable
 private fun whyReason(subject: WhySubject, clockFormat: ClockFormat): String = when (subject) {
     is WhySubject.Suggested -> suggestionReason(subject.suggestion)
@@ -456,8 +363,6 @@ private fun whyReason(subject: WhySubject, clockFormat: ClockFormat): String = w
         when (subject.offer) {
             is ClipOffer.Place -> R.string.now_why_clip_place
             is ClipOffer.Event -> R.string.now_why_clip_event
-            is ClipOffer.Text -> R.string.now_why_clip_text
-            is ClipOffer.Image -> R.string.now_why_clip_image
         }
     )
 

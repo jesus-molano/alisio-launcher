@@ -79,8 +79,6 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -99,9 +97,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.TouchTrace
 import dev.jesusmolano.alisio.core.agenda.AgendaCommand
-import dev.jesusmolano.alisio.core.ai.GeminiTask
 import dev.jesusmolano.alisio.core.ai.NanoAvailability
-import dev.jesusmolano.alisio.core.ai.NanoFailure
 import dev.jesusmolano.alisio.core.apps.Removal
 import dev.jesusmolano.alisio.core.clip.ClipContent
 import dev.jesusmolano.alisio.core.day.dayBriefParts
@@ -130,7 +126,6 @@ import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.search.filterByName
 import dev.jesusmolano.alisio.core.text.takeGraphemes
 import dev.jesusmolano.alisio.core.time.ClockAlign
-import dev.jesusmolano.alisio.data.ai.ReplySuggestion
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
 import dev.jesusmolano.alisio.data.apps.toSections
@@ -145,10 +140,7 @@ import dev.jesusmolano.alisio.feature.appmenu.DockPlacement
 import dev.jesusmolano.alisio.feature.appmenu.SlotActions
 import dev.jesusmolano.alisio.feature.people.contact
 import dev.jesusmolano.alisio.feature.people.openContact
-import dev.jesusmolano.alisio.feature.search.LocalNanoQuotaUntil
 import dev.jesusmolano.alisio.feature.search.appLabel
-import dev.jesusmolano.alisio.feature.search.clipboardCopiedAt
-import dev.jesusmolano.alisio.feature.search.clipboardImage
 import dev.jesusmolano.alisio.feature.search.clipboardText
 import dev.jesusmolano.alisio.feature.search.clipboardTextKey
 import dev.jesusmolano.alisio.feature.search.insertEvent
@@ -165,7 +157,6 @@ import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPicker
 import dev.jesusmolano.alisio.ui.components.Avatar
 import dev.jesusmolano.alisio.ui.components.Chip
-import dev.jesusmolano.alisio.ui.components.ChipLine
 import dev.jesusmolano.alisio.ui.components.IconLabel
 import dev.jesusmolano.alisio.ui.components.ImageTarget
 import dev.jesusmolano.alisio.ui.components.ItemRow
@@ -192,7 +183,6 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalCalm
 import dev.jesusmolano.alisio.ui.theme.LocalHomeNightDim
 import java.time.ZoneId
-import java.util.Date
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -201,9 +191,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 // Lo que la hora, la fecha y su línea dejan libre a la derecha, además del filo: el ancho que toca
 // el índice de Trazo, centrado a 24 dp del borde.
 private val RailClearance = 28.dp
-
-// Plazo para deshacer una respuesta rápida antes de que salga; UndoState lo alarga con TalkBack.
-private const val REPLY_UNDO_MILLIS = 4_000L
 
 /**
  * La app cuyo Interior se abre: [slot] es su hueco del dock, o `null` si no sale del dock (una pila,
@@ -262,8 +249,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     menuRequest: AppMenuRequest? = null,
     onMenuRequestTaken: () -> Unit = {},
-    onOpenSceneSettings: () -> Unit = {},
-    onOpenClip: (GeminiTask?) -> Unit = { onOpenSearch() }
+    onOpenSceneSettings: () -> Unit = {}
 ) {
     val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
     val swipeTargets by viewModel.swipeTargets.collectAsStateWithLifecycle()
@@ -281,11 +267,10 @@ fun HomeScreen(
     val liveNow by viewModel.live.collectAsStateWithLifecycle()
     // Una app recién callada se va ya, sin esperar a que el servicio vuelva a mirar los avisos.
     val live = liveNow?.takeIf { prefs.nowEnabled && prefs.liveNow && it.packageName !in prefs.liveMuted }
-    // El último mensaje sin contestar con sus respuestas; el ViewModel ya mira la opción y el candado.
+    // El último mensaje sin contestar para abrir su chat; el ViewModel ya mira la opción y el candado.
     val message by viewModel.message.collectAsStateWithLifecycle()
     // La placa cuyo porqué se está leyendo, con cómo ocultarla y, si es aprendida, olvidarla.
     var explaining by remember { mutableStateOf<NowExplaining?>(null) }
-    val why by viewModel.why.collectAsStateWithLifecycle()
 
     fun explain(
         subject: WhySubject,
@@ -295,8 +280,6 @@ fun HomeScreen(
         onSilence: (() -> Unit)? = null
     ) {
         explaining = NowExplaining(subject, title, onHide, onForget, onSilence)
-        // Mantener es un toque: con su opción, Gemini dice el porqué (nunca sin tocar).
-        viewModel.explain(subject)
     }
     // Las placas de Ahora que no son la sugerencia; el ViewModel ya mira sus opciones al leerlas.
     val brief by viewModel.dayBrief.collectAsStateWithLifecycle()
@@ -320,7 +303,7 @@ fun HomeScreen(
     val availableSlots =
         buildSet {
             if (live != null) add(NowSlot.LIVE)
-            if (message?.message != null) add(NowSlot.REPLY)
+            if (message != null) add(NowSlot.REPLY)
             if (route != null) add(NowSlot.ROUTE)
             if (nightShown != null) add(NowSlot.NIGHT)
             if (clipShown != null) add(NowSlot.CLIP)
@@ -372,21 +355,14 @@ fun HomeScreen(
     val unreadNumber = prefs.unreadStyle == UnreadStyle.COUNT
     val context = LocalContext.current
     val resources = LocalResources.current
-    // Lo copiado en Ahora: Android solo deja leer el portapapeles con el foco. Cada vez que el Inicio lo
-    // recupera se mira la descripción, que no avisa; el texto solo se lee con una copia nueva.
+    // Lo copiado en Ahora: Android solo deja leer el portapapeles con el foco; el texto solo se lee con una copia nueva.
     val windowInfo = LocalWindowInfo.current
-    // Con «Lo copiado en el Inicio» también se mira si hay una imagen, solo por su descripción.
-    val clipWatched = prefs.nowEnabled && (prefs.nowClip || prefs.nowClipToolsOn())
+    val clipWatched = prefs.nowEnabled && prefs.nowClip
     LaunchedEffect(clipWatched) {
         if (!clipWatched) return@LaunchedEffect
         snapshotFlow { windowInfo.isWindowFocused }.collect { focused ->
             if (focused) {
-                viewModel.onClipboard(
-                    textKey = context.clipboardTextKey(),
-                    imageKey = context.clipboardImage()?.key,
-                    copiedAt = context.clipboardCopiedAt(),
-                    clockNow = System.currentTimeMillis()
-                ) { context.clipboardText() }
+                viewModel.onClipboard(textKey = context.clipboardTextKey()) { context.clipboardText() }
             }
         }
     }
@@ -396,19 +372,6 @@ fun HomeScreen(
     val bars = WindowInsets.systemBarsIgnoringVisibility.asPaddingValues()
     val density = LocalDensity.current
     val undo = LocalUndo.current
-    // Una respuesta que no ha salido (la app ya no la acepta): se avisa con «Abrir» la conversación.
-    // El aviso espera en ReplySender si el plazo venció con el Inicio fuera de la vista.
-    val currentApps by rememberUpdatedState(apps)
-    LaunchedEffect(viewModel) {
-        viewModel.replyFailures.collect { failed ->
-            undo.show(resources.getString(R.string.reply_failed), resources.getString(R.string.reply_open)) {
-                val app = currentApps.orEmpty().firstOrNull { it.component.packageName == failed.packageName }
-                viewModel.openMessage(failed, app?.label ?: failed.title, app?.icon) {
-                    context.sendMessage(failed) || (app != null && viewModel.launch(app))
-                }
-            }
-        }
-    }
     // La nota convertida se tacha ya con el Inicio en primer plano: el plazo de deshacer empieza a la vista.
     val strikeLifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(viewModel) {
@@ -781,8 +744,7 @@ fun HomeScreen(
             // lectura al volver y esperan invisibles con ella (NowFade): el pie y el índice de Trazo
             // se mueven una sola vez, nunca bajo el pulgar.
             val nowBlock: @Composable ColumnScope.() -> Unit = {
-                val plate = message
-                val pending = plate?.message
+                val pending = message
                 // Lo que está en curso va antes que la sugerencia: es lo que importa en este momento.
                 val liveApp = live?.let { current ->
                     apps.orEmpty().firstOrNull {
@@ -825,8 +787,8 @@ fun HomeScreen(
                         )
                     }
                     Spacer(Modifier.height(AlisioTokens.PlateGap))
-                } else if (slot == NowSlot.REPLY && plate != null && pending != null) {
-                    // Un mensaje sin contestar va antes que la sugerencia: se puede actuar sobre él ya.
+                } else if (slot == NowSlot.REPLY && pending != null) {
+                    // Un mensaje sin contestar va antes que la sugerencia: se puede abrir su chat ya.
                     val messageApp = apps.orEmpty().firstOrNull { it.component.packageName == pending.packageName }
                     val label = messageApp?.label ?: pending.packageName
                     val hideMessage = {
@@ -837,7 +799,6 @@ fun HomeScreen(
                             title = pending.title,
                             appLabel = label,
                             text = pending.text,
-                            replies = plate.replies,
                             avatar = pending.avatar,
                             appIcon = messageApp?.icon,
                             onOpen = {
@@ -848,24 +809,8 @@ fun HomeScreen(
                                     }
                                 if (!opened) launchFailed(label)
                             },
-                            onReply = { reply ->
-                                // El plazo de la barra, alargado si TalkBack lo pide: el envío espera lo mismo.
-                                viewModel.sendReply(pending, reply, undo.timeoutFor(REPLY_UNDO_MILLIS))
-                                undo.show(
-                                    resources.getString(R.string.reply_sending, pending.title, reply),
-                                    REPLY_UNDO_MILLIS,
-                                    viewModel::cancelReply,
-                                    // Si otra barra la quita, sin «Deshacer» a la vista el mensaje sale ya.
-                                    onReplaced = { viewModel.flushReply(pending) }
-                                )
-                            },
                             onDismiss = hideMessage,
                             modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
-                            // Sin respuestas de la app ni de Android: Gemini, solo con un toque (o al volver,
-                            // con su opción; eso lo lanza onResume).
-                            suggestion = plate.suggestion.takeIf { plate.replies.isEmpty() },
-                            onSuggest = { viewModel.suggestReplies(pending) },
-                            fromGemini = plate.fromGemini,
                             onExplain = {
                                 // Callar la app es por paquete y explícito, aquí; la X solo quita este mensaje.
                                 val exclude = {
@@ -939,12 +884,6 @@ fun HomeScreen(
                     val hideClip = {
                         undo.show(resources.getString(R.string.undo_clip_hidden), viewModel.closeClip(offer))
                     }
-                    // Un texto o una imagen se trabajan en la barra: la placa la abre con lo copiado y,
-                    // desde un chip, con su tarea. Abrirla cuenta como usarla: no vuelve a salir.
-                    val openInBar = { task: GeminiTask? ->
-                        viewModel.closeClip(offer)
-                        onOpenClip(task)
-                    }
                     NowFade(fresh = nowFresh) { fresh ->
                         ClipCard(
                             offer = offer,
@@ -954,30 +893,21 @@ fun HomeScreen(
                                 val opened =
                                     when (offer) {
                                         is ClipOffer.Place -> context.openClip(ClipContent.Address(offer.address), "")
-
                                         is ClipOffer.Event -> context.insertEvent(offer.event, ZoneId.systemDefault())
-
-                                        is ClipOffer.Text, is ClipOffer.Image -> {
-                                            openInBar(null)
-                                            false
-                                        }
                                     }
                                 // Usada, ya no se ofrece; si no hay quien la abra, se queda para otro intento.
                                 if (opened) {
                                     viewModel.closeClip(offer)
-                                } else if (offer is ClipOffer.Place || offer is ClipOffer.Event) {
+                                } else {
                                     launchFailed(resources.getString(R.string.now_clip))
                                 }
                             },
-                            onTask = { task -> openInBar(task) },
                             onDismiss = hideClip,
                             onExplain = {
                                 val title =
                                     when (offer) {
                                         is ClipOffer.Place -> offer.address
                                         is ClipOffer.Event -> offer.event.title
-                                        is ClipOffer.Text -> offer.preview
-                                        is ClipOffer.Image -> resources.getString(R.string.search_clip_image)
                                     }
                                 explain(WhySubject.Clip(offer), title, hideClip)
                             },
@@ -1539,14 +1469,10 @@ fun HomeScreen(
     }
 
     explaining?.let { shown ->
-        val close = {
-            explaining = null
-            viewModel.closeWhy()
-        }
+        val close = { explaining = null }
         NowWhySheet(
             subject = shown.subject,
             title = shown.title,
-            why = why,
             clockFormat = prefs.clockFormat,
             // Se cierra antes para que se vea la barra de deshacer.
             onHide = {

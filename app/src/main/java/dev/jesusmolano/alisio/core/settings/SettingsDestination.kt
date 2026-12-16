@@ -56,26 +56,15 @@ enum class SettingsDestination(
 enum class GeminiSection(val group: String) {
     TOP("gemini.top"),
     BAR("gemini.bar"),
-    CLIP("gemini.clip"),
     NOW("gemini.now"),
-    MESSAGES("gemini.messages"),
     NOTES("gemini.notes"),
-    ZONES("gemini.zones"),
-    PRIVACY("gemini.privacy")
+    ZONES("gemini.zones")
 }
 
 /** Cada función de Gemini Nano con interruptor propio, en la sección del panel donde va. */
 enum class GeminiFeature(val section: GeminiSection) {
-    WEB(GeminiSection.BAR),
     COMMANDS(GeminiSection.BAR),
-    FIND_APPS(GeminiSection.BAR),
-    CLIP_TOOLS(GeminiSection.CLIP),
-    CLIP_IMAGES(GeminiSection.CLIP),
-    NOW_CLIP_TOOLS(GeminiSection.CLIP),
-    NOW_WHY(GeminiSection.NOW),
     DAY_BRIEF(GeminiSection.NOW),
-    QUICK_REPLIES(GeminiSection.MESSAGES),
-    QUICK_REPLIES_AUTO(GeminiSection.MESSAGES),
     NOTES(GeminiSection.NOTES),
     ZONES(GeminiSection.ZONES)
 }
