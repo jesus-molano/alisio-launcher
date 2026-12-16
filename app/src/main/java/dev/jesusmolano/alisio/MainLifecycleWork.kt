@@ -80,6 +80,7 @@ internal fun MainActivity.leaveHome() {
     (application as AlisioApp).container.appLock.onHomeStopped()
     // Al volver de otra app el Inicio aparece limpio, sin la barra, Zonas ni los ajustes a medias.
     layers.searchOpen = false
+    layers.todayOpen = false
     layers.accessibilityNoticeOpen = false
     if (!leavingForSystemSettings) {
         layers.settingsOpen = false
@@ -104,6 +105,7 @@ internal fun MainActivity.onHomeIntent(intent: Intent) {
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) TouchTrace.returned("inicio")
         layers.searchOpen = false
         layers.settingsOpen = false
+        layers.todayOpen = false
         layers.zonesOpen = false
         layers.accessibilityNoticeOpen = false
         layers.homePresses++

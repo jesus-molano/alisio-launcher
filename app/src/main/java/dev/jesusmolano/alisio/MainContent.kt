@@ -40,6 +40,7 @@ import dev.jesusmolano.alisio.feature.settings.AccessibilityNotice
 import dev.jesusmolano.alisio.feature.settings.BackupMissingSheet
 import dev.jesusmolano.alisio.feature.settings.SettingsScreen
 import dev.jesusmolano.alisio.feature.settings.ZoneSettings
+import dev.jesusmolano.alisio.feature.today.TodayScreen
 import dev.jesusmolano.alisio.feature.zones.ZonesScreen
 import dev.jesusmolano.alisio.ui.components.BackFollowLayer
 import dev.jesusmolano.alisio.ui.components.FollowingBackHandler
@@ -134,6 +135,7 @@ internal fun MainActivity.MainContent() {
                     layers.settingsOpen = false
                     layers.navigateSettings(SettingsDestination.COVER)
                     layers.searchOpen = false
+                    layers.todayOpen = false
                     layers.zonesOpen = false
                 }
             }
@@ -158,6 +160,8 @@ internal fun MainActivity.MainContent() {
 
                         layers.zonesOpen -> Layer.ZONES
 
+                        layers.todayOpen -> Layer.TODAY
+
                         else -> null
                     }
                 },
@@ -167,6 +171,7 @@ internal fun MainActivity.MainContent() {
                         is SettingsDestination -> layers.backSettings()
                         Layer.SETTINGS -> layers.settingsOpen = false
                         Layer.SEARCH -> layers.searchOpen = false
+                        Layer.TODAY -> layers.todayOpen = false
                         Layer.ZONES -> layers.zonesOpen = false
                     }
                 }
@@ -186,9 +191,10 @@ internal fun MainActivity.MainContent() {
                         homePresses = layers.homePresses,
                         // Con algo encima, Trazo se retira.
                         searchOpen =
-                            layers.searchOpen || layers.settingsOpen || layers.zonesOpen,
+                            layers.searchOpen || layers.settingsOpen || layers.zonesOpen || layers.todayOpen,
                         prefs = prefs,
                         onOpenSettings = { layers.openSettings() },
+                        onOpenToday = { layers.todayOpen = true },
                         onGrantUsage = this@MainContent::openUsageAccess,
                         onGrantHomeRole = if (isDefaultHome) null else ({ permissions.requestHomeRole() }),
                         // Sin el servicio activado no hay orden que dar: el gesto que la tenga
@@ -214,6 +220,21 @@ internal fun MainActivity.MainContent() {
                     // Zonas va debajo de la barra y de los ajustes, que pueden abrirse el uno al otro.
                     // Con los ajustes encima se retira (sin cerrarse: atrás vuelve a ella), porque
                     // la miniatura de los ajustes es transparente y dejaba ver las islas a través.
+                    AnimatedVisibility(
+                        visible = layers.todayOpen && !layers.settingsOpen && !layers.searchOpen && !layers.zonesOpen,
+                        enter = AlisioMotion.screenEnter(),
+                        exit = AlisioMotion.screenExit()
+                    ) {
+                        BackFollowLayer(back, Layer.TODAY) {
+                            TodayScreen(
+                                viewModel = homeViewModel,
+                                prefs = prefs,
+                                onClose = { layers.todayOpen = false },
+                                onAskMicrophone = permissions::askMicrophone,
+                                onAskContacts = permissions::askContacts
+                            )
+                        }
+                    }
                     AnimatedVisibility(
                         visible = layers.zonesOpen && !layers.settingsOpen,
                         enter = AlisioMotion.screenEnter(),

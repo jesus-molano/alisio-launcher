@@ -103,6 +103,21 @@ internal class PermissionRequests(private val activity: MainActivity) {
             }
         }
 
+    private var microphoneAskedAt = 0L
+    private var microphonePending = false
+    private var onMicrophoneGranted: (() -> Unit)? = null
+    private val requestMicrophone =
+        activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            microphonePending = false
+            val then = onMicrophoneGranted
+            onMicrophoneGranted = null
+            if (granted) {
+                then?.invoke()
+            } else if (SystemClock.uptimeMillis() - microphoneAskedAt < NO_DIALOG_MILLIS) {
+                activity.openAppDetails()
+            }
+        }
+
     /** Leer la agenda y, si se concede, llamar sin pasar por el marcador. Se piden juntos. */
     fun askContacts() {
         // Un segundo toque con la petición en curso la cancelaría con un resultado vacío al instante,
@@ -148,6 +163,19 @@ internal class PermissionRequests(private val activity: MainActivity) {
         nowAskedAt = SystemClock.uptimeMillis()
         onNowGranted = onGranted
         requestNowPermissions.launch(permissions)
+    }
+
+    /** Pide el permiso del micrófono para dictado en vivo y ejecuta [onGranted] si se concede. */
+    fun askMicrophone(onGranted: () -> Unit) {
+        if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            onGranted()
+            return
+        }
+        if (microphonePending) return
+        microphonePending = true
+        microphoneAskedAt = SystemClock.uptimeMillis()
+        onMicrophoneGranted = onGranted
+        requestMicrophone.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     fun requestHomeRole() {

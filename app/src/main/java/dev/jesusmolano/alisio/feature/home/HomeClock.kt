@@ -80,7 +80,8 @@ internal fun ClockAndDate(
     onNoteAgenda: ((HomeNote, AgendaCommand) -> Unit)?,
     onNoteGemini: ((HomeNote) -> Unit)?,
     onOpenFailed: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDate: (() -> Unit)? = null
 ) {
     val now = rememberNow()
     val time = formatClock(now, prefs.clockFormat)
@@ -116,6 +117,7 @@ internal fun ClockAndDate(
             onNoteAgenda,
             onNoteGemini,
             onOpenFailed,
+            onDate,
             noRipple
         )
         if (scene != null) SceneBadge(scene, onScene, Modifier.align(Alignment.TopEnd))
@@ -139,6 +141,7 @@ private fun ClockDateColumn(
     onNoteAgenda: ((HomeNote, AgendaCommand) -> Unit)?,
     onNoteGemini: ((HomeNote) -> Unit)?,
     onOpenFailed: (String) -> Unit,
+    onDate: (() -> Unit)?,
     noRipple: MutableInteractionSource
 ) {
     val context = LocalContext.current
@@ -205,10 +208,14 @@ private fun ClockDateColumn(
                         .clickable(
                             interactionSource = noRipple,
                             indication = null,
-                            onClickLabel = stringResource(R.string.home_open_calendar),
+                            onClickLabel = stringResource(
+                                if (onDate != null) R.string.home_open_today else R.string.home_open_calendar
+                            ),
                             role = Role.Button
                         ) {
-                            if (!context.openCalendarApp(opener, prefs.calendarApp)) {
+                            if (onDate != null) {
+                                onDate()
+                            } else if (!context.openCalendarApp(opener, prefs.calendarApp)) {
                                 onOpenFailed(resources.getString(R.string.search_calendar_app))
                             }
                         }

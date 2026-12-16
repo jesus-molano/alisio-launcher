@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material Symbols Rounded «mic», relleno, peso 400 (Google, licencia Apache 2.0). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M480,560Q430,560 395,525Q360,490 360,440L360,200Q360,150 395,115Q430,80 480,80Q530,80 565,115Q600,150 600,200L600,440Q600,490 565,525Q530,560 480,560ZM440,840L440,717Q342,704 271,630Q200,556 200,456Q200,440 212,428Q224,416 240,416Q256,416 268,428Q280,440 280,456Q280,539 338.5,597.5Q397,656 480,656Q563,656 621.5,597.5Q680,539 680,456Q680,440 692,428Q704,416 720,416Q736,416 748,428Q760,440 760,456Q760,556 689,630Q618,704 520,717L520,840Q520,856 508,868Q496,880 480,880Q464,880 452,868Q440,856 440,840Z" />
+</vector>

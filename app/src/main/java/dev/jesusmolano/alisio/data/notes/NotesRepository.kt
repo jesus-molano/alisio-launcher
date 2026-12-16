@@ -36,4 +36,12 @@ class NotesRepository(private val dao: HomeNoteDao, private val clock: Clock, pr
         scope.launch { dao.delete(note.id) }
         return { scope.launch { dao.put(note) } }
     }
+
+    /** Edita el texto de [note] conservando su id y hora. Devuelve cómo deshacerlo. */
+    fun update(note: HomeNote, newText: String): (() -> Unit)? {
+        val clean = clampNote(newText.trim())
+        if (clean.isEmpty() || clean == note.text) return null
+        scope.launch { dao.put(note.copy(text = clean)) }
+        return { scope.launch { dao.put(note) } }
+    }
 }

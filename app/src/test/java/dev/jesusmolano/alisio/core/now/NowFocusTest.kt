@@ -40,6 +40,11 @@ class NowFocusTest {
         assertEquals(NowSlot.DAY, focusSlot(setOf(NowSlot.DAY, NowSlot.HABIT)))
         assertEquals(NowSlot.HABIT, focusSlot(setOf(NowSlot.HABIT)))
         assertNull(focusSlot(emptySet()))
+        assertEquals(listOf(NowSlot.LIVE, NowSlot.REPLY, NowSlot.ROUTE), focusSlots(all))
+        assertEquals(
+            listOf(NowSlot.LIVE, NowSlot.REPLY, NowSlot.HABIT),
+            focusSlots(setOf(NowSlot.LIVE, NowSlot.REPLY, NowSlot.CLIP, NowSlot.DAY, NowSlot.HABIT), SceneKind.CAR)
+        )
     }
 
     @Test

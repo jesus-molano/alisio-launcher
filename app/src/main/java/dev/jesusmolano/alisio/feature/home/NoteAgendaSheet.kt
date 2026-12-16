@@ -1,5 +1,7 @@
 package dev.jesusmolano.alisio.feature.home
 
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +28,9 @@ import dev.jesusmolano.alisio.feature.search.GeminiThinking
 import dev.jesusmolano.alisio.feature.search.LocalOpenGeminiSettings
 import dev.jesusmolano.alisio.feature.search.agendaIcon
 import dev.jesusmolano.alisio.feature.search.agendaSubtitle
+import dev.jesusmolano.alisio.feature.search.insertEvent
+import dev.jesusmolano.alisio.feature.search.openCalendar
+import dev.jesusmolano.alisio.feature.search.setAlarm
 import dev.jesusmolano.alisio.feature.search.timeText
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.ItemRow
@@ -34,6 +39,45 @@ import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import java.time.ZoneId
+
+/**
+ * Abre el editor de calendario o la pantalla del reloj para confirmar [command] y programa el
+ * tachado de [note] al volver si está activo en preferencias.
+ */
+internal fun Context.runNoteAgendaCommand(
+    note: HomeNote,
+    command: AgendaCommand,
+    strikeOnConvert: Boolean,
+    strikeOnReturn: (HomeNote) -> Unit,
+    onFailed: (String) -> Unit
+) {
+    val opened =
+        when (command) {
+            is AgendaCommand.Event -> {
+                insertEvent(command, ZoneId.systemDefault()).also { inserted ->
+                    if (inserted) return@also
+                    if (openCalendar()) {
+                        Toast.makeText(
+                            this,
+                            getString(R.string.search_event_failed),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        onFailed(getString(R.string.search_calendar_app))
+                    }
+                }
+            }
+
+            is AgendaCommand.Alarm -> {
+                val label = command.label.ifEmpty { null }
+                setAlarm(command.hour, command.minute, label, skipUi = false).also { set ->
+                    if (!set) onFailed(getString(R.string.search_clock_app))
+                }
+            }
+        }
+    if (opened && strikeOnConvert) strikeOnReturn(note)
+}
 
 /**
  * La hoja de «Entender con Gemini» de una nota del Inicio: mientras piensa, la rueda; con algo

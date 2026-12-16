@@ -38,6 +38,7 @@ import dev.jesusmolano.alisio.core.now.suggest
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.channelKey
 import dev.jesusmolano.alisio.core.people.forgetChannels
+import dev.jesusmolano.alisio.core.people.mainChannel
 import dev.jesusmolano.alisio.core.people.openingsByPerson
 import dev.jesusmolano.alisio.core.people.orderedChannels
 import dev.jesusmolano.alisio.core.scene.ActiveScene
@@ -51,6 +52,7 @@ import dev.jesusmolano.alisio.core.scene.isFlashlightApp
 import dev.jesusmolano.alisio.core.scene.sceneDockKeys
 import dev.jesusmolano.alisio.core.search.Usage
 import dev.jesusmolano.alisio.core.time.Clock
+import dev.jesusmolano.alisio.core.today.preferredCloseCircleChannel
 import dev.jesusmolano.alisio.core.zones.ZoneId as IslandId
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.ai.NanoStatus
@@ -188,8 +190,13 @@ class HomeViewModel(
     private val sceneState = HomeSceneState(settings, bluetoothAudio, clock, phoneControls, viewModelScope)
     private val _scene = sceneState.current
 
-    /**
-     * Si se enseña la pieza «Música»: solo sin nada sonando ni música a la vista en el reproductor, y
+    /** La escena actual (`_scene`) más la detección directa de auriculares aunque mande la escena Noche. */
+    val headphonesConnected: StateFlow<Boolean> =
+        combine(bluetoothAudio.all, settings.prefs) { audio, prefs ->
+            headphonesSince(audio, prefs?.carDevice) != null
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Si se enseña la pieza «Música»: solo sin nada sonando ni música a la vista en el reproductor, y
      * con el margen de [musicPieceDelay] para que no parpadee mientras la app arranca o cambia de canción.
      */
     val musicPieceShown: StateFlow<Boolean> = mediaState.musicPieceShown
@@ -207,6 +214,12 @@ class HomeViewModel(
 
     /** Las notas del Inicio, la más reciente primero. */
     val notes: StateFlow<List<HomeNote>> = notesSource.notes
+
+    /** Añade una nota del Inicio desde «Hoy». Devuelve cómo deshacerlo. */
+    fun addNote(text: String): (() -> Unit)? = notesSource.add(text)
+
+    /** Edita una nota existente. Devuelve cómo deshacerlo. */
+    fun updateNote(note: HomeNote, text: String): (() -> Unit)? = notesSource.update(note, text)
 
     /** Tacha una nota. Devuelve cómo deshacerlo. */
     fun removeNote(note: HomeNote): () -> Unit = notesSource.remove(note)
@@ -266,6 +279,17 @@ class HomeViewModel(
         // Sin ninguna fila de WhatsApp en la agenda es que WhatsApp ya no las escribe (§9): se ofrece igual.
         val noRows = contacts.people.value.none { it.whatsappRows.isNotEmpty() }
         return orderedChannels(person.lookupKey, person.channels(noRows), usageNow())
+    }
+
+    /**
+     * Canal prioritario para el Círculo cercano: respeta el canal aprendido si existe; si no,
+     * prioriza videollamada o llamada de WhatsApp antes que llamada normal.
+     */
+    fun closeCircleChannel(person: Person, frecency: Map<String, Double> = usageNow()): Channel? {
+        val noRows = contacts.people.value.none { it.whatsappRows.isNotEmpty() }
+        val available = person.channels(noRows)
+        val learned = mainChannel(person.lookupKey, available, frecency)?.takeIf { it.learned }?.channel
+        return preferredCloseCircleChannel(available.toList(), learned)
     }
 
     /** Apunta el canal usado, igual que desde la barra: de ahí sale el canal aprendido. */

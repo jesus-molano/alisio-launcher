@@ -21,14 +21,20 @@ import java.time.ZonedDateTime
  */
 enum class NowSlot { LIVE, REPLY, ROUTE, NIGHT, CLIP, DAY, HABIT }
 
+const val MAX_NOW_CARDS = 3
+
 /**
- * La placa que manda entre las que tienen algo que enseñar ([available]). En el coche no salen lo
- * copiado ni Tu día: al volante solo cuenta lo urgente y la ruta.
+ * Las placas que mandan entre las que tienen algo que enseñar ([available]), hasta [limit] tarjetas.
+ * En el coche no salen lo copiado ni Tu día: al volante solo cuenta lo urgente y la ruta.
  */
-fun focusSlot(available: Set<NowSlot>, scene: SceneKind? = null): NowSlot? {
+fun focusSlots(available: Set<NowSlot>, scene: SceneKind? = null, limit: Int = MAX_NOW_CARDS): List<NowSlot> {
     val allowed = if (scene == SceneKind.CAR) available - setOf(NowSlot.CLIP, NowSlot.DAY) else available
-    return NowSlot.entries.firstOrNull { it in allowed }
+    return NowSlot.entries.filter { it in allowed }.take(limit)
 }
+
+/** La placa prioritaria entre [available], equivalente a `focusSlots(..., limit = 1).firstOrNull()`. */
+fun focusSlot(available: Set<NowSlot>, scene: SceneKind? = null): NowSlot? =
+    focusSlots(available, scene, limit = 1).firstOrNull()
 
 /** Las franjas de Tu día: el resumen de la mañana, lo que queda por la tarde y lo de mañana por la noche. */
 enum class DayPhase { MORNING, AFTERNOON, EVENING }
@@ -140,8 +146,8 @@ sealed interface ClipOffer {
 /** Más largo que esto no es una dirección ni una cita: es un texto para la barra. */
 const val CLIP_OFFER_MAX_CHARS = 200
 
-/** Lo copiado se ofrece durante este rato desde que el Inicio lo ve: después ya no es «lo de ahora». */
-const val CLIP_OFFER_MILLIS = 30 * 60_000L
+/** Lo copiado se ofrece durante 5 minutos desde que el Inicio lo ve: después ya no es «lo de ahora». */
+const val CLIP_OFFER_MILLIS = 5 * 60_000L
 
 /**
  * Lo que Ahora ofrece por [text], lo copiado con la clave [key], o `null`. Una dirección se reconoce

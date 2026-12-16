@@ -84,6 +84,7 @@ private fun rememberFieldValue(
  *   tecla: con TalkBack, la tecla de acción del teclado no siempre se encuentra. `null`, sin acción.
  * @param emptyActions botones al final del campo mientras está vacío, en el sitio que después ocupa
  *   el de borrar: atajos que dejan de hacer falta en cuanto se escribe.
+ * @param trailingAction botón fijo al final del campo (p. ej. micrófono de voz), tanto vacío como al escribir.
  */
 @Composable
 fun PillTextField(
@@ -96,7 +97,8 @@ fun PillTextField(
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
     onEnter: (() -> Unit)? = null,
     enterLabel: String? = null,
-    emptyActions: (@Composable RowScope.() -> Unit)? = null
+    emptyActions: (@Composable RowScope.() -> Unit)? = null,
+    trailingAction: (@Composable RowScope.() -> Unit)? = null
 ) {
     val (field, onFieldChange) = rememberFieldValue(value, onValueChange)
     // Con el texto del campo, no con `value`: el botón de borrar aparece en la misma tecla.
@@ -159,6 +161,7 @@ fun PillTextField(
                     }
                     innerField()
                 }
+                trailingAction?.invoke(this)
                 when {
                     typing ->
                         RoundIconButton(
@@ -171,7 +174,7 @@ fun PillTextField(
 
                     emptyActions != null -> emptyActions()
 
-                    else -> Spacer(Modifier.width(16.dp))
+                    trailingAction == null -> Spacer(Modifier.width(16.dp))
                 }
             }
         }

@@ -2,13 +2,13 @@ package dev.jesusmolano.alisio.feature.home
 
 import android.graphics.Bitmap
 import android.util.Log
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -34,6 +36,8 @@ import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -59,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
@@ -115,11 +120,13 @@ import dev.jesusmolano.alisio.core.notify.UnreadStyle
 import dev.jesusmolano.alisio.core.notify.unreadCountFor
 import dev.jesusmolano.alisio.core.notify.unreadShown
 import dev.jesusmolano.alisio.core.now.ClipOffer
+import dev.jesusmolano.alisio.core.now.MAX_NOW_CARDS
 import dev.jesusmolano.alisio.core.now.NearbyKind
 import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.now.NowSlot
 import dev.jesusmolano.alisio.core.now.WhySubject
 import dev.jesusmolano.alisio.core.now.focusSlot
+import dev.jesusmolano.alisio.core.now.focusSlots
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.scene.NightNow
 import dev.jesusmolano.alisio.core.scene.SceneKind
@@ -149,7 +156,6 @@ import dev.jesusmolano.alisio.feature.search.openClip
 import dev.jesusmolano.alisio.feature.search.openPlayStoreApp
 import dev.jesusmolano.alisio.feature.search.openRoute
 import dev.jesusmolano.alisio.feature.search.searchHint
-import dev.jesusmolano.alisio.feature.search.setAlarm
 import dev.jesusmolano.alisio.feature.zones.ZonesViewModel
 import dev.jesusmolano.alisio.feature.zones.zoneMove
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
@@ -249,6 +255,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     menuRequest: AppMenuRequest? = null,
     onMenuRequestTaken: () -> Unit = {},
+    onOpenToday: () -> Unit = {},
     onOpenSceneSettings: () -> Unit = {}
 ) {
     val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
@@ -316,13 +323,22 @@ fun HomeScreen(
     // de existir (contestada, cerrada, acabada). El primer dibujo no espera.
     val heldSlot = remember { mutableStateOf<NowSlot?>(null) }
     val slotDrawn = remember { mutableStateOf(false) }
-    val nextSlot = focusSlot(availableSlots, scene?.kind)
+    val nextSlots = focusSlots(availableSlots, scene?.kind)
+    val nextSlot = nextSlots.firstOrNull()
     val held = heldSlot.value
     // Sin placa a la vista, la que llega ocupa un hueco vacío y no aparta nada: el pie no se mueve. Así
     // lo copiado, que se lee al recibir el foco (después del primer dibujo), sale en esta vuelta y no en
     // la siguiente.
     val heldValid = held != null && held in availableSlots && focusSlot(setOf(held), scene?.kind) == held
     val slot = if (slotDrawn.value && nowFresh.value && heldValid) held else nextSlot
+    val orderedSlots =
+        remember(slot, nextSlots) {
+            if (slot == null) {
+                emptyList()
+            } else {
+                (listOf(slot) + nextSlots.filter { it != slot }).take(MAX_NOW_CARDS)
+            }
+        }
     SideEffect {
         heldSlot.value = slot
         slotDrawn.value = true
@@ -465,34 +481,13 @@ fun HomeScreen(
     // (skipUi = false), porque la nota no enseña antes la fecha ni la hora que se ha entendido. Con
     // «Tachar la nota al convertirla», solo se tacha si se abrió el editor o el reloj, y con deshacer.
     fun runNoteAgenda(note: HomeNote, command: AgendaCommand) {
-        val opened =
-            when (command) {
-                is AgendaCommand.Event -> {
-                    context.insertEvent(command, ZoneId.systemDefault()).also { inserted ->
-                        if (inserted) return@also
-                        // Sin editor de eventos, al menos el calendario, como en la barra (runAgenda). Toast
-                        // y no la barra de Alisio: el aviso tiene que verse encima del calendario.
-                        if (context.openCalendar()) {
-                            Toast.makeText(
-                                context,
-                                resources.getString(R.string.search_event_failed),
-                                Toast.LENGTH_LONG
-                            ).show()
-                        } else {
-                            launchFailed(resources.getString(R.string.search_calendar_app))
-                        }
-                    }
-                }
-
-                is AgendaCommand.Alarm -> {
-                    val label = command.label.ifEmpty { null }
-                    context.setAlarm(command.hour, command.minute, label, skipUi = false).also { set ->
-                        if (!set) launchFailed(resources.getString(R.string.search_clock_app))
-                    }
-                }
-            }
-        // Se tacha al volver del editor: su deshacer contaría el plazo con el editor delante.
-        if (opened && prefs.noteStrikeOnConvert) viewModel.strikeOnReturn(note)
+        context.runNoteAgendaCommand(
+            note = note,
+            command = command,
+            strikeOnConvert = prefs.noteStrikeOnConvert,
+            strikeOnReturn = viewModel::strikeOnReturn,
+            onFailed = ::launchFailed
+        )
     }
 
     // Un acceso directo que falla también lleva a la ficha de su app.
@@ -577,7 +572,7 @@ fun HomeScreen(
         when (candidate) {
             Candidate.SEARCH -> onOpenSearch()
 
-            Candidate.TODAY -> Unit
+            Candidate.TODAY -> onOpenToday()
 
             else -> {
                 val chosen = HomeGesture.of(candidate)?.let { gestureActions[it] }
@@ -599,7 +594,7 @@ fun HomeScreen(
             canLock = canLock,
             canNotify = onShowNotifications != null,
             installed = gestureApps::containsKey
-        )
+        ).copy(swipeRight = true)
     // La persiana propia solo asoma si deslizar abajo baja las notificaciones de verdad; con otra
     // acción, la hora sigue bajando como insinuación, pero no se finge una persiana.
     val swipeShowsShade = gestureActions.swipeDown.action == HomeAction.NOTIFICATIONS
@@ -668,7 +663,7 @@ fun HomeScreen(
             remember(musicApp) { musicApp?.let { app -> MusicGlance(app.label) { playMusic(app) } } }
         // Con «Reanudar» en el sitio de Ahora, la pieza sería la misma música dos veces en pantalla.
         val nowOffersMusic =
-            slot == NowSlot.HABIT &&
+            NowSlot.HABIT in orderedSlots &&
                 now?.let { (suggestion, app) ->
                     nowRepeatsMusicPiece(
                         suggestion.rule,
@@ -684,6 +679,7 @@ fun HomeScreen(
             opener = appOpener,
             scene = scene?.kind,
             onScene = { sceneShown = true },
+            onDate = onOpenToday,
             music = musicGlance?.takeIf { musicPieceShown && !nowOffersMusic },
             notes = if (prefs.homeNotes) notes else emptyList(),
             onStrikeNote = { note ->
@@ -765,318 +761,379 @@ fun HomeScreen(
                             current.packageName
                     }
                 }
-                if (slot == NowSlot.LIVE && live != null) {
-                    val label = liveApp?.label ?: live.packageName
-                    // Con el candado, una app oculta no se delata aquí: ni su nombre ni su icono.
-                    val concealed = lock.conceals(viewModel.lockTarget(live.packageName, live.user))
-                    val shownLabel = if (concealed) concealedLabel else label
-                    val hideLive = {
-                        undo.show(resources.getString(R.string.undo_live_hidden), viewModel.hideLive(live))
-                    }
-                    NowEnter {
-                        LiveCard(
-                            live = live,
-                            appLabel = shownLabel,
-                            icon = liveApp?.icon?.takeUnless { concealed },
-                            onOpen = {
-                                val opened =
-                                    viewModel.openLive(live, label, liveApp?.icon) {
-                                        context.sendLive(live) || (liveApp != null && viewModel.launch(liveApp))
-                                    }
-                                if (!opened) launchFailed(label)
-                            },
-                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
-                            onDismiss = hideLive,
-                            onExplain = {
-                                // Callarlo es por app y explícito, aquí: la X solo lo quita mientras dure.
-                                val mute = {
-                                    undo.show(
-                                        resources.getString(R.string.undo_live_muted, shownLabel),
-                                        viewModel.muteLive(live.packageName)
-                                    )
-                                }
-                                explain(WhySubject.Live(shownLabel), live.title, hideLive, onSilence = mute)
-                            }
-                        )
-                    }
-                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                } else if (slot == NowSlot.REPLY && pending != null) {
-                    // Un mensaje sin contestar va antes que la sugerencia: se puede abrir su chat ya.
-                    val messageApp = apps.orEmpty().firstOrNull { it.component.packageName == pending.packageName }
-                    val label = messageApp?.label ?: pending.packageName
-                    val hideMessage = {
-                        undo.show(resources.getString(R.string.undo_message_hidden), viewModel.dismissMessage(pending))
-                    }
-                    NowEnter {
-                        MessageCard(
-                            title = pending.title,
-                            appLabel = label,
-                            text = pending.text,
-                            avatar = pending.avatar,
-                            appIcon = messageApp?.icon,
-                            onOpen = {
-                                val opened =
-                                    viewModel.openMessage(pending, label, messageApp?.icon) {
-                                        context.sendMessage(pending) ||
-                                            (messageApp != null && viewModel.launch(messageApp))
-                                    }
-                                if (!opened) launchFailed(label)
-                            },
-                            onDismiss = hideMessage,
-                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
-                            onExplain = {
-                                // Callar la app es por paquete y explícito, aquí; la X solo quita este mensaje.
-                                val exclude = {
-                                    undo.show(
-                                        resources.getString(R.string.undo_message_app_excluded, label),
-                                        viewModel.excludeMessageApp(pending.packageName)
-                                    )
-                                }
-                                explain(WhySubject.Message(label), pending.title, hideMessage, onSilence = exclude)
-                            }
-                        )
-                    }
-                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                } else if (slot == NowSlot.ROUTE && route != null) {
-                    val event = route
-                    val hideRoute = {
-                        undo.show(resources.getString(R.string.undo_route_hidden), viewModel.dismissRoute())
-                    }
-                    NowFade(fresh = nowFresh) { fresh ->
-                        RouteCard(
-                            event = event,
-                            clockFormat = prefs.clockFormat,
-                            enabled = fresh,
-                            // Nada se abre solo: la ruta sale con el toque.
-                            onOpen = { if (!context.openRoute(event.location)) launchFailed(event.location) },
-                            onDismiss = hideRoute,
-                            onExplain = {
-                                explain(
-                                    WhySubject.Route(event),
-                                    event.title.ifBlank { resources.getString(R.string.glance_event_untitled) },
-                                    hideRoute
-                                )
-                            },
-                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                        )
-                    }
-                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                } else if (slot == NowSlot.NIGHT && nightShown != null) {
-                    val shown = nightShown
-                    val alarm = nightPlate?.alarm
-                    val hideNight = {
-                        undo.show(resources.getString(R.string.undo_night_hidden), viewModel.dismissNight())
-                    }
-                    NowFade(fresh = nowFresh) { fresh ->
-                        NightCard(
-                            night = shown,
-                            clockFormat = prefs.clockFormat,
-                            enabled = fresh,
-                            // Con alarma, su reloj (como la pieza de la alarma); si no, el uso de la batería.
-                            onOpen = {
-                                if (shown.alarmAt != null) {
-                                    context.openAlarm(alarm, appOpener, prefs.clockApp)
-                                } else {
-                                    context.openBatteryUsage()
-                                }
-                            },
-                            onDismiss = hideNight,
-                            onExplain = {
-                                explain(
-                                    WhySubject.Night(shown),
-                                    resources.getString(R.string.settings_scene_night),
-                                    hideNight
-                                )
-                            },
-                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                        )
-                    }
-                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                } else if (slot == NowSlot.CLIP && clipShown != null) {
-                    val offer = clipShown
-                    val hideClip = {
-                        undo.show(resources.getString(R.string.undo_clip_hidden), viewModel.closeClip(offer))
-                    }
-                    NowFade(fresh = nowFresh) { fresh ->
-                        ClipCard(
-                            offer = offer,
-                            clockFormat = prefs.clockFormat,
-                            enabled = fresh,
-                            onOpen = {
-                                val opened =
-                                    when (offer) {
-                                        is ClipOffer.Place -> context.openClip(ClipContent.Address(offer.address), "")
-                                        is ClipOffer.Event -> context.insertEvent(offer.event, ZoneId.systemDefault())
-                                    }
-                                // Usada, ya no se ofrece; si no hay quien la abra, se queda para otro intento.
-                                if (opened) {
-                                    viewModel.closeClip(offer)
-                                } else {
-                                    launchFailed(resources.getString(R.string.now_clip))
-                                }
-                            },
-                            onDismiss = hideClip,
-                            onExplain = {
-                                val title =
-                                    when (offer) {
-                                        is ClipOffer.Place -> offer.address
-                                        is ClipOffer.Event -> offer.event.title
-                                    }
-                                explain(WhySubject.Clip(offer), title, hideClip)
-                            },
-                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                        )
-                    }
-                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                } else if (slot == NowSlot.DAY && briefParts != null) {
-                    val hideBrief = {
-                        undo.show(resources.getString(R.string.undo_day_brief_hidden), viewModel.dismissDayBrief())
-                    }
-                    NowFade(fresh = nowFresh) { fresh ->
-                        DayBriefCard(
-                            parts = briefParts,
-                            clockFormat = prefs.clockFormat,
-                            enabled = fresh,
-                            // La frase guardada solo con su opción encendida: apagarla devuelve la plantilla.
-                            line = brief?.line?.takeIf { prefs.dayBriefNano() },
-                            onOpen = {
-                                if (!context.openCalendar()) {
-                                    launchFailed(
-                                        resources.getString(R.string.search_calendar_app)
-                                    )
-                                }
-                            },
-                            onDismiss = hideBrief,
-                            onLongPress = {
-                                explain(
-                                    WhySubject.Day(null),
-                                    resources.getString(R.string.settings_day_brief),
-                                    hideBrief
-                                )
-                            },
-                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                        )
-                    }
-                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                } else if (slot == NowSlot.DAY && dayLater != null) {
-                    val later = dayLater
-                    val hideLater = {
-                        undo.show(resources.getString(R.string.undo_day_later_hidden), viewModel.dismissDayLater())
-                    }
-                    NowFade(fresh = nowFresh) { fresh ->
-                        DayLaterCard(
-                            later = later,
-                            clockFormat = prefs.clockFormat,
-                            enabled = fresh,
-                            onOpen = {
-                                if (!context.openCalendar()) {
-                                    launchFailed(
-                                        resources.getString(R.string.search_calendar_app)
-                                    )
-                                }
-                            },
-                            onDismiss = hideLater,
-                            onExplain = {
-                                explain(
-                                    WhySubject.Day(later),
-                                    resources.getString(R.string.settings_day_brief),
-                                    hideLater
-                                )
-                            },
-                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                        )
-                    }
-                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                } else if (slot == NowSlot.HABIT) {
-                    now?.let { (suggestion, app) ->
-                        val musicArt by viewModel.musicArt.collectAsStateWithLifecycle()
-                        val resumesMusic = suggestion.rule == NowRule.MUSIC
-                        // A quién devolver la llamada, con su foto si se puede enseñar (como en PersonCard).
-                        val person =
-                            if (suggestion.rule == NowRule.CALL_BACK) viewModel.callBackPerson(suggestion) else null
-                        val personPhoto =
-                            remember(person?.photoUri, photos) { mutableStateOf(person?.let { photos?.cached(it) }) }
-                        LaunchedEffect(person?.photoUri, photos) {
-                            if (person != null && personPhoto.value == null) personPhoto.value = photos?.load(person)
+                val renderSlot: @Composable (NowSlot) -> Unit = { renderedSlot ->
+                    if (renderedSlot == NowSlot.LIVE && live != null) {
+                        val label = liveApp?.label ?: live.packageName
+                        // Con el candado, una app oculta no se delata aquí: ni su nombre ni su icono.
+                        val concealed = lock.conceals(viewModel.lockTarget(live.packageName, live.user))
+                        val shownLabel = if (concealed) concealedLabel else label
+                        val hideLive = {
+                            undo.show(resources.getString(R.string.undo_live_hidden), viewModel.hideLive(live))
                         }
-                        val title = nowTitle(suggestion, app, person?.name)
-                        val hideNow = {
-                            undo.show(resources.getString(R.string.undo_now_hidden), viewModel.dismissNow(suggestion))
-                        }
-                        // Lo que se busca en el mapa sin un sitio conocido, en el idioma del teléfono.
-                        val mapsQuery =
-                            stringResource(
-                                if (suggestion.appKey == NearbyKind.FUEL.id) {
-                                    R.string.now_nearby_search_fuel
-                                } else {
-                                    R.string.now_nearby_search_food
+                        NowEnter {
+                            LiveCard(
+                                live = live,
+                                appLabel = shownLabel,
+                                icon = liveApp?.icon?.takeUnless { concealed },
+                                onOpen = {
+                                    val opened =
+                                        viewModel.openLive(live, label, liveApp?.icon) {
+                                            context.sendLive(live) || (liveApp != null && viewModel.launch(liveApp))
+                                        }
+                                    if (!opened) launchFailed(label)
+                                },
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
+                                onDismiss = hideLive,
+                                onExplain = {
+                                    // Callarlo es por app y explícito, aquí: la X solo lo quita mientras dure.
+                                    val mute = {
+                                        undo.show(
+                                            resources.getString(R.string.undo_live_muted, shownLabel),
+                                            viewModel.muteLive(live.packageName)
+                                        )
+                                    }
+                                    explain(WhySubject.Live(shownLabel), live.title, hideLive, onSilence = mute)
                                 }
                             )
-                        NowFade(fresh = nowFresh) { fresh ->
-                            NowCard(
-                                enabled = fresh,
-                                suggestion = suggestion,
-                                app = app,
-                                // Solo la carátula de esa app: la de otra diría que se reanuda otra cosa.
-                                art = app?.let { musicArt[it.component.packageName] }?.takeIf { resumesMusic },
-                                personName = person?.name,
-                                personPhoto = personPhoto.value,
+                        }
+                    } else if (renderedSlot == NowSlot.REPLY && pending != null) {
+                        // Un mensaje sin contestar va antes que la sugerencia: se puede abrir su chat ya.
+                        val messageApp = apps.orEmpty().firstOrNull { it.component.packageName == pending.packageName }
+                        val label = messageApp?.label ?: pending.packageName
+                        val hideMessage = {
+                            undo.show(
+                                resources.getString(R.string.undo_message_hidden),
+                                viewModel.dismissMessage(pending)
+                            )
+                        }
+                        NowEnter {
+                            MessageCard(
+                                title = pending.title,
+                                appLabel = label,
+                                text = pending.text,
+                                avatar = pending.avatar,
+                                appIcon = messageApp?.icon,
                                 onOpen = {
-                                    when {
-                                        // Un sitio cercano se abre en el mapa, por su nombre o como búsqueda.
-                                        suggestion.rule == NowRule.NEARBY ->
-                                            if (!context.openNearby(suggestion, mapsQuery)) launchFailed(title)
-
-                                        // Llama directamente con CALL_PHONE; sin él, el marcador con el número.
-                                        person != null ->
-                                            if (context.contact(person, Channel.CALL)) {
-                                                viewModel.recordContact(person, Channel.CALL)
-                                            } else {
-                                                launchFailed(person.name)
-                                            }
-
-                                        app == null -> launchFailed(title)
-
-                                        // «Reanudar» pone la música sin abrir la app; si no suena, la abre.
-                                        resumesMusic -> playMusic(app)
-
-                                        else -> launch(app)
-                                    }
+                                    val opened =
+                                        viewModel.openMessage(pending, label, messageApp?.icon) {
+                                            context.sendMessage(pending) ||
+                                                (messageApp != null && viewModel.launch(messageApp))
+                                        }
+                                    if (!opened) launchFailed(label)
                                 },
-                                onDismiss = hideNow,
-                                // Toda sugerencia explica su porqué; solo lo aprendido se puede olvidar.
-                                // «Reanudar» por los auriculares no se aprende (lleva el dispositivo).
+                                onDismiss = hideMessage,
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
                                 onExplain = {
-                                    val forget =
-                                        if (app != null &&
-                                            suggestion.rule.learned &&
-                                            !(resumesMusic && suggestion.device != null)
-                                        ) {
-                                            {
-                                                undo.show(
-                                                    resources.getString(R.string.undo_now_forgotten, app.label),
-                                                    viewModel.forgetNow(suggestion)
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        }
-                                    // Callarla es explícito, aquí: la X solo dice «ya lo he visto».
-                                    val silence =
-                                        if (app != null && suggestion.rule.silenceable) {
-                                            {
-                                                undo.show(
-                                                    resources.getString(R.string.undo_now_silenced),
-                                                    viewModel.silenceNow(suggestion)
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        }
-                                    explain(WhySubject.Suggested(suggestion, title), title, hideNow, forget, silence)
+                                    // Callar la app es por paquete y explícito, aquí; la X solo quita este mensaje.
+                                    val exclude = {
+                                        undo.show(
+                                            resources.getString(R.string.undo_message_app_excluded, label),
+                                            viewModel.excludeMessageApp(pending.packageName)
+                                        )
+                                    }
+                                    explain(WhySubject.Message(label), pending.title, hideMessage, onSilence = exclude)
+                                }
+                            )
+                        }
+                    } else if (renderedSlot == NowSlot.ROUTE && route != null) {
+                        val event = route
+                        val hideRoute = {
+                            undo.show(resources.getString(R.string.undo_route_hidden), viewModel.dismissRoute())
+                        }
+                        NowFade(fresh = nowFresh) { fresh ->
+                            RouteCard(
+                                event = event,
+                                clockFormat = prefs.clockFormat,
+                                enabled = fresh,
+                                // Nada se abre solo: la ruta sale con el toque.
+                                onOpen = { if (!context.openRoute(event.location)) launchFailed(event.location) },
+                                onDismiss = hideRoute,
+                                onExplain = {
+                                    explain(
+                                        WhySubject.Route(event),
+                                        event.title.ifBlank { resources.getString(R.string.glance_event_untitled) },
+                                        hideRoute
+                                    )
                                 },
                                 modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
                             )
+                        }
+                    } else if (renderedSlot == NowSlot.NIGHT && nightShown != null) {
+                        val shown = nightShown
+                        val alarm = nightPlate?.alarm
+                        val hideNight = {
+                            undo.show(resources.getString(R.string.undo_night_hidden), viewModel.dismissNight())
+                        }
+                        NowFade(fresh = nowFresh) { fresh ->
+                            NightCard(
+                                night = shown,
+                                clockFormat = prefs.clockFormat,
+                                enabled = fresh,
+                                // Con alarma, su reloj (como la pieza de la alarma); si no, el uso de la batería.
+                                onOpen = {
+                                    if (shown.alarmAt != null) {
+                                        context.openAlarm(alarm, appOpener, prefs.clockApp)
+                                    } else {
+                                        context.openBatteryUsage()
+                                    }
+                                },
+                                onDismiss = hideNight,
+                                onExplain = {
+                                    explain(
+                                        WhySubject.Night(shown),
+                                        resources.getString(R.string.settings_scene_night),
+                                        hideNight
+                                    )
+                                },
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                            )
+                        }
+                    } else if (renderedSlot == NowSlot.CLIP && clipShown != null) {
+                        val offer = clipShown
+                        val hideClip = {
+                            undo.show(resources.getString(R.string.undo_clip_hidden), viewModel.closeClip(offer))
+                        }
+                        NowFade(fresh = nowFresh) { fresh ->
+                            ClipCard(
+                                offer = offer,
+                                clockFormat = prefs.clockFormat,
+                                enabled = fresh,
+                                onOpen = {
+                                    val opened =
+                                        when (offer) {
+                                            is ClipOffer.Place -> context.openClip(
+                                                ClipContent.Address(offer.address),
+                                                ""
+                                            )
+
+                                            is ClipOffer.Event -> context.insertEvent(
+                                                offer.event,
+                                                ZoneId.systemDefault()
+                                            )
+                                        }
+                                    // Usada, ya no se ofrece; si no hay quien la abra, se queda para otro intento.
+                                    if (opened) {
+                                        viewModel.closeClip(offer)
+                                    } else {
+                                        launchFailed(resources.getString(R.string.now_clip))
+                                    }
+                                },
+                                onDismiss = hideClip,
+                                onExplain = {
+                                    val title =
+                                        when (offer) {
+                                            is ClipOffer.Place -> offer.address
+                                            is ClipOffer.Event -> offer.event.title
+                                        }
+                                    explain(WhySubject.Clip(offer), title, hideClip)
+                                },
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                            )
+                        }
+                    } else if (renderedSlot == NowSlot.DAY && briefParts != null) {
+                        val hideBrief = {
+                            undo.show(resources.getString(R.string.undo_day_brief_hidden), viewModel.dismissDayBrief())
+                        }
+                        NowFade(fresh = nowFresh) { fresh ->
+                            DayBriefCard(
+                                parts = briefParts,
+                                clockFormat = prefs.clockFormat,
+                                enabled = fresh,
+                                // La frase guardada solo con su opción encendida: apagarla devuelve la plantilla.
+                                line = brief?.line?.takeIf { prefs.dayBriefNano() },
+                                onOpen = {
+                                    if (!context.openCalendar()) {
+                                        launchFailed(
+                                            resources.getString(R.string.search_calendar_app)
+                                        )
+                                    }
+                                },
+                                onDismiss = hideBrief,
+                                onLongPress = {
+                                    explain(
+                                        WhySubject.Day(null),
+                                        resources.getString(R.string.settings_day_brief),
+                                        hideBrief
+                                    )
+                                },
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                            )
+                        }
+                    } else if (renderedSlot == NowSlot.DAY && dayLater != null) {
+                        val later = dayLater
+                        val hideLater = {
+                            undo.show(resources.getString(R.string.undo_day_later_hidden), viewModel.dismissDayLater())
+                        }
+                        NowFade(fresh = nowFresh) { fresh ->
+                            DayLaterCard(
+                                later = later,
+                                clockFormat = prefs.clockFormat,
+                                enabled = fresh,
+                                onOpen = {
+                                    if (!context.openCalendar()) {
+                                        launchFailed(
+                                            resources.getString(R.string.search_calendar_app)
+                                        )
+                                    }
+                                },
+                                onDismiss = hideLater,
+                                onExplain = {
+                                    explain(
+                                        WhySubject.Day(later),
+                                        resources.getString(R.string.settings_day_brief),
+                                        hideLater
+                                    )
+                                },
+                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                            )
+                        }
+                    } else if (renderedSlot == NowSlot.HABIT) {
+                        now?.let { (suggestion, app) ->
+                            val musicArt by viewModel.musicArt.collectAsStateWithLifecycle()
+                            val resumesMusic = suggestion.rule == NowRule.MUSIC
+                            // A quién devolver la llamada, con su foto si se puede enseñar (como en PersonCard).
+                            val person =
+                                if (suggestion.rule == NowRule.CALL_BACK) viewModel.callBackPerson(suggestion) else null
+                            val personPhoto =
+                                remember(person?.photoUri, photos) {
+                                    mutableStateOf(person?.let { photos?.cached(it) })
+                                }
+                            LaunchedEffect(person?.photoUri, photos) {
+                                if (person != null &&
+                                    personPhoto.value == null
+                                ) {
+                                    personPhoto.value = photos?.load(person)
+                                }
+                            }
+                            val title = nowTitle(suggestion, app, person?.name)
+                            val hideNow = {
+                                undo.show(
+                                    resources.getString(R.string.undo_now_hidden),
+                                    viewModel.dismissNow(suggestion)
+                                )
+                            }
+                            // Lo que se busca en el mapa sin un sitio conocido, en el idioma del teléfono.
+                            val mapsQuery =
+                                stringResource(
+                                    if (suggestion.appKey == NearbyKind.FUEL.id) {
+                                        R.string.now_nearby_search_fuel
+                                    } else {
+                                        R.string.now_nearby_search_food
+                                    }
+                                )
+                            NowFade(fresh = nowFresh) { fresh ->
+                                NowCard(
+                                    enabled = fresh,
+                                    suggestion = suggestion,
+                                    app = app,
+                                    // Solo la carátula de esa app: la de otra diría que se reanuda otra cosa.
+                                    art = app?.let { musicArt[it.component.packageName] }?.takeIf { resumesMusic },
+                                    personName = person?.name,
+                                    personPhoto = personPhoto.value,
+                                    onOpen = {
+                                        when {
+                                            // Un sitio cercano se abre en el mapa, por su nombre o como búsqueda.
+                                            suggestion.rule == NowRule.NEARBY ->
+                                                if (!context.openNearby(suggestion, mapsQuery)) launchFailed(title)
+
+                                            // Llama directamente con CALL_PHONE; sin él, el marcador con el número.
+                                            person != null ->
+                                                if (context.contact(person, Channel.CALL)) {
+                                                    viewModel.recordContact(person, Channel.CALL)
+                                                } else {
+                                                    launchFailed(person.name)
+                                                }
+
+                                            app == null -> launchFailed(title)
+
+                                            // «Reanudar» pone la música sin abrir la app; si no suena, la abre.
+                                            resumesMusic -> playMusic(app)
+
+                                            else -> launch(app)
+                                        }
+                                    },
+                                    onDismiss = hideNow,
+                                    // Toda sugerencia explica su porqué; solo lo aprendido se puede olvidar.
+                                    // «Reanudar» por los auriculares no se aprende (lleva el dispositivo).
+                                    onExplain = {
+                                        val forget =
+                                            if (app != null &&
+                                                suggestion.rule.learned &&
+                                                !(resumesMusic && suggestion.device != null)
+                                            ) {
+                                                {
+                                                    undo.show(
+                                                        resources.getString(R.string.undo_now_forgotten, app.label),
+                                                        viewModel.forgetNow(suggestion)
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            }
+                                        // Callarla es explícito, aquí: la X solo dice «ya lo he visto».
+                                        val silence =
+                                            if (app != null && suggestion.rule.silenceable) {
+                                                {
+                                                    undo.show(
+                                                        resources.getString(R.string.undo_now_silenced),
+                                                        viewModel.silenceNow(suggestion)
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            }
+                                        explain(
+                                            WhySubject.Suggested(suggestion, title),
+                                            title,
+                                            hideNow,
+                                            forget,
+                                            silence
+                                        )
+                                    },
+                                    modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                                )
+                            }
+                        }
+                    }
+                }
+                // Carrusel de hasta 3 tarjetas en Ahora (la primera queda fija mientras sea válida para
+                // no mover el pie bajo el pulgar; las siguientes aparecen a la derecha con un swipe).
+                when (orderedSlots.size) {
+                    0 -> Unit
+
+                    1 -> {
+                        renderSlot(orderedSlots.first())
+                        if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
+                    }
+
+                    else -> {
+                        val pagerState = rememberPagerState(pageCount = { orderedSlots.size })
+                        HorizontalPager(
+                            state = pagerState,
+                            key = { orderedSlots[it] },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { page ->
+                            renderSlot(orderedSlots[page])
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                        ) {
+                            orderedSlots.indices.forEach { index ->
+                                val active = index == pagerState.currentPage
+                                Box(
+                                    Modifier
+                                        .size(width = if (active) 14.dp else 5.dp, height = 5.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (active) {
+                                                AlisioTokens.Text.copy(alpha = 0.85f)
+                                            } else {
+                                                AlisioTokens.TextTertiary.copy(alpha = 0.45f)
+                                            }
+                                        )
+                                )
+                            }
                         }
                         if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                     }
