@@ -129,6 +129,7 @@ import dev.jesusmolano.alisio.core.notify.UnreadStyle
 import dev.jesusmolano.alisio.core.notify.unreadCountFor
 import dev.jesusmolano.alisio.core.notify.unreadShown
 import dev.jesusmolano.alisio.core.now.ClipOffer
+import dev.jesusmolano.alisio.core.now.DayPhase
 import dev.jesusmolano.alisio.core.now.MAX_NOW_CARDS
 import dev.jesusmolano.alisio.core.now.NearbyKind
 import dev.jesusmolano.alisio.core.now.NowRule
@@ -139,6 +140,7 @@ import dev.jesusmolano.alisio.core.now.focusSlots
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.scene.NightNow
 import dev.jesusmolano.alisio.core.scene.SceneKind
+import dev.jesusmolano.alisio.core.scene.withoutRedundantAlarm
 import dev.jesusmolano.alisio.core.search.filterByName
 import dev.jesusmolano.alisio.core.text.takeGraphemes
 import dev.jesusmolano.alisio.core.time.ClockAlign
@@ -319,12 +321,15 @@ fun HomeScreen(
     val clipShown = clipOfferRead?.takeUnless { it is ClipOffer.Amount && expensesApp == null }
     val scene by viewModel.scene.collectAsStateWithLifecycle()
     // La placa de la noche, solo mientras dure la Noche y con las partes que sigan encendidas: apagar
-    // una opción en los ajustes la quita sin esperar a otra vuelta.
+    // una opción en los ajustes la quita sin esperar a otra vuelta. Si el resumen nocturno de Tu día ya
+    // enseña esa misma alarma, se omite la alarma suelta pero se conserva el aviso de carga si hace falta.
     val nightPlate by viewModel.night.collectAsStateWithLifecycle()
+    val coveredNightAlarm = dayLater?.takeIf { briefParts == null && it.phase == DayPhase.EVENING }?.alarmAt
     val nightShown =
         nightPlate?.takeIf { scene?.kind == SceneKind.NIGHT }?.now?.let {
             NightNow(it.alarmAt.takeIf { prefs.nightAlarm }, it.chargePercent.takeIf { prefs.nightCharge })
         }?.takeIf { it.alarmAt != null || it.chargePercent != null }
+            ?.withoutRedundantAlarm(coveredNightAlarm)
     // Una sola placa en el sitio de Ahora (focusSlot): en curso > responder > ruta > la noche > lo
     // copiado > Tu día > la sugerencia. La escena Coche deja fuera lo copiado y Tu día.
     val availableSlots =

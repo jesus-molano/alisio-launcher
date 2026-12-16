@@ -125,4 +125,13 @@ class NightNowTest {
             effects
         )
     }
+
+    @Test
+    fun `la alarma duplicada se omite si el resumen nocturno ya la ensena y conserva bateria baja`() {
+        val alarm = now + 7 * hour
+        assertNull(NightNow(alarm, null).withoutRedundantAlarm(alarm))
+        assertEquals(NightNow(null, 15), NightNow(alarm, 15).withoutRedundantAlarm(alarm))
+        assertEquals(NightNow(alarm, null), NightNow(alarm, null).withoutRedundantAlarm(null))
+        assertEquals(NightNow(alarm, null), NightNow(alarm, null).withoutRedundantAlarm(alarm + hour))
+    }
 }

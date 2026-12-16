@@ -43,6 +43,16 @@ fun nightNow(
 }
 
 /**
+ * Retira la alarma de la placa de Noche cuando [coveredAlarmAt] ya se muestra en otra placa activa
+ * (como el resumen nocturno de Tu día). Conserva la alerta de batería baja si existe; si no queda
+ * nada que mostrar, devuelve `null`.
+ */
+fun NightNow.withoutRedundantAlarm(coveredAlarmAt: Long?): NightNow? {
+    if (coveredAlarmAt == null || alarmAt != coveredAlarmAt) return this
+    return chargePercent?.let { NightNow(alarmAt = null, chargePercent = it) }
+}
+
+/**
  * Si un mensaje con el título [title] es de una persona favorita, por su nombre ([favoriteNames]).
  * El aviso solo trae el nombre con el que llega; con varios mensajes sin leer, algunas apps lo
  * escriben como «Ana (2 mensajes)», y eso también cuenta. Un grupo nunca coincide: lleva el nombre
