@@ -36,9 +36,21 @@ class AlisioAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        // Al minimizar/cerrar un panel o ventana en One UI llegan avisos de desaparición o popups transitorios.
+        val paneFlags =
+            AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED or
+                AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_TITLE
+        if ((event.contentChangeTypes and paneFlags) != 0) return
         val pkg = event.packageName?.toString() ?: return
         val cls = event.className?.toString().orEmpty()
-        if (cls == Toast::class.java.name || cls.contains("InputMethod", ignoreCase = true)) return
+        if (
+            cls == Toast::class.java.name ||
+            cls.contains("InputMethod", ignoreCase = true) ||
+            cls.contains("PopupWindow", ignoreCase = true) ||
+            cls.contains("Snackbar", ignoreCase = true)
+        ) {
+            return
+        }
 
         val gate = appLock.onForegroundWindow(pkg, currentImePackage()) ?: return
         runCatching { startActivity(AppLockGateActivity.intent(this, gate.packageName, gate.label)) }

@@ -18,6 +18,7 @@ import dev.jesusmolano.alisio.ui.components.canReadWallpaperImage
 internal fun MainActivity.refreshOnResume() {
     TouchTrace.returned("onResume")
     val workStart = SystemClock.uptimeMillis()
+    (application as AlisioApp).container.appLock.setHomeResumed(true)
     homeViewModel.refreshNow()
     // El permiso de contactos también se puede cambiar desde los ajustes del sistema.
     (application as AlisioApp).container.contacts.onPermissionChanged()

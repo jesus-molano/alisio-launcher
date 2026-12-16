@@ -18,6 +18,7 @@ import dev.jesusmolano.alisio.core.lock.lockedTargets
 import dev.jesusmolano.alisio.core.lock.needsUnlock
 import dev.jesusmolano.alisio.core.lock.onForegroundUnlocked
 import dev.jesusmolano.alisio.core.lock.onGateClosed
+import dev.jesusmolano.alisio.core.lock.onHomeResumed
 import dev.jesusmolano.alisio.core.lock.onScreenOff as resetForegroundOnScreenOff
 import dev.jesusmolano.alisio.core.lock.onUserPresent as checkForegroundOnUserPresent
 import dev.jesusmolano.alisio.core.lock.onWindowPackage
@@ -91,6 +92,9 @@ class AppLock(
     private val _request = MutableStateFlow<UnlockRequest?>(null)
     private val guardLock = Any()
     private var foregroundGuard = ForegroundGuardState()
+
+    @Volatile
+    private var homeResumed = false
 
     /** La autenticación que espera a enseñarse, o `null`. Una nueva sustituye a la anterior. */
     val request: StateFlow<UnlockRequest?> = _request.asStateFlow()
@@ -189,6 +193,15 @@ class AppLock(
         _request.value = null
     }
 
+    /** Indica si el Inicio está activo en pantalla para ignorar eventos residuales al minimizar apps. */
+    fun setHomeResumed(resumed: Boolean) {
+        homeResumed = resumed
+        if (!resumed) return
+        synchronized(guardLock) {
+            foregroundGuard = onHomeResumed(foregroundGuard, SystemClock.elapsedRealtime())
+        }
+    }
+
     /** Revisa el cambio de ventana en primer plano y devuelve si hay que bloquear [packageName]. */
     fun onForegroundWindow(packageName: String, imePackage: String?): GateRequest? {
         val guarded = guardedPackages()
@@ -203,7 +216,8 @@ class AppLock(
                         appContext.packageName,
                         guarded,
                         SystemClock.elapsedRealtime(),
-                        ignored
+                        ignored,
+                        homeResumed = homeResumed
                     )
                 foregroundGuard = next
                 pkg

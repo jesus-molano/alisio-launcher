@@ -111,6 +111,11 @@ class MainActivity : ComponentActivity() {
         refreshOnResume()
     }
 
+    override fun onPause() {
+        (application as AlisioApp).container.appLock.setHomeResumed(false)
+        super.onPause()
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) TouchTrace.touched()
         // Compose entrega el cancelar como un soltar: el Inicio necesita saber que fue el sistema.

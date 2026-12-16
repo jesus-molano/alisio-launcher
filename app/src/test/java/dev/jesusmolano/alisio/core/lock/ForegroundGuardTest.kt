@@ -35,7 +35,7 @@ class ForegroundGuardTest {
         assertNull(homeGate)
         assertNull(atHome.activeUnlockedPackage)
 
-        val (_, reenteredGate) = onWindowPackage(atHome, "com.google.android.youtube", own, locked, 1_400L)
+        val (_, reenteredGate) = onWindowPackage(atHome, "com.google.android.youtube", own, locked, 1_900L)
         assertEquals("com.google.android.youtube", reenteredGate)
     }
 
@@ -77,5 +77,36 @@ class ForegroundGuardTest {
 
         val closed = onGateClosed(whileOwn, "com.whatsapp")
         assertNull(closed.gateActivePackage)
+    }
+
+    @Test
+    fun `evento residual al minimizar hacia el Inicio activo no vuelve a pedir huella`() {
+        val unlocked = onForegroundUnlocked(ForegroundGuardState(), "com.google.android.youtube", 1_000L)
+        val (inApp, _) = onWindowPackage(unlocked, "com.google.android.youtube", own, locked, 1_100L)
+        val atHome = onHomeResumed(inApp, 1_500L)
+        assertNull(atHome.activeUnlockedPackage)
+
+        val (_, trailingGate) =
+            onWindowPackage(atHome, "com.google.android.youtube", own, locked, 1_550L, homeResumed = true)
+        assertNull(trailingGate)
+    }
+
+    @Test
+    fun `minimizar hacia recientes ignora cierres inmediatos pero reentrar despues si pide huella`() {
+        val unlocked = onForegroundUnlocked(ForegroundGuardState(), "com.google.android.youtube", 1_000L)
+        val (inApp, _) = onWindowPackage(unlocked, "com.google.android.youtube", own, locked, 1_100L)
+        val (inRecents, recentsGate) =
+            onWindowPackage(inApp, "com.sec.android.app.launcher", own, locked, 2_000L)
+        assertNull(recentsGate)
+
+        // Dentro de los 500 ms de gracia de minimizado se descarta el aviso residual de la ventana que se cierra.
+        val (_, immediateTrailingGate) =
+            onWindowPackage(inRecents, "com.google.android.youtube", own, locked, 2_150L)
+        assertNull(immediateTrailingGate)
+
+        // Pasada la ventana de minimizado, volver a abrirla desde Recientes sí pide huella.
+        val (_, reopenGate) =
+            onWindowPackage(inRecents, "com.google.android.youtube", own, locked, 2_700L)
+        assertEquals("com.google.android.youtube", reopenGate)
     }
 }
