@@ -201,6 +201,7 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("clip", "more", "now_clip")
             option("place", "inputs", "now_place")
             option("nearby", "inputs", "now_nearby")
+            option("food_app", "inputs", "food_delivery_app")
             option("call_back", "inputs", "now_call_back")
             option("silenced_apps", "silenced")
         } +

@@ -376,7 +376,7 @@ class HomeViewModel(
             apps.orEmpty().filter { it.key.toString() in silenced }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** Últimas aperturas registradas por clave de app/contacto, para ordenar Tu IA activa en Hoy. */
+    /** Últimas aperturas registradas por clave de app/contacto, para el ranking adaptativo. */
     val appOpenings: StateFlow<Map<String, List<Long>>> = history.openings
 
     /**

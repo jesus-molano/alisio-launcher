@@ -1977,8 +1977,6 @@
     <string name="mood_afternoon_flow">Flow electrónico</string>
     <string name="mood_afternoon_fresh">Descubrimiento fresco</string>
     <string name="mood_afternoon_rhythm">Ritmos para trabajar</string>
-    <string name="today_active_ai">Tu IA activa</string>
-    <string name="today_active_ai_hint">Preguntar o abrir</string>
     <string name="today_routines">Rutinas</string>
     <string name="today_routine_expenses">Anotar gasto</string>
     <string name="today_routine_ai_news">Noticias IA</string>
@@ -1987,4 +1985,17 @@
     <string name="now_clip_amount_title">Anotar %1$s en gastos</string>
     <string name="now_clip_amount_reason">Importe copiado</string>
     <string name="now_why_clip_amount">Acabas de copiar un importe y tienes una app de gastos instalada.</string>
+    <string name="mood_car_chill">Ruta tranquila</string>
+    <string name="mood_night_lofi">Sintetizador suave</string>
+    <string name="mood_morning_chill">Café de mañana</string>
+    <string name="mood_afternoon_ambient">Groove electrónico</string>
+    <string name="mood_artist_mix">Mix · %1$s</string>
+    <string name="today_agenda_add">Añadir evento</string>
+    <string name="today_meal_lunch">Hora de comer</string>
+    <string name="today_meal_dinner">Hora de cenar</string>
+    <string name="today_meal_maps">Sitios en Maps</string>
+    <string name="today_meal_order">Pedir en %1$s</string>
+    <string name="settings_food_delivery_app">App de comida a domicilio</string>
+    <string name="settings_food_delivery_auto">Automática</string>
+    <string name="settings_food_delivery_hint">Se ofrece junto a Maps al comer o cenar: %1$s</string>
 </resources>

@@ -244,6 +244,8 @@ private val Context.dataStore by preferencesDataStore("settings")
  * @param wallpaperFolder la carpeta elegida (URI de árbol con permiso persistente); `null` sin elegir.
  * @param favoritePeople las personas que salen al abrir la barra, por su clave de persona y en su orden.
  * @param musicApp la app de música elegida (paquete); `null` es «la última que sonó», [lastMusicApp].
+ * @param foodDeliveryApp app de comida a domicilio (paquete) para comida/cena en Hoy y Ahora;
+ *   `null` elige automáticamente la primera instalada entre las conocidas.
  * @param lastMusicApp la última app de música que sonó. No se elige: Alisio la apunta al verla sonar.
  * @param hiddenLock si las apps ocultas y su lista piden la huella o el PIN al abrirse desde Alisio
  *   (`data/lock/AppLock`). Es del teléfono: la copia ni lo lleva ni lo cambia.
@@ -380,6 +382,7 @@ data class Prefs(
     val favoritePeople: List<String> = emptyList(),
     val musicApp: String? = null,
     val lastMusicApp: String? = null,
+    val foodDeliveryApp: String? = null,
     // Candado de apps ocultas (E11).
     val hiddenLock: Boolean = false,
     // Forma de los iconos (fase 7, E12).
@@ -646,6 +649,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         favoritePeople = parseFavorites(stored[FAVORITE_PEOPLE]),
         musicApp = stored[MUSIC_APP],
         lastMusicApp = stored[LAST_MUSIC_APP],
+        foodDeliveryApp = stored[FOOD_DELIVERY_APP],
         // Candado de apps ocultas (E11).
         hiddenLock = stored[HIDDEN_LOCK] ?: false,
         iconShape = IconShape.parse(stored[ICON_SHAPE]),
@@ -872,6 +876,11 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     /** `null` vuelve a «la última que sonó». */
     fun setMusicApp(packageName: String?) = write {
         if (packageName == null) it.remove(MUSIC_APP) else it[MUSIC_APP] = packageName
+    }
+
+    /** Elige la app de comida a domicilio para horarios de comida/cena; `null` es automática. */
+    fun setFoodDeliveryApp(packageName: String?) = write {
+        if (packageName == null) it.remove(FOOD_DELIVERY_APP) else it[FOOD_DELIVERY_APP] = packageName
     }
 
     /** Solo escribe si cambia: se llama cada vez que una app de música empieza a sonar. */
@@ -1576,6 +1585,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val FAVORITE_PEOPLE = text("favorite_people")
         val MUSIC_APP = text("music_app")
         val LAST_MUSIC_APP = text("last_music_app")
+        val FOOD_DELIVERY_APP = text("food_delivery_app")
 
         // Candado de apps ocultas (E11).
         val HIDDEN_LOCK = bool(HIDDEN_LOCK_KEY)

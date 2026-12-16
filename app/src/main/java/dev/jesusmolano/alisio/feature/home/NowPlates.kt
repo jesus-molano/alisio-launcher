@@ -55,7 +55,8 @@ internal fun NowCard(
     art: Bitmap? = null,
     enabled: Boolean = true,
     personName: String? = null,
-    personPhoto: Bitmap? = null
+    personPhoto: Bitmap? = null,
+    secondaryAction: (@Composable () -> Unit)? = null
 ) {
     // La hora compartida avanza cada minuto: el «hace cuánto» no se queda parado.
     val nowMillis = rememberNow().toInstant().toEpochMilli()
@@ -107,14 +108,17 @@ internal fun NowCard(
         modifier = modifier,
         enabled = enabled
     ) {
-        RoundIconButton(
-            R.drawable.ic_close,
-            stringResource(R.string.now_dismiss),
-            LocalHomePlate.current.secondary,
-            onDismiss,
-            iconSize = AlisioTokens.PlateIconSize,
-            enabled = enabled
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            secondaryAction?.invoke()
+            RoundIconButton(
+                R.drawable.ic_close,
+                stringResource(R.string.now_dismiss),
+                LocalHomePlate.current.secondary,
+                onDismiss,
+                iconSize = AlisioTokens.PlateIconSize,
+                enabled = enabled
+            )
+        }
     }
 }
 

@@ -185,6 +185,20 @@ internal fun Context.supportsPlayFromSearch(packageName: String): Boolean =
 internal fun Context.playFromSearch(packageName: String, query: String): Boolean =
     open(playFromSearchIntent(packageName, query), secret = true)
 
+/** Pide a [packageName] iniciar directamente una playlist acorde a [query] (como hace el asistente). */
+@Suppress("DEPRECATION")
+internal fun Context.playPlaylistFromSearch(packageName: String, query: String): Boolean = open(
+    Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+        .putExtra(SearchManager.QUERY, query)
+        .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, MediaStore.Audio.Playlists.ENTRY_CONTENT_TYPE)
+        .putExtra(MediaStore.EXTRA_MEDIA_PLAYLIST, query)
+        .setPackage(packageName),
+    secret = true
+)
+
+/** Abre el editor del calendario para crear un evento nuevo desde cero. */
+internal fun Context.openNewEvent(): Boolean = open(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI))
+
 /**
  * Abre la búsqueda de [query] en la app de [target] por su dirección web ([searchUrl]); si la app no
  * la atiende, la misma dirección en el navegador. Las dos llevan la consulta en la URI: con `secret`.

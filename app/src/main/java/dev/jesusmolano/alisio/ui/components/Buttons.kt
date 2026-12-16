@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -269,6 +270,7 @@ fun Chip(
     contentDescription: String? = null,
     enabled: Boolean = true,
     busy: Boolean = false,
+    fillWidth: Boolean = false,
     onClick: () -> Unit
 ) {
     val shape = AlisioTokens.PillShape
@@ -319,6 +321,7 @@ fun Chip(
     ) {
         Row(
             Modifier
+                .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
                 // Con descripción propia, el texto visible no se lee además de ella.
                 .then(if (contentDescription != null) Modifier.clearAndSetSemantics {} else Modifier)
                 .heightIn(min = ChipHeight)
@@ -335,6 +338,7 @@ fun Chip(
                     },
                     end = AlisioTokens.PillPadding
                 ),
+            horizontalArrangement = if (fillWidth) Arrangement.Center else Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {
             when {

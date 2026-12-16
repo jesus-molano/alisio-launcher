@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,6 +86,8 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -136,6 +139,7 @@ import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.search.filterByName
 import dev.jesusmolano.alisio.core.text.takeGraphemes
 import dev.jesusmolano.alisio.core.time.ClockAlign
+import dev.jesusmolano.alisio.core.today.foodDeliveryAppFor
 import dev.jesusmolano.alisio.core.today.isExpensesApp
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
@@ -1034,6 +1038,13 @@ fun HomeScreen(
                                         R.string.now_nearby_search_food
                                     }
                                 )
+                            val foodApp =
+                                remember(mainApps, prefs.foodDeliveryApp) {
+                                    val installed = mainApps.mapTo(HashSet()) { it.component.packageName }
+                                    foodDeliveryAppFor(prefs.foodDeliveryApp, installed)?.let { pkg ->
+                                        mainApps.firstOrNull { it.component.packageName == pkg }
+                                    }
+                                }
                             NowFade(fresh = nowFresh) { fresh ->
                                 NowCard(
                                     enabled = fresh,
@@ -1043,6 +1054,33 @@ fun HomeScreen(
                                     art = app?.let { musicArt[it.component.packageName] }?.takeIf { resumesMusic },
                                     personName = person?.name,
                                     personPhoto = personPhoto.value,
+                                    secondaryAction =
+                                        if (suggestion.rule == NowRule.NEARBY &&
+                                            suggestion.appKey == NearbyKind.FOOD.id &&
+                                            foodApp != null
+                                        ) {
+                                            {
+                                                val orderLabel =
+                                                    stringResource(R.string.today_meal_order, foodApp.label)
+                                                Box(
+                                                    Modifier
+                                                        .size(AlisioTokens.MinTouch)
+                                                        .clip(CircleShape)
+                                                        .clickable(
+                                                            enabled = fresh,
+                                                            role = Role.Button,
+                                                            onClickLabel = orderLabel,
+                                                            onClick = { launch(foodApp) }
+                                                        )
+                                                        .semantics { contentDescription = orderLabel },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    AppIcon(foodApp.icon, 24.dp)
+                                                }
+                                            }
+                                        } else {
+                                            null
+                                        },
                                     onOpen = {
                                         when {
                                             // Un sitio cercano se abre en el mapa, por su nombre o como búsqueda.

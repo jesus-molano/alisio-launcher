@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio.feature.settings
 
+import android.os.Process
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,8 @@ import dev.jesusmolano.alisio.core.now.NowSlot
 import dev.jesusmolano.alisio.core.now.PLACE_CELL_METERS
 import dev.jesusmolano.alisio.core.settings.GeminiFeature
 import dev.jesusmolano.alisio.core.settings.GeminiSection
+import dev.jesusmolano.alisio.core.today.KNOWN_FOOD_DELIVERY_APPS
+import dev.jesusmolano.alisio.core.today.foodDeliveryAppFor
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.feature.home.DayBriefCard
@@ -186,6 +189,7 @@ internal fun NowPage(
         )
         SettingAnchor("now.place") { NowPlaceOption(context) }
         SettingAnchor("now.nearby") { NowNearbyOption(context) }
+        SettingAnchor("now.food_app") { FoodDeliveryAppOption(context) }
         SettingAnchor("now.call_back") { NowCallBackOption(context) }
     }
 
@@ -260,6 +264,74 @@ private fun NowNearbyOption(context: SettingsContext) {
         }
     )
     if (on && context.prefs.nowEnabled) Note(stringResource(R.string.settings_now_nearby_note))
+}
+
+/**
+ * Selector de la app de comida a domicilio usada en la tarjeta de comida/cena de «Hoy» y en el
+ * acceso secundario de la placa de restaurantes en Ahora.
+ */
+@Composable
+private fun FoodDeliveryAppOption(context: SettingsContext) {
+    val prefs = context.prefs
+    var choosing by remember { mutableStateOf(false) }
+    val apps = remember(context.apps) {
+        val knownOrder = KNOWN_FOOD_DELIVERY_APPS.withIndex().associate { (i, pkg) -> pkg to i }
+        context.apps
+            .filter { !it.hidden && it.user == Process.myUserHandle() }
+            .distinctBy { it.component.packageName }
+            .sortedWith(
+                compareBy<AppEntry> { knownOrder[it.component.packageName] ?: Int.MAX_VALUE }
+                    .thenBy { it.label.lowercase() }
+            )
+    }
+    val installed = remember(apps) { apps.mapTo(HashSet()) { it.component.packageName } }
+    val activePkg = remember(prefs.foodDeliveryApp, installed) {
+        foodDeliveryAppFor(prefs.foodDeliveryApp, installed)
+    }
+    val current = activePkg?.let { pkg -> apps.firstOrNull { it.component.packageName == pkg } }
+    val modeLabel =
+        when {
+            current == null -> stringResource(R.string.settings_food_delivery_auto)
+
+            prefs.foodDeliveryApp == null ->
+                "${stringResource(R.string.settings_food_delivery_auto)} (${current.label})"
+
+            else -> current.label
+        }
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_food_delivery_app)),
+        icon = current?.icon,
+        leadingIcon = R.drawable.ic_place.takeIf { current == null },
+        subtitle = stringResource(R.string.settings_food_delivery_hint, modeLabel),
+        subtitleLines = Int.MAX_VALUE,
+        trailing = stringResource(R.string.settings_change),
+        onClick = { choosing = true }
+    )
+    if (choosing) {
+        AppPickerSheet(
+            title = stringResource(R.string.settings_food_delivery_app),
+            items = apps,
+            key = { it.key.toString() },
+            label = AppEntry::label,
+            icon = { it.icon },
+            chosen = { it.component.packageName == prefs.foodDeliveryApp },
+            onPick = {
+                context.settings.setFoodDeliveryApp(it.component.packageName)
+                choosing = false
+            },
+            onDismiss = { choosing = false }
+        ) {
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.settings_food_delivery_auto)),
+                leadingIcon = R.drawable.ic_place,
+                selected = prefs.foodDeliveryApp == null,
+                onClick = {
+                    context.settings.setFoodDeliveryApp(null)
+                    choosing = false
+                }
+            )
+        }
+    }
 }
 
 /**

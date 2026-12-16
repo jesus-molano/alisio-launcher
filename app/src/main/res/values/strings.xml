@@ -1979,8 +1979,6 @@
     <string name="mood_afternoon_flow">Electronic flow</string>
     <string name="mood_afternoon_fresh">Fresh discovery</string>
     <string name="mood_afternoon_rhythm">Coding beats</string>
-    <string name="today_active_ai">Your active AI</string>
-    <string name="today_active_ai_hint">Ask or open</string>
     <string name="today_routines">Routines</string>
     <string name="today_routine_expenses">Log expense</string>
     <string name="today_routine_ai_news">AI news</string>
@@ -1989,4 +1987,17 @@
     <string name="now_clip_amount_title">Log %1$s in Expenses</string>
     <string name="now_clip_amount_reason">Copied amount</string>
     <string name="now_why_clip_amount">You copied an amount and have an expenses app installed.</string>
+    <string name="mood_car_chill">Sunset cruise</string>
+    <string name="mood_night_lofi">Night beats</string>
+    <string name="mood_morning_chill">Morning coffee</string>
+    <string name="mood_afternoon_ambient">Electronic groove</string>
+    <string name="mood_artist_mix">%1$s mix</string>
+    <string name="today_agenda_add">Add event</string>
+    <string name="today_meal_lunch">Lunchtime</string>
+    <string name="today_meal_dinner">Dinnertime</string>
+    <string name="today_meal_maps">Places on Maps</string>
+    <string name="today_meal_order">Order on %1$s</string>
+    <string name="settings_food_delivery_app">Food delivery app</string>
+    <string name="settings_food_delivery_auto">Automatic</string>
+    <string name="settings_food_delivery_hint">Offered alongside Maps at lunch or dinner: %1$s</string>
 </resources>

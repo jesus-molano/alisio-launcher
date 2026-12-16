@@ -31,6 +31,13 @@ class SessionChoiceTest {
     }
 
     @Test
+    fun `con todo en pausa y sin sesion previa gana la app de musica elegida`() {
+        val sessions = mapOf("spotify" to paused, "ytmusic" to paused)
+        assertEquals("ytmusic", choose(sessions, last = null, preferred = "ytmusic"))
+        assertEquals("ytmusic", choose(sessions, last = "gone", preferred = "ytmusic"))
+    }
+
+    @Test
     fun `sin sesiones no hay reproductor`() {
         assertNull(choose(emptyMap()))
     }

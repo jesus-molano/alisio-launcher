@@ -61,7 +61,8 @@ fun untitledRecheckDelay(untitledPlayingFor: List<Long>): Long? =
  *
  * La app de música elegida ([preferred]) gana a otros audios que suenan a la vez (un audio de
  * WhatsApp, un vídeo): el sistema pone primero la sesión que más ha cambiado y no la que el dueño
- * escucha. En pausa no se adelanta a la última enseñada: lo último que se tocó sigue a mano.
+ * escucha. En pausa no se adelanta a la última enseñada ([last]); si [last] ya no está en
+ * [sessions], sí prefiere [preferred] antes que el orden del sistema.
  *
  * @param sessions las sesiones activas, en el orden del sistema.
  * @param last la última que se enseñó, si sigue en [sessions].
@@ -77,5 +78,6 @@ fun <T> chooseSession(
     return candidates.firstOrNull { facts(it).playing && preferred(it) }
         ?: candidates.firstOrNull { facts(it).playing }
         ?: last?.takeIf { it in candidates }
+        ?: candidates.firstOrNull { preferred(it) }
         ?: candidates.firstOrNull()
 }

@@ -21,16 +21,23 @@ class TodayContextTest {
     }
 
     @Test
-    fun `las playlists cambian segun contexto y franja horaria`() {
+    fun `las playlists cambian segun contexto, franja horaria y artista reciente en 2x2`() {
         val morning = moodPlaylistsFor(TodayAudioMode.HEADPHONES_DAY, 9)
         val night = moodPlaylistsFor(TodayAudioMode.HEADPHONES_NIGHT, 23)
         val car = moodPlaylistsFor(TodayAudioMode.CAR, 16)
-        assertEquals(3, morning.size)
-        assertEquals(3, night.size)
-        assertEquals(3, car.size)
+        assertEquals(4, morning.size)
+        assertEquals(4, night.size)
+        assertEquals(4, car.size)
         assertEquals("morning_focus", morning.first().id)
         assertEquals("night_chill", night.first().id)
         assertEquals("car_drive", car.first().id)
+
+        val withArtist = moodPlaylistsFor(TodayAudioMode.HEADPHONES_DAY, 15, recentArtist = "Zavyre")
+        assertEquals(4, withArtist.size)
+        assertEquals("artist_mix", withArtist.first().id)
+        assertEquals("Zavyre", withArtist.first().customLabel)
+        assertEquals("Zavyre mix", withArtist.first().query)
+        assertEquals("afternoon_flow", withArtist[1].id)
     }
 
     @Test

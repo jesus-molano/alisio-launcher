@@ -15,7 +15,7 @@ enum class TodayAudioMode {
 }
 
 /** Sugerencia dinámica de playlist por mood y franja horaria para lanzar en la app de música. */
-data class MoodPlaylist(val id: String, val query: String)
+data class MoodPlaylist(val id: String, val query: String, val customLabel: String? = null)
 
 internal const val MORNING_FROM = 6
 private const val AFTERNOON_FROM = 12
@@ -36,39 +36,52 @@ fun resolveAudioMode(scene: SceneKind?, headphonesConnected: Boolean, hour: Int)
     else -> TodayAudioMode.DEFAULT
 }
 
-/** Devuelve 3 playlists dinámicas de descubrimiento/mood adaptadas al [mode] y la [hour] (`0..23`). */
-fun moodPlaylistsFor(mode: TodayAudioMode, hour: Int): List<MoodPlaylist> = when (mode) {
-    TodayAudioMode.CAR -> listOf(
-        MoodPlaylist("car_drive", "driving mix discovery"),
-        MoodPlaylist("car_energy", "road trip hits radio"),
-        MoodPlaylist("car_news", "chill indie electronic mix")
-    )
+/**
+ * Devuelve siempre 4 playlists dinámicas adaptadas al [mode], la [hour] (`0..23`) y, si existe, el
+ * último artista reproducido ([recentArtist]) para cuadrícula simétrica 2×2.
+ */
+fun moodPlaylistsFor(mode: TodayAudioMode, hour: Int, recentArtist: String? = null): List<MoodPlaylist> {
+    val base =
+        when (mode) {
+            TodayAudioMode.CAR -> listOf(
+                MoodPlaylist("car_drive", "driving mix discovery"),
+                MoodPlaylist("car_energy", "road trip hits radio"),
+                MoodPlaylist("car_news", "chill indie electronic mix"),
+                MoodPlaylist("car_chill", "sunset cruise synthwave mix")
+            )
 
-    TodayAudioMode.HEADPHONES_NIGHT -> listOf(
-        MoodPlaylist("night_chill", "late night chill lofi mix"),
-        MoodPlaylist("night_ambient", "ambient electronic focus night"),
-        MoodPlaylist("night_discovery", "calm indie discovery mix")
-    )
+            TodayAudioMode.HEADPHONES_NIGHT -> listOf(
+                MoodPlaylist("night_chill", "late night chill lofi mix"),
+                MoodPlaylist("night_ambient", "ambient electronic focus night"),
+                MoodPlaylist("night_discovery", "calm indie discovery mix"),
+                MoodPlaylist("night_lofi", "night synth deep beats")
+            )
 
-    TodayAudioMode.HEADPHONES_DAY, TodayAudioMode.DEFAULT -> when {
-        hour in MORNING_FROM until AFTERNOON_FROM -> listOf(
-            MoodPlaylist("morning_focus", "deep focus instrumental mix"),
-            MoodPlaylist("morning_energy", "upbeat morning discovery"),
-            MoodPlaylist("morning_mix", "new releases mix")
-        )
+            TodayAudioMode.HEADPHONES_DAY, TodayAudioMode.DEFAULT -> when {
+                hour in MORNING_FROM until AFTERNOON_FROM -> listOf(
+                    MoodPlaylist("morning_focus", "deep focus instrumental mix"),
+                    MoodPlaylist("morning_energy", "upbeat morning discovery"),
+                    MoodPlaylist("morning_mix", "new releases mix"),
+                    MoodPlaylist("morning_chill", "coffee acoustic morning mix")
+                )
 
-        hour in AFTERNOON_FROM until NIGHT_FROM -> listOf(
-            MoodPlaylist("afternoon_flow", "electronic flow mix"),
-            MoodPlaylist("afternoon_fresh", "fresh indie pop discovery"),
-            MoodPlaylist("afternoon_rhythm", "coding beats radio")
-        )
+                hour in AFTERNOON_FROM until NIGHT_FROM -> listOf(
+                    MoodPlaylist("afternoon_flow", "electronic flow mix"),
+                    MoodPlaylist("afternoon_fresh", "fresh indie pop discovery"),
+                    MoodPlaylist("afternoon_rhythm", "coding beats radio"),
+                    MoodPlaylist("afternoon_ambient", "ambient electronic groove")
+                )
 
-        else -> listOf(
-            MoodPlaylist("night_chill", "late night chill lofi mix"),
-            MoodPlaylist("night_ambient", "ambient electronic focus night"),
-            MoodPlaylist("night_discovery", "calm indie discovery mix")
-        )
-    }
+                else -> listOf(
+                    MoodPlaylist("night_chill", "late night chill lofi mix"),
+                    MoodPlaylist("night_ambient", "ambient electronic focus night"),
+                    MoodPlaylist("night_discovery", "calm indie discovery mix"),
+                    MoodPlaylist("night_lofi", "night synth deep beats")
+                )
+            }
+        }
+    val artist = recentArtist?.trim()?.takeIf { it.isNotEmpty() } ?: return base
+    return listOf(MoodPlaylist("artist_mix", "$artist mix", customLabel = artist)) + base.take(3)
 }
 
 /**

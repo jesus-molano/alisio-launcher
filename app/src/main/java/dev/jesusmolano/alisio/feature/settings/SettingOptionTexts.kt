@@ -80,6 +80,7 @@ internal val SETTING_OPTION_TITLES: Map<String, Int> =
         "now.clip" to R.string.settings_now_clip,
         "now.place" to R.string.settings_now_place,
         "now.nearby" to R.string.settings_now_nearby,
+        "now.food_app" to R.string.settings_food_delivery_app,
         "now.call_back" to R.string.settings_now_call_back,
         "now.silenced_apps" to R.string.settings_section_silenced,
         "search.veil" to R.string.settings_search_backdrop,
