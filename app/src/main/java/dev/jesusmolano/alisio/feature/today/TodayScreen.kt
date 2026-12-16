@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +66,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
-import dev.jesusmolano.alisio.core.ai.AiCandidate
 import dev.jesusmolano.alisio.core.ai.NanoAvailability
 import dev.jesusmolano.alisio.core.glance.CalendarEvent
 import dev.jesusmolano.alisio.core.media.KNOWN_MUSIC_APPS
@@ -75,20 +75,11 @@ import dev.jesusmolano.alisio.core.media.searchTargets
 import dev.jesusmolano.alisio.core.notes.needsGemini
 import dev.jesusmolano.alisio.core.notes.noteAgenda
 import dev.jesusmolano.alisio.core.notes.noteDisplay
-import dev.jesusmolano.alisio.core.now.MealTime
-import dev.jesusmolano.alisio.core.now.NearbyKind
-import dev.jesusmolano.alisio.core.now.NowRule
-import dev.jesusmolano.alisio.core.now.NowSuggestion
-import dev.jesusmolano.alisio.core.now.mealTimeAt
 import dev.jesusmolano.alisio.core.now.routeEvent
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.core.today.MoodPlaylist
-import dev.jesusmolano.alisio.core.today.RoutineHint
-import dev.jesusmolano.alisio.core.today.RoutineKind
 import dev.jesusmolano.alisio.core.today.TodayAudioMode
-import dev.jesusmolano.alisio.core.today.detectLocalRoutines
-import dev.jesusmolano.alisio.core.today.foodDeliveryAppFor
 import dev.jesusmolano.alisio.core.today.moodPlaylistsFor
 import dev.jesusmolano.alisio.core.today.resolveAudioMode
 import dev.jesusmolano.alisio.data.apps.AppEntry
@@ -105,7 +96,6 @@ import dev.jesusmolano.alisio.feature.home.favoritePeople
 import dev.jesusmolano.alisio.feature.home.formatHomeDate
 import dev.jesusmolano.alisio.feature.home.openCalendarApp
 import dev.jesusmolano.alisio.feature.home.openClockApp
-import dev.jesusmolano.alisio.feature.home.openNearby
 import dev.jesusmolano.alisio.feature.home.openNoteLink
 import dev.jesusmolano.alisio.feature.home.runNoteAgendaCommand
 import dev.jesusmolano.alisio.feature.people.channelGlyph
@@ -184,6 +174,8 @@ fun TodayScreen(
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val noteGemini by viewModel.noteGemini.collectAsStateWithLifecycle()
     val nanoStatus by viewModel.nanoStatus.collectAsStateWithLifecycle()
+    val nanoPlaylists by viewModel.nanoPlaylists.collectAsStateWithLifecycle()
+    val nanoPlaylistsBusy by viewModel.nanoPlaylistsBusy.collectAsStateWithLifecycle()
     val musicApp by viewModel.musicApp.collectAsStateWithLifecycle()
     val player by viewModel.player.collectAsStateWithLifecycle()
     val scene by viewModel.scene.collectAsStateWithLifecycle()
@@ -198,22 +190,6 @@ fun TodayScreen(
 
     val mainApps = remember(apps) { apps.orEmpty().filter { !it.hidden && it.user == Process.myUserHandle() } }
     val installedPackages = remember(mainApps) { mainApps.mapTo(HashSet()) { it.component.packageName } }
-    val mainCandidates =
-        remember(mainApps) {
-            mainApps.map { AiCandidate(it.component.packageName, it.label, it.key.toString()) }
-        }
-    val appsByKey = remember(mainApps) { mainApps.associateBy { it.key.toString() } }
-    val routines =
-        remember(mainCandidates, now.hour, headphonesConnected, scene) {
-            detectLocalRoutines(mainCandidates, now.hour, headphonesConnected, scene?.kind)
-        }
-    val mealTime = mealTimeAt(nowMillis, ZoneId.systemDefault())
-    val foodDeliveryApp =
-        remember(prefs.foodDeliveryApp, installedPackages, mainApps) {
-            foodDeliveryAppFor(prefs.foodDeliveryApp, installedPackages)?.let { pkg ->
-                mainApps.firstOrNull { it.component.packageName == pkg }
-            }
-        }
     val youtubeApp =
         remember(mainApps) {
             MusicSearchTarget.YOUTUBE.packages.firstNotNullOfOrNull { pkg ->
@@ -237,6 +213,10 @@ fun TodayScreen(
             val frecency = viewModel.usageNow()
             favorites.associate { it.lookupKey to viewModel.closeCircleChannel(it, frecency) }
         }
+
+    LaunchedEffect(audioMode, now.hour, prefs.todayMusicNano(), recentArtist, nanoStatus.availability) {
+        viewModel.refreshNanoPlaylists(audioMode, now.hour, recentArtist)
+    }
 
     var channelsOf by remember { mutableStateOf<Person?>(null) }
     var editingNote by remember { mutableStateOf<HomeNote?>(null) }
@@ -265,25 +245,46 @@ fun TodayScreen(
         val app = effectiveMusicApp
         if (app != null) {
             val pkg = app.component.packageName
-            if (context.supportsPlayFromSearch(pkg) && context.playPlaylistFromSearch(pkg, query)) {
-                AlisioHaptics.done(view)
-                return
+            if (context.supportsPlayFromSearch(pkg)) {
+                val handled =
+                    viewModel.openLocked(pkg, app.label) {
+                        context.playPlaylistFromSearch(pkg, query)
+                    }
+                if (handled) {
+                    AlisioHaptics.done(view)
+                    return
+                }
             }
             val target = searchTargets(installedPackages, pkg).firstOrNull { it.packageName == pkg }
-            if (target != null && context.searchMusicIn(target.target, pkg, query)) {
-                AlisioHaptics.done(view)
-                return
+            if (target != null) {
+                val handled =
+                    viewModel.openLocked(pkg, app.label) {
+                        context.searchMusicIn(target.target, pkg, query)
+                    }
+                if (handled) {
+                    AlisioHaptics.done(view)
+                    return
+                }
             }
             launchApp(app)
         } else {
             val fallback =
                 searchTargets(installedPackages, null)
                     .firstOrNull { audioMode != TodayAudioMode.CAR || it.target != MusicSearchTarget.YOUTUBE }
-            if (fallback != null && context.searchMusicIn(fallback.target, fallback.packageName, query)) {
-                AlisioHaptics.done(view)
-            } else {
-                launchFailed(resources.getString(R.string.today_music_fallback))
+            if (fallback != null) {
+                val fallbackLabel =
+                    mainApps.firstOrNull { it.component.packageName == fallback.packageName }?.label
+                        ?: resources.getString(R.string.today_music_fallback)
+                val handled =
+                    viewModel.openLocked(fallback.packageName, fallbackLabel) {
+                        context.searchMusicIn(fallback.target, fallback.packageName, query)
+                    }
+                if (handled) {
+                    AlisioHaptics.done(view)
+                    return
+                }
             }
+            launchFailed(resources.getString(R.string.today_music_fallback))
         }
     }
 
@@ -370,127 +371,118 @@ fun TodayScreen(
             onClose = onClose
         )
 
-        CloseCircleSection(
-            favorites = favorites,
-            photos = photos,
-            contactsGranted = contactsGranted,
-            carMode = audioMode == TodayAudioMode.CAR,
-            channelOf = { person -> closeCircleChannels[person.lookupKey] },
-            onTap = { person -> launchCloseCircle(person, direct = audioMode != TodayAudioMode.CAR) },
-            onLongPress = { person -> channelsOf = person },
-            onAskContacts = onAskContacts
-        )
-
-        TodayContextSection(
-            mode = audioMode,
-            hour = now.hour,
-            recentArtist = recentArtist,
-            routeEvent = routeEvent(glance.events, nowMillis, emptySet())
-                ?: glance.events.firstOrNull {
-                    !it.declined && !it.allDay && it.location.isNotBlank() && it.begin >= nowMillis
-                },
-            musicApp = effectiveMusicApp,
-            youtubeApp = youtubeApp,
-            playing = player?.playing == true,
-            onOpenRoute = { loc -> if (!context.openRoute(loc)) launchFailed(loc) },
-            onOpenYoutube = {
-                youtubeApp?.let(::launchApp) ?: launchFailed(resources.getString(R.string.today_youtube))
-            },
-            onPlayMusic = {
-                val app = effectiveMusicApp
-                if (app != null) {
-                    viewModel.playMusic(app, stillShown = {
-                        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                    }) {
-                        launchFailed(app.label)
-                    }
-                } else {
-                    launchFailed(resources.getString(R.string.today_music_fallback))
-                }
-            },
-            onPickMood = { mood -> launchMoodPlaylist(mood.query) }
-        )
-
-        if (mealTime != null && audioMode != TodayAudioMode.CAR) {
-            val mapsQuery = stringResource(R.string.now_nearby_search_food)
-            TodayMealSection(
-                mealTime = mealTime,
-                deliveryApp = foodDeliveryApp,
-                onOpenMaps = {
-                    val opened =
-                        context.openNearby(
-                            NowSuggestion(NowRule.NEARBY, NearbyKind.FOOD.id),
-                            mapsQuery
-                        )
-                    if (!opened) launchFailed(mapsQuery)
-                },
-                onOpenDelivery = { foodDeliveryApp?.let(::launchApp) }
+        if (prefs.todayCloseCircle) {
+            CloseCircleSection(
+                favorites = favorites,
+                photos = photos,
+                contactsGranted = contactsGranted,
+                carMode = audioMode == TodayAudioMode.CAR,
+                channelOf = { person -> closeCircleChannels[person.lookupKey] },
+                onTap = { person -> launchCloseCircle(person, direct = audioMode != TodayAudioMode.CAR) },
+                onLongPress = { person -> channelsOf = person },
+                onAskContacts = onAskContacts
             )
         }
 
-        TodayRoutinesSection(
-            routines = routines,
-            appsByKey = appsByKey,
-            onOpenApp = ::launchApp
-        )
+        if (prefs.todayMusic) {
+            val nanoReady = prefs.todayMusicNano() && nanoStatus.availability == NanoAvailability.AVAILABLE
+            val playlists = nanoPlaylists?.takeIf { prefs.todayMusicNano() }
+            TodayContextSection(
+                mode = audioMode,
+                hour = now.hour,
+                recentArtist = recentArtist,
+                customMoods = playlists,
+                showNanoRefresh = nanoReady,
+                nanoBusy = nanoPlaylistsBusy,
+                onRefreshMoods = { viewModel.refreshNanoPlaylists(audioMode, now.hour, recentArtist, force = true) },
+                routeEvent = routeEvent(glance.events, nowMillis, emptySet())
+                    ?: glance.events.firstOrNull {
+                        !it.declined && !it.allDay && it.location.isNotBlank() && it.begin >= nowMillis
+                    },
+                musicApp = effectiveMusicApp,
+                youtubeApp = youtubeApp,
+                playing = player?.playing == true,
+                onOpenRoute = { loc -> if (!context.openRoute(loc)) launchFailed(loc) },
+                onOpenYoutube = {
+                    youtubeApp?.let(::launchApp) ?: launchFailed(resources.getString(R.string.today_youtube))
+                },
+                onPlayMusic = {
+                    val app = effectiveMusicApp
+                    if (app != null) {
+                        viewModel.playMusic(app, stillShown = {
+                            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                        }) {
+                            launchFailed(app.label)
+                        }
+                    } else {
+                        launchFailed(resources.getString(R.string.today_music_fallback))
+                    }
+                },
+                onPickMood = { mood -> launchMoodPlaylist(mood.query) }
+            )
+        }
 
-        TodayAgendaSection(
-            dayLine = dayBrief?.line?.takeIf { prefs.dayBriefNano() },
-            events = glance.events,
-            alarmAt = glance.alarm?.at,
-            clockFormat = prefs.clockFormat,
-            nowMillis = nowMillis,
-            onOpenAlarm = {
-                if (!context.openClockApp(opener, prefs.clockApp)) {
-                    launchFailed(resources.getString(R.string.search_clock_app))
-                }
-            },
-            onOpenCalendar = {
-                if (!context.openCalendarApp(opener, prefs.calendarApp)) {
-                    launchFailed(resources.getString(R.string.search_calendar_app))
-                }
-            },
-            onAddEvent = {
-                if (!context.openNewEvent()) {
-                    launchFailed(resources.getString(R.string.search_calendar_app))
-                }
-            },
-            onOpenRoute = { loc -> if (!context.openRoute(loc)) launchFailed(loc) }
-        )
+        if (prefs.todayAgenda) {
+            TodayAgendaSection(
+                dayLine = dayBrief?.line?.takeIf { prefs.dayBriefNano() },
+                events = glance.events,
+                alarmAt = glance.alarm?.at,
+                clockFormat = prefs.clockFormat,
+                nowMillis = nowMillis,
+                onOpenAlarm = {
+                    if (!context.openClockApp(opener, prefs.clockApp)) {
+                        launchFailed(resources.getString(R.string.search_clock_app))
+                    }
+                },
+                onOpenCalendar = {
+                    if (!context.openCalendarApp(opener, prefs.calendarApp)) {
+                        launchFailed(resources.getString(R.string.search_calendar_app))
+                    }
+                },
+                onAddEvent = {
+                    if (!context.openNewEvent()) {
+                        launchFailed(resources.getString(R.string.search_calendar_app))
+                    }
+                },
+                onOpenRoute = { loc -> if (!context.openRoute(loc)) launchFailed(loc) }
+            )
+        }
 
-        TodayNotesSection(
-            notes = notes,
-            draft = noteDraft,
-            listening = voice.listening,
-            clockFormat = prefs.clockFormat,
-            nanoAvailable = prefs.noteGemini() && nanoStatus.availability == NanoAvailability.AVAILABLE,
-            onDraftChange = { noteDraft = it },
-            onToggleMic = voice::toggle,
-            onAddNote = {
-                voice.stop()
-                val restore = viewModel.addNote(noteDraft)
-                if (restore != null) {
-                    AlisioHaptics.done(view)
-                    noteDraft = ""
-                    undo.show(resources.getString(R.string.undo_note_added), restore)
-                }
-            },
-            onEditNote = { note -> editingNote = note },
-            onStrikeNote = { note ->
-                undo.show(resources.getString(R.string.undo_note_struck), viewModel.removeNote(note))
-            },
-            onOpenLink = { url -> if (!context.openNoteLink(url)) launchFailed(url) },
-            onAgenda = { note, cmd ->
-                context.runNoteAgendaCommand(
-                    note = note,
-                    command = cmd,
-                    strikeOnConvert = prefs.noteStrikeOnConvert,
-                    strikeOnReturn = viewModel::strikeOnReturn,
-                    onFailed = ::launchFailed
-                )
-            },
-            onGemini = viewModel::understandNote
-        )
+        if (prefs.todayNotes) {
+            TodayNotesSection(
+                notes = notes,
+                draft = noteDraft,
+                listening = voice.listening,
+                clockFormat = prefs.clockFormat,
+                nanoAvailable = prefs.noteGemini() && nanoStatus.availability == NanoAvailability.AVAILABLE,
+                onDraftChange = { noteDraft = it },
+                onToggleMic = voice::toggle,
+                onAddNote = {
+                    voice.stop()
+                    val restore = viewModel.addNote(noteDraft)
+                    if (restore != null) {
+                        AlisioHaptics.done(view)
+                        noteDraft = ""
+                        undo.show(resources.getString(R.string.undo_note_added), restore)
+                    }
+                },
+                onEditNote = { note -> editingNote = note },
+                onStrikeNote = { note ->
+                    undo.show(resources.getString(R.string.undo_note_struck), viewModel.removeNote(note))
+                },
+                onOpenLink = { url -> if (!context.openNoteLink(url)) launchFailed(url) },
+                onAgenda = { note, cmd ->
+                    context.runNoteAgendaCommand(
+                        note = note,
+                        command = cmd,
+                        strikeOnConvert = prefs.noteStrikeOnConvert,
+                        strikeOnReturn = viewModel::strikeOnReturn,
+                        onFailed = ::launchFailed
+                    )
+                },
+                onGemini = viewModel::understandNote
+            )
+        }
     }
 
     channelsOf?.let { person ->
@@ -727,6 +719,10 @@ private fun TodayContextSection(
     mode: TodayAudioMode,
     hour: Int,
     recentArtist: String?,
+    customMoods: List<MoodPlaylist>?,
+    showNanoRefresh: Boolean,
+    nanoBusy: Boolean,
+    onRefreshMoods: () -> Unit,
     routeEvent: CalendarEvent?,
     musicApp: AppEntry?,
     youtubeApp: AppEntry?,
@@ -736,21 +732,37 @@ private fun TodayContextSection(
     onPlayMusic: () -> Unit,
     onPickMood: (MoodPlaylist) -> Unit
 ) {
-    val moods = remember(mode, hour, recentArtist) { moodPlaylistsFor(mode, hour, recentArtist) }
+    val moods =
+        customMoods ?: remember(mode, hour, recentArtist) { moodPlaylistsFor(mode, hour, recentArtist) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text =
-                stringResource(
-                    when (mode) {
-                        TodayAudioMode.CAR -> R.string.today_context_car
-                        TodayAudioMode.HEADPHONES_NIGHT -> R.string.today_context_headphones_night
-                        TodayAudioMode.HEADPHONES_DAY -> R.string.today_context_headphones_day
-                        TodayAudioMode.DEFAULT -> R.string.today_context_music
-                    }
-                ),
-            style = AlisioTokens.SectionLabel.onWallpaper(),
-            modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() }
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text =
+                    stringResource(
+                        when (mode) {
+                            TodayAudioMode.CAR -> R.string.today_context_car
+                            TodayAudioMode.HEADPHONES_NIGHT -> R.string.today_context_headphones_night
+                            TodayAudioMode.HEADPHONES_DAY -> R.string.today_context_headphones_day
+                            TodayAudioMode.DEFAULT -> R.string.today_context_music
+                        }
+                    ),
+                style = AlisioTokens.SectionLabel.onWallpaper(),
+                modifier = Modifier.weight(1f).semantics { heading() }
+            )
+            if (showNanoRefresh) {
+                RoundIconButton(
+                    icon = R.drawable.ic_auto_awesome,
+                    description = stringResource(R.string.today_playlists_refresh),
+                    tint = if (nanoBusy) AlisioTokens.TextSecondary else AlisioTokens.Accent,
+                    enabled = !nanoBusy,
+                    onClick = onRefreshMoods,
+                    iconSize = 18.dp
+                )
+            }
+        }
 
         if (mode == TodayAudioMode.HEADPHONES_NIGHT) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AlisioTokens.PlateGap)) {
@@ -856,8 +868,16 @@ private fun TodayContextSection(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { mood ->
                             val label =
-                                mood.customLabel?.let { stringResource(R.string.mood_artist_mix, it) }
-                                    ?: stringResource(moodLabelRes(mood.id))
+                                when {
+                                    mood.directLabel && mood.customLabel != null -> mood.customLabel
+
+                                    mood.customLabel != null -> stringResource(
+                                        R.string.mood_artist_mix,
+                                        mood.customLabel
+                                    )
+
+                                    else -> stringResource(moodLabelRes(mood.id))
+                                }
                             Chip(
                                 label = label,
                                 icon = R.drawable.ic_music_note,
@@ -1174,95 +1194,6 @@ private fun EditNoteSheet(note: HomeNote, onSave: (String) -> Unit, onDismiss: (
             )
         }
         Spacer(Modifier.height(20.dp))
-    }
-}
-
-/**
- * Tarjeta contextual para la hora de comer o cenar (se oculta en modo Coche) con acceso directo a
- * restaurantes en Maps o pedir en la app de comida elegida.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TodayMealSection(
-    mealTime: MealTime,
-    deliveryApp: AppEntry?,
-    onOpenMaps: () -> Unit,
-    onOpenDelivery: () -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text =
-                stringResource(
-                    if (mealTime == MealTime.LUNCH) R.string.today_meal_lunch else R.string.today_meal_dinner
-                ),
-            style = AlisioTokens.SectionLabel.onWallpaper(),
-            modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() }
-        )
-        FlowRow(
-            Modifier
-                .fillMaxWidth()
-                .cristalPlate(AlisioTokens.CardShape, LocalHomePlate.current.fill)
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Chip(
-                label = stringResource(R.string.today_meal_maps),
-                icon = R.drawable.ic_place,
-                onClick = onOpenMaps
-            )
-            if (deliveryApp != null) {
-                Chip(
-                    label = stringResource(R.string.today_meal_order, deliveryApp.label),
-                    icon = R.drawable.ic_open_in_new,
-                    appIcon = deliveryApp.icon,
-                    onClick = onOpenDelivery
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TodayRoutinesSection(
-    routines: List<RoutineHint>,
-    appsByKey: Map<String, AppEntry>,
-    onOpenApp: (AppEntry) -> Unit
-) {
-    if (routines.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(R.string.today_routines),
-            style = AlisioTokens.SectionLabel.onWallpaper(),
-            modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() }
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            routines.forEach { hint ->
-                val app = appsByKey[hint.appKey]
-                val label =
-                    when (hint.kind) {
-                        RoutineKind.EXPENSES -> stringResource(R.string.today_routine_expenses)
-                        RoutineKind.AI_NEWS -> stringResource(R.string.today_routine_ai_news)
-                        RoutineKind.NIGHT_YOUTUBE -> stringResource(R.string.today_routine_youtube_night)
-                    }
-                val icon =
-                    when (hint.kind) {
-                        RoutineKind.EXPENSES -> R.drawable.ic_calculate
-                        RoutineKind.AI_NEWS -> R.drawable.ic_article
-                        RoutineKind.NIGHT_YOUTUBE -> R.drawable.ic_play
-                    }
-                Chip(
-                    label = label,
-                    icon = icon,
-                    appIcon = app?.icon,
-                    onClick = { if (app != null) onOpenApp(app) }
-                )
-            }
-        }
     }
 }
 

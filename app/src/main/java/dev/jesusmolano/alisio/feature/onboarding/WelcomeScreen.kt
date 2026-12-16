@@ -1,14 +1,17 @@
 package dev.jesusmolano.alisio.feature.onboarding
 
+import android.os.Process
 import androidx.activity.compose.BackHandler
-import androidx.annotation.RawRes
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,23 +49,28 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.glance.GlanceItem
 import dev.jesusmolano.alisio.core.settings.Access
+import dev.jesusmolano.alisio.core.theme.SurfaceTone
 import dev.jesusmolano.alisio.core.theme.WALLPAPER_ACCENT
+import dev.jesusmolano.alisio.core.today.KNOWN_FOOD_DELIVERY_APPS
+import dev.jesusmolano.alisio.core.today.foodDeliveryAppFor
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.settings.AccessItem
 import dev.jesusmolano.alisio.feature.settings.KNOWN_ASSISTANTS
 import dev.jesusmolano.alisio.feature.settings.PermissionRow
-import dev.jesusmolano.alisio.feature.settings.RequirementRow
 import dev.jesusmolano.alisio.feature.settings.SettingsAccess
 import dev.jesusmolano.alisio.feature.settings.accentColorOf
 import dev.jesusmolano.alisio.feature.settings.accentName
 import dev.jesusmolano.alisio.feature.settings.row
+import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.TextAction
@@ -70,21 +78,16 @@ import dev.jesusmolano.alisio.ui.components.TonalButton
 import dev.jesusmolano.alisio.ui.components.rememberWallpaperAccent
 import dev.jesusmolano.alisio.ui.components.stableSystemBars
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.cristalPlate
 import dev.jesusmolano.alisio.ui.theme.nightAccentColor
 import kotlinx.coroutines.launch
 
-/** Los pasos de la bienvenida, en orden: primero lo que se ve, luego lo que se hace y al final lo que se pide. */
-private enum class WelcomeStep { HELLO, STYLE, SEARCH, TRACE, ZONES, MUSIC, ACCESS, HOME }
+/** Los pasos de la bienvenida actualizados a Cristal Oscuro, panel Hoy y contexto de audio/IA. */
+private enum class WelcomeStep { HELLO, STYLE, TODAY, SEARCH, MUSIC, ACCESS, HOME }
 
 /**
- * La bienvenida: un recorrido corto por lo que hace a Alisio distinto (la barra, Trazo y Zonas),
- * con una demostración animada en cada paso, y lo que conviene elegir o permitir al empezar. Todo se
- * puede saltar y se repite desde los ajustes.
- *
- * @param apps las apps instaladas: de ellas salen los asistentes de IA y las apps de música.
- * @param musicPackages las apps que cuentan como de música (`MusicStarter.musicPackages`).
- * @param onWallpaper abre el selector del fondo de pantalla del sistema.
- * @param onFinish acaba la bienvenida; con `true`, además pide ser la app de inicio.
+ * La bienvenida en Cristal Oscuro: enseña la estética real del launcher, el panel Hoy, la guía
+ * actual de gestos e IA, la música contextual, los permisos clave y el repaso final.
  */
 @Composable
 fun WelcomeScreen(
@@ -102,6 +105,11 @@ fun WelcomeScreen(
     val scope = rememberCoroutineScope()
     val accent = AlisioTokens.Accent
     val step = steps[pager.currentPage]
+    val visibleApps =
+        remember(apps) {
+            apps.filter { !it.hidden && it.user == Process.myUserHandle() }
+                .distinctBy { it.component.packageName }
+        }
     fun next() {
         if (pager.currentPage < steps.lastIndex) scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
     }
@@ -124,8 +132,6 @@ fun WelcomeScreen(
                     modifier = Modifier.weight(1f)
                 )
                 if (step != WelcomeStep.HOME) {
-                    // Saltar quita el recorrido, no la decisión de ser el inicio: lleva al último paso,
-                    // que la ofrece con su repaso y su «Ahora no».
                     TextAction(
                         stringResource(R.string.welcome_skip),
                         onClick = { scope.launch { pager.animateScrollToPage(WelcomeStep.HOME.ordinal) } },
@@ -136,14 +142,10 @@ fun WelcomeScreen(
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
                 StepPage(
                     step = steps[page],
-                    // Solo avanza el vídeo de la página que se ve; las de al lado se quedan quietas.
-                    // settledPage y no currentPage: al saltar varios pasos (desde el repaso), los de en
-                    // medio no arrancan su vídeo al pasar.
-                    current = page == pager.settledPage,
                     prefs = prefs,
                     settings = settings,
                     access = access,
-                    apps = apps,
+                    apps = visibleApps,
                     musicPackages = musicPackages,
                     accent = accent,
                     onWallpaper = onWallpaper,
@@ -186,11 +188,9 @@ fun WelcomeScreen(
     }
 }
 
-/** Un paso: la demostración arriba, el texto debajo y, si el paso lo tiene, lo que se elige. */
 @Composable
 private fun StepPage(
     step: WelcomeStep,
-    current: Boolean,
     prefs: Prefs,
     settings: AlisioSettings,
     access: SettingsAccess,
@@ -200,29 +200,34 @@ private fun StepPage(
     onWallpaper: () -> Unit,
     onGoTo: (WelcomeStep) -> Unit
 ) {
-    val musicApps = apps.filter { it.component.packageName in musicPackages }
+    val musicApps = remember(apps, musicPackages) { apps.filter { it.component.packageName in musicPackages } }
+    val foodApps = remember(apps) { apps.filter { it.component.packageName in KNOWN_FOOD_DELIVERY_APPS } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         when (step) {
-            WelcomeStep.HELLO -> BigWord(stringResource(R.string.welcome_hello_big), accent)
+            WelcomeStep.HELLO -> {
+                BigWord(stringResource(R.string.welcome_hello_big), accent)
+                Spacer(Modifier.height(16.dp))
+                WelcomeHeroPreview(accent)
+            }
 
-            WelcomeStep.SEARCH ->
-                WelcomeVideo(R.raw.welcome_search, SEARCH_ASPECT, current, Modifier.fillMaxWidth())
+            WelcomeStep.TODAY -> WelcomeTodayPreview(accent)
 
-            WelcomeStep.TRACE -> PhoneVideo(R.raw.welcome_trace, current)
+            WelcomeStep.SEARCH -> WelcomeGesturesCard()
 
-            WelcomeStep.ZONES -> PhoneVideo(R.raw.welcome_zones, current)
+            WelcomeStep.MUSIC -> WelcomeMusicContextCard()
 
             WelcomeStep.HOME ->
                 BigWord(
-                    stringResource(if (access.homeRole) R.string.welcome_home_big_ready else R.string.welcome_home_big),
+                    stringResource(
+                        if (access.homeRole) R.string.welcome_home_big_ready else R.string.welcome_home_big
+                    ),
                     accent
                 )
 
-            // Estilo y música enseñan lo que se elige (el color cambia el fondo al momento); permisos, sus filas.
-            WelcomeStep.STYLE, WelcomeStep.MUSIC, WelcomeStep.ACCESS -> Unit
+            WelcomeStep.STYLE, WelcomeStep.ACCESS -> Unit
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
         val (title, body) = step.texts(access.homeRole)
         Text(
             stringResource(title),
@@ -230,12 +235,32 @@ private fun StepPage(
             color = AlisioTokens.Text,
             modifier = Modifier.semantics { heading() }
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         Text(stringResource(body), style = MaterialTheme.typography.bodyLarge, color = AlisioTokens.Text)
         Spacer(Modifier.height(16.dp))
         when (step) {
             WelcomeStep.STYLE -> {
                 AccentChoices(prefs, settings)
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Chip(
+                        label = stringResource(R.string.welcome_surface_graphite),
+                        selected = prefs.surfaceTone == SurfaceTone.GRAPHITE,
+                        fillWidth = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = { settings.setSurfaceTone(SurfaceTone.GRAPHITE) }
+                    )
+                    Chip(
+                        label = stringResource(R.string.welcome_surface_black),
+                        selected = prefs.surfaceTone == SurfaceTone.BLACK,
+                        fillWidth = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = { settings.setSurfaceTone(SurfaceTone.BLACK) }
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 TonalButton(
                     stringResource(R.string.welcome_change_wallpaper),
@@ -244,23 +269,52 @@ private fun StepPage(
                 )
             }
 
+            WelcomeStep.TODAY ->
+                if (foodApps.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.welcome_today_food_title),
+                        style = AlisioTokens.SectionLabel.copy(color = accent.copy(alpha = 0.92f)),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+                    )
+                    WelcomeCard {
+                        ItemRow(
+                            title = AnnotatedString(stringResource(R.string.settings_food_delivery_auto)),
+                            leadingIcon = R.drawable.ic_place,
+                            selected = prefs.foodDeliveryApp == null,
+                            onClick = { settings.setFoodDeliveryApp(null) }
+                        )
+                        foodApps.forEach { app ->
+                            WelcomeDivider()
+                            ItemRow(
+                                title = AnnotatedString(app.label),
+                                icon = app.icon,
+                                selected = app.component.packageName == prefs.foodDeliveryApp,
+                                onClick = { settings.setFoodDeliveryApp(app.component.packageName) }
+                            )
+                        }
+                    }
+                }
+
             WelcomeStep.SEARCH -> {
                 val assistants = apps.filter { it.component.packageName in KNOWN_ASSISTANTS }.take(MAX_CHOICES)
-                // Sin ninguno conocido el paso no se queda vacío: en Ajustes se puede elegir cualquier app.
                 if (assistants.isEmpty()) {
                     Text(
                         stringResource(R.string.welcome_assistant_none),
                         style = MaterialTheme.typography.bodyMedium,
                         color = AlisioTokens.TextSecondary
                     )
-                }
-                assistants.forEach { app ->
-                    ItemRow(
-                        title = AnnotatedString(app.label),
-                        icon = app.icon,
-                        selected = app.component.packageName == prefs.assistantPackage,
-                        onClick = { settings.setAssistant(app.component.packageName) }
-                    )
+                } else {
+                    WelcomeCard {
+                        assistants.forEachIndexed { index, app ->
+                            if (index > 0) WelcomeDivider()
+                            ItemRow(
+                                title = AnnotatedString(app.label),
+                                icon = app.icon,
+                                selected = app.component.packageName == prefs.assistantPackage,
+                                onClick = { settings.setAssistant(app.component.packageName) }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -272,14 +326,16 @@ private fun StepPage(
                         color = AlisioTokens.TextSecondary
                     )
                 } else {
-                    // Todas: son pocas, la página se desplaza, y cortar dejaría fuera justo la que se usa.
-                    musicApps.forEach { app ->
-                        ItemRow(
-                            title = AnnotatedString(app.label),
-                            icon = app.icon,
-                            selected = app.component.packageName == prefs.musicApp,
-                            onClick = { settings.setMusicApp(app.component.packageName) }
-                        )
+                    WelcomeCard {
+                        musicApps.forEachIndexed { index, app ->
+                            if (index > 0) WelcomeDivider()
+                            ItemRow(
+                                title = AnnotatedString(app.label),
+                                icon = app.icon,
+                                selected = app.component.packageName == prefs.musicApp,
+                                onClick = { settings.setMusicApp(app.component.packageName) }
+                            )
+                        }
                     }
                 }
 
@@ -293,11 +349,210 @@ private fun StepPage(
     }
 }
 
-/** Una grabación de pantalla completa del teléfono, centrada y con la altura que deja sitio al texto. */
+/** Tarjeta Cristal Oscuro para encuadrar guías o selectores en la bienvenida. */
 @Composable
-private fun PhoneVideo(@RawRes video: Int, playing: Boolean) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        WelcomeVideo(video, PHONE_ASPECT, playing, Modifier.height(PhoneVideoHeight))
+private fun WelcomeCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .cristalPlate(AlisioTokens.CardShape, AlisioTokens.Surface.copy(alpha = 0.72f)),
+        content = content
+    )
+}
+
+@Composable
+private fun WelcomeDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(1.dp)
+            .background(Color.White.copy(alpha = 0.06f))
+    )
+}
+
+/** Muestra visual en Cristal Oscuro del Inicio con reloj apilado, barra de música y buscador. */
+@Composable
+private fun WelcomeHeroPreview(accent: Color) {
+    val description = stringResource(R.string.welcome_hero_preview_desc)
+    val label = stringResource(R.string.welcome_hero_search_sample)
+    WelcomeCard(Modifier.clearAndSetSemantics { contentDescription = description }) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "22",
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            fontSize = 36.sp,
+                            lineHeight = 34.sp,
+                            fontWeight = FontWeight.Light
+                        ),
+                        color = AlisioTokens.Text
+                    )
+                    Text(
+                        "14",
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            fontSize = 36.sp,
+                            lineHeight = 34.sp,
+                            fontWeight = FontWeight.Light
+                        ),
+                        color = AlisioTokens.Text.copy(alpha = 0.78f)
+                    )
+                }
+                Row(
+                    Modifier
+                        .clip(AlisioTokens.CardShape)
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_play),
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        stringResource(R.string.welcome_hero_music_sample),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AlisioTokens.Text
+                    )
+                }
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(AlisioTokens.PillShape)
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_search),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = AlisioTokens.TextSecondary,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    painterResource(R.drawable.ic_mic),
+                    contentDescription = null,
+                    tint = AlisioTokens.TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+/** Tarjeta de muestra del panel «Hoy»: Círculo cercano, playlists 2×2 y comida/agenda. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WelcomeTodayPreview(accent: Color) {
+    val description = stringResource(R.string.welcome_today_preview_desc)
+    WelcomeCard(Modifier.clearAndSetSemantics { contentDescription = description }) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.welcome_today_card_hint),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accent,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(3) {
+                        Box(
+                            Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(accent.copy(alpha = 0.22f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_person),
+                                contentDescription = null,
+                                tint = AlisioTokens.Text,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PreviewPill(R.drawable.ic_music_note, stringResource(R.string.mood_afternoon_flow), accent)
+                PreviewPill(R.drawable.ic_music_note, stringResource(R.string.mood_night_chill), accent)
+                PreviewPill(R.drawable.ic_event, stringResource(R.string.today_agenda), AlisioTokens.TextSecondary)
+                PreviewPill(R.drawable.ic_mic, stringResource(R.string.today_note_add), AlisioTokens.TextSecondary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewPill(@DrawableRes icon: Int, text: String, tint: Color) {
+    Row(
+        Modifier
+            .clip(AlisioTokens.PillShape)
+            .background(Color.White.copy(alpha = 0.06f))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = AlisioTokens.Text)
+    }
+}
+
+/** Mapa de gestos actuales de Alisio: deslizar arriba, derecha, pellizcar y dock. */
+@Composable
+private fun WelcomeGesturesCard() {
+    WelcomeCard {
+        GestureRow(R.drawable.ic_swipe_up, R.string.welcome_gesture_up, R.string.welcome_gesture_up_desc)
+        WelcomeDivider()
+        GestureRow(R.drawable.ic_arrow_forward, R.string.welcome_gesture_right, R.string.welcome_gesture_right_desc)
+        WelcomeDivider()
+        GestureRow(R.drawable.ic_pinch, R.string.welcome_gesture_pinch, R.string.welcome_gesture_pinch_desc)
+        WelcomeDivider()
+        GestureRow(R.drawable.ic_stacks, R.string.welcome_gesture_dock, R.string.welcome_gesture_dock_desc)
+    }
+}
+
+@Composable
+private fun GestureRow(@DrawableRes icon: Int, @StringRes title: Int, @StringRes subtitle: Int) {
+    ItemRow(
+        title = AnnotatedString(stringResource(title)),
+        leadingIcon = icon,
+        subtitle = stringResource(subtitle),
+        readOnly = true,
+        onClick = {}
+    )
+}
+
+/** Tarjeta de contextos de música: auriculares y modo coche. */
+@Composable
+private fun WelcomeMusicContextCard() {
+    WelcomeCard {
+        GestureRow(
+            R.drawable.ic_headphones,
+            R.string.today_context_headphones_day,
+            R.string.welcome_music_headphones_desc
+        )
+        WelcomeDivider()
+        GestureRow(
+            R.drawable.ic_car,
+            R.string.today_context_car,
+            R.string.welcome_music_car_desc
+        )
     }
 }
 
@@ -311,49 +566,66 @@ private fun BigWord(text: String, accent: Color) {
         text,
         style = style,
         maxLines = 1,
-        // «Ya casi está.» no cabe al tamaño de la hora: encoge hasta caber en una línea, sin cortarse.
         autoSize =
             TextAutoSize.StepBased(
                 minFontSize = style.fontSize * BIG_WORD_MIN_SCALE,
                 maxFontSize = style.fontSize,
                 stepSize = style.fontSize * BIG_WORD_STEP_SCALE
             ),
-        modifier = Modifier.fillMaxWidth().padding(top = 48.dp)
+        modifier = Modifier.fillMaxWidth().padding(top = 24.dp)
     )
 }
 
 /**
- * Lo elegido en la bienvenida, una fila por elección. Tocar una vuelve a su paso para cambiarla: el
- * último paso sirve de repaso y no solo de despedida.
+ * Lo elegido en la bienvenida dentro de una tarjeta Cristal Oscuro: tocar una fila vuelve a su
+ * paso para ajustarla antes de acabar.
  */
 @Composable
 private fun Recap(prefs: Prefs, apps: List<AppEntry>, onGoTo: (WelcomeStep) -> Unit) {
     val none = stringResource(R.string.welcome_recap_none)
+    val installed = remember(apps) { apps.mapTo(HashSet()) { it.component.packageName } }
     fun appOf(packageName: String?) = apps.firstOrNull { it.component.packageName == packageName }
     val assistant = appOf(prefs.assistantPackage)
     val music = appOf(prefs.musicApp)
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.welcome_recap_accent)),
-        leadingIcon = R.drawable.ic_palette,
-        subtitle = stringResource(
-            if (prefs.dayAccent) R.string.settings_day_accent_summary else accentName(prefs.accent)
-        ),
-        onClick = { onGoTo(WelcomeStep.STYLE) }
-    )
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.welcome_recap_assistant)),
-        icon = assistant?.icon,
-        leadingIcon = R.drawable.ic_search.takeIf { assistant == null },
-        subtitle = assistant?.label ?: none,
-        onClick = { onGoTo(WelcomeStep.SEARCH) }
-    )
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.welcome_recap_music)),
-        icon = music?.icon,
-        leadingIcon = R.drawable.ic_music_note.takeIf { music == null },
-        subtitle = music?.label ?: none,
-        onClick = { onGoTo(WelcomeStep.MUSIC) }
-    )
+    val foodInstalled = remember(installed) { KNOWN_FOOD_DELIVERY_APPS.any { it in installed } }
+    val foodPkg = remember(prefs.foodDeliveryApp, installed) { foodDeliveryAppFor(prefs.foodDeliveryApp, installed) }
+    val foodApp = appOf(foodPkg)
+    WelcomeCard {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.welcome_recap_accent)),
+            leadingIcon = R.drawable.ic_palette,
+            subtitle = stringResource(
+                if (prefs.dayAccent) R.string.settings_day_accent_summary else accentName(prefs.accent)
+            ),
+            onClick = { onGoTo(WelcomeStep.STYLE) }
+        )
+        WelcomeDivider()
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.welcome_recap_assistant)),
+            icon = assistant?.icon,
+            leadingIcon = R.drawable.ic_search.takeIf { assistant == null },
+            subtitle = assistant?.label ?: none,
+            onClick = { onGoTo(WelcomeStep.SEARCH) }
+        )
+        WelcomeDivider()
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.welcome_recap_music)),
+            icon = music?.icon,
+            leadingIcon = R.drawable.ic_music_note.takeIf { music == null },
+            subtitle = music?.label ?: none,
+            onClick = { onGoTo(WelcomeStep.MUSIC) }
+        )
+        if (foodInstalled) {
+            WelcomeDivider()
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.welcome_recap_food)),
+                icon = foodApp?.icon,
+                leadingIcon = R.drawable.ic_place.takeIf { foodApp == null },
+                subtitle = foodApp?.label ?: stringResource(R.string.settings_food_delivery_auto),
+                onClick = { onGoTo(WelcomeStep.TODAY) }
+            )
+        }
+    }
 }
 
 /** El título y el texto de cada paso; el último cambia si Alisio ya es la app de inicio. */
@@ -362,11 +634,9 @@ private fun WelcomeStep.texts(isHome: Boolean): Pair<Int, Int> = when (this) {
 
     WelcomeStep.STYLE -> R.string.welcome_style_title to R.string.welcome_style_body
 
+    WelcomeStep.TODAY -> R.string.welcome_today_title to R.string.welcome_today_body
+
     WelcomeStep.SEARCH -> R.string.welcome_search_title to R.string.welcome_search_body
-
-    WelcomeStep.TRACE -> R.string.welcome_trace_title to R.string.welcome_trace_body
-
-    WelcomeStep.ZONES -> R.string.welcome_zones_title to R.string.welcome_zones_body
 
     WelcomeStep.MUSIC -> R.string.welcome_music_title to R.string.welcome_music_body
 
@@ -380,18 +650,11 @@ private fun WelcomeStep.texts(isHome: Boolean): Pair<Int, Int> = when (this) {
         }
 }
 
-/**
- * Los acentos, como círculos que se eligen tocando: el fondo cambia al momento. Primero el del fondo
- * de pantalla (el de serie), luego los cuatro de la paleta y al final el color del día, pintado del
- * tono de día al de la noche. Con uno propio no hay ninguno marcado; elegir un color fijo apaga el del
- * día, que si no seguiría mandando, y el del día deja el acento como está: será su tono de día.
- */
 @Composable
 private fun AccentChoices(prefs: Prefs, settings: AlisioSettings) {
     val wallpaper = rememberWallpaperAccent()
     val day = accentColorOf(prefs)
     val night = nightAccentColor(prefs.nightAccent, prefs.customNightAccent)
-    // Seis círculos de 48 dp: con 8 dp entre ellos la fila mide 328 dp y cabe en un teléfono estrecho.
     Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         WelcomeAccent(
             name = stringResource(R.string.accent_wallpaper),
@@ -416,14 +679,12 @@ private fun AccentChoices(prefs: Prefs, settings: AlisioSettings) {
     }
 }
 
-/** Un círculo de [AccentChoices]: 48 dp de toque, con un aro claro si es el elegido. */
 @Composable
 private fun WelcomeAccent(name: String, chosen: Boolean, fill: Brush, onClick: () -> Unit) {
     Box(
         Modifier
             .size(AlisioTokens.MinTouch)
             .clip(CircleShape)
-            // Todo el círculo de 48 dp se toca, también el aro que rodea al color.
             .selectable(selected = chosen, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = name }
             .then(if (chosen) Modifier.border(3.dp, AlisioTokens.Text, CircleShape) else Modifier)
@@ -433,14 +694,6 @@ private fun WelcomeAccent(name: String, chosen: Boolean, fill: Brush, onClick: (
     )
 }
 
-/**
- * Una pieza de la línea bajo la hora que la bienvenida enciende junto con su permiso.
- *
- * @param access el acceso que pide: de él salen el nombre y el icono, los mismos que en Permisos.
- * @param needsPermission sin él la pieza no necesita el permiso (el tiempo con un sitio fijo).
- * @param permissionRow el título de la fila que pide el permiso si la pieza está encendida sin él.
- * @param systemScreen el permiso se concede en una pantalla del sistema, no en un diálogo.
- */
 private class GlanceAccess(
     val access: Access,
     @StringRes val why: Int,
@@ -448,22 +701,15 @@ private class GlanceAccess(
     val needsPermission: Boolean,
     val granted: Boolean,
     val onAsk: () -> Unit,
-    @StringRes val permissionRow: Int,
-    val systemScreen: Boolean = false
+    @StringRes val permissionRow: Int
 )
 
 /**
- * Cada permiso con lo que enciende. Notificaciones y contactos solo piden el permiso: con él ya
- * funciona lo que prometen, y su fila es la misma de Permisos ([AccessItem]) con un para qué más
- * cercano. Calendario, ubicación y uso son interruptores de su pieza de la línea bajo la hora (que de
- * serie solo tiene alarma y batería): encender la pieza pide después su permiso, como en los
- * ajustes, y así lo que se permite se ve al llegar al Inicio.
+ * Permisos útiles para la experiencia actual: notificaciones, contactos (Círculo cercano),
+ * calendario (Hoy + bajo la hora), ubicación y Bluetooth (coche y auriculares).
  */
 @Composable
 private fun AccessRows(prefs: Prefs, settings: AlisioSettings, access: SettingsAccess) {
-    AccessItem(access, Access.NOTIFICATIONS, why = stringResource(R.string.welcome_access_notifications_why))
-    AccessItem(access, Access.CONTACTS, why = stringResource(R.string.welcome_access_contacts_why))
-
     val glanceRows =
         listOf(
             GlanceAccess(
@@ -479,54 +725,44 @@ private fun AccessRows(prefs: Prefs, settings: AlisioSettings, access: SettingsA
                 Access.LOCATION,
                 R.string.welcome_access_location_why,
                 listOf(GlanceItem.WEATHER, GlanceItem.SUN),
-                // Con un sitio fijo elegido, el tiempo y el sol no usan la ubicación (`usesDeviceLocation`).
                 needsPermission = prefs.weatherPlace == null,
                 granted = access.location,
                 onAsk = access.onLocation,
                 permissionRow = R.string.settings_needs_location
-            ),
-            GlanceAccess(
-                Access.USAGE,
-                R.string.welcome_access_usage_why,
-                listOf(GlanceItem.SCREEN_TIME),
-                needsPermission = true,
-                granted = access.usage,
-                onAsk = access.onUsage,
-                permissionRow = R.string.settings_needs_usage,
-                systemScreen = true
             )
         )
-    glanceRows.forEach { row ->
-        val on = row.items.any { it in prefs.glance }
-        val missing = row.needsPermission && !row.granted
-        val looks = row.access.row()
-        ItemRow(
-            title = AnnotatedString(stringResource(looks.title)),
-            leadingIcon = looks.icon,
-            subtitle = stringResource(row.why),
-            subtitleLines = 2,
-            checked = on,
-            onClick = {
-                settings.setGlance(row.items, !on)
-                // Interruptor primero y permiso después; denegado, la fila de debajo lo vuelve a pedir.
-                if (!on && missing) row.onAsk()
-            }
-        )
-        // Encendida sin permiso la pieza no enseña nada: se dice y se ofrece pedirlo, como en Inicio.
-        if (on && missing) {
-            if (row.systemScreen) {
-                RequirementRow(row.permissionRow, row.onAsk)
-            } else {
+    WelcomeCard {
+        AccessItem(access, Access.NOTIFICATIONS, why = stringResource(R.string.welcome_access_notifications_why))
+        WelcomeDivider()
+        AccessItem(access, Access.CONTACTS, why = stringResource(R.string.welcome_access_contacts_why))
+        glanceRows.forEach { row ->
+            WelcomeDivider()
+            val on = row.items.any { it in prefs.glance }
+            val missing = row.needsPermission && !row.granted
+            val looks = row.access.row()
+            ItemRow(
+                title = AnnotatedString(stringResource(looks.title)),
+                leadingIcon = looks.icon,
+                subtitle = stringResource(row.why),
+                subtitleLines = 2,
+                checked = on,
+                onClick = {
+                    settings.setGlance(row.items, !on)
+                    if (!on && missing) row.onAsk()
+                }
+            )
+            if (on && missing) {
                 PermissionRow(row.permissionRow, row.onAsk)
             }
         }
+        WelcomeDivider()
+        AccessItem(access, Access.BLUETOOTH, why = stringResource(R.string.welcome_access_bluetooth_why))
     }
 }
 
 /** El punto de cada paso; el actual, más ancho y del acento. */
 @Composable
 private fun Dots(count: Int, current: Int, accent: Color) {
-    // Solo de adorno: el contador «1 de 9» ya dice el paso a TalkBack.
     Row(
         Modifier.fillMaxWidth().clearAndSetSemantics {},
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
@@ -542,16 +778,6 @@ private fun Dots(count: Int, current: Int, accent: Color) {
     }
 }
 
-// Más opciones que estas no caben bajo el texto sin desplazar: el resto se elige en los ajustes.
 private const val MAX_CHOICES = 4
-
-// Las grabaciones del teléfono son de 540 × 1170; la de la barra, una franja de 540 × 250.
-private const val PHONE_ASPECT = 540f / 1170f
-private const val SEARCH_ASPECT = 540f / 250f
-
-// Lo que puede encoger la palabra grande, y de cuánto en cuánto, para caber en una línea.
 private const val BIG_WORD_MIN_SCALE = 0.4f
 private const val BIG_WORD_STEP_SCALE = 0.05f
-
-// Deja sitio debajo para el título y dos o tres líneas de texto sin desplazar.
-private val PhoneVideoHeight = 340.dp

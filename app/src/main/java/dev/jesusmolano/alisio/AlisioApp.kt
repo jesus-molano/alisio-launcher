@@ -44,6 +44,7 @@ import dev.jesusmolano.alisio.data.now.NearbySource
 import dev.jesusmolano.alisio.data.now.NowFeedbackRepository
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.system.PhoneControls
+import dev.jesusmolano.alisio.data.today.MusicTasteRepository
 import dev.jesusmolano.alisio.data.usage.UsageAccess
 import dev.jesusmolano.alisio.data.wallpaper.WallpaperRotation
 import dev.jesusmolano.alisio.data.zones.ZonesRepository
@@ -166,6 +167,7 @@ class AppContainer(context: Context) {
     val phoneControls = PhoneControls(context)
     val currencyRates = CurrencyRatesSource(context, clock, appScope)
     val gemini = GeminiNano(clock, appScope)
+    val musicTaste = MusicTasteRepository(context, gemini, clock, appScope)
     val wallpaperRotation = WallpaperRotation(context)
 
     init {

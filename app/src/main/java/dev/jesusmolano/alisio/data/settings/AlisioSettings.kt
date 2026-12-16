@@ -38,6 +38,7 @@ import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.icons.PackFallback
 import dev.jesusmolano.alisio.core.lock.HIDDEN_LOCK_KEY
+import dev.jesusmolano.alisio.core.lock.LOCKED_APPS_KEY
 import dev.jesusmolano.alisio.core.notify.UnreadStyle
 import dev.jesusmolano.alisio.core.people.formatFavorites
 import dev.jesusmolano.alisio.core.people.parseFavorites
@@ -360,7 +361,7 @@ data class Prefs(
     val geminiCommands: Boolean = true,
     val musicSearch: Boolean = true,
     val searchOutputs: SearchOutputs = SearchOutputs.WHILE_TYPING,
-    val searchRecents: SearchRecents = SearchRecents.APPS_AND_PEOPLE,
+    val searchRecents: SearchRecents = SearchRecents.APPS,
     val recentsSkipDock: Boolean = false,
     val searchKeyboardOnOpen: Boolean = true,
     val searchHideKeyboardOnScroll: Boolean = false,
@@ -383,8 +384,15 @@ data class Prefs(
     val musicApp: String? = null,
     val lastMusicApp: String? = null,
     val foodDeliveryApp: String? = null,
-    // Candado de apps ocultas (E11).
+    // Secciones visibles en el panel «Hoy» (todas encendidas de serie).
+    val todayCloseCircle: Boolean = true,
+    val todayMusic: Boolean = true,
+    val todayMusicGemini: Boolean = true,
+    val todayAgenda: Boolean = true,
+    val todayNotes: Boolean = true,
+    // Candado de apps ocultas (E11) y bloqueo biométrico individual por app.
     val hiddenLock: Boolean = false,
+    val lockedApps: Set<String> = emptySet(),
     // Forma de los iconos (fase 7, E12).
     val iconShape: IconShape = IconShape.ROUNDED,
     val iconScale: IconScale = IconScale.NORMAL,
@@ -411,10 +419,11 @@ data class Prefs(
     val nightDnd: Boolean = false,
     val nightDndOurs: Boolean = false,
     val sceneHeadphones: Boolean = false,
-    // Reglas de Ahora que usan el sitio o las llamadas. Apagadas de serie: cada una pide su permiso
-    // al encenderse y explica qué usa (docs/PLAN.md §7).
+    // Reglas de Ahora que usan el sitio o las llamadas. Sitios cercanos (comida/reparto o coche)
+    // va encendido de serie; costumbre horaria y apps de cada sitio van apagadas para no molestar.
     val nowPlace: Boolean = false,
-    val nowNearby: Boolean = false,
+    val nowHabit: Boolean = false,
+    val nowNearby: Boolean = true,
     val nowCallBack: Boolean = false,
     // Ahora con más vida (N17): cada idea con su interruptor, apagada de serie.
     val nowDayPhases: Boolean = false,
@@ -438,13 +447,16 @@ data class Prefs(
      * UNKNOWN. Las notas necesitan saber si está para enseñar «Entender con Gemini» y Tu día para
      * pedir su frase al volver.
      */
-    fun usesNanoOnHome(): Boolean = noteGemini() || dayBriefNano()
+    fun usesNanoOnHome(): Boolean = noteGemini() || dayBriefNano() || todayMusicNano()
 
     /**
      * Si Tu día pide su frase a Gemini Nano al volver al Inicio: cuelga de Tu día y del general de
      * Gemini. Falta, además, que el modelo esté en el teléfono.
      */
     fun dayBriefNano(): Boolean = dayBrief && geminiAnswers && dayBriefGemini
+
+    /** Si el bloque de música en «Hoy» usa Gemini Nano para curar las playlists 2×2. */
+    fun todayMusicNano(): Boolean = todayMusic && geminiAnswers && todayMusicGemini
 
     /** Si Tu día cambia con la franja del día: cuelga de Tu día, que sale aunque Ahora esté apagado. */
     fun dayPhasesOn(): Boolean = dayBrief && nowDayPhases
@@ -484,6 +496,7 @@ data class Prefs(
     fun geminiFeatures(): Set<GeminiFeature> = buildSet {
         if (geminiAnswers && geminiCommands) add(GeminiFeature.COMMANDS)
         if (dayBriefNano()) add(GeminiFeature.DAY_BRIEF)
+        if (todayMusicNano()) add(GeminiFeature.PLAYLISTS)
         if (noteGemini()) add(GeminiFeature.NOTES)
         if (zonesSort()) add(GeminiFeature.ZONES)
     }
@@ -650,8 +663,14 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         musicApp = stored[MUSIC_APP],
         lastMusicApp = stored[LAST_MUSIC_APP],
         foodDeliveryApp = stored[FOOD_DELIVERY_APP],
-        // Candado de apps ocultas (E11).
+        todayCloseCircle = stored[TODAY_CLOSE_CIRCLE] ?: true,
+        todayMusic = stored[TODAY_MUSIC] ?: true,
+        todayMusicGemini = stored[TODAY_MUSIC_GEMINI] ?: true,
+        todayAgenda = stored[TODAY_AGENDA] ?: true,
+        todayNotes = stored[TODAY_NOTES] ?: true,
+        // Candado de apps ocultas (E11) y bloqueo por app.
         hiddenLock = stored[HIDDEN_LOCK] ?: false,
+        lockedApps = stored[LOCKED_APPS].orEmpty(),
         iconShape = IconShape.parse(stored[ICON_SHAPE]),
         iconScale = IconScale.parse(stored[ICON_SCALE]),
         packFallback = PackFallback.parse(stored[PACK_FALLBACK]),
@@ -677,7 +696,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         nightDndOurs = stored[NIGHT_DND_OURS] ?: false,
         sceneHeadphones = stored[SCENE_HEADPHONES] ?: false,
         nowPlace = stored[NOW_PLACE] ?: false,
-        nowNearby = stored[NOW_NEARBY] ?: false,
+        nowHabit = stored[NOW_HABIT] ?: false,
+        nowNearby = stored[NOW_NEARBY] ?: true,
         nowCallBack = stored[NOW_CALL_BACK] ?: false,
         nowDayPhases = stored[NOW_DAY_PHASES] ?: false,
         nowRoute = stored[NOW_ROUTE] ?: false,
@@ -883,6 +903,16 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         if (packageName == null) it.remove(FOOD_DELIVERY_APP) else it[FOOD_DELIVERY_APP] = packageName
     }
 
+    fun toggleTodayCloseCircle() = write { it[TODAY_CLOSE_CIRCLE] = !(it[TODAY_CLOSE_CIRCLE] ?: true) }
+
+    fun toggleTodayMusic() = write { it[TODAY_MUSIC] = !(it[TODAY_MUSIC] ?: true) }
+
+    fun toggleTodayMusicGemini() = write { it[TODAY_MUSIC_GEMINI] = !(it[TODAY_MUSIC_GEMINI] ?: true) }
+
+    fun toggleTodayAgenda() = write { it[TODAY_AGENDA] = !(it[TODAY_AGENDA] ?: true) }
+
+    fun toggleTodayNotes() = write { it[TODAY_NOTES] = !(it[TODAY_NOTES] ?: true) }
+
     /** Solo escribe si cambia: se llama cada vez que una app de música empieza a sonar. */
     fun setLastMusicApp(packageName: String) = write {
         if (it[LAST_MUSIC_APP] != packageName) it[LAST_MUSIC_APP] = packageName
@@ -1069,6 +1099,12 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     // Candado de apps ocultas (E11). Solo se llama tras autenticarse (AppLock, LockAction.TOGGLE_LOCK).
     fun toggleHiddenLock() = write { it[HIDDEN_LOCK] = !(it[HIDDEN_LOCK] ?: false) }
 
+    /** Activa o desactiva el bloqueo biométrico individual de una app (`encodeLockTarget`). */
+    fun setAppLocked(targetKey: String, locked: Boolean) = write { prefs ->
+        val current = prefs[LOCKED_APPS].orEmpty()
+        prefs[LOCKED_APPS] = if (locked) current + targetKey else current - targetKey
+    }
+
     /**
      * Pone o quita una persona de las favoritas. Devuelve `false` si ya hay cinco y se pide otra; la
      * comprobación se hace con lo que hay ahora, y la escritura vuelve a mirarlo por si cambió.
@@ -1167,6 +1203,8 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     /** Enciende o apaga «Sueles abrirla aquí». Al apagarla, `AppContainer` borra las celdas guardadas. */
     fun setNowPlace(on: Boolean) = write { it[NOW_PLACE] = on }
+
+    fun setNowHabit(on: Boolean) = write { it[NOW_HABIT] = on }
 
     fun setNowNearby(on: Boolean) = write { it[NOW_NEARBY] = on }
 
@@ -1586,9 +1624,15 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val MUSIC_APP = text("music_app")
         val LAST_MUSIC_APP = text("last_music_app")
         val FOOD_DELIVERY_APP = text("food_delivery_app")
+        val TODAY_CLOSE_CIRCLE = bool("today_close_circle")
+        val TODAY_MUSIC = bool("today_music")
+        val TODAY_MUSIC_GEMINI = bool("today_music_gemini")
+        val TODAY_AGENDA = bool("today_agenda")
+        val TODAY_NOTES = bool("today_notes")
 
-        // Candado de apps ocultas (E11).
+        // Candado de apps ocultas (E11) y bloqueo biométrico por app.
         val HIDDEN_LOCK = bool(HIDDEN_LOCK_KEY)
+        val LOCKED_APPS = texts(LOCKED_APPS_KEY)
 
         // Forma de los iconos (E12).
         val ICON_SHAPE = text("icon_shape")
@@ -1623,6 +1667,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
         // Reglas de Ahora con el sitio y las llamadas.
         val NOW_PLACE = bool("now_place")
+        val NOW_HABIT = bool("now_habit")
         val NOW_NEARBY = bool("now_nearby")
         val NOW_CALL_BACK = bool("now_call_back")
 
@@ -1650,6 +1695,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
                 // Cuándo se guardó la última copia: lo de otro teléfono no dice nada de este.
                 LAST_BACKUP.name,
                 HIDDEN_LOCK_KEY,
+                LOCKED_APPS_KEY,
                 NOW_PLACE.name,
                 NOW_NEARBY.name,
                 NOW_CALL_BACK.name,

@@ -686,7 +686,8 @@ fun HomePreview(
                         SearchPill(
                             searchHint(assistant),
                             onClick = {},
-                            Modifier.padding(horizontal = AlisioTokens.Outset)
+                            Modifier.padding(horizontal = AlisioTokens.Outset),
+                            onVoiceClick = {}
                         )
                     }
                 }

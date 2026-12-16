@@ -12,6 +12,9 @@ enum class GeminiTask {
     /** La frase de Tu día. */
     DAY_BRIEF,
 
+    /** Recomendaciones de playlists a partir del historial local de música y el contexto. */
+    PLAYLISTS,
+
     /** Repartir apps en Zonas. */
     ZONES
 }
@@ -50,6 +53,9 @@ private const val INTENT_MAX_INPUT = 500
 private const val INTENT_MAX_OUTPUT = 200
 private const val BRIEF_MAX_INPUT = 2_000
 private const val BRIEF_MAX_OUTPUT = 80
+private const val PLAYLIST_TEMPERATURE = 0.4f
+private const val PLAYLIST_MAX_INPUT = 1_500
+private const val PLAYLIST_MAX_OUTPUT = 260
 private const val ZONES_MAX_OUTPUT = 512
 
 // La barra repite una vez con BUSY; Zonas, que es largo y pedido, hasta cinco (docs de ML Kit: de 5 a 10).
@@ -65,6 +71,16 @@ fun specOf(task: GeminiTask): TaskSpec = when (task) {
 
     GeminiTask.DAY_BRIEF ->
         TaskSpec(BAR_TEMPERATURE, BRIEF_MAX_OUTPUT, BRIEF_MAX_INPUT, Output.PLAIN, yields = true)
+
+    GeminiTask.PLAYLISTS ->
+        TaskSpec(
+            PLAYLIST_TEMPERATURE,
+            PLAYLIST_MAX_OUTPUT,
+            PLAYLIST_MAX_INPUT,
+            Output.JSON,
+            yields = true,
+            busyRetries = BAR_BUSY_RETRIES
+        )
 
     GeminiTask.ZONES ->
         TaskSpec(0f, ZONES_MAX_OUTPUT, GEMINI_MAX_INPUT, Output.JSON, yields = true, busyRetries = ZONES_BUSY_RETRIES)

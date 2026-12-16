@@ -69,8 +69,9 @@ class NearbyRuleTest {
     }
 
     @Test
-    fun `en casa no toca comer cerca`() {
-        assertNull(nearbyKind(lunch, zone, home, home, inCar = false))
+    fun `en casa solo toca comer si hay app de reparto instalada`() {
+        assertNull(nearbyKind(lunch, zone, home, home, inCar = false, hasDeliveryApp = false))
+        assertEquals(NearbyKind.FOOD, nearbyKind(lunch, zone, home, home, inCar = false, hasDeliveryApp = true))
     }
 
     @Test
@@ -173,7 +174,7 @@ class NearbyRuleTest {
     }
 
     @Test
-    fun `la costumbre horaria va antes que el sitio cercano`() {
+    fun `el sitio cercano va antes que la costumbre horaria`() {
         val habit = mapOf("news" to listOf(at(10, 14), at(9, 14), at(6, 14)))
         val withHabit =
             NowInput(
@@ -184,7 +185,7 @@ class NearbyRuleTest {
                 dockKeys = emptySet(),
                 nearby = NowNearby(NearbyKind.FOOD, null)
             )
-        assertEquals(NowRule.HABIT, suggest(withHabit)?.rule)
+        assertEquals(NowRule.NEARBY, suggest(withHabit)?.rule)
     }
 
     @Test

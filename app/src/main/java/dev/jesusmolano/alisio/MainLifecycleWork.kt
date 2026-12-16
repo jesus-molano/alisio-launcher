@@ -124,7 +124,13 @@ internal fun MainActivity.authenticate(request: UnlockRequest) {
     lock.startAuthentication(request)
     val prompt =
         BiometricPrompt.Builder(this)
-            .setTitle(getString(R.string.hidden_lock_title))
+            .setTitle(
+                if (request.perApp && !request.label.isNullOrBlank()) {
+                    getString(R.string.app_lock_prompt_title, request.label)
+                } else {
+                    getString(R.string.hidden_lock_title)
+                }
+            )
             .setSubtitle(getString(R.string.hidden_lock_subtitle))
             .setAllowedAuthenticators(AppLock.AUTHENTICATORS)
             .build()

@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableIntState
@@ -72,7 +71,6 @@ import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.PreviewHint
 import dev.jesusmolano.alisio.feature.home.PreviewHints
 import dev.jesusmolano.alisio.feature.home.dockApps
-import dev.jesusmolano.alisio.feature.home.favoritePeople
 import dev.jesusmolano.alisio.feature.zones.ZoneView
 import dev.jesusmolano.alisio.feature.zones.ZonesViewModel
 import dev.jesusmolano.alisio.ui.components.BackFollow
@@ -87,8 +85,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 
 // Alto de la ventana al Inicio en miniatura, sin contar la barra de estado, hasta que la miniatura
-// mide el suyo: con esto caben la hora, Ahora, el reproductor, el dock y la píldora.
-private val PreviewHeight = 292.dp
+// mide el suyo: compacto para dejar ver más opciones abajo desde el primer vistazo.
+private val PreviewHeight = 236.dp
 
 // El botón de volver se centra en la columna de los dibujos de las filas, y el título empieza
 // donde empieza el texto de las filas (el segundo filo).
@@ -391,7 +389,7 @@ fun SettingsScreen(
     val bodyScroll = remember { SheetCollapse(collapse, drags) { limit } }
     LaunchedEffect(page) {
         // Lo que pidió la página anterior no vale para esta.
-        while (revealRequests.tryReceive().isSuccess) Unit
+        while (revealRequests.tryReceive().isSuccess) {}
         // El plegado al que volver mientras dura un despliegue. Un toque dentro de él cancela el
         // anterior (collectLatest) con la miniatura ya abierta: leer collapse daría 0 y no se volvería
         // a plegar. Solo vale si el dedo no ha movido el cuerpo entretanto.
@@ -465,13 +463,26 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(top = (window - shown).coerceAtLeast(0.dp))
                 .clip(if (window > 0.dp) AlisioTokens.SheetShape else RectangleShape)
-                .background(AlisioTokens.Background)
+                .background(
+                    if (window > 0.dp) AlisioTokens.Surface.copy(alpha = 0.98f) else AlisioTokens.Scrim
+                )
                 .then(if (window > 0.dp) Modifier.cristalSheetEdge(AlisioTokens.SheetShape) else Modifier)
                 .navigationBarsPadding()
                 // Con el teclado abierto al escribir, el final de la página sigue siendo alcanzable.
                 .imePadding()
                 .nestedScroll(bodyScroll)
         ) {
+            if (window > 0.dp) {
+                Spacer(
+                    Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(top = 8.dp)
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(AlisioTokens.PillShape)
+                        .background(AlisioTokens.Handle)
+                )
+            }
             // Sin ventana, el cuerpo llega arriba del todo y deja libre la barra de estado.
             Spacer(Modifier.height((statusBar - window).coerceAtLeast(0.dp)))
             AnimatedContent(
@@ -532,6 +543,9 @@ fun SettingsScreen(
                                         ScenesPage(context, home, zones, previewScene) {
                                             previewScene = it
                                         }
+
+                                    SettingsDestination.TODAY ->
+                                        TodayPage(context, home, gemini, onOpenFocus, onOpenGemini)
                                 }
                             }
                         }
@@ -556,6 +570,7 @@ internal fun SettingsDestination.title(): Int = when (this) {
     SettingsDestination.ZONES -> R.string.settings_zones
     SettingsDestination.PERMISSIONS -> R.string.settings_permissions
     SettingsDestination.SCENES -> R.string.settings_scenes
+    SettingsDestination.TODAY -> R.string.settings_today_panel
 }
 
 /**

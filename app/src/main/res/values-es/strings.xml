@@ -363,6 +363,7 @@
     <string name="settings_gemini_section_notes">Notas</string>
     <string name="settings_gemini_section_zones">Zonas</string>
     <string name="settings_gemini_needs_day_brief">Necesita «Tu día» (Ahora)</string>
+    <string name="settings_gemini_needs_today_music">Necesita «Música y mood» (Panel Hoy)</string>
     <string name="settings_gemini_needs_note_actions">Necesita «Evento o alarma desde una nota» (Inicio)</string>
     <string name="settings_zones_gemini_note">Se usa con el botón ✦ de Zonas.</string>
     <string name="settings_gemini_link_bar">Gemini en la barra</string>
@@ -420,6 +421,7 @@
     <string name="search_outputs_always">Siempre</string>
     <string name="search_outputs_none">Sin resultados</string>
     <string name="settings_search_recents">Con la barra vacía</string>
+    <string name="recents_apps">Apps</string>
     <string name="recents_apps_people">Apps y personas</string>
     <string name="recents_people">Personas</string>
     <string name="recents_none">Nada</string>
@@ -638,15 +640,15 @@
     <string name="zones_kind_style">Personalización</string>
     <string name="zones_kind_tools">Herramientas</string>
 
-    <string name="accessibility_service_summary">Bloquear la pantalla y bajar las notificaciones desde el Inicio</string>
-    <string name="accessibility_service_description">Alisio usa este servicio solo para dos cosas: bloquear la pantalla cuando tocas dos veces su Inicio y bajar las notificaciones cuando deslizas hacia abajo en él. No lee lo que hay en la pantalla, no recibe eventos y no envía nada a ningún sitio.</string>
+    <string name="accessibility_service_summary">Gestos del Inicio y protección de apps bloqueadas en Recientes</string>
+    <string name="accessibility_service_description">Alisio usa este servicio solo para gestos en el Inicio (bloquear pantalla y bajar notificaciones) y para detectar cuándo entras desde Recientes en una app bloqueada con huella. Nunca lee el contenido de las ventanas ni envía datos a ningún sitio.</string>
     <string name="accessibility_notice_title">Antes de activarlo</string>
     <string name="accessibility_notice_does_label">Qué hace</string>
-    <string name="accessibility_notice_does_lock">Bloquea la pantalla cuando tocas dos veces una zona vacía del Inicio</string>
+    <string name="accessibility_notice_does_lock">Bloquea la pantalla cuando tocas dos veces una zona vacía del Inicio y pide la huella al entrar desde Recientes a apps bloqueadas</string>
     <string name="accessibility_notice_does_notifications">Baja las notificaciones cuando deslizas hacia abajo en el Inicio</string>
     <string name="accessibility_notice_does_not_label">Qué no hace</string>
-    <string name="accessibility_notice_does_not">No lee la pantalla ni lo que escribes, ni toca nada por ti. No envía nada a ningún sitio.</string>
-    <string name="accessibility_notice_why">No vigila otras apps: no le pide a Android eventos ni el contenido de las ventanas, así que no tiene nada que enviar. Alisio solo usa internet para el tiempo, el cambio de divisas, los sitios cercanos y la búsqueda en internet de Gemini, cada uno con su interruptor. Android solo deja bloquear la pantalla o abrir las notificaciones a un servicio de accesibilidad. Sin él esos dos gestos no hacen nada, y el resto de Alisio funciona igual. Algunas apps, como las de banco, miran si hay servicios de accesibilidad activos y pueden avisarte.</string>
+    <string name="accessibility_notice_does_not">No lee el contenido de la pantalla ni lo que escribes, ni toca nada por ti. No envía nada a ningún sitio.</string>
+    <string name="accessibility_notice_why">El contenido de las ventanas sigue bloqueado por Android: cuando hay apps protegidas con huella, Alisio solo recibe qué app sube a primer plano para volver a pedirla si vienes de Recientes, sin leer nada de su pantalla. Sin activarlo, el candado funciona al abrir apps desde Alisio, aunque Android deja entrar en tareas ya abiertas desde Recientes. Algunas apps, como las de banco, miran si hay servicios de accesibilidad activos y pueden avisarte.</string>
     <string name="accessibility_notice_how">En la pantalla siguiente, busca Alisio (en Samsung, dentro de «Aplicaciones instaladas») y actívalo. Android enseña su propio aviso genérico sobre el control total: es el mismo para todos los servicios. Puedes desactivarlo ahí cuando quieras.</string>
     <string name="accessibility_notice_continue">Abrir los ajustes de accesibilidad</string>
     <string name="accessibility_notice_dismiss">Ahora no</string>
@@ -1177,7 +1179,6 @@
     <string name="settings_choose">Elegir</string>
 
     <!-- Personas favoritas -->
-    <string name="settings_favorites">Personas en la barra</string>
     <string name="settings_favorites_pick">Personas favoritas</string>
     <string name="picker_search_people">Buscar personas</string>
     <string name="settings_section_notes">Notas</string>
@@ -1221,27 +1222,41 @@
     <string name="welcome_next">Siguiente</string>
     <string name="welcome_hello_big">Hola,</string>
     <string name="welcome_hello_title">esto es Alisio</string>
-    <string name="welcome_hello_body">Un inicio tranquilo, sin cuadrículas llenas de iconos, desde el que llegas a cualquier app con un solo gesto. En un minuto te enseñamos lo esencial.</string>
+    <string name="welcome_hello_body">Un launcher Cristal Oscuro sin ruido: desliza arriba para buscar o dictar, a la derecha para tu panel Hoy.</string>
+    <string name="welcome_hero_music_sample">A continuación · YT Music</string>
+    <string name="welcome_hero_search_sample">Buscar, dictar o preguntar</string>
     <string name="welcome_style_title">Hazlo tuyo</string>
-    <string name="welcome_style_body">Elige el color que acompaña a Alisio: lo verás en lo que tocas y en lo que eliges. El fondo es el de tu teléfono y puedes cambiarlo cuando quieras.</string>
+    <string name="welcome_style_body">Elige tu acento y la profundidad de superficie. Tu fondo sigue siendo el protagonista con un velo oscuro limpio.</string>
+    <string name="welcome_surface_graphite">Grafito</string>
+    <string name="welcome_surface_black">Negro puro</string>
     <string name="welcome_change_wallpaper">Cambiar el fondo</string>
-    <string name="welcome_search_title">Busca, calcula y pregunta</string>
-    <string name="welcome_search_body">Desliza hacia arriba en el Inicio y escribe. Encuentras apps, personas y ajustes, resuelves cuentas y, si la respuesta no está en tu teléfono, se la preguntas a tu asistente de IA.</string>
-    <string name="welcome_trace_title">Trazo: cualquier app, sin buscarla</string>
-    <string name="welcome_trace_body">Desliza el pulgar por el borde derecho hasta la letra de la app y luego hacia dentro, hasta su icono. Al soltar, se abre. Con un poco de práctica se convierte en un solo gesto.</string>
-    <string name="welcome_zones_title">Zonas: todas tus apps, ordenadas</string>
-    <string name="welcome_zones_body">Pellizca en el Inicio para ver todas tus apps agrupadas en islas. Puedes crear las tuyas y llevar cada app a donde quieras.</string>
+    <string name="welcome_today_title">Hoy: tu día en un vistazo</string>
+    <string name="welcome_today_body">Desliza a la derecha en Inicio para ver tu Círculo cercano, playlists adaptadas, Agenda y notas por voz.</string>
+    <string name="welcome_today_card_hint">Desliza a la derecha</string>
+    <string name="welcome_today_food_title">App de reparto al comer o cenar en Inicio</string>
+    <string name="welcome_search_title">Cada gesto, directo</string>
+    <string name="welcome_search_body">Desliza arriba para buscar apps, dictar por voz o preguntar a tu IA. Elige el asistente que más usas.</string>
+    <string name="welcome_gesture_up">Deslizar arriba</string>
+    <string name="welcome_gesture_up_desc">Buscar apps, dictar por voz e IA</string>
+    <string name="welcome_gesture_right">Deslizar a la derecha</string>
+    <string name="welcome_gesture_right_desc">Abrir el panel Hoy</string>
+    <string name="welcome_gesture_pinch">Pellizcar</string>
+    <string name="welcome_gesture_pinch_desc">Todas tus apps en Zonas</string>
+    <string name="welcome_gesture_dock">Dock</string>
+    <string name="welcome_gesture_dock_desc">Pilas y app secundaria hacia arriba</string>
     <string name="welcome_music_title">Tu música, siempre a mano</string>
-    <string name="welcome_music_body">Cuando algo suena, el reproductor aparece abajo con su carátula. Elige tu app de música y podrás ponerla desde el Inicio sin abrirla.</string>
+    <string name="welcome_music_body">Alisio detecta tus auriculares o el coche. Elige tu app de música por defecto para que mande siempre en el reproductor.</string>
+    <string name="welcome_music_headphones_desc">Mixes de día/noche + acceso a YouTube</string>
+    <string name="welcome_music_car_desc">Mixes al volante y ruta al próximo evento</string>
     <string name="welcome_music_none">No hemos encontrado ninguna app de música. Podrás elegirla más adelante en Ajustes.</string>
     <string name="welcome_assistant_none">No hemos encontrado ningún asistente de IA conocido. Podrás elegir cualquier app más adelante en Ajustes → Búsqueda.</string>
-    <string name="welcome_access_title">Tú decides qué ve Alisio</string>
-    <string name="welcome_access_body">Cada fila enciende algo concreto y pide solo el permiso que necesita. Puedes hacerlo ahora o más adelante desde Ajustes. Lo que Alisio lee se queda en tu teléfono. Solo unas pocas cosas usan internet, cada una con su interruptor: el tiempo, con tu ubicación aproximada; el cambio de divisas en la barra, y los sitios cercanos de Ahora.</string>
+    <string name="welcome_access_title">Solo lo que hace útil a Alisio</string>
+    <string name="welcome_access_body">Todo se queda en tu teléfono. Concede solo las señales que quieras para Hoy, Ahora y tu audio.</string>
     <string name="welcome_access_notifications_why">El reproductor, lo que está en curso, mensajes pendientes y los puntos de las apps</string>
-    <string name="welcome_access_contacts_why">Tus personas en la barra</string>
-    <string name="welcome_access_calendar_why">Tu próximo evento, bajo la hora</string>
-    <string name="welcome_access_location_why">El tiempo y la puesta de sol</string>
-    <string name="welcome_access_usage_why">Tu tiempo de pantalla bajo la hora</string>
+    <string name="welcome_access_contacts_why">Tu Círculo cercano en Hoy y personas al buscar</string>
+    <string name="welcome_access_calendar_why">Tu agenda y rutas bajo la hora y en Hoy</string>
+    <string name="welcome_access_location_why">El tiempo, la puesta de sol y sitios cercanos</string>
+    <string name="welcome_access_bluetooth_why">Detectar coche y auriculares automáticamente</string>
     <string name="welcome_home_big">Ya casi está.</string>
     <string name="welcome_home_title">Que Alisio sea tu inicio</string>
     <string name="welcome_home_body">Así se abrirá cada vez que vuelvas a inicio. Si algún día quieres volver al de antes, puedes hacerlo desde los ajustes del teléfono. Debajo tienes lo que has elegido: toca una línea para cambiarla.</string>
@@ -1254,6 +1269,7 @@
     <string name="welcome_recap_accent">Color</string>
     <string name="welcome_recap_assistant">Asistente de IA</string>
     <string name="welcome_recap_music">App de música</string>
+    <string name="welcome_recap_food">Comida a domicilio</string>
     <string name="welcome_recap_none">Sin elegir todavía</string>
     <string name="settings_replay_welcome">Ver la bienvenida otra vez</string>
     <string name="settings_kofi">Invítame a un café</string>
@@ -1262,7 +1278,12 @@
 
     <!-- Candado de apps ocultas (E11) -->
     <string name="hidden_lock_title">Desbloquear apps ocultas</string>
+    <string name="app_lock_prompt_title">Desbloquear %1$s</string>
     <string name="hidden_lock_subtitle">Usa la huella o el bloqueo de pantalla</string>
+    <string name="appmenu_lock">Pedir huella al abrir</string>
+    <string name="appmenu_lock_off_hint">Pide la huella o el PIN cada vez que la abras</string>
+    <string name="appmenu_lock_on_hint">Pide huella o PIN para abrirla o quitar el bloqueo</string>
+    <string name="search_app_biometric_locked">Bloqueada · pide la huella</string>
     <string name="hidden_lock_lockout">Demasiados intentos. Prueba más tarde.</string>
     <string name="hidden_lock_concealed">App oculta</string>
     <string name="settings_hidden_lock">Abrir con huella</string>
@@ -1395,15 +1416,18 @@
     <string name="settings_now_place">Apps de cada sitio</string>
     <string name="settings_now_place_hint">Usa la ubicación al abrir Alisio y guarda solo una zona de %1$d m con cada app que abres. Nunca sale del teléfono.</string>
     <string name="settings_now_place_permission">Falta el acceso a la ubicación</string>
+    <string name="settings_now_habit">Apps a esta hora</string>
+    <string name="settings_now_habit_hint">Propone apps que sueles abrir a esta hora en días parecidos</string>
     <!-- Ahora: sitios cercanos -->
     <string name="now_nearby_food">Comer cerca</string>
+    <string name="now_nearby_food_or_delivery">Maps o %1$s</string>
     <string name="now_nearby_fuel">Gasolinera cerca</string>
     <string name="now_nearby_spot">%1$s, a %2$d m</string>
     <string name="now_nearby_search">Buscar en el mapa</string>
     <string name="now_nearby_search_food">restaurantes</string>
     <string name="now_nearby_search_fuel">gasolineras</string>
-    <string name="settings_now_nearby">Sitios cercanos</string>
-    <string name="settings_now_nearby_hint">Fuera de casa, dónde comer o, con el coche, una gasolinera</string>
+    <string name="settings_now_nearby">Sitios y reparto</string>
+    <string name="settings_now_nearby_hint">Maps y reparto al comer o cenar, o una gasolinera con el coche</string>
     <string name="settings_now_nearby_imprecise">Sin la ubicación precisa no hay nombres: abre la búsqueda del mapa.</string>
     <!-- Ahora: devolver llamadas -->
     <string name="now_call_back_title">Devolver la llamada a %1$s</string>
@@ -1603,6 +1627,12 @@
         <item>modo coche</item>
         <item>modo noche</item>
     </string-array>
+    <string-array name="settings_syn_page_today">
+        <item>resumen</item>
+        <item>panel diario</item>
+        <item>playlists</item>
+        <item>mood</item>
+    </string-array>
     <string-array name="settings_syn_look_accent_color">
         <item>color</item>
         <item>paleta</item>
@@ -1756,7 +1786,7 @@
         <item>iniciales</item>
         <item>avatar</item>
     </string-array>
-    <string-array name="settings_syn_search_favorites">
+    <string-array name="settings_syn_today_favorites">
         <item>favoritos</item>
     </string-array>
     <string-array name="settings_syn_search_app_shortcuts">
@@ -1977,10 +2007,6 @@
     <string name="mood_afternoon_flow">Flow electrónico</string>
     <string name="mood_afternoon_fresh">Descubrimiento fresco</string>
     <string name="mood_afternoon_rhythm">Ritmos para trabajar</string>
-    <string name="today_routines">Rutinas</string>
-    <string name="today_routine_expenses">Anotar gasto</string>
-    <string name="today_routine_ai_news">Noticias IA</string>
-    <string name="today_routine_youtube_night">YouTube noche</string>
     <string name="search_switch_ai">Cambiar a %1$s</string>
     <string name="now_clip_amount_title">Anotar %1$s en gastos</string>
     <string name="now_clip_amount_reason">Importe copiado</string>
@@ -1991,11 +2017,37 @@
     <string name="mood_afternoon_ambient">Groove electrónico</string>
     <string name="mood_artist_mix">Mix · %1$s</string>
     <string name="today_agenda_add">Añadir evento</string>
-    <string name="today_meal_lunch">Hora de comer</string>
-    <string name="today_meal_dinner">Hora de cenar</string>
-    <string name="today_meal_maps">Sitios en Maps</string>
     <string name="today_meal_order">Pedir en %1$s</string>
     <string name="settings_food_delivery_app">App de comida a domicilio</string>
     <string name="settings_food_delivery_auto">Automática</string>
-    <string name="settings_food_delivery_hint">Se ofrece junto a Maps al comer o cenar: %1$s</string>
+    <string name="settings_food_delivery_hint">Se ofrece junto a Maps en el Inicio al comer o cenar: %1$s</string>
+    <string name="settings_today_panel">Panel Hoy</string>
+    <string name="settings_today_group_sections">Qué se ve en Hoy</string>
+    <string name="settings_today_notes">Notas rápidas y voz</string>
+    <string name="settings_today_close_circle_hint">Fila superior para llamar o hacer vídeo rápido</string>
+    <string name="settings_today_music_hint">Coche / Auriculares, ruta y mixes 2×2</string>
+    <string name="settings_today_agenda_hint">Resumen del día, próxima alarma, eventos y botón +</string>
+    <string name="settings_today_notes_hint">Escribe o dicta notas rápidas desde Hoy</string>
+    <string name="settings_today_group_food">Música y Gemini</string>
+    <string name="settings_today_group_people">Personas en Hoy</string>
+    <string name="settings_food_delivery_auto_picked">Automática (%1$s)</string>
+    <string name="welcome_hero_preview_desc">Vista previa del Inicio con reloj apilado, barra de música y buscador</string>
+    <string name="welcome_today_preview_desc">Vista previa del panel Hoy con Círculo cercano, mixes, Agenda y notas por voz</string>
+    <string name="settings_today_music_gemini">Playlists con Gemini</string>
+    <string name="settings_today_music_gemini_hint">Gemini propone 4 mixes en Hoy según tu historial reciente y contexto</string>
+    <string name="settings_gemini_link_today_playlists">Gemini en listas de Hoy</string>
+    <string name="today_playlists_refresh">Renovar listas con Gemini</string>
+    <string name="appmenu_lock_recents_title">Bloquear también desde Recientes</string>
+    <string name="appmenu_lock_recents_hint">Activa la accesibilidad de Alisio para pedir huella al entrar en apps ya abiertas</string>
+    <string name="app_lock_gate_unlock">Desbloquear</string>
+    <string name="app_lock_gate_home">Volver al Inicio</string>
+    <string name="app_lock_gate_hint">Confirma tu huella o bloqueo de pantalla para volver a esta app</string>
+    <plurals name="settings_summary_today_sections">
+        <item quantity="one">%1$d bloque</item>
+        <item quantity="other">%1$d bloques</item>
+    </plurals>
+    <plurals name="settings_summary_close_circle">
+        <item quantity="one">%1$d persona</item>
+        <item quantity="other">%1$d personas</item>
+    </plurals>
 </resources>

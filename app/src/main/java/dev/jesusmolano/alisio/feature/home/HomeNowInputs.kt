@@ -32,7 +32,8 @@ internal class NowExtras(
     val seenAt: Map<String, Long>,
     val generation: Int,
     val here: PlaceCell?,
-    val placedOpenings: Map<String, List<PlacedOpening>>
+    val placedOpenings: Map<String, List<PlacedOpening>>,
+    val habitEnabled: Boolean = false
 )
 
 /**
@@ -52,7 +53,13 @@ internal class MusicNow(
 
 internal data class NowHandlers(val maps: String?, val dialer: String?)
 
-internal class NearbyRaw(val on: Boolean, val here: Here?, val car: Boolean, val handlers: NowHandlers)
+internal class NearbyRaw(
+    val on: Boolean,
+    val here: Here?,
+    val car: Boolean,
+    val handlers: NowHandlers,
+    val hasDeliveryApp: Boolean = false
+)
 
 /** @param dockKeys las apps del dock que se ve (`visibleDockKeys`); `null` hasta leer el guardado. */
 internal class NowInputs(
@@ -94,7 +101,7 @@ internal fun nearbyNow(
 ): NowNearby? {
     if (!raw.on) return null
     val home = homeCell(now, zone, placed)
-    val kind = nearbyKind(now, zone, raw.here?.cell, home, raw.car) ?: return null
+    val kind = nearbyKind(now, zone, raw.here?.cell, home, raw.car, raw.hasDeliveryApp) ?: return null
     val precise = raw.here?.takeIf { it.precise }
     return nowNearby(
         now,
@@ -183,7 +190,8 @@ internal fun computeNow(
                     sound.playedAt.forEach { (packageName, at) ->
                         keysByPackage[packageName].orEmpty().forEach { put(it, at) }
                     }
-                }
+                },
+            habitEnabled = inputs.extras.habitEnabled
         )
     val handlers = inputs.nearby.handlers
     val result: Pair<NowSuggestion, AppEntry?>? =

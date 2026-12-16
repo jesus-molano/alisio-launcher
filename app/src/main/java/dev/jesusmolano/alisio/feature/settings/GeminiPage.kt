@@ -199,6 +199,18 @@ private fun NowGeminiBlocks(context: SettingsContext, openFocus: (String) -> Uni
     )
     DayBriefExample(context)
     Note(stringResource(R.string.settings_day_brief_gemini_note))
+    if (!prefs.todayMusic) {
+        RequirementRow(R.string.settings_gemini_needs_today_music, { openFocus("today.music") }, R.string.settings_open)
+    }
+    DependentSwitch(
+        title = R.string.settings_today_music_gemini,
+        icon = R.drawable.ic_music_note,
+        on = prefs.todayMusicGemini,
+        met = prefs.todayMusic && prefs.geminiAnswers,
+        onToggle = { settings.toggleTodayMusicGemini() },
+        subtitle = stringResource(R.string.settings_today_music_gemini_hint),
+        modifier = Modifier.settingAnchor("gemini.today_playlists")
+    )
 }
 
 // Las placas de los ejemplos del Inicio llevan dentro el mismo margen que las filas de la barra.

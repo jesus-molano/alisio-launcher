@@ -7,7 +7,19 @@ import org.junit.Test
 
 class HiddenLockRestoreTest {
     // Las claves del teléfono tal como las declara AlisioSettings.DEVICE_KEYS.
-    private val device = setOf("welcome_done", "onboarding_skipped", HIDDEN_LOCK_KEY)
+    private val device = setOf("welcome_done", "onboarding_skipped", HIDDEN_LOCK_KEY, LOCKED_APPS_KEY)
+
+    @Test
+    fun `cargar una copia tampoco borra apps bloqueadas por biometria`() {
+        val lockedSet = setOf("com.whatsapp#0")
+        val current = mapOf(LOCKED_APPS_KEY to PrefValue.Texts(lockedSet), "accent" to PrefValue.Whole(1))
+        val fromOther = mapOf("accent" to PrefValue.Whole(3), LOCKED_APPS_KEY to PrefValue.Texts(emptySet()))
+
+        assertEquals(
+            mapOf("accent" to PrefValue.Whole(3), LOCKED_APPS_KEY to PrefValue.Texts(lockedSet)),
+            mergeRestored(current, fromOther, device)
+        )
+    }
 
     @Test
     fun `cargar una copia no apaga el candado`() {

@@ -89,6 +89,7 @@ import dev.jesusmolano.alisio.core.clip.ClipContent
 import dev.jesusmolano.alisio.core.clip.detectClip
 import dev.jesusmolano.alisio.core.clip.internationalDigits
 import dev.jesusmolano.alisio.core.extras.ClockCommand
+import dev.jesusmolano.alisio.core.lock.decodeLockTargets
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.MAX_FAVORITES
 import dev.jesusmolano.alisio.core.people.initials
@@ -163,7 +164,9 @@ fun SearchScreen(
     prefs: Prefs,
     modifier: Modifier = Modifier,
     onAskMicrophone: (onGranted: () -> Unit) -> Unit = {},
-    onRecentAppMenu: (AppEntry) -> Unit = onAppMenu
+    onRecentAppMenu: (AppEntry) -> Unit = onAppMenu,
+    startVoice: Boolean = false,
+    active: Boolean = true
 ) {
     val source by viewModel.source.collectAsStateWithLifecycle()
     // El texto vive aquí, no en un flujo: si volviera con retraso, el campo perdería letras y el cursor.
@@ -258,6 +261,7 @@ fun SearchScreen(
         voice.stop()
         onClose()
     }
+    LaunchedEffect(active) { if (!active) voice.stop() }
     DisposableEffect(Unit) { onDispose { voice.stop() } }
     // Gemini Nano en la barra: órdenes naturales si están activas y el modelo está en el teléfono.
     val geminiStatus by viewModel.geminiStatus.collectAsStateWithLifecycle()
@@ -292,6 +296,7 @@ fun SearchScreen(
                 numberLocale = numberLocale
             )
         }
+    val lockedApps = remember(prefs.lockedApps) { decodeLockTargets(prefs.lockedApps) }
     val rates by viewModel.rates.collectAsStateWithLifecycle()
     val hasChannel: (Person, Channel) -> Boolean = { person, channel ->
         channel in person.channels(whatsappWithoutRows)
@@ -383,6 +388,11 @@ fun SearchScreen(
         viewModel.onOpened()
         val openedAt = SystemClock.uptimeMillis()
         TouchTrace.mark("barra abierta")
+        if (startVoice) {
+            snapshotFlow { windowInfo.isWindowFocused }.first { it }
+            voice.toggle()
+            return@LaunchedEffect
+        }
         // Sin teclado al abrir, el campo tampoco recibe el foco: con él, Compose sacaría el teclado
         // igualmente. Un toque en el campo da el foco y saca el teclado.
         if (!prefs.searchKeyboardOnOpen) return@LaunchedEffect
@@ -522,8 +532,12 @@ fun SearchScreen(
     fun askAi(pkg: String, name: String, prompt: String = query) {
         voice.stop()
         selectedAiPackage = pkg
-        val opened = context.askAssistant(pkg, prompt)
-        if (opened) viewModel.recordAssistantLaunch(pkg)
+        val opened =
+            viewModel.openLocked(pkg, name) {
+                val launched = context.askAssistant(pkg, prompt)
+                if (launched) viewModel.recordAssistantLaunch(pkg)
+                launched
+            }
         finish(opened, name)
     }
 
@@ -696,10 +710,18 @@ fun SearchScreen(
     fun runClip(content: ClipContent) {
         val targetPkg = activeAssistantPkg.orEmpty()
         voice.stop()
-        val opened = context.openClip(content, targetPkg)
-        if (opened && content is ClipContent.LongText && activeAssistantPkg != null) {
-            viewModel.recordAssistantLaunch(activeAssistantPkg)
+        if (content is ClipContent.LongText && activeAssistantPkg != null) {
+            val label = assistant.orEmpty()
+            val opened =
+                viewModel.openLocked(activeAssistantPkg, label) {
+                    val launched = context.openClip(content, activeAssistantPkg)
+                    if (launched) viewModel.recordAssistantLaunch(activeAssistantPkg)
+                    launched
+                }
+            finish(opened, label)
+            return
         }
+        val opened = context.openClip(content, targetPkg)
         finish(
             opened,
             if (content is ClipContent.LongText) assistant.orEmpty() else content.text
@@ -880,7 +902,8 @@ fun SearchScreen(
                         onOpen = ::open,
                         onAppMenu = onRecentAppMenu,
                         onPersonMenu = { recentMenu = it },
-                        appOptions = prefs.searchAppOptions
+                        appOptions = prefs.searchAppOptions,
+                        lockedApps = lockedApps
                     ) { person ->
                         PersonActions(person, ::channelsOf, whatsappIcon, ::contact)
                     }
@@ -908,6 +931,7 @@ fun SearchScreen(
                         onMusicIn = ::searchMusicIn,
                         onFallback = ::fallback,
                         hiddenLock = prefs.hiddenLock,
+                        lockedApps = lockedApps,
                         gemini =
                             if (geminiOn && prefs.geminiCommands) {
                                 val question = state.query.trim()

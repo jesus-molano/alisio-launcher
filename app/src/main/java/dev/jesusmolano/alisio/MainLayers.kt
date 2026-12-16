@@ -16,6 +16,13 @@ internal enum class Layer { NOTICE, SETTINGS, SEARCH, TODAY, ZONES }
  */
 internal class MainLayers {
     var searchOpen by mutableStateOf(false)
+    var searchStartVoice by mutableStateOf(false)
+
+    /** Cierra la barra reiniciando también el disparo directo de voz pendiente. */
+    fun closeSearch() {
+        searchOpen = false
+        searchStartVoice = false
+    }
     var homePresses by mutableIntStateOf(0)
 
     // Sube en cada apertura de la barra: así empieza siempre de cero, aunque se reabra antes de que

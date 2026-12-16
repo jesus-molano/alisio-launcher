@@ -2,16 +2,17 @@ package dev.jesusmolano.alisio.core.search
 
 /** Qué recientes enseña la barra con el campo vacío. [id] es lo que se guarda. */
 enum class SearchRecents(val id: String) {
+    APPS("apps"),
     APPS_AND_PEOPLE("apps_people"),
     PEOPLE("people"),
     NONE("none");
 
-    val showsApps: Boolean get() = this == APPS_AND_PEOPLE
-    val showsPeople: Boolean get() = this != NONE
+    val showsApps: Boolean get() = this == APPS || this == APPS_AND_PEOPLE
+    val showsPeople: Boolean get() = this == APPS_AND_PEOPLE || this == PEOPLE
 
     companion object {
-        /** Un valor que no se reconoce (preferencia de otra versión, archivo dañado) cae en [APPS_AND_PEOPLE]. */
-        fun parse(id: String?): SearchRecents = entries.firstOrNull { it.id == id } ?: APPS_AND_PEOPLE
+        /** Un valor que no se reconoce (preferencia de otra versión, archivo dañado) cae en [APPS]. */
+        fun parse(id: String?): SearchRecents = entries.firstOrNull { it.id == id } ?: APPS
     }
 }
 

@@ -15,7 +15,12 @@ enum class TodayAudioMode {
 }
 
 /** Sugerencia dinámica de playlist por mood y franja horaria para lanzar en la app de música. */
-data class MoodPlaylist(val id: String, val query: String, val customLabel: String? = null)
+data class MoodPlaylist(
+    val id: String,
+    val query: String,
+    val customLabel: String? = null,
+    val directLabel: Boolean = false
+)
 
 internal const val MORNING_FROM = 6
 private const val AFTERNOON_FROM = 12

@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
@@ -59,6 +60,7 @@ import dev.jesusmolano.alisio.data.home.StackIcon
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.FolderTileIcon
+import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SymbolTileIcon
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.pressScale
@@ -438,7 +440,12 @@ internal fun StackSlotIcon(stack: DockSlot.Stack, size: Dp = DockIconSize) {
 
 /** La píldora del pie del Inicio: tiene el aspecto del campo de la barra y la abre al tocarla. */
 @Composable
-internal fun SearchPill(hint: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SearchPill(
+    hint: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onVoiceClick: (() -> Unit)? = null
+) {
     val shape = AlisioTokens.PillShape
     val compact = LocalHomePlate.current.compact
     Row(
@@ -447,7 +454,12 @@ internal fun SearchPill(hint: String, onClick: () -> Unit, modifier: Modifier = 
             .heightIn(min = if (compact) AlisioTokens.PlateMinHeightCompact else PillMinHeight)
             .cristalPlate(shape, LocalHomePlate.current.fill)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = if (compact) AlisioTokens.TightGap else 8.dp),
+            .padding(
+                start = 20.dp,
+                end = if (onVoiceClick != null) 6.dp else 20.dp,
+                top = if (compact) 0.dp else 4.dp,
+                bottom = if (compact) 0.dp else 4.dp
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -460,7 +472,19 @@ internal fun SearchPill(hint: String, onClick: () -> Unit, modifier: Modifier = 
         Text(
             text = hint,
             style = MaterialTheme.typography.bodyLarge,
-            color = LocalHomePlate.current.secondary
+            color = LocalHomePlate.current.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
+        if (onVoiceClick != null) {
+            RoundIconButton(
+                icon = R.drawable.ic_mic,
+                description = stringResource(R.string.voice_dictate),
+                tint = LocalHomePlate.current.secondary,
+                onClick = onVoiceClick,
+                iconSize = 20.dp
+            )
+        }
     }
 }

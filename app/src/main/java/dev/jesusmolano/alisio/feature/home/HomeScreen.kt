@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -44,6 +45,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -121,6 +123,7 @@ import dev.jesusmolano.alisio.core.gesture.HomeGesture
 import dev.jesusmolano.alisio.core.gesture.HomeGestureArbiter
 import dev.jesusmolano.alisio.core.gesture.StartArea
 import dev.jesusmolano.alisio.core.gesture.gestureOptionsFor
+import dev.jesusmolano.alisio.core.lock.encodeLockTarget
 import dev.jesusmolano.alisio.core.media.nowRepeatsMusicPiece
 import dev.jesusmolano.alisio.core.notify.UnreadStyle
 import dev.jesusmolano.alisio.core.notify.unreadCountFor
@@ -265,7 +268,10 @@ fun HomeScreen(
     menuRequest: AppMenuRequest? = null,
     onMenuRequestTaken: () -> Unit = {},
     onOpenToday: () -> Unit = {},
-    onOpenSceneSettings: () -> Unit = {}
+    onOpenSceneSettings: () -> Unit = {},
+    onOpenVoiceSearch: () -> Unit = onOpenSearch,
+    recentsGuardActive: Boolean = false,
+    onEnableRecentsGuard: (() -> Unit)? = null
 ) {
     val shortcuts by viewModel.shortcuts.collectAsStateWithLifecycle()
     val swipeTargets by viewModel.swipeTargets.collectAsStateWithLifecycle()
@@ -1054,6 +1060,7 @@ fun HomeScreen(
                                     art = app?.let { musicArt[it.component.packageName] }?.takeIf { resumesMusic },
                                     personName = person?.name,
                                     personPhoto = personPhoto.value,
+                                    foodAppLabel = foodApp?.label,
                                     secondaryAction =
                                         if (suggestion.rule == NowRule.NEARBY &&
                                             suggestion.appKey == NearbyKind.FOOD.id &&
@@ -1064,8 +1071,8 @@ fun HomeScreen(
                                                     stringResource(R.string.today_meal_order, foodApp.label)
                                                 Box(
                                                     Modifier
-                                                        .size(AlisioTokens.MinTouch)
-                                                        .clip(CircleShape)
+                                                        .heightIn(min = AlisioTokens.MinTouch)
+                                                        .clip(AlisioTokens.PillShape)
                                                         .clickable(
                                                             enabled = fresh,
                                                             role = Role.Button,
@@ -1075,7 +1082,24 @@ fun HomeScreen(
                                                         .semantics { contentDescription = orderLabel },
                                                     contentAlignment = Alignment.Center
                                                 ) {
-                                                    AppIcon(foodApp.icon, 24.dp)
+                                                    Row(
+                                                        Modifier
+                                                            .widthIn(max = 128.dp)
+                                                            .clip(AlisioTokens.PillShape)
+                                                            .background(Color.White.copy(alpha = 0.08f))
+                                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        AppIcon(foodApp.icon, 20.dp)
+                                                        Text(
+                                                            text = foodApp.label,
+                                                            style = MaterialTheme.typography.labelLarge,
+                                                            color = AlisioTokens.Text,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
                                                 }
                                             }
                                         } else {
@@ -1461,7 +1485,8 @@ fun HomeScreen(
                     Modifier
                         .padding(horizontal = AlisioTokens.Outset)
                         // La píldora sube con el dedo hasta el umbral: soltar ya abre la barra.
-                        .graphicsLayer { translationY = -feedback.of(Candidate.SEARCH) * AlisioMotion.Rise.toPx() }
+                        .graphicsLayer { translationY = -feedback.of(Candidate.SEARCH) * AlisioMotion.Rise.toPx() },
+                    onVoiceClick = onOpenVoiceSearch
                 )
             }
         }
@@ -1719,6 +1744,11 @@ fun HomeScreen(
                 onGrantHomeRole = onGrantHomeRole,
                 zones = zoneMove(zonesState, app) { zones.move(app, it) },
                 shortcutIcon = viewModel::shortcutIcon,
+                locked = encodeLockTarget(viewModel.lockTarget(app)) in prefs.lockedApps,
+                lockAvailable = remember { viewModel.hiddenLockAvailable() },
+                onToggleLock = { lockOn -> viewModel.setAppLocked(app, lockOn) },
+                recentsGuardActive = recentsGuardActive,
+                onEnableRecentsGuard = onEnableRecentsGuard,
                 look = look,
                 onOpenShortcut = { shortcut ->
                     appMenu = null

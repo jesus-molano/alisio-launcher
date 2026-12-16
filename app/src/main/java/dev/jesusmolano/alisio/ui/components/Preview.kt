@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -50,8 +51,8 @@ import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
-private val TileRing = 2.dp
-private val TilePreviewHeight = 72.dp
+private val TileRing = 1.dp
+private val TilePreviewHeight = 48.dp
 
 /**
  * La marca de «elegido» de una tesela: un anillo de acento que no cambia su relleno. Vale también
@@ -133,6 +134,7 @@ fun PreviewChoice(
     onLongClickLabel: String? = null,
     selectFeedback: Boolean = true,
     caption: String? = null,
+    reserveCaption: Boolean = false,
     previewAlignment: Alignment = Alignment.Center,
     preview: @Composable BoxScope.() -> Unit
 ) {
@@ -142,12 +144,22 @@ fun PreviewChoice(
         if (!selected && selectFeedback) AlisioHaptics.select(view)
         onClick()
     }
+    val tileSurface =
+        when {
+            backdrop != null -> backdrop.selectedTile(selected && enabled, shape)
+
+            selected && enabled ->
+                Modifier
+                    .background(AlisioTokens.Accent.copy(alpha = 0.14f), shape)
+                    .border(TileRing, AlisioTokens.Accent.copy(alpha = 0.85f), shape)
+
+            else -> Modifier.background(AlisioTokens.Fill, shape)
+        }
     Column(
         modifier
             .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
             .clip(shape)
-            .then(backdrop ?: Modifier.background(AlisioTokens.Fill, shape))
-            .selectedTile(selected && enabled, shape)
+            .then(tileSurface)
             .then(
                 if (onLongClick == null) {
                     Modifier.selectable(
@@ -173,25 +185,30 @@ fun PreviewChoice(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            // El dibujo es una muestra: sus textos (nombres de apps, horas) no forman parte de la
-            // opción. Sin esto, TalkBack los lee fusionados con el nombre de la tesela.
-            Modifier.fillMaxWidth().heightIn(min = previewHeight).clearAndSetSemantics {},
+            // El dibujo es una muestra sin atenuar para comparar superficies y opacidad fielmente.
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = previewHeight)
+                .clearAndSetSemantics {},
             contentAlignment = previewAlignment,
             content = preview
         )
         Spacer(Modifier.height(AlisioTokens.ControlPadding))
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium,
+            style =
+                MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                ),
             // Sobre un fondo propio el nombre va siempre en claro: el gris no se leería.
             color = if (selected || backdrop != null) AlisioTokens.Text else AlisioTokens.TextSecondary,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        if (caption != null) {
+        if (caption != null || reserveCaption) {
             Text(
-                text = caption,
+                text = caption.orEmpty(),
                 style = MaterialTheme.typography.labelSmall,
                 // Sobre un fondo propio, en claro como el nombre.
                 color = if (backdrop != null) AlisioTokens.Text else AlisioTokens.TextSecondary,

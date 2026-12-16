@@ -199,7 +199,12 @@ fun AppMenuSheet(
     onUninstall: (() -> Unit)?,
     onDismiss: () -> Unit,
     startAtZone: Boolean = false,
-    onRemoveRecent: (() -> Unit)? = null
+    onRemoveRecent: (() -> Unit)? = null,
+    locked: Boolean = false,
+    lockAvailable: Boolean = true,
+    onToggleLock: ((Boolean) -> Unit)? = null,
+    recentsGuardActive: Boolean = true,
+    onEnableRecentsGuard: (() -> Unit)? = null
 ) {
     // El segundo paso que ocupa la hoja, si hay alguno: nunca una hoja sobre otra.
     var step by remember { mutableStateOf(if (startAtZone) MenuStep.ZONE else MenuStep.MAIN) }
@@ -251,7 +256,8 @@ fun AppMenuSheet(
 
             MenuStep.MAIN -> MainStep(
                 app, usage, actions, onGrantHomeRole, own, icons, onOpenShortcut, onUnpin, gesturesEnabled, target,
-                zones, dock, slot, look, onUninstall, onDismiss, onRemoveRecent, onStep = { step = it }
+                zones, dock, slot, look, onUninstall, onDismiss, onRemoveRecent, locked, lockAvailable, onToggleLock,
+                recentsGuardActive, onEnableRecentsGuard, onStep = { step = it }
             )
         }
     }
@@ -284,6 +290,11 @@ private fun MainStep(
     onUninstall: (() -> Unit)?,
     onDismiss: () -> Unit,
     onRemoveRecent: (() -> Unit)?,
+    locked: Boolean,
+    lockAvailable: Boolean,
+    onToggleLock: ((Boolean) -> Unit)?,
+    recentsGuardActive: Boolean,
+    onEnableRecentsGuard: (() -> Unit)?,
     onStep: (MenuStep) -> Unit
 ) {
     // Mientras se lee el instalador no se ofrece Play: mejor que aparezca tarde que ofrecer una ficha vacía.
@@ -400,6 +411,36 @@ private fun MainStep(
                 subtitle = stringResource(R.string.appmenu_remove_recent_hint),
                 onClick = onRemoveRecent
             )
+        }
+        if (onToggleLock != null) {
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.appmenu_lock)),
+                leadingIcon = R.drawable.ic_lock,
+                subtitle =
+                    stringResource(
+                        when {
+                            !lockAvailable && !locked -> R.string.settings_hidden_lock_unavailable
+                            locked -> R.string.appmenu_lock_on_hint
+                            else -> R.string.appmenu_lock_off_hint
+                        }
+                    ),
+                subtitleLines = Int.MAX_VALUE,
+                checked = locked,
+                enabled = lockAvailable || locked,
+                onClick = { onToggleLock(!locked) }
+            )
+            if (locked && !recentsGuardActive && onEnableRecentsGuard != null) {
+                ItemRow(
+                    title = AnnotatedString(stringResource(R.string.appmenu_lock_recents_title)),
+                    leadingIcon = R.drawable.ic_accessibility,
+                    subtitle = stringResource(R.string.appmenu_lock_recents_hint),
+                    subtitleLines = Int.MAX_VALUE,
+                    onClick = {
+                        onDismiss()
+                        onEnableRecentsGuard()
+                    }
+                )
+            }
         }
         HideRow(app, onHide = { look.onHide(app, it) })
         if (slot != null) {

@@ -72,13 +72,20 @@ fun homeCell(now: Long, zone: ZoneId, placed: Map<String, List<PlacedOpening>>):
 
 /**
  * Qué sitio cercano toca proponer ahora, o `null` si nada. Con el coche conectado, una gasolinera a
- * cualquier hora. Si no, un sitio de comer en la franja de comida o de cena, salvo en casa: en casa
- * no hace falta. Sin casa conocida o sin saber dónde se está, vale cualquier sitio.
+ * cualquier hora. Si no, dónde comer o pedir comida en la franja de comida o de cena (en casa solo
+ * si hay app de reparto instalada). Sin casa conocida o sin saber dónde se está, vale cualquier sitio.
  */
-fun nearbyKind(now: Long, zone: ZoneId, here: PlaceCell?, home: PlaceCell?, inCar: Boolean): NearbyKind? {
+fun nearbyKind(
+    now: Long,
+    zone: ZoneId,
+    here: PlaceCell?,
+    home: PlaceCell?,
+    inCar: Boolean,
+    hasDeliveryApp: Boolean = false
+): NearbyKind? {
     if (inCar) return NearbyKind.FUEL
     if (mealTimeAt(now, zone) == null) return null
-    if (here != null && here == home) return null
+    if (here != null && here == home && !hasDeliveryApp) return null
     return NearbyKind.FOOD
 }
 

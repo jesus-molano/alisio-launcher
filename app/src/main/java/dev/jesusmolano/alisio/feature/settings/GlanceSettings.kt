@@ -118,8 +118,8 @@ import kotlinx.coroutines.delay
 private const val FORMAT_SAMPLE_HOUR = 17
 private const val FORMAT_SAMPLE_MINUTE = 30
 
-// La tesela de cada tamaño enseña la hora a esta fracción de la del Inicio: cabe entera en 104 dp.
-private const val SIZE_TILE_RATIO = 0.42f
+// La tesela de cada tamaño enseña la hora a esta fracción de la del Inicio: cabe entera sin cortarse.
+private const val SIZE_TILE_RATIO = 0.34f
 
 // Las teselas de posición y de fecha llevan la hora más pequeña: junto a ella va la fecha.
 private const val ALIGN_TILE_RATIO = 0.25f
@@ -127,9 +127,9 @@ private const val ALIGN_TILE_RATIO = 0.25f
 // Las teselas de fecha llevan la fecha en un renglón: la larga se encoge hasta aquí antes que partirse.
 private val DateTileMinSize = 8.sp
 
-// Las cifras de cada tesela de grosor: dos, grandes y recortadas por la tesela.
+// Las cifras de cada tesela de grosor: proporcionadas para que se distinga el peso sin saturar la tesela.
 private const val WEIGHT_SAMPLE = "41"
-private val WeightSampleSize = 72.sp
+private val WeightSampleSize = 44.sp
 
 // La fecha bajo la hora de cada tesela de tamaño: fija, para leer la proporción de la hora.
 private val SizeTileDate = 12.sp
@@ -227,8 +227,8 @@ private fun clockStyle(weight: ClockWeight): TextStyle = AlisioTokens.Clock.copy
 )
 
 /**
- * Cada tesela de grosor enseña solo dos cifras a 72 sp, sin encoger y recortadas por la tesela: a ese
- * tamaño el trazo de cada peso se distingue; la hora entera, encogida para caber, no lo dejaba ver.
+ * Cada tesela de grosor enseña solo dos cifras a [WeightSampleSize], sin encoger y recortadas por
+ * la tesela: a ese tamaño el trazo de cada peso se distingue claramente.
  */
 @Composable
 private fun ClockWeightChoices(context: SettingsContext, clock: TextStyle) {
@@ -473,7 +473,8 @@ private fun ClockFormatChoices(context: SettingsContext, clock: TextStyle) {
                     context.settings.setClockFormat(format)
                 },
                 modifier = tile,
-                caption = systemCaption.takeIf { format == ClockFormat.SYSTEM }
+                caption = systemCaption.takeIf { format == ClockFormat.SYSTEM },
+                reserveCaption = true
             ) {
                 Text(
                     text = formatClock(afternoon, format),

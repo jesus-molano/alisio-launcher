@@ -1,5 +1,7 @@
 package dev.jesusmolano.alisio.core.settings
 
+import dev.jesusmolano.alisio.core.lock.LOCKED_APPS_KEY
+
 /**
  * Una opción de los ajustes de Alisio, en su único sitio (docs/AJUSTES.md §1.4 y §5). El buscador la
  * encuentra, la página la desplaza a la vista y la resalta, y «De serie» restaura sus claves.
@@ -40,7 +42,8 @@ val INTERNAL_PREFS_KEYS: Set<String> =
         "zone_name_daily",
         "zone_name_dev",
         "zone_name_system",
-        "zone_name_rest"
+        "zone_name_rest",
+        LOCKED_APPS_KEY
     )
 
 private fun groups(page: SettingsDestination, vararg ids: String) = ids.map { SettingGroup(it, page) }
@@ -93,7 +96,8 @@ val SETTING_GROUPS: List<SettingGroup> =
             "gemini.zones"
         ) +
         groups(SettingsDestination.SCENES, "scenes.top", "scenes.car", "scenes.night", "scenes.headphones") +
-        groups(SettingsDestination.ZONES, "zones.top", "zones.islands", "zones.look", "zones.order", "zones.hidden")
+        groups(SettingsDestination.ZONES, "zones.top", "zones.islands", "zones.look", "zones.order", "zones.hidden") +
+        groups(SettingsDestination.TODAY, "today.sections", "today.people", "today.food")
 
 /** Arma las opciones de una página: el grupo se escribe sin la página delante. */
 private class Page(val destination: SettingsDestination) {
@@ -188,6 +192,13 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("gestures", "swipe", "dock_gestures", dependsOn = "slot_count")
             option("swipe_targets", "swipe", dependsOn = "gestures")
         } +
+        page(SettingsDestination.TODAY) {
+            option("close_circle", "sections", "today_close_circle")
+            option("music", "sections", "today_music")
+            option("agenda", "sections", "today_agenda")
+            option("notes", "sections", "today_notes")
+            option("favorites", "people", "favorite_people")
+        } +
         page(SettingsDestination.NOW) {
             option("enabled", "top", "now_enabled")
             option("live", "top", "live_now")
@@ -200,6 +211,7 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("route", "more", "now_route")
             option("clip", "more", "now_clip")
             option("place", "inputs", "now_place")
+            option("habit", "inputs", "now_habit")
             option("nearby", "inputs", "now_nearby")
             option("food_app", "inputs", "food_delivery_app")
             option("call_back", "inputs", "now_call_back")
@@ -216,7 +228,6 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("web", "out", "web_search")
             option("outputs", "out", "search_outputs")
             option("contact_photos", "people", "contact_photos")
-            option("favorites", "people", "favorite_people")
             option("app_options", "apps", "search_app_options")
             option("app_shortcuts", "apps", "search_app_shortcuts")
             option("dial", "commands", "search_dial")
@@ -242,6 +253,7 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("model", "top")
             option("commands", "bar", "gemini_commands", dependsOn = "nano")
             option("day_brief", "now", "day_brief_gemini", dependsOn = "nano")
+            option("today_playlists", "now", "today_music_gemini", dependsOn = "nano")
             option("note_actions", "notes", "note_actions_gemini", dependsOn = "nano")
             option("zones_sort", "zones", "zones_gemini", dependsOn = "nano")
             option("zones_manual", "zones", "zones_gemini_manual", dependsOn = "zones_sort")

@@ -84,10 +84,21 @@ private val CalmFilters: Map<NightIcons, ColorFilter> =
  * @param gap el aire de separación: [AlisioTokens.GroupGap] o, en los ajustes, `SettingsGroupGap`.
  */
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier, first: Boolean = false, gap: Dp = AlisioTokens.GroupGap) {
+fun SectionLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+    first: Boolean = false,
+    gap: Dp = AlisioTokens.GroupGap,
+    accent: Boolean = false
+) {
     Text(
         text = text,
-        style = AlisioTokens.SectionLabel,
+        style =
+            if (accent) {
+                AlisioTokens.SectionLabel.copy(color = AlisioTokens.Accent.copy(alpha = 0.92f))
+            } else {
+                AlisioTokens.SectionLabel
+            },
         // Dos líneas: con la letra del sistema al máximo, títulos como «Con el servicio de
         // accesibilidad» no caben en una y cortados no se entienden.
         maxLines = 2,

@@ -487,9 +487,8 @@ object AlisioTokens {
             )
 
     /**
-     * Sub-etiqueta: el nombre de un control dentro de un grupo («Grosor», «Tono de la noche»). Mismo
-     * tamaño que [SectionLabel] pero en Medium y en [Text]: pesa menos que la etiqueta del grupo, que
-     * además lleva más aire, y se distingue del texto de ayuda (`Note`), que es gris y Regular.
+     * Sub-etiqueta: el nombre de un control dentro de un grupo («Grosor», «Tono de la noche»). Pesa
+     * menos que [SectionLabel] y que el título de una fila para que mande la sección superior.
      */
     val SubLabel: TextStyle
         @Composable @ReadOnlyComposable
@@ -499,7 +498,7 @@ object AlisioTokens {
                 fontWeight = FontWeight.Medium,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
-                color = Text
+                color = TextSecondary
             )
 
     /** Nombre bajo un icono: dock, Zonas, Trazo y teselas. */

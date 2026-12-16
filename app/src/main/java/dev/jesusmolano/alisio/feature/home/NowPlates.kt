@@ -56,6 +56,7 @@ internal fun NowCard(
     enabled: Boolean = true,
     personName: String? = null,
     personPhoto: Bitmap? = null,
+    foodAppLabel: String? = null,
     secondaryAction: (@Composable () -> Unit)? = null
 ) {
     // La hora compartida avanza cada minuto: el «hace cuánto» no se queda parado.
@@ -82,7 +83,7 @@ internal fun NowCard(
 
             NowRule.PLACE -> stringResource(R.string.now_reason_place)
 
-            NowRule.NEARBY -> nearbyReason(suggestion)
+            NowRule.NEARBY -> nearbyReason(suggestion, foodAppLabel)
 
             NowRule.CALL_BACK -> callBackReason(suggestion, nowMillis)
         }
@@ -142,9 +143,13 @@ internal fun nowTitle(suggestion: NowSuggestion, app: AppEntry?, personName: Str
  * que se busca en el mapa.
  */
 @Composable
-private fun nearbyReason(suggestion: NowSuggestion): String {
-    val spot = suggestion.spot ?: return stringResource(R.string.now_nearby_search)
-    return stringResource(R.string.now_nearby_spot, spot.name, spot.meters)
+private fun nearbyReason(suggestion: NowSuggestion, foodAppLabel: String?): String {
+    val spot = suggestion.spot
+    if (spot != null) return stringResource(R.string.now_nearby_spot, spot.name, spot.meters)
+    if (suggestion.appKey == NearbyKind.FOOD.id && !foodAppLabel.isNullOrBlank()) {
+        return stringResource(R.string.now_nearby_food_or_delivery, foodAppLabel)
+    }
+    return stringResource(R.string.now_nearby_search)
 }
 
 /** El motivo de devolver una llamada: cuántas perdidas y hace cuánto la última («Llamada perdida · hace 20 min»). */

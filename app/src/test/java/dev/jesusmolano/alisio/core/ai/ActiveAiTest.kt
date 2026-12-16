@@ -20,7 +20,7 @@ class ActiveAiTest {
     }
 
     @Test
-    fun `ordena segun uso reciente y cambia la IA activa automaticamente`() {
+    fun `prioriza la IA elegida en ajustes y ordena el resto por uso reciente`() {
         val candidates =
             listOf(
                 AiCandidate("com.google.android.apps.bard", "Gemini", "p:bard"),
@@ -36,10 +36,29 @@ class ActiveAiTest {
             )
         val ranked = rankActiveAi(candidates, openings, now, preferredPackage = "com.google.android.apps.bard")
         assertEquals(
+            listOf("com.google.android.apps.bard", "com.anthropic.claude", "org.chromium.webapk.antigravity"),
+            ranked.map { it.packageName }
+        )
+    }
+
+    @Test
+    fun `sin asistente preferido instalado ordena por uso reciente`() {
+        val candidates =
+            listOf(
+                AiCandidate("com.google.android.apps.bard", "Gemini", "p:bard"),
+                AiCandidate("com.anthropic.claude", "Claude", "p:claude"),
+                AiCandidate("org.chromium.webapk.antigravity", "Antigravity", "p:antigravity")
+            )
+        val openings =
+            mapOf(
+                "p:bard" to listOf(now - 5 * DAY_MILLIS),
+                "p:claude" to listOf(now - 60_000L, now - 3_600_000L, now - 7_200_000L),
+                "p:antigravity" to listOf(now - 2 * 3_600_000L)
+            )
+        val ranked = rankActiveAi(candidates, openings, now, preferredPackage = "com.openai.chatgpt")
+        assertEquals(
             listOf("com.anthropic.claude", "org.chromium.webapk.antigravity", "com.google.android.apps.bard"),
-            ranked.map {
-                it.packageName
-            }
+            ranked.map { it.packageName }
         )
     }
 

@@ -188,6 +188,7 @@ internal fun NowPage(
             }
         )
         SettingAnchor("now.place") { NowPlaceOption(context) }
+        SettingAnchor("now.habit") { NowHabitOption(context) }
         SettingAnchor("now.nearby") { NowNearbyOption(context) }
         SettingAnchor("now.food_app") { FoodDeliveryAppOption(context) }
         SettingAnchor("now.call_back") { NowCallBackOption(context) }
@@ -233,43 +234,24 @@ private fun NowPlaceOption(context: SettingsContext) {
     )
 }
 
-/**
- * «Sitios cercanos»: se enciende al tocarla y, si falta la ubicación, la pide. Sin ella (o con solo la
- * aproximada) también funciona, sin nombres: la placa abre la búsqueda del mapa, y la fila lo dice.
- * Lo que envía a la red va en una nota, solo con la opción encendida.
- */
 @Composable
-private fun NowNearbyOption(context: SettingsContext) {
-    val access = context.access
-    val on = context.prefs.nowNearby
+private fun NowHabitOption(context: SettingsContext) {
+    val on = context.prefs.nowHabit
     ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_now_nearby)),
-        leadingIcon = R.drawable.ic_search,
-        subtitle =
-            stringResource(
-                if (on && !access.preciseLocation) {
-                    R.string.settings_now_nearby_imprecise
-                } else {
-                    R.string.settings_now_nearby_hint
-                }
-            ),
+        title = AnnotatedString(stringResource(R.string.settings_now_habit)),
+        leadingIcon = R.drawable.ic_schedule,
+        subtitle = stringResource(R.string.settings_now_habit_hint),
         subtitleLines = Int.MAX_VALUE,
         checked = on.takeIf { context.prefs.nowEnabled },
         enabled = context.prefs.nowEnabled,
         onClick = {
-            context.hint(PreviewHint.NowRule(NowRule.NEARBY))
-            context.settings.setNowNearby(!on)
-            // También con solo la aproximada: el sistema ofrece pasar a la precisa, que da nombres y distancia.
-            if (!on && !access.preciseLocation) access.onPlaceLocation {}
+            context.hint(PreviewHint.NowRule(NowRule.HABIT))
+            context.settings.setNowHabit(!on)
         }
     )
-    if (on && context.prefs.nowEnabled) Note(stringResource(R.string.settings_now_nearby_note))
 }
 
-/**
- * Selector de la app de comida a domicilio usada en la tarjeta de comida/cena de «Hoy» y en el
- * acceso secundario de la placa de restaurantes en Ahora.
- */
+/** Selector de la app de comida a domicilio usada en la placa de restaurantes/comida en el Inicio. */
 @Composable
 private fun FoodDeliveryAppOption(context: SettingsContext) {
     val prefs = context.prefs
@@ -294,7 +276,7 @@ private fun FoodDeliveryAppOption(context: SettingsContext) {
             current == null -> stringResource(R.string.settings_food_delivery_auto)
 
             prefs.foodDeliveryApp == null ->
-                "${stringResource(R.string.settings_food_delivery_auto)} (${current.label})"
+                stringResource(R.string.settings_food_delivery_auto_picked, current.label)
 
             else -> current.label
         }
@@ -305,6 +287,7 @@ private fun FoodDeliveryAppOption(context: SettingsContext) {
         subtitle = stringResource(R.string.settings_food_delivery_hint, modeLabel),
         subtitleLines = Int.MAX_VALUE,
         trailing = stringResource(R.string.settings_change),
+        enabled = prefs.nowEnabled,
         onClick = { choosing = true }
     )
     if (choosing) {
@@ -332,6 +315,42 @@ private fun FoodDeliveryAppOption(context: SettingsContext) {
             )
         }
     }
+}
+
+/**
+ * «Sitios cercanos»: se enciende al tocarla y, si falta la ubicación, la pide. Sin ella (o con solo la
+ * aproximada) también funciona, sin nombres: la placa abre la búsqueda del mapa, y la fila lo dice.
+ * Lo que envía a la red va en una nota, solo con la opción encendida.
+ */
+@Composable
+private fun NowNearbyOption(context: SettingsContext) {
+    val access = context.access
+    val on = context.prefs.nowNearby
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_now_nearby)),
+        leadingIcon = R.drawable.ic_search,
+        subtitle =
+            stringResource(
+                if (on && !access.preciseLocation) {
+                    R.string.settings_now_nearby_imprecise
+                } else {
+                    R.string.settings_now_nearby_hint
+                }
+            ),
+        subtitleLines = Int.MAX_VALUE,
+        checked = on.takeIf { context.prefs.nowEnabled },
+        enabled = context.prefs.nowEnabled,
+        onClick = {
+            context.hint(PreviewHint.NowRule(NowRule.NEARBY))
+            if (on && !access.preciseLocation) {
+                access.onPlaceLocation {}
+            } else {
+                context.settings.setNowNearby(!on)
+                if (!on && !access.preciseLocation) access.onPlaceLocation {}
+            }
+        }
+    )
+    if (on && context.prefs.nowEnabled) Note(stringResource(R.string.settings_now_nearby_note))
 }
 
 /**

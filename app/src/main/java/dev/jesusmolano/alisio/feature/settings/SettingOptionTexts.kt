@@ -79,10 +79,16 @@ internal val SETTING_OPTION_TITLES: Map<String, Int> =
         "now.route" to R.string.settings_now_route,
         "now.clip" to R.string.settings_now_clip,
         "now.place" to R.string.settings_now_place,
+        "now.habit" to R.string.settings_now_habit,
         "now.nearby" to R.string.settings_now_nearby,
         "now.food_app" to R.string.settings_food_delivery_app,
         "now.call_back" to R.string.settings_now_call_back,
         "now.silenced_apps" to R.string.settings_section_silenced,
+        "today.close_circle" to R.string.today_close_circle,
+        "today.music" to R.string.today_context_music,
+        "today.agenda" to R.string.today_agenda,
+        "today.notes" to R.string.settings_today_notes,
+        "today.favorites" to R.string.settings_favorites_pick,
         "search.veil" to R.string.settings_search_backdrop,
         "search.home_pill" to R.string.settings_home_search_pill,
         "search.recents" to R.string.settings_search_recents,
@@ -93,7 +99,6 @@ internal val SETTING_OPTION_TITLES: Map<String, Int> =
         "search.web" to R.string.settings_web_search,
         "search.outputs" to R.string.settings_search_outputs_label,
         "search.contact_photos" to R.string.settings_contact_photos,
-        "search.favorites" to R.string.settings_favorites_pick,
         "search.app_options" to R.string.settings_search_app_options,
         "search.app_shortcuts" to R.string.settings_search_app_shortcuts,
         "search.dial" to R.string.settings_search_dial,
@@ -114,6 +119,7 @@ internal val SETTING_OPTION_TITLES: Map<String, Int> =
         "gemini.model" to R.string.settings_gemini_status,
         "gemini.commands" to R.string.settings_gemini_commands,
         "gemini.day_brief" to R.string.settings_day_brief_gemini,
+        "gemini.today_playlists" to R.string.settings_today_music_gemini,
         "gemini.note_actions" to R.string.settings_note_actions_gemini,
         "gemini.zones_sort" to R.string.settings_zones_gemini,
         "gemini.zones_manual" to R.string.settings_zones_gemini_scope,
@@ -202,7 +208,10 @@ internal val SETTING_GROUP_TITLES: Map<String, Int> =
         "zones.islands" to R.string.settings_islands,
         "zones.look" to R.string.settings_zones_group_look,
         "zones.order" to R.string.settings_zones_group_order,
-        "zones.hidden" to R.string.settings_hidden_apps
+        "zones.hidden" to R.string.settings_hidden_apps,
+        "today.sections" to R.string.settings_today_group_sections,
+        "today.people" to R.string.settings_today_group_people,
+        "today.food" to R.string.settings_today_group_food
     )
 
 /**
@@ -246,7 +255,7 @@ internal val SETTING_OPTION_SYNONYMS: Map<String, Int> =
         "search.web" to R.array.settings_syn_search_web,
         "search.outputs" to R.array.settings_syn_search_outputs,
         "search.contact_photos" to R.array.settings_syn_search_contact_photos,
-        "search.favorites" to R.array.settings_syn_search_favorites,
+        "today.favorites" to R.array.settings_syn_today_favorites,
         "search.app_shortcuts" to R.array.settings_syn_search_app_shortcuts,
         "search.dial" to R.array.settings_syn_search_dial,
         "search.phone_commands" to R.array.settings_syn_search_phone_commands,
@@ -304,7 +313,8 @@ internal val SETTING_PAGE_SYNONYMS: Map<SettingsDestination, Int> =
         SettingsDestination.GEMINI to R.array.settings_syn_page_gemini,
         SettingsDestination.ZONES to R.array.settings_syn_page_zones,
         SettingsDestination.PERMISSIONS to R.array.settings_syn_page_permissions,
-        SettingsDestination.SCENES to R.array.settings_syn_page_scenes
+        SettingsDestination.SCENES to R.array.settings_syn_page_scenes,
+        SettingsDestination.TODAY to R.array.settings_syn_page_today
     )
 
 /**

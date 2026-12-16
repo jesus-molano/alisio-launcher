@@ -17,6 +17,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.calc.Calculation
+import dev.jesusmolano.alisio.core.lock.LockTarget
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.personKey
 import dev.jesusmolano.alisio.core.search.SearchRecents
@@ -52,15 +53,18 @@ internal fun LazyListScope.recents(
     onAppMenu: (AppEntry) -> Unit,
     onPersonMenu: (Person) -> Unit,
     appOptions: Boolean,
+    lockedApps: Set<LockTarget> = emptySet(),
     personActions: @Composable RowScope.(Person) -> Unit
 ) {
     val apps = if (mode.showsApps) state.recents else emptyList()
     val people = if (mode.showsPeople) state.recentPeople else emptyList()
     items(apps.size, key = { apps[it].key.toString() }) { index ->
         val app = apps[index]
+        val isLocked = LockTarget(app.key.packageName, app.key.userSerial) in lockedApps
         ItemRow(
             title = AnnotatedString(app.label),
             icon = app.icon,
+            titleMark = R.drawable.ic_lock.takeIf { isLocked },
             onLongClick = { onAppMenu(app) },
             onLongClickLabel = stringResource(R.string.dock_app_menu),
             actions = if (appOptions) ({ AppOptionsButton(app.label) { onAppMenu(app) } }) else null,
@@ -95,6 +99,7 @@ internal fun LazyListScope.results(
     onMusicIn: (Quick.MusicSearch, MusicDestination) -> Unit,
     onFallback: (String) -> Unit,
     hiddenLock: Boolean,
+    lockedApps: Set<LockTarget> = emptySet(),
     gemini: GeminiSlot?,
     appOptions: Boolean,
     appShortcuts: Boolean,
@@ -204,6 +209,8 @@ internal fun LazyListScope.results(
 
                     else -> null
                 }
+            val ownerLocked =
+                ownerApp != null && LockTarget(ownerApp.key.packageName, ownerApp.key.userSerial) in lockedApps
             Column {
                 ItemRow(
                     title = highlight(target.title, result.positions, AlisioTokens.Accent),
@@ -220,8 +227,8 @@ internal fun LazyListScope.results(
 
                             else -> null
                         },
-                    // Con el candado, lo de una app oculta lleva el candado: abrirlo pedirá la huella.
-                    titleMark = R.drawable.ic_lock.takeIf { hiddenLock && ownerApp?.hidden == true },
+                    // Con el candado, lo de una app oculta o bloqueada por biometría lleva el candado.
+                    titleMark = R.drawable.ic_lock.takeIf { (hiddenLock && ownerApp?.hidden == true) || ownerLocked },
                     subtitle =
                         when (target) {
                             // Oculta: se dice, porque no sale en ningún otro sitio. Renombrada y encontrada
@@ -229,6 +236,9 @@ internal fun LazyListScope.results(
                             is Target.App ->
                                 when {
                                     target.app.hidden && hiddenLock -> stringResource(R.string.search_app_locked)
+
+                                    LockTarget(target.app.key.packageName, target.app.key.userSerial) in lockedApps ->
+                                        stringResource(R.string.search_app_biometric_locked)
 
                                     target.app.hidden -> stringResource(R.string.search_app_hidden)
 

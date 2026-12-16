@@ -170,7 +170,7 @@ internal fun MainActivity.MainContent() {
                         Layer.NOTICE -> layers.accessibilityNoticeOpen = false
                         is SettingsDestination -> layers.backSettings()
                         Layer.SETTINGS -> layers.settingsOpen = false
-                        Layer.SEARCH -> layers.searchOpen = false
+                        Layer.SEARCH -> layers.closeSearch()
                         Layer.TODAY -> layers.todayOpen = false
                         Layer.ZONES -> layers.zonesOpen = false
                     }
@@ -212,10 +212,24 @@ internal fun MainActivity.MainContent() {
                                 null
                             },
                         onOpenSearch = {
+                            layers.searchStartVoice = false
                             layers.searchSession++
                             layers.searchOpen = true
                         },
-                        onOpenSceneSettings = { layers.openSettings(SettingsDestination.SCENES) }
+                        onOpenVoiceSearch = {
+                            layers.searchStartVoice = true
+                            layers.searchSession++
+                            layers.searchOpen = true
+                        },
+                        onOpenSceneSettings = { layers.openSettings(SettingsDestination.SCENES) },
+                        recentsGuardActive = accessibilityEnabled,
+                        onEnableRecentsGuard = {
+                            if (accessibilityEnabled || container.globalActions.stalled()) {
+                                openAccessibilitySettings()
+                            } else {
+                                layers.accessibilityNoticeOpen = true
+                            }
+                        }
                     )
                     // Zonas va debajo de la barra y de los ajustes, que pueden abrirse el uno al otro.
                     // Con los ajustes encima se retira (sin cerrarse: atrás vuelve a ella), porque
@@ -274,18 +288,20 @@ internal fun MainActivity.MainContent() {
                                     viewModel = searchViewModel,
                                     onAskContacts = permissions::askContacts,
                                     onAskMicrophone = permissions::askMicrophone,
-                                    onClose = { layers.searchOpen = false },
+                                    onClose = { layers.closeSearch() },
+                                    startVoice = layers.searchStartVoice,
+                                    active = layers.searchOpen,
                                     onAppMenu = { menuRequest = AppMenuRequest(it.key.toString()) },
                                     onRecentAppMenu = {
                                         menuRequest = AppMenuRequest(it.key.toString(), fromRecents = true)
                                     },
                                     prefs = prefs,
                                     onOpenSettings = { page, focus ->
-                                        layers.searchOpen = false
+                                        layers.closeSearch()
                                         layers.openSettings(page, focus)
                                     },
                                     onOpenZones = {
-                                        layers.searchOpen = false
+                                        layers.closeSearch()
                                         layers.zonesOpen = true
                                     }
                                 )

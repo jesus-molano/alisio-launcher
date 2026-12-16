@@ -44,7 +44,10 @@ enum class SettingsDestination(
     // Ahora sale de Inicio, que con sus reglas pasaba de diez grupos. Va al final del enum para no
     // mover a nadie: el orden de la portada lo fija coverSections, no el enum. Anclada abajo: plegada,
     // la placa de Ahora sigue entera a la vista.
-    NOW("now", hasPreview = true, previewAnchor = PreviewAnchor.BOTTOM)
+    NOW("now", hasPreview = true, previewAnchor = PreviewAnchor.BOTTOM),
+
+    // Panel lateral «Hoy»: ocupa toda la altura al configurarse sin miniatura de Inicio.
+    TODAY("today", hasPreview = false)
 }
 
 /**
@@ -65,6 +68,7 @@ enum class GeminiSection(val group: String) {
 enum class GeminiFeature(val section: GeminiSection) {
     COMMANDS(GeminiSection.BAR),
     DAY_BRIEF(GeminiSection.NOW),
+    PLAYLISTS(GeminiSection.NOW),
     NOTES(GeminiSection.NOTES),
     ZONES(GeminiSection.ZONES)
 }
@@ -153,7 +157,7 @@ enum class AccessReason(val settingId: String) {
     UNREAD_DOTS("dock.unread_dots"),
     HOME_GESTURES("gestures.home"),
     CONTACT_PHOTOS("search.contact_photos"),
-    FAVORITE_PEOPLE("search.favorites"),
+    FAVORITE_PEOPLE("today.favorites"),
     NEXT_EVENT("home.glance_items"),
     DAY_BRIEF("now.your_day"),
     NOW_ROUTE("now.route"),
@@ -279,7 +283,13 @@ fun coverSections(blocked: Boolean): List<CoverSection> = listOfNotNull(
     CoverSection(null, listOf(SettingsDestination.PERMISSIONS)).takeIf { blocked },
     CoverSection(
         CoverGroup.WHAT_YOU_SEE,
-        listOf(SettingsDestination.LOOK, SettingsDestination.ICONS, SettingsDestination.HOME, SettingsDestination.DOCK)
+        listOf(
+            SettingsDestination.LOOK,
+            SettingsDestination.ICONS,
+            SettingsDestination.HOME,
+            SettingsDestination.TODAY,
+            SettingsDestination.DOCK
+        )
     ),
     CoverSection(
         CoverGroup.WHAT_IT_DOES,

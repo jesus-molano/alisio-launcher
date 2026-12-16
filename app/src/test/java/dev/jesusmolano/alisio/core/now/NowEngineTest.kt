@@ -56,6 +56,12 @@ class NowEngineTest {
     }
 
     @Test
+    fun `con la costumbre horaria apagada no sugiere apps por hora`() {
+        val openings = mapOf("gym" to weekdayMornings(1, 2, 5))
+        assertNull(suggest(input(openings = openings).copy(habitEnabled = false)))
+    }
+
+    @Test
     fun `una version nueva de menos de un dia se sugiere con su hora`() {
         val updated = now - 2 * hour
         val apps = listOf(NowApp("gym", updated), NowApp("news", now - 30 * hour))

@@ -1,6 +1,7 @@
 package dev.jesusmolano.alisio.feature.home
 
 import android.graphics.Bitmap
+import android.os.Process
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -14,6 +15,7 @@ import dev.jesusmolano.alisio.core.dock.MAX_DOCK_SLOTS
 import dev.jesusmolano.alisio.core.dock.mostUsed
 import dev.jesusmolano.alisio.core.glance.CalendarEvent
 import dev.jesusmolano.alisio.core.glance.Place
+import dev.jesusmolano.alisio.core.media.KNOWN_MUSIC_APPS
 import dev.jesusmolano.alisio.core.media.hiddenAfter
 import dev.jesusmolano.alisio.core.media.musicPieceDelay
 import dev.jesusmolano.alisio.core.notes.noteNanoAgenda
@@ -52,7 +54,11 @@ import dev.jesusmolano.alisio.core.scene.isFlashlightApp
 import dev.jesusmolano.alisio.core.scene.sceneDockKeys
 import dev.jesusmolano.alisio.core.search.Usage
 import dev.jesusmolano.alisio.core.time.Clock
+import dev.jesusmolano.alisio.core.today.MoodPlaylist
+import dev.jesusmolano.alisio.core.today.TodayAudioMode
+import dev.jesusmolano.alisio.core.today.foodDeliveryAppFor
 import dev.jesusmolano.alisio.core.today.preferredCloseCircleChannel
+import dev.jesusmolano.alisio.core.today.resolveAudioMode
 import dev.jesusmolano.alisio.core.zones.ZoneId as IslandId
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.ai.NanoStatus
@@ -95,6 +101,7 @@ import dev.jesusmolano.alisio.data.now.NearbySource
 import dev.jesusmolano.alisio.data.now.NowFeedbackRepository
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.system.PhoneControls
+import dev.jesusmolano.alisio.data.today.MusicTasteRepository
 import dev.jesusmolano.alisio.data.usage.UsageAccess
 import dev.jesusmolano.alisio.data.zones.ZonesRepository
 import java.time.ZoneId
@@ -153,7 +160,8 @@ class HomeViewModel(
     private val callLog: CallLogSource,
     private val gemini: GeminiNano,
     private val dayBriefs: DayBriefRepository,
-    private val phoneControls: PhoneControls
+    private val phoneControls: PhoneControls,
+    private val musicTaste: MusicTasteRepository
 ) : ViewModel(),
     // Abrir apps, el dock, los iconos, el candado y las placas de Ahora: reenvíos sin estado, así que da
     // igual cuándo se crean. Para quien los llama son miembros de HomeViewModel.
@@ -462,13 +470,17 @@ class HomeViewModel(
     // ahora al volver al Inicio. Se escribe tras la ubicación y las llamadas ([refreshNow]); lo que
     // llegue aún más tarde ya no cambia la placa por otra ([nextNowView]).
     private val learnedInput =
-        combine(zones.assignments, forgotten.marks, seen, places.here, history.placedOpenings) {
-                assignments,
-                marks,
-                seenApps,
-                here,
-                placed
-            ->
+        combine(
+            combine(
+                zones.assignments,
+                settings.prefs.map { it?.nowHabit == true }.distinctUntilChanged(),
+                ::Pair
+            ),
+            forgotten.marks,
+            seen,
+            places.here,
+            history.placedOpenings
+        ) { (assignments, habitOn), marks, seenApps, here, placed ->
             NowExtras(
                 devKeys = assignments.orEmpty().filterValues { it == IslandId.Dev }.keys,
                 forgotten =
@@ -477,7 +489,8 @@ class HomeViewModel(
                 seenAt = seenApps.at,
                 generation = seenApps.generation,
                 here = here?.cell,
-                placedOpenings = placed
+                placedOpenings = placed,
+                habitEnabled = habitOn
             )
         }
 
@@ -526,16 +539,30 @@ class HomeViewModel(
     // una respuesta nueva de Overpass. Qué se propone se decide con la hora del recálculo. El coche es
     // el que se anuncia como tal ([ConnectedAudio.car]) o el elegido en la escena Coche (`carDevice`),
     // aunque se hayan conectado después unos auriculares.
+    private val nearbyPrefs =
+        combine(
+            settings.prefs.map {
+                Triple(it?.nowEnabled == true && it.nowNearby, it?.carDevice, it?.foodDeliveryApp)
+            }.distinctUntilChanged(),
+            appsRepository.apps.map { apps ->
+                apps.orEmpty()
+                    .filter { !it.hidden && it.user == Process.myUserHandle() }
+                    .mapTo(HashSet()) { it.component.packageName }
+            }.distinctUntilChanged()
+        ) { (on, carDevice, foodPref), installed ->
+            Triple(on, carDevice, foodDeliveryAppFor(foodPref, installed) != null)
+        }.distinctUntilChanged()
+
     private val nearbyInput =
         combine(
-            settings.prefs.map { (it?.nowEnabled == true && it.nowNearby) to it?.carDevice }.distinctUntilChanged(),
+            nearbyPrefs,
             places.here,
             combine(bluetoothAudio.connected, bluetoothAudio.all, ::Pair),
             nearby.version,
             handlers
-        ) { (on, carDevice), here, (connected, all), _, found ->
+        ) { (on, carDevice, hasDelivery), here, (connected, all), _, found ->
             val car = connected?.car == true || (carDevice != null && all.any { it.address == carDevice })
-            NearbyRaw(on, here, car, found)
+            NearbyRaw(on, here, car, found, hasDelivery)
         }
 
     // Las llamadas leídas al volver al Inicio. Una sin contacto en el registro (guardado después, o
@@ -642,7 +669,15 @@ class HomeViewModel(
                 // caduca sola: una celda de hace horas preguntaría por otro sitio y gastaría la consulta.
                 if (now - here.at !in 0..NEARBY_HERE_MAX_AGE_MILLIS) return@collect
                 val zone = ZoneId.systemDefault()
-                val kind = nearbyKind(now, zone, here.cell, homeCell(now, zone, history.placedOpenings.value), raw.car)
+                val kind =
+                    nearbyKind(
+                        now,
+                        zone,
+                        here.cell,
+                        homeCell(now, zone, history.placedOpenings.value),
+                        raw.car,
+                        raw.hasDeliveryApp
+                    )
                 if (kind != null) nearby.fetchIfDue(here.cell, kind, zone)
             }
         }
@@ -665,6 +700,7 @@ class HomeViewModel(
             .map { music.musicPackages() }
             .distinctUntilChanged()
             .flowOn(Dispatchers.IO)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     private val nowComputed =
         combine(appsRepository.apps, history.openings, nowInputs, musicPackages) { apps, openings, inputs, audio ->
@@ -872,10 +908,47 @@ class HomeViewModel(
      */
     val sceneAudio: StateFlow<List<SceneAudio>> get() = bluetoothAudio.all
 
+    /** Playlists sugeridas por Gemini Nano según el contexto e historial reciente, o `null` si usa respaldo. */
+    val nanoPlaylists: StateFlow<List<MoodPlaylist>?> = musicTaste.playlists
+
+    /** `true` mientras Gemini Nano está generando nuevas recomendaciones musicales. */
+    val nanoPlaylistsBusy: StateFlow<Boolean> = musicTaste.busy
+
+    /** Actualiza las playlists con Nano cuando cambia el contexto o al pulsar el icono de renovación. */
+    fun refreshNanoPlaylists(mode: TodayAudioMode, hour: Int, recentArtist: String? = null, force: Boolean = false) {
+        val prefs = settings.prefs.value
+        val now = zonedNow(clock)
+        musicTaste.refreshIfNeeded(
+            mode = mode,
+            hour = hour,
+            dayOfWeek = now.dayOfWeek,
+            enabled = prefs?.todayMusicNano() == true,
+            recentArtist = recentArtist,
+            force = force
+        )
+    }
+
     init {
         // Las opciones de escenas y «No molestar» de noche se escuchan desde aquí y no al crear
         // [sceneState]: con Dispatchers.Main.immediate el primer `collect` ya llama a refreshScene.
         sceneState.start()
+        viewModelScope.launch {
+            mediaSessions.playing
+                .collect { current ->
+                    if (current == null || !current.playing) return@collect
+                    val chosen = settings.prefs.value?.musicApp
+                    if (current.packageName == chosen ||
+                        current.packageName == musicApp.value?.component?.packageName ||
+                        current.packageName in musicPackages.value ||
+                        current.packageName in KNOWN_MUSIC_APPS
+                    ) {
+                        val at = clock.now()
+                        val hour = zonedNow(clock).hour
+                        val mode = resolveAudioMode(_scene.value?.kind, headphonesConnected.value, hour)
+                        musicTaste.record(current.artist, current.title, hour, mode, at)
+                    }
+                }
+        }
     }
 
     /** Vuelve a decidir la escena con lo conectado y la hora de ahora: al volver o pulsar «inicio». */
@@ -1029,7 +1102,8 @@ class HomeViewModel(
                     container.callLog,
                     container.gemini,
                     container.dayBriefs,
-                    container.phoneControls
+                    container.phoneControls,
+                    container.musicTaste
                 )
             }
         }

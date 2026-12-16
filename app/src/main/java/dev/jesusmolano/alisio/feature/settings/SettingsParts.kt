@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -82,9 +83,19 @@ internal fun SettingsGroup(
     id: String? = null,
     content: @Composable () -> Unit
 ) {
+    if (!first) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .padding(top = 20.dp)
+                .height(1.dp)
+                .background(Color.White.copy(alpha = 0.08f))
+        )
+    }
     when {
-        title != null -> SectionLabel(title, first = first, gap = AlisioTokens.SettingsGroupGap)
-        !first -> Spacer(Modifier.height(AlisioTokens.SettingsGroupGap))
+        title != null -> SectionLabel(title, first = first, gap = 12.dp, accent = true)
+        !first -> Spacer(Modifier.height(12.dp))
     }
     if (id == null) {
         content()
@@ -203,16 +214,22 @@ internal fun SettingsExample(
             .fillMaxWidth()
             .padding(horizontal = AlisioTokens.Outset, vertical = 4.dp)
             .clip(shape)
-            .then(if (home) Modifier.exampleHomeBackdrop(dim) else Modifier.background(AlisioTokens.Fill, shape))
+            .then(
+                if (home) {
+                    Modifier.exampleHomeBackdrop(dim)
+                } else {
+                    Modifier.background(AlisioTokens.Fill, shape)
+                }
+            )
             .clearAndSetSemantics { contentDescription = spoken }
     ) {
         Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-            val label = MaterialTheme.typography.labelMedium
+            val label = MaterialTheme.typography.labelSmall
             Text(
                 text = stringResource(R.string.settings_example),
                 // Sobre el fondo de muestra el gris no se leería: va en claro con la sombra del Inicio.
                 style = if (home) label.onWallpaper() else label.copy(color = AlisioTokens.TextSecondary),
-                modifier = Modifier.padding(start = ExampleInset, end = ExampleInset, top = 12.dp, bottom = 8.dp)
+                modifier = Modifier.padding(start = ExampleInset, end = ExampleInset, top = 8.dp, bottom = 4.dp)
             )
             content()
         }
@@ -371,7 +388,7 @@ internal fun SwitchChoices(
     }
 }
 
-private val SwitchPreviewHeight = 72.dp
+private val SwitchPreviewHeight = 52.dp
 
 /**
  * Lo que hace Enter en la barra con una opción apagada o encendida, tal como sale en ella. Apagado,

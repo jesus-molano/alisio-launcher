@@ -47,8 +47,8 @@ fun isAiApp(packageName: String, label: String): Boolean {
 }
 
 /**
- * Ordena las apps de IA instaladas según su frecencia reciente (`frecency`), de modo que la IA más
- * utilizada en el día a día pase a ser la activa sin reconfigurar ajustes manualmente.
+ * Ordena las apps de IA instaladas manteniendo la elegida ([preferredPackage]) en primer lugar,
+ * seguida del resto ordenadas por frecencia reciente (`frecency`) para cambiar rápido desde Search.
  */
 fun rankActiveAi(
     candidates: List<AiCandidate>,
@@ -63,8 +63,8 @@ fun rankActiveAi(
         Triple(candidate, frecency(openings[candidate.appKey].orEmpty(), nowMillis), candidate.label.lowercase())
     }
     .sortedWith(
-        compareByDescending<Triple<AiCandidate, Double, String>> { it.second }
-            .thenByDescending { it.first.packageName == preferredPackage }
+        compareByDescending<Triple<AiCandidate, Double, String>> { it.first.packageName == preferredPackage }
+            .thenByDescending { it.second }
             .thenBy { it.third }
             .thenBy { it.first.packageName }
             .thenBy { it.first.appKey }

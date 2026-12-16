@@ -224,6 +224,17 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".AppLockGateActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:screenOrientation="portrait"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Alisio"
+            tools:ignore="LockedOrientationActivity" />
+
         <!--
             Lo enlaza el sistema cuando el usuario concede el acceso a notificaciones: reproductor y
             puntos de no leído (docs/PLAN.md §5.5). Alisio no arranca ningún servicio: este y el de

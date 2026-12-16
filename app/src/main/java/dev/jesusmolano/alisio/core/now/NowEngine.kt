@@ -148,6 +148,7 @@ class NowFeedback(val dismissals: Int, val lastDismissedAt: Long) {
  * @param audioKeys las apps que cuentan como de música o audio (`countsAsMusic`), al menos entre las
  *   aprendidas con el dispositivo conectado. Con uno que no es el coche, la regla de Bluetooth solo
  *   propone la app de música por defecto ([music]) o, sin ella, una de estas.
+ * @param habitEnabled si está activa la costumbre horaria («Apps a esta hora»). Apagada por defecto.
  */
 data class NowInput(
     val now: Long,
@@ -170,7 +171,8 @@ data class NowInput(
     val placedOpenings: Map<String, List<PlacedOpening>> = emptyMap(),
     val nearby: NowNearby? = null,
     val calls: List<CallRecord> = emptyList(),
-    val audioKeys: Set<String> = emptySet()
+    val audioKeys: Set<String> = emptySet(),
+    val habitEnabled: Boolean = true
 ) {
     /** Abierta desde Alisio, vista por el sistema o sonando en [from] o después. */
     fun usedSince(key: String, from: Long): Boolean = openings[key].orEmpty().any { it >= from } ||
@@ -237,8 +239,8 @@ const val MUSIC_RECENT_MILLIS = HOUR_MILLIS
  * porque solo duran los minutos de conectar ([BLUETOOTH_SUGGEST_MILLIS]); la llamada sigue después.
  */
 fun suggest(input: NowInput): NowSuggestion? =
-    newVersion(input) ?: headphonesMusic(input) ?: bluetooth(input) ?: returnCall(input) ?: place(input)
-        ?: music(input) ?: habit(input) ?: nearby(input)
+    newVersion(input) ?: headphonesMusic(input) ?: bluetooth(input) ?: returnCall(input)
+        ?: nearby(input) ?: music(input) ?: place(input) ?: habit(input)
 
 /** [music] solo en la ventana de recién conectados los auriculares de la escena Auriculares. */
 private fun headphonesMusic(input: NowInput): NowSuggestion? = if (input.headphonesFresh()) music(input) else null
@@ -268,10 +270,9 @@ private fun returnCall(input: NowInput): NowSuggestion? {
 }
 
 /**
- * El sitio cercano va el último: es lo menos personal y ocupa el hueco solo si nada aprendido tiene
- * algo que proponer. Descartarlo lo oculta solo esta vez ([seenThisTime]): la comida no tapa la cena.
- * Nunca se silencia: no es una app que se pueda devolver desde los ajustes, y para no verlo está su
- * interruptor.
+ * Un sitio cercano (comer o gasolinera). Descartarlo lo oculta solo esta vez ([seenThisTime]): la
+ * comida no tapa la cena. Nunca se silencia: no es una app que se pueda devolver desde los ajustes,
+ * y para no verlo está su interruptor.
  */
 private fun nearby(input: NowInput): NowSuggestion? {
     val nearby = input.nearby ?: return null
@@ -397,6 +398,7 @@ private fun matchingDays(times: List<Long>, input: NowInput): Int {
 }
 
 private fun habit(input: NowInput): NowSuggestion? {
+    if (!input.habitEnabled) return null
     val installed = input.apps.mapTo(HashSet()) { it.key }
     return input.openings
         .filter { (key, _) ->

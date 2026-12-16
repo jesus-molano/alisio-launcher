@@ -22,6 +22,9 @@ enum class LockAction {
     /** Volver a mostrar una app oculta: sin esto, bastaría con mostrarla para saltarse el candado. */
     UNHIDE_APP,
 
+    /** Quitar el bloqueo biométrico individual de una app visible: exige huella o PIN siempre. */
+    UNLOCK_APP,
+
     /** Encender o apagar el candado. Pide siempre, también al encenderlo, para comprobar que hay PIN o huella. */
     TOGGLE_LOCK
 }
@@ -53,14 +56,16 @@ fun needsUnlock(
     target: LockTarget?,
     enabled: Boolean,
     locked: Set<LockTarget>,
-    unlocked: Boolean
+    unlocked: Boolean,
+    appLocked: Set<LockTarget> = emptySet()
 ): Boolean = when (action) {
-    // Cambiar el propio candado pide siempre: si no, apagarlo sería la forma de saltárselo.
-    LockAction.TOGGLE_LOCK -> true
+    // Cambiar el candado o desactivar el bloqueo de una app exige siempre huella o PIN.
+    LockAction.TOGGLE_LOCK, LockAction.UNLOCK_APP -> true
 
     LockAction.SEE_HIDDEN_LIST, LockAction.UNHIDE_APP -> enabled && !unlocked
 
-    LockAction.OPEN_APP -> enabled && !unlocked && target != null && target in locked
+    LockAction.OPEN_APP ->
+        target != null && (target in appLocked || (enabled && !unlocked && target in locked))
 }
 
 /**

@@ -3,7 +3,13 @@ package dev.jesusmolano.alisio.feature.settings
 import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -12,6 +18,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +60,7 @@ import dev.jesusmolano.alisio.feature.home.minuteText
 import dev.jesusmolano.alisio.feature.home.openNoteLink
 import dev.jesusmolano.alisio.feature.search.appLabel
 import dev.jesusmolano.alisio.ui.components.ItemRow
+import dev.jesusmolano.alisio.ui.components.SectionLabel
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 // Los nombres de los acentos, en el orden de `AlisioTokens.Accents`.
@@ -94,25 +103,45 @@ internal fun CoverPage(
     // cambian las apps, que es cuando la caché se olvida. null mientras se lee, como en LookPage.
     val iconPacks by produceState<List<IconPackInfo>?>(null, context.apps) { value = home.iconPacks() }
     // Bajo la miniatura, el estilo con el que se ve (docs/AJUSTES.md §2).
-    SettingsGroup(null, first = true) { CoverStyleRow(context.settings) }
-    coverSections(blocked).forEach { section ->
-        SettingsGroup(
-            section.group?.let { stringResource(it.title()) },
-            id = "cover.alisio".takeIf { section.group == CoverGroup.ALISIO }
-        ) {
-            section.pages.forEach { page ->
-                ItemRow(
-                    title = AnnotatedString(stringResource(page.title())),
-                    leadingIcon = page.icon(),
-                    subtitle = summary(page, context, zones, gemini, iconPacks),
-                    onClick = { onNavigate(page) }
-                )
+    CoverCard { CoverStyleRow(context.settings) }
+    coverSections(blocked).forEachIndexed { index, section ->
+        section.group?.let { group ->
+            SectionLabel(
+                stringResource(group.title()),
+                first = false,
+                gap = AlisioTokens.SettingsGroupGap,
+                accent = true
+            )
+        }
+        val groupBody: @Composable () -> Unit = {
+            CoverCard {
+                section.pages.forEachIndexed { rowIndex, page ->
+                    if (rowIndex > 0) CoverDivider()
+                    ItemRow(
+                        title = AnnotatedString(stringResource(page.title())),
+                        leadingIcon = page.icon(),
+                        subtitle = summary(page, context, zones, gemini, iconPacks),
+                        onClick = { onNavigate(page) }
+                    )
+                }
+                if (section.group == CoverGroup.ALISIO) {
+                    if (section.pages.isNotEmpty()) CoverDivider()
+                    BackupRows(backup, context.prefs.lastBackupAt)
+                }
             }
-            if (section.group == CoverGroup.ALISIO) BackupRows(backup, context.prefs.lastBackupAt)
+        }
+        if (section.group == CoverGroup.ALISIO) {
+            SettingAnchor("cover.alisio") { groupBody() }
+        } else {
+            if (section.group == null && index == 0) {
+                Spacer(Modifier.height(AlisioTokens.SettingsGroupGap))
+            }
+            groupBody()
         }
     }
     // Sin título, separado del grupo Alisio solo por el aire: es lo que se usa una vez, no un ajuste.
-    SettingsGroup(null) {
+    Spacer(Modifier.height(AlisioTokens.SettingsGroupGap))
+    CoverCard {
         ItemRow(
             modifier = Modifier.settingAnchor("cover.welcome"),
             title = AnnotatedString(stringResource(R.string.settings_replay_welcome)),
@@ -120,8 +149,21 @@ internal fun CoverPage(
             // Al dejar de estar vista, MainActivity enseña la bienvenida en lugar de todo lo demás.
             onClick = { context.settings.replayWelcome() }
         )
-        Credits()
+        CoverDivider()
+        val android = LocalContext.current
+        val failed = stringResource(R.string.app_launch_failed, KOFI_NAME)
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_kofi)),
+            leadingIcon = R.drawable.ic_kofi,
+            titleMark = R.drawable.ic_open_in_new,
+            subtitle = stringResource(R.string.settings_kofi_hint),
+            secondary = true,
+            onClick = {
+                if (!android.openNoteLink(KOFI_URL)) Toast.makeText(android, failed, Toast.LENGTH_SHORT).show()
+            }
+        )
     }
+    CreditsVersion()
 }
 
 @StringRes
@@ -133,26 +175,35 @@ private fun CoverGroup.title(): Int = when (this) {
 }
 
 /**
- * Al final de todo y en pequeño: quién hace Alisio, la versión y dónde invitarle a un café. El enlace
- * se abre en el navegador; Alisio no usa la red para esto.
+ * Contenedor suave sin borde propio para agrupar bloques dentro de la lámina de la portada.
  */
 @Composable
-private fun Credits() {
+private fun CoverCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(AlisioTokens.CardShape)
+            .background(Color.White.copy(alpha = 0.045f), AlisioTokens.CardShape),
+        content = content
+    )
+}
+
+@Composable
+private fun CoverDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(1.dp)
+            .background(Color.White.copy(alpha = 0.06f))
+    )
+}
+
+/** Versión al final de la portada, discreta y centrada. */
+@Composable
+private fun CreditsVersion() {
     val android = LocalContext.current
     val version = remember { android.packageManager.getPackageInfo(android.packageName, 0).versionName.orEmpty() }
-    val failed = stringResource(R.string.app_launch_failed, KOFI_NAME)
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_kofi)),
-        leadingIcon = R.drawable.ic_kofi,
-        // Sale de Alisio al navegador: lo avisa la marca junto al título, como en Permisos.
-        titleMark = R.drawable.ic_open_in_new,
-        subtitle = stringResource(R.string.settings_kofi_hint),
-        secondary = true,
-        // Sin navegador no se abre nada: se dice, como al fallar una app en el Inicio.
-        onClick = {
-            if (!android.openNoteLink(KOFI_URL)) Toast.makeText(android, failed, Toast.LENGTH_SHORT).show()
-        }
-    )
     Text(
         text = stringResource(R.string.settings_credits, version),
         style = MaterialTheme.typography.bodySmall,
@@ -215,6 +266,7 @@ internal fun SettingsDestination.icon(): Int = when (this) {
     SettingsDestination.ZONES -> R.drawable.ic_zones
     SettingsDestination.PERMISSIONS -> R.drawable.ic_shield
     SettingsDestination.SCENES -> R.drawable.ic_scene
+    SettingsDestination.TODAY -> R.drawable.ic_event
 }
 
 /** Lo elegido en una sección, en una línea: se sabe cómo está sin entrar. */
@@ -323,6 +375,24 @@ private fun summary(
             ).joinToString(separator)
         }
 
+        SettingsDestination.TODAY -> {
+            val activeSections =
+                listOf(
+                    prefs.todayCloseCircle,
+                    prefs.todayMusic,
+                    prefs.todayAgenda,
+                    prefs.todayNotes
+                ).count { it }
+            listOfNotNull(
+                pluralStringResource(R.plurals.settings_summary_today_sections, activeSections, activeSections),
+                pluralStringResource(
+                    R.plurals.settings_summary_close_circle,
+                    prefs.favoritePeople.size,
+                    prefs.favoritePeople.size
+                ).takeIf { prefs.todayCloseCircle && prefs.favoritePeople.isNotEmpty() }
+            ).joinToString(separator)
+        }
+
         // Solo lo encendido. Sin el acceso a notificaciones, En curso y las respuestas no trabajan: se
         // dice eso, que es lo que el dueño tiene que arreglar.
         SettingsDestination.NOW ->
@@ -400,6 +470,7 @@ private fun summary(
                 ),
                 stringResource(
                     when (prefs.searchRecents) {
+                        SearchRecents.APPS -> R.string.recents_apps
                         SearchRecents.APPS_AND_PEOPLE -> R.string.recents_apps_people
                         SearchRecents.PEOPLE -> R.string.recents_people
                         SearchRecents.NONE -> R.string.recents_none

@@ -234,7 +234,7 @@ class SettingsDestinationTest {
         assertEquals(
             listOf(
                 "cover", "look", "icons", "home", "dock", "gestures", "gemini", "search", "zones",
-                "permissions", "scenes", "now"
+                "permissions", "scenes", "now", "today"
             ),
             SettingsDestination.entries.map { it.id }
         )
@@ -272,6 +272,7 @@ class SettingsDestinationTest {
             features
         )
         assertEquals(false, SettingsDestination.GEMINI.hasPreview)
+        assertEquals(false, SettingsDestination.TODAY.hasPreview)
         assertEquals(SettingsDestination.GEMINI, SettingsDestination.entries.single { it.id == "gemini" })
     }
 

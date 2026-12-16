@@ -3,15 +3,24 @@ package dev.jesusmolano.alisio.data.lock
 import android.content.Context
 import android.hardware.biometrics.BiometricManager
 import android.os.Process
+import android.os.SystemClock
 import android.os.UserHandle
 import android.os.UserManager
+import dev.jesusmolano.alisio.core.lock.DEFAULT_IGNORED_PACKAGES
+import dev.jesusmolano.alisio.core.lock.ForegroundGuardState
 import dev.jesusmolano.alisio.core.lock.HiddenLockSession
 import dev.jesusmolano.alisio.core.lock.LockAction
 import dev.jesusmolano.alisio.core.lock.LockTarget
 import dev.jesusmolano.alisio.core.lock.conceals
+import dev.jesusmolano.alisio.core.lock.decodeLockTargets
 import dev.jesusmolano.alisio.core.lock.lockTarget
 import dev.jesusmolano.alisio.core.lock.lockedTargets
 import dev.jesusmolano.alisio.core.lock.needsUnlock
+import dev.jesusmolano.alisio.core.lock.onForegroundUnlocked
+import dev.jesusmolano.alisio.core.lock.onGateClosed
+import dev.jesusmolano.alisio.core.lock.onScreenOff as resetForegroundOnScreenOff
+import dev.jesusmolano.alisio.core.lock.onUserPresent as checkForegroundOnUserPresent
+import dev.jesusmolano.alisio.core.lock.onWindowPackage
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
 import dev.jesusmolano.alisio.data.settings.Prefs
@@ -49,7 +58,17 @@ data class LockState(
  * @param label el nombre de lo que se abre, para avisar si al final no se ha podido abrir.
  * @param onUnlocked lo que esperaba a la huella; devuelve `false` si no ha podido hacerse.
  */
-class UnlockRequest(val preview: Boolean, val label: String?, val onUnlocked: () -> Boolean)
+class UnlockRequest(
+    val preview: Boolean,
+    val label: String?,
+    val perApp: Boolean = false,
+    val unlocksSession: Boolean = !preview,
+    val unlockedPackage: String? = null,
+    val onUnlocked: () -> Boolean
+)
+
+/** Petición de pantalla de bloqueo al entrar en [packageName] fuera del lanzador (p. ej. Recientes). */
+data class GateRequest(val packageName: String, val label: String)
 
 /**
  * El candado de las apps ocultas (`Prefs.hiddenLock`). Todo lo que Alisio abre pasa por
@@ -70,6 +89,8 @@ class AppLock(
     private val mainUserSerial = userManager.getSerialNumberForUser(Process.myUserHandle())
     private val session = MutableStateFlow(HiddenLockSession())
     private val _request = MutableStateFlow<UnlockRequest?>(null)
+    private val guardLock = Any()
+    private var foregroundGuard = ForegroundGuardState()
 
     /** La autenticación que espera a enseñarse, o `null`. Una nueva sustituye a la anterior. */
     val request: StateFlow<UnlockRequest?> = _request.asStateFlow()
@@ -110,9 +131,27 @@ class AppLock(
      * Lee los valores actuales, no [state]: así una apertura justo después de desbloquear ya no pide.
      */
     fun guard(action: LockAction, target: LockTarget?, label: String?, block: () -> Boolean): Boolean {
-        val enabled = prefs.value?.hiddenLock == true
-        if (!needsUnlock(action, target, enabled, locked(apps.value), session.value.unlocked)) return block()
-        _request.value = UnlockRequest(preview = false, label = label, onUnlocked = block)
+        val currentPrefs = prefs.value
+        val enabled = currentPrefs?.hiddenLock == true
+        val perAppTargets = decodeLockTargets(currentPrefs?.lockedApps.orEmpty())
+        if (!needsUnlock(action, target, enabled, locked(apps.value), session.value.unlocked, perAppTargets)) {
+            if (action == LockAction.OPEN_APP && target != null && target.packageName in guardedPackages()) {
+                markForegroundUnlocked(target.packageName)
+            }
+            return block()
+        }
+        val isPerApp =
+            action == LockAction.UNLOCK_APP ||
+                (action == LockAction.OPEN_APP && target != null && target in perAppTargets)
+        _request.value =
+            UnlockRequest(
+                preview = false,
+                label = label,
+                perApp = isPerApp,
+                unlocksSession = !isPerApp,
+                unlockedPackage = target?.packageName.takeIf { action == LockAction.OPEN_APP },
+                onUnlocked = block
+            )
         return true
     }
 
@@ -133,8 +172,9 @@ class AppLock(
 
     /** Huella o PIN correctos. «Probar» no desbloquea: solo enseña cómo es el diálogo. */
     fun authenticated(request: UnlockRequest) {
+        if (request.unlockedPackage != null) markForegroundUnlocked(request.unlockedPackage)
         session.value =
-            if (request.preview) session.value.authenticationFailed() else session.value.authenticated()
+            if (request.unlocksSession) session.value.authenticated() else session.value.authenticationFailed()
     }
 
     /** Error, cancelación o demasiados intentos: no desbloquea ni quita un desbloqueo anterior. */
@@ -148,6 +188,74 @@ class AppLock(
         session.value = session.value.onHomeStopped()
         _request.value = null
     }
+
+    /** Revisa el cambio de ventana en primer plano y devuelve si hay que bloquear [packageName]. */
+    fun onForegroundWindow(packageName: String, imePackage: String?): GateRequest? {
+        val guarded = guardedPackages()
+        if (guarded.isEmpty() || !available()) return null
+        val ignored = if (imePackage != null) DEFAULT_IGNORED_PACKAGES + imePackage else DEFAULT_IGNORED_PACKAGES
+        val target =
+            synchronized(guardLock) {
+                val (next, pkg) =
+                    onWindowPackage(
+                        foregroundGuard,
+                        packageName,
+                        appContext.packageName,
+                        guarded,
+                        SystemClock.elapsedRealtime(),
+                        ignored
+                    )
+                foregroundGuard = next
+                pkg
+            } ?: return null
+        return GateRequest(target, labelFor(target))
+    }
+
+    /** Al apagar la pantalla, cualquier app bloqueada abierta volverá a pedir huella al desbloquear. */
+    fun onScreenOff() {
+        synchronized(guardLock) {
+            foregroundGuard = resetForegroundOnScreenOff(foregroundGuard)
+        }
+    }
+
+    /** Al desbloquear el móvil sobre una app protegida, vuelve a pedir biometría de inmediato. */
+    fun onUserPresent(): GateRequest? {
+        val guarded = guardedPackages()
+        if (guarded.isEmpty() || !available()) return null
+        val target =
+            synchronized(guardLock) {
+                val (next, pkg) = checkForegroundOnUserPresent(foregroundGuard, guarded)
+                foregroundGuard = next
+                pkg
+            } ?: return null
+        return GateRequest(target, labelFor(target))
+    }
+
+    /** Da paso temporal a [packageName] en primer plano tras superar la biometría. */
+    fun markForegroundUnlocked(packageName: String) {
+        synchronized(guardLock) {
+            foregroundGuard = onForegroundUnlocked(foregroundGuard, packageName, SystemClock.elapsedRealtime())
+        }
+    }
+
+    /** Libera el bloqueo en curso al cerrarse o cancelarse [AppLockGateActivity]. */
+    fun clearGate(packageName: String? = null) {
+        synchronized(guardLock) {
+            foregroundGuard = onGateClosed(foregroundGuard, packageName)
+        }
+    }
+
+    private fun guardedPackages(): Set<String> {
+        val currentPrefs = prefs.value ?: return emptySet()
+        val result = decodeLockTargets(currentPrefs.lockedApps).mapTo(HashSet()) { it.packageName }
+        if (currentPrefs.hiddenLock) {
+            locked(apps.value).forEach { result.add(it.packageName) }
+        }
+        return result
+    }
+
+    private fun labelFor(packageName: String): String =
+        apps.value?.firstOrNull { it.key.packageName == packageName }?.label ?: packageName
 
     private fun locked(apps: List<AppEntry>?): Set<LockTarget> =
         lockedTargets(apps.orEmpty().filter { it.hidden }.map { it.key.packageName to it.key.userSerial })

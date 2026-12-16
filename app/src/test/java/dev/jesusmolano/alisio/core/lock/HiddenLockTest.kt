@@ -160,6 +160,28 @@ class HiddenLockTest {
     }
 
     @Test
+    fun `una app con bloqueo individual siempre pide al abrirse y al quitarlo`() {
+        val visible = LockTarget("com.whatsapp", main)
+        val perApp = setOf(visible)
+        assertTrue(
+            needsUnlock(LockAction.OPEN_APP, visible, enabled = false, locked, unlocked = false, appLocked = perApp)
+        )
+        assertTrue(
+            needsUnlock(LockAction.OPEN_APP, visible, enabled = true, locked, unlocked = true, appLocked = perApp)
+        )
+        assertTrue(
+            needsUnlock(LockAction.UNLOCK_APP, visible, enabled = false, locked, unlocked = true, appLocked = perApp)
+        )
+    }
+
+    @Test
+    fun `encode y decode de apps bloqueadas es reversible e ignora basura`() {
+        val targets = setOf(LockTarget("com.whatsapp", 0L), LockTarget("com.bank", 10L))
+        val encoded = targets.map(::encodeLockTarget).toSet() + setOf("invalida", "sin.numero#abc", "#10")
+        assertEquals(targets, decodeLockTargets(encoded))
+    }
+
+    @Test
     fun `un fallo no quita un desbloqueo anterior`() {
         val failed = HiddenLockSession(unlocked = true).startAuthentication().authenticationFailed()
         assertTrue(failed.unlocked)

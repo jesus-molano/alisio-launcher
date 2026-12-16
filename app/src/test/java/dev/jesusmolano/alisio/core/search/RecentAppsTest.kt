@@ -97,15 +97,16 @@ class RecentAppsTest {
 
     @Test
     fun `que ensena cada modo`() {
+        assertTrue(SearchRecents.APPS.showsApps && !SearchRecents.APPS.showsPeople)
         assertTrue(SearchRecents.APPS_AND_PEOPLE.showsApps && SearchRecents.APPS_AND_PEOPLE.showsPeople)
         assertTrue(!SearchRecents.PEOPLE.showsApps && SearchRecents.PEOPLE.showsPeople)
         assertTrue(!SearchRecents.NONE.showsApps && !SearchRecents.NONE.showsPeople)
     }
 
     @Test
-    fun `un valor desconocido vuelve a apps y personas`() {
-        assertEquals(SearchRecents.APPS_AND_PEOPLE, SearchRecents.parse(null))
-        assertEquals(SearchRecents.APPS_AND_PEOPLE, SearchRecents.parse("otro"))
+    fun `un valor desconocido vuelve a solo apps`() {
+        assertEquals(SearchRecents.APPS, SearchRecents.parse(null))
+        assertEquals(SearchRecents.APPS, SearchRecents.parse("otro"))
         assertEquals(SearchRecents.PEOPLE, SearchRecents.parse("people"))
     }
 }

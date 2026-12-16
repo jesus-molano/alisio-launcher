@@ -10,6 +10,7 @@ import dev.jesusmolano.alisio.core.icons.PackFallback
 import dev.jesusmolano.alisio.core.icons.customLabel
 import dev.jesusmolano.alisio.core.lock.LockAction
 import dev.jesusmolano.alisio.core.lock.LockTarget
+import dev.jesusmolano.alisio.core.lock.encodeLockTarget
 import dev.jesusmolano.alisio.core.now.NowSuggestion
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.theme.MonoTint
@@ -149,6 +150,12 @@ interface HomeAppActions {
 
     /** Si hay huella fuerte o bloqueo de pantalla; sin ellos el candado no se puede encender. */
     fun hiddenLockAvailable(): Boolean
+
+    /** Activa o quita el bloqueo biométrico individual de [app]; quitarlo exige huella o PIN. */
+    fun setAppLocked(app: AppEntry, locked: Boolean)
+
+    /** Ejecuta [action] tras pedir huella/PIN si [packageName] está protegido por candado. */
+    fun openLocked(packageName: String, label: String, action: () -> Boolean): Boolean
 
     /** El dibujo de cada paquete de iconos instalado que tiene uno para [app]. */
     suspend fun packIconsFor(app: AppEntry): List<PackIcon>
@@ -353,6 +360,22 @@ internal class HomeAppActionsImpl(
     override fun previewHiddenLock() = appLock.preview()
 
     override fun hiddenLockAvailable(): Boolean = appLock.available()
+
+    override fun setAppLocked(app: AppEntry, locked: Boolean) {
+        val target = appLock.target(app)
+        val key = encodeLockTarget(target)
+        if (locked) {
+            settings.setAppLocked(key, true)
+        } else {
+            appLock.guard(LockAction.UNLOCK_APP, target, app.label) {
+                settings.setAppLocked(key, false)
+                true
+            }
+        }
+    }
+
+    override fun openLocked(packageName: String, label: String, action: () -> Boolean): Boolean =
+        appLock.open(packageName, null, label, action)
 
     override suspend fun packIconsFor(app: AppEntry): List<PackIcon> = iconPacks.iconsFor(app.component)
 

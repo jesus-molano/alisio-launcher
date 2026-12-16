@@ -235,7 +235,7 @@ internal fun SearchPage(
     }
 
     SettingsGroup(stringResource(R.string.settings_section_people), id = "search.people") {
-        // Va primero porque las dos opciones de debajo dependen de ella.
+        // Va primero porque la opción de debajo depende de ella.
         if (!access.contacts) RequirementRow(R.string.settings_needs_contacts, access.onContacts)
         SettingAnchor("search.contact_photos") {
             SubLabel(stringResource(R.string.settings_contact_photos), first = access.contacts)
@@ -245,10 +245,6 @@ internal fun SearchPage(
                 contacts = contacts,
                 onToggle = { settings.toggleContactPhotos() }
             )
-        }
-        SettingAnchor("search.favorites") {
-            SubLabel(stringResource(R.string.settings_favorites))
-            FavoritesOptions(context, home)
         }
     }
 
@@ -499,6 +495,7 @@ private fun RecentsChoices(
                 label =
                     stringResource(
                         when (mode) {
+                            SearchRecents.APPS -> R.string.recents_apps
                             SearchRecents.APPS_AND_PEOPLE -> R.string.recents_apps_people
                             SearchRecents.PEOPLE -> R.string.recents_people
                             SearchRecents.NONE -> R.string.recents_none
