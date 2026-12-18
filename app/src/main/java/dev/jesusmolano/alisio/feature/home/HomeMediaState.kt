@@ -125,11 +125,11 @@ internal class HomeMediaState(
         val shown = mediaSessions.playing.value
         val before = playerHidden.value
         playerHidden.value = shown?.seen()
-        val wasPlaying = shown?.playing == true
-        if (wasPlaying) mediaSessions.pause()
+        val resumePackage = shown?.takeIf { it.playing }?.packageName
+        if (resumePackage != null) mediaSessions.pause()
         return {
             playerHidden.value = before
-            if (wasPlaying && shown != null) mediaSessions.play(shown.packageName)
+            if (resumePackage != null) mediaSessions.play(resumePackage)
         }
     }
 }

@@ -1,7 +1,6 @@
 package dev.jesusmolano.alisio.feature.settings
 
 import android.text.format.DateFormat
-import android.widget.Toast
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
@@ -1011,9 +1010,9 @@ private fun SceneApps(
     onReorder: (List<String>) -> Unit,
     first: (AppEntry) -> Boolean
 ) {
-    val android = LocalContext.current
     val view = LocalView.current
     var picking by remember { mutableStateOf(false) }
+    var limitNotice by remember { mutableStateOf<String?>(null) }
     val byKey = remember(context.apps) { context.apps.associateBy { it.key.toString() } }
     val saved = chosenKeys.filter { it in byKey }
     var order by remember(saved) { mutableStateOf(saved) }
@@ -1153,13 +1152,19 @@ private fun SceneApps(
             icon = { it.icon },
             chosen = { it.key.toString() in chosenKeys },
             onPick = {
-                if (!onToggle(it.key.toString())) {
+                if (onToggle(it.key.toString())) {
+                    limitNotice = null
+                } else {
                     AlisioHaptics.limit(view)
-                    Toast.makeText(android, full, Toast.LENGTH_SHORT).show()
+                    limitNotice = full
                 }
             },
-            onDismiss = { picking = false },
-            multiple = true
+            onDismiss = {
+                picking = false
+                limitNotice = null
+            },
+            multiple = true,
+            pinned = limitNotice?.let { msg -> { Note(msg) } }
         )
     }
 }

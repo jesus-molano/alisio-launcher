@@ -31,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -121,7 +123,8 @@ class AppLockGateActivity : ComponentActivity() {
                                 text = stringResource(R.string.app_lock_prompt_title, targetLabel),
                                 style = MaterialTheme.typography.titleLarge,
                                 color = AlisioTokens.Text,
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.semantics { heading() }
                             )
                             Spacer(Modifier.height(AlisioTokens.InlineGap))
                             Text(

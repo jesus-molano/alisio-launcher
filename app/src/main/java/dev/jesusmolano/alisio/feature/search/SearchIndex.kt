@@ -27,6 +27,7 @@ import dev.jesusmolano.alisio.feature.settings.title
 
 private const val ALISIO_SETTINGS_KEY = "setting:alisio"
 internal const val ZONES_KEY = "alisio:zones"
+internal const val TODAY_KEY = "alisio:today"
 
 // Por debajo de 1 para que, a igual coincidencia, ganen la app y la persona de la agenda.
 private const val CONVERSATION_WEIGHT = 0.95
@@ -48,6 +49,7 @@ internal fun alisioSettingsKey(page: SettingsDestination, focus: String? = null)
 
 internal fun settingIndexItems(text: (Int) -> String, settingTexts: SettingTexts): List<IndexItem<Target>> {
     val zonesLabel = text(R.string.zones_title)
+    val todayLabel = text(R.string.today_title)
     return SYSTEM_SETTINGS.map { setting ->
         val label = text(setting.label)
         IndexItem<Target>(setting.key, label, Target.Setting(setting, label), setting.synonyms, SETTING_WEIGHT)
@@ -61,6 +63,13 @@ internal fun settingIndexItems(text: (Int) -> String, settingTexts: SettingTexts
             synonyms =
                 listOf("zonas", "zones", "islas", "islands", "todas las apps", "all apps", "cajón", "drawer"),
             weight = SETTING_WEIGHT
+        ) +
+        IndexItem<Target>(
+            key = TODAY_KEY,
+            label = todayLabel,
+            payload = Target.Today(todayLabel),
+            synonyms = listOf("hoy", "today", "panel hoy", "today panel", "cierre", "círculo cercano"),
+            weight = SETTING_WEIGHT
         )
 }
 
@@ -69,7 +78,7 @@ internal fun settingIndexItems(text: (Int) -> String, settingTexts: SettingTexts
  * título. Todo sale de `core/settings/SettingOption.kt` y de los títulos de sus filas, en los dos
  * idiomas ([settingTexts]): una opción nueva se encuentra sin tocar este archivo.
  */
-private fun alisioSettingIndexItems(text: (Int) -> String, settingTexts: SettingTexts): List<IndexItem<Target>> {
+internal fun alisioSettingIndexItems(text: (Int) -> String, settingTexts: SettingTexts): List<IndexItem<Target>> {
     val alisioSettingsLabel = text(R.string.settings_title)
     val pathFormat = text(R.string.settings_search_path)
 

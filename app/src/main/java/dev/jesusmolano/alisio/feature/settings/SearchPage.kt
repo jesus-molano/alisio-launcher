@@ -1,10 +1,8 @@
 package dev.jesusmolano.alisio.feature.settings
 
 import android.content.Context
-import android.content.pm.LauncherApps
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +39,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
@@ -59,10 +57,7 @@ import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.SearchPill
-import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
-import dev.jesusmolano.alisio.feature.search.AppOptionsButton
-import dev.jesusmolano.alisio.feature.search.AppShortcutChips
 import dev.jesusmolano.alisio.feature.search.appLabel
 import dev.jesusmolano.alisio.feature.search.webSearchApps
 import dev.jesusmolano.alisio.ui.components.AppIcon
@@ -75,8 +70,6 @@ import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.mattePlate
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 // Tres caben en media tesela, con hueco entre ellas.
 private val PhotoPreviewSize = 36.dp
@@ -173,11 +166,16 @@ internal fun SearchPage(
                 onChoose = settings::setSearchRecents
             )
         }
-        SettingAnchor("search.recents_skip_dock") {
-            SubLabel(stringResource(R.string.settings_recents_skip_dock))
-            SkipDockChoices(context)
-            Note(stringResource(R.string.settings_recents_skip_dock_hint))
-        }
+        ItemRow(
+            modifier = Modifier.settingAnchor("search.recents_skip_dock"),
+            title = AnnotatedString(stringResource(R.string.settings_recents_skip_dock)),
+            leadingIcon = R.drawable.ic_swap_horiz,
+            subtitle = stringResource(R.string.settings_recents_skip_dock_hint),
+            subtitleLines = Int.MAX_VALUE,
+            checked = prefs.recentsSkipDock.takeIf { prefs.searchRecents.showsApps },
+            enabled = prefs.searchRecents.showsApps,
+            onClick = { settings.toggleRecentsSkipDock() }
+        )
     }
 
     SettingsGroup(stringResource(R.string.settings_section_keyboard), id = "search.keyboard") {
@@ -270,14 +268,17 @@ internal fun SearchPage(
         ClipboardPreview(prefs.clipboardActions)
         // Encendido, el aviso del sistema, que es por lo que se apagaría; el secundario sigue diciendo para qué es.
         if (prefs.clipboardActions) Note(stringResource(R.string.settings_clipboard_on))
-        // Enlace a las órdenes con Gemini en la barra.
-        GeminiLink(
-            R.string.settings_gemini_link_bar,
-            GeminiSection.BAR,
-            listOf(GeminiFeature.COMMANDS),
-            prefs,
-            gemini,
-            onOpenGemini
+        InlineGeminiToggle(
+            toggleTitle = R.string.settings_gemini_commands,
+            toggleHint = R.string.settings_gemini_commands_hint,
+            linkTitle = R.string.settings_gemini_link_bar,
+            section = GeminiSection.BAR,
+            feature = GeminiFeature.COMMANDS,
+            on = prefs.geminiCommands,
+            onToggle = settings::toggleGeminiCommands,
+            prefs = prefs,
+            gemini = gemini,
+            onOpenGemini = onOpenGemini
         )
     }
 
@@ -343,7 +344,6 @@ private val MiniGap = 3.dp
 private val MiniRowShape = RoundedCornerShape(3.dp)
 private val MiniAvatarSize = 14.dp
 private val MiniAppIconSize = 12.dp
-private val MiniRing = 1.5.dp
 
 // El campo en miniatura: la píldora del pie del Inicio (`SearchPill`) a escala, en gris claro para
 // que destaque sobre el fondo de la barra.
@@ -530,19 +530,10 @@ private fun MiniRecentRow(icon: @Composable () -> Unit) {
     }
 }
 
-/** Una app de Recientes en miniatura, con su icono real; [ring] la marca con un aro de acento. */
+/** Una app de Recientes en miniatura, con su icono real. */
 @Composable
-private fun MiniAppRow(app: AppEntry, ring: Boolean = false) {
-    MiniRecentRow {
-        if (ring) {
-            // El aro va por fuera del icono, que encoge lo justo para que la fila no crezca.
-            Box(Modifier.border(MiniRing, AlisioTokens.Accent, MiniRowShape).padding(MiniRing)) {
-                AppIcon(app.icon, MiniAppIconSize - MiniRing * 2)
-            }
-        } else {
-            AppIcon(app.icon, MiniAppIconSize)
-        }
-    }
+private fun MiniAppRow(app: AppEntry) {
+    MiniRecentRow { AppIcon(app.icon, MiniAppIconSize) }
 }
 
 /**
@@ -611,54 +602,6 @@ private fun rememberSampleNames(contacts: ContactsRepository): List<String> {
         )
     return remember(people, samples) { (people.map { it.name } + samples).take(samples.size) }
 }
-
-/**
- * Saltar en Recientes las apps que ya están en el dock. Las dos teselas dibujan el dock en miniatura
- * con sus cuatro apps reales y, debajo, Recientes: con ellas, las del dock salen con un aro de acento
- * (las repetidas); sin ellas, su sitio lo ocupan las siguientes. Sin apps en Recientes no hay nada
- * que saltar y las teselas se atenúan.
- */
-@Composable
-private fun SkipDockChoices(context: SettingsContext) {
-    val dock = remember(context.dock) { context.dock.dockApps().take(MINI_DOCK_APPS) }
-    val others =
-        remember(context.apps, dock) {
-            val keys = dock.map { it.key }.toSet()
-            context.apps.filterNot { it.hidden || it.key in keys }.take(MINI_RECENTS)
-        }
-    SwitchChoices(
-        // La opción es «sin las del dock»: encendida es la tesela «Sin ellas».
-        checked = !context.prefs.recentsSkipDock,
-        onCheckedChange = { context.settings.toggleRecentsSkipDock() },
-        offLabel = stringResource(R.string.settings_recents_skip_dock_without),
-        onLabel = stringResource(R.string.settings_recents_skip_dock_with),
-        enabled = context.prefs.searchRecents.showsApps,
-        previewHeight = RecentsPreviewHeight,
-        backdrop = Modifier.background(AlisioTokens.Background)
-    ) { withDock ->
-        // Recientes de muestra: con las del dock, dos de ellas se cuelan entre las demás.
-        val recents =
-            if (withDock) {
-                listOfNotNull(dock.getOrNull(0), others.getOrNull(0), dock.getOrNull(1))
-            } else {
-                others
-            }
-        Column(
-            Modifier.fillMaxWidth().height(RecentsPreviewHeight),
-            verticalArrangement = Arrangement.spacedBy(MiniGap, Alignment.Bottom)
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) { dock.forEach { AppIcon(it.icon, MiniDockIconSize) } }
-            recents.forEach { app -> MiniAppRow(app, ring = withDock && app in dock) }
-        }
-    }
-}
-
-private const val MINI_DOCK_APPS = 4
-private const val MINI_RECENTS = 3
-private val MiniDockIconSize = 16.dp
 
 /**
  * Si la barra saca el teclado al abrirse. Las dos teselas dibujan la barra vacía a escala: con el
@@ -737,7 +680,7 @@ private fun ScrollKeyboardChoices(current: Boolean, onChoose: (Boolean) -> Unit)
                     }
                     MiniField(typed = true)
                     if (hide) {
-                        MiniKeyboard(Modifier.height(MiniKeyboardHeight / 2).alpha(MINI_HIDING_ALPHA))
+                        MiniKeyboard(Modifier.alpha(MINI_HIDING_ALPHA), height = MiniKeyboardHeight / 2)
                     } else {
                         MiniKeyboard()
                     }
@@ -792,14 +735,14 @@ private fun Modifier.colorStripes(colors: List<Color>): Modifier = drawBehind {
 }
 
 /**
- * El teclado en miniatura: un bloque gris con filas de teclas, del alto de media tesela salvo que
- * [modifier] diga otro.
+ * El teclado en miniatura: un bloque gris con filas de teclas, del alto [height].
  */
 @Composable
-private fun MiniKeyboard(modifier: Modifier = Modifier.height(MiniKeyboardHeight)) {
+private fun MiniKeyboard(modifier: Modifier = Modifier, height: Dp = MiniKeyboardHeight) {
     Column(
         modifier
             .fillMaxWidth()
+            .height(height)
             .background(AlisioTokens.TextSecondary.copy(alpha = MINI_KEYBOARD_ALPHA), MiniRowShape)
             .padding(3.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -860,15 +803,12 @@ private fun rememberSamplePortrait(): Bitmap? {
     return remember(side) { ContextCompat.getDrawable(android, R.drawable.sample_portrait)?.toBitmap(side, side) }
 }
 
-/**
- * Acciones de app en la barra: el botón ⋮ con las órdenes sobre una app, y aparte los accesos propios
- * bajo la mejor app. El ejemplo es la mejor app tal como sale con lo elegido. Usa una app de verdad
- * (Chrome si está, si no la primera) para enseñar su icono; sin ninguna no hay fila que enseñar.
- */
+/** Acciones y accesos directos de apps en la barra. */
 @Composable
 private fun AppOptionsOption(context: SettingsContext) {
     val prefs = context.prefs
     ItemRow(
+        modifier = Modifier.settingAnchor("search.app_options"),
         title = AnnotatedString(stringResource(R.string.settings_search_app_options)),
         leadingIcon = R.drawable.ic_more_vert,
         subtitle = stringResource(R.string.settings_search_app_options_hint),
@@ -877,6 +817,7 @@ private fun AppOptionsOption(context: SettingsContext) {
         onClick = { context.settings.toggleSearchAppOptions() }
     )
     ItemRow(
+        modifier = Modifier.settingAnchor("search.app_shortcuts"),
         title = AnnotatedString(stringResource(R.string.settings_search_app_shortcuts)),
         leadingIcon = R.drawable.ic_open_in_new,
         subtitle = stringResource(R.string.settings_search_app_shortcuts_hint),
@@ -884,84 +825,6 @@ private fun AppOptionsOption(context: SettingsContext) {
         checked = prefs.searchAppShortcuts,
         onClick = { context.settings.toggleSearchAppShortcuts() }
     )
-    val sample =
-        remember(context.apps) {
-            context.apps.firstOrNull { it.component.packageName == SAMPLE_PACKAGE } ?: context.apps.firstOrNull()
-        }
-    if (sample != null) {
-        val shortcuts = rememberSampleShortcuts(sample)
-        SettingsExample(description = stringResource(R.string.settings_search_app_options_preview)) {
-            Column {
-                ItemRow(
-                    title = AnnotatedString(sample.label),
-                    icon = sample.icon,
-                    enterTarget = true,
-                    actions =
-                        if (prefs.searchAppOptions) ({ AppOptionsButton(sample.label) {} }) else null,
-                    onClick = {}
-                )
-                if (prefs.searchAppShortcuts) {
-                    AppShortcutChips(
-                        labels = shortcuts,
-                        onOpen = {},
-                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-// La app preferida para el ejemplo de las acciones de app: sus accesos se conocen sin preguntar.
-private const val SAMPLE_PACKAGE = "com.android.chrome"
-private const val SAMPLE_SHORTCUTS = 2
-
-/**
- * Los accesos que enseñan los chips del ejemplo: los de Chrome, conocidos; los de otra app, pedidos a
- * `LauncherApps`, que solo responde a la app de inicio activa. Si no hay ninguno que leer, dos chips
- * genéricos, para que se vea dónde salen.
- */
-@Composable
-private fun rememberSampleShortcuts(app: AppEntry): List<String> {
-    val android = LocalContext.current
-    val chrome =
-        listOf(
-            stringResource(R.string.settings_search_app_options_sample_tab),
-            stringResource(R.string.settings_search_app_options_sample_incognito)
-        )
-    val generic = (1..SAMPLE_SHORTCUTS).map { stringResource(R.string.settings_search_app_options_sample_generic, it) }
-    val chromeSample = app.component.packageName == SAMPLE_PACKAGE
-    val real by produceState(emptyList<String>(), app) {
-        if (!chromeSample) value = withContext(Dispatchers.IO) { android.shortcutLabels(app) }
-    }
-    return when {
-        chromeSample -> chrome
-        real.isNotEmpty() -> real
-        else -> generic
-    }
-}
-
-/** Los nombres de los primeros accesos propios de [app], o ninguno si Alisio no puede leerlos. */
-private fun Context.shortcutLabels(app: AppEntry): List<String> {
-    val launcher = getSystemService(LauncherApps::class.java) ?: return emptyList()
-    if (!launcher.hasShortcutHostPermission()) return emptyList()
-    val query =
-        LauncherApps.ShortcutQuery()
-            .setPackage(app.component.packageName)
-            .setQueryFlags(
-                LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
-            )
-    val infos =
-        try {
-            launcher.getShortcuts(query, app.user).orEmpty()
-        } catch (e: RuntimeException) {
-            // Perfil bloqueado o permiso retirado entre la comprobación y la consulta: el ejemplo usa los genéricos.
-            emptyList()
-        }
-    return infos
-        .filter { it.isEnabled }
-        .mapNotNull { (it.shortLabel ?: it.longLabel)?.toString()?.takeIf(String::isNotBlank) }
-        .take(SAMPLE_SHORTCUTS)
 }
 
 /**

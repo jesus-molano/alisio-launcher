@@ -929,12 +929,14 @@ private fun AppCell(
     modifier: Modifier = Modifier
 ) {
     // El punto no se lee solo: como en el dock, lo dice la descripción, con el número si se ve.
-    val spoken =
+    val baseSpoken =
         when {
             unread <= 0 -> app.label
             unreadNumber -> pluralStringResource(R.plurals.dock_unread_count, unread, app.label, unread)
             else -> stringResource(R.string.dock_unread, app.label)
         }
+    val spoken =
+        if (app.archived) "$baseSpoken, ${stringResource(R.string.app_archived)}" else baseSpoken
     val key = app.key.toString()
     val owner = remember { Any() }
     // Al cambiar de isla, el icono nuevo puede registrarse antes de que el viejo se retire: solo
@@ -956,7 +958,13 @@ private fun AppCell(
                     }
                 }
                 // Sin caja de pulsado: responde el icono, que encoge como en el dock.
-                .clickable(interactions, indication = null, onClick = onClick)
+                .clickable(
+                    interactions,
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.search_do_open),
+                    onClick = onClick
+                )
                 // `spoken` ya dice el nombre y los avisos: se borran el nombre y el número de dentro
                 // (DockIcon) para que TalkBack no los repita.
                 .clearAndSetSemantics {
@@ -991,7 +999,8 @@ private fun AppCell(
             size = appIconSize(),
             unread = unread > 0,
             unreadCount = unread.takeIf { unreadNumber },
-            iconModifier = Modifier.pressScale(interactions)
+            iconModifier = Modifier.pressScale(interactions),
+            labelMaxLines = 2
         ) { AppIcon(app.icon, appIconSize()) }
     }
 }

@@ -32,6 +32,7 @@ import dev.jesusmolano.alisio.core.zones.ZoneId
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.home.AppMenuRequest
 import dev.jesusmolano.alisio.feature.home.HomeScreen
+import dev.jesusmolano.alisio.feature.home.MindfulPauseOverlay
 import dev.jesusmolano.alisio.feature.onboarding.WelcomeScreen
 import dev.jesusmolano.alisio.feature.search.LocalNanoQuotaUntil
 import dev.jesusmolano.alisio.feature.search.LocalOpenGeminiSettings
@@ -126,6 +127,7 @@ internal fun MainActivity.MainContent() {
             // Atrás cierra lo que haya encima del Inicio; en el Inicio no hace nada.
             val container = (application as AlisioApp).container
             val accessibilityEnabled by container.globalActions.enabled.collectAsStateWithLifecycle()
+            val pauseRequest by container.appPause.request.collectAsStateWithLifecycle()
             // El gesto mueve con el dedo la capa que va a cerrar (docs/IDEAS.md §2.2).
             val back = rememberBackFollow()
             // «Ver la bienvenida otra vez» se pulsa con los ajustes abiertos: se cierran para que
@@ -149,6 +151,8 @@ internal fun MainActivity.MainContent() {
                         // La bienvenida lleva su propio Atrás, de paso en paso.
                         !prefs.welcomeDone -> null
 
+                        pauseRequest != null -> Layer.PAUSE
+
                         layers.accessibilityNoticeOpen -> Layer.NOTICE
 
                         layers.settingsOpen && layers.settingsPage != SettingsDestination.COVER ->
@@ -167,6 +171,7 @@ internal fun MainActivity.MainContent() {
                 },
                 onBack = { layer ->
                     when (layer) {
+                        Layer.PAUSE -> container.appPause.dismiss()
                         Layer.NOTICE -> layers.accessibilityNoticeOpen = false
                         is SettingsDestination -> layers.backSettings()
                         Layer.SETTINGS -> layers.settingsOpen = false
@@ -304,6 +309,10 @@ internal fun MainActivity.MainContent() {
                                     onOpenZones = {
                                         layers.closeSearch()
                                         layers.zonesOpen = true
+                                    },
+                                    onOpenToday = {
+                                        layers.closeSearch()
+                                        layers.todayOpen = true
                                     }
                                 )
                             }
@@ -352,6 +361,19 @@ internal fun MainActivity.MainContent() {
                                 onWallpaper = pickers::openWallpaperPicker,
                                 backup = pickers.backupActions
                             )
+                        }
+                    }
+                    var shownPauseRequest by remember { mutableStateOf(pauseRequest) }
+                    if (pauseRequest != null) shownPauseRequest = pauseRequest
+                    AnimatedVisibility(
+                        visible = pauseRequest != null,
+                        enter = AlisioMotion.screenEnter(),
+                        exit = AlisioMotion.screenExit()
+                    ) {
+                        shownPauseRequest?.let { request ->
+                            BackFollowLayer(back, Layer.PAUSE) {
+                                MindfulPauseOverlay(request)
+                            }
                         }
                     }
                     AnimatedVisibility(

@@ -2,9 +2,10 @@ package dev.jesusmolano.alisio.feature.home
 
 import android.graphics.Bitmap
 import androidx.compose.animation.core.animate
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.horizontalDrag
@@ -42,6 +43,7 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,6 +77,7 @@ private const val SIDEWAYS_RATIO = 2f
  *
  * @param appIcon icono de la app, para cuando la sesión no trae carátula.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun PlayerBar(
     player: NowPlaying,
@@ -83,10 +86,12 @@ internal fun PlayerBar(
     onToggle: () -> Unit,
     onNext: () -> Unit,
     onHide: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAudioOutput: (() -> Unit)? = null
 ) {
     val shape = AlisioTokens.CardShape
     val hideLabel = stringResource(R.string.player_hide)
+    val audioOutputLabel = stringResource(R.string.player_audio_output)
     // Lo que la placa se ha movido tras el dedo; al soltar vuelve a su sitio o se va.
     var slidePx by remember { mutableFloatStateOf(0f) }
     var slideJob by remember { mutableStateOf<Job?>(null) }
@@ -149,14 +154,26 @@ internal fun PlayerBar(
                     alpha = (1f - abs(slidePx) / (2 * HideDrag.toPx())).coerceIn(0f, 1f)
                 }
                 .mattePlate(shape, LocalHomePlate.current.fill)
-                .clickable(onClickLabel = stringResource(R.string.player_open, player.appLabel), onClick = onOpen)
-                // El gesto no existe para TalkBack: apartar el reproductor va como acción con nombre.
+                .combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.player_open, player.appLabel),
+                    onClick = onOpen,
+                    onLongClickLabel = audioOutputLabel.takeIf { onAudioOutput != null },
+                    onLongClick = onAudioOutput
+                )
+                // El gesto no existe para TalkBack: apartar el reproductor y cambiar de salida van como acciones.
                 .semantics {
                     customActions =
-                        listOf(
+                        listOfNotNull(
                             CustomAccessibilityAction(hideLabel) {
                                 hide()
                                 true
+                            },
+                            onAudioOutput?.let { switchAudio ->
+                                CustomAccessibilityAction(audioOutputLabel) {
+                                    switchAudio()
+                                    true
+                                }
                             }
                         )
                 }
@@ -194,16 +211,16 @@ internal fun PlayerBar(
     }
 }
 
-/** El título y la línea de la app, en columna o en fila según quien llama; [textModifier] va en los dos. */
+/** El título y la línea de la app, en columna o en fila según quien llama; [modifier] va en los dos. */
 @Composable
-private fun PlayerText(title: String, subtitle: String, textModifier: Modifier) {
+private fun PlayerText(title: String, subtitle: String, modifier: Modifier = Modifier) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleMedium,
         color = AlisioTokens.Text,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = textModifier
+        modifier = modifier
     )
     Text(
         text = subtitle,
@@ -211,7 +228,7 @@ private fun PlayerText(title: String, subtitle: String, textModifier: Modifier) 
         color = LocalHomePlate.current.secondary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = textModifier
+        modifier = modifier
     )
 }
 

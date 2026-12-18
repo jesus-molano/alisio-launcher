@@ -79,7 +79,9 @@ internal fun ClockAndDate(
     onNoteAgenda: ((HomeNote, AgendaCommand) -> Unit)?,
     onNoteGemini: ((HomeNote) -> Unit)?,
     onOpenFailed: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onEditNote: ((HomeNote) -> Unit)? = null,
+    onAddNote: (() -> Unit)? = null
 ) {
     val now = rememberNow()
     val time = formatClock(now, prefs.clockFormat)
@@ -115,7 +117,9 @@ internal fun ClockAndDate(
             onNoteAgenda,
             onNoteGemini,
             onOpenFailed,
-            noRipple
+            noRipple,
+            onEditNote,
+            onAddNote
         )
         if (scene != null) SceneBadge(scene, onScene, Modifier.align(Alignment.TopEnd))
     }
@@ -138,7 +142,9 @@ private fun ClockDateColumn(
     onNoteAgenda: ((HomeNote, AgendaCommand) -> Unit)?,
     onNoteGemini: ((HomeNote) -> Unit)?,
     onOpenFailed: (String) -> Unit,
-    noRipple: MutableInteractionSource
+    noRipple: MutableInteractionSource,
+    onEditNote: ((HomeNote) -> Unit)? = null,
+    onAddNote: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -244,6 +250,8 @@ private fun ClockDateColumn(
                 onAgenda = { note, command -> onNoteAgenda?.invoke(note, command) },
                 gemini = onNoteGemini != null,
                 onGemini = { onNoteGemini?.invoke(it) },
+                onEditNote = onEditNote,
+                onAddNote = onAddNote,
                 centered = centered
             )
         }

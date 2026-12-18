@@ -121,9 +121,9 @@ private fun MiniIsland(
 
 /** El fondo de cada tesela de Zonas: franjas con los colores del fondo de pantalla bajo el velo de Zonas. */
 @Composable
-private fun zonesBackdrop(): Modifier {
+private fun Modifier.zonesBackdrop(): Modifier {
     val stripes = rememberSampleStripes()
-    return Modifier.sampleStripes(stripes).background(AlisioTokens.ZonesVeil)
+    return this.sampleStripes(stripes).background(AlisioTokens.ZonesVeil)
 }
 
 /**
@@ -154,7 +154,7 @@ internal fun ZonesPlateChoices(context: SettingsContext, zones: ZoneSettings) {
     val state by zones.editor.state.collectAsStateWithLifecycle()
     val (id, apps) = rememberIslandSample(context, zones)
     val title = zoneName(id ?: ZoneId.Rest, state?.zones?.firstOrNull { it.id == id }?.name)
-    val backdrop = zonesBackdrop()
+    val backdrop = Modifier.zonesBackdrop()
     val band = rememberLightestWallpaper()
     val options: List<PlateOpacity?> = PlateOpacity.entries + null
     ChoiceRow(options.size, shown = options.indexOf(prefs.zonesPlate).coerceAtLeast(0)) { tile ->
@@ -256,7 +256,7 @@ internal fun ZonesOrderChoices(context: SettingsContext, zones: ZoneSettings) {
     val state by zones.editor.state.collectAsStateWithLifecycle()
     val (id, apps) = rememberIslandSample(context, zones)
     val title = zoneName(id ?: ZoneId.Rest, state?.zones?.firstOrNull { it.id == id }?.name)
-    val backdrop = zonesBackdrop()
+    val backdrop = Modifier.zonesBackdrop()
     val plate = AlisioTokens.zonesPlate(prefs.zonesPlateOpacity())
     val accent = AlisioTokens.Accent
     val (byUsage, byName) =
@@ -322,7 +322,7 @@ internal fun ZonesEmptyDevChoices(context: SettingsContext, zones: ZoneSettings)
     val (id, _) = rememberIslandSample(context, zones)
     val devName = zoneName(ZoneId.Dev, state?.fixedName(ZoneId.Dev))
     val otherName = zoneName(id ?: ZoneId.Rest, state?.zones?.firstOrNull { it.id == id }?.name)
-    val backdrop = zonesBackdrop()
+    val backdrop = Modifier.zonesBackdrop()
     val plate = AlisioTokens.zonesPlate(prefs.zonesPlateOpacity())
     ChoiceRow(2) { tile ->
         listOf(true, false).forEach { shown ->

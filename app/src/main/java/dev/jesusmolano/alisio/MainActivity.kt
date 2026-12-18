@@ -3,7 +3,6 @@ package dev.jesusmolano.alisio
 import android.content.Intent
 import android.os.Bundle
 import android.view.MotionEvent
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -153,7 +152,7 @@ class MainActivity : ComponentActivity() {
      */
     internal fun onGestureIgnored() {
         AlisioHaptics.limit(window.decorView)
-        Toast.makeText(this, R.string.gesture_service_silent, Toast.LENGTH_SHORT).show()
+        pendingNotice = getString(R.string.gesture_service_silent)
     }
 
     internal fun applyStatusBar(hidden: Boolean) {

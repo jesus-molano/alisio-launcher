@@ -117,7 +117,7 @@ fun SheetTitle(text: String, modifier: Modifier = Modifier, onBack: (() -> Unit)
             text = text,
             style = MaterialTheme.typography.headlineSmall,
             color = AlisioTokens.Text,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.semantics { heading() }
         )

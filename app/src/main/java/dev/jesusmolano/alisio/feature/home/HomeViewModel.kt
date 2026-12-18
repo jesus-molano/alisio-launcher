@@ -99,6 +99,7 @@ import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
 import dev.jesusmolano.alisio.data.now.NearbySource
 import dev.jesusmolano.alisio.data.now.NowFeedbackRepository
+import dev.jesusmolano.alisio.data.pause.AppPause
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.system.PhoneControls
 import dev.jesusmolano.alisio.data.today.MusicTasteRepository
@@ -153,6 +154,7 @@ class HomeViewModel(
     private val nowEnabled: StateFlow<Boolean?>,
     private val liveNowEnabled: StateFlow<Boolean?>,
     private val appLock: AppLock,
+    private val appPause: AppPause,
     private val settings: AlisioSettings,
     private val places: PlaceSource,
     private val nearby: NearbySource,
@@ -174,6 +176,7 @@ class HomeViewModel(
         appCustom,
         iconPacks,
         appLock,
+        appPause,
         settings,
         mediaSessions,
         nowFeedback,
@@ -228,6 +231,9 @@ class HomeViewModel(
 
     /** Edita una nota existente. Devuelve cómo deshacerlo. */
     fun updateNote(note: HomeNote, text: String): (() -> Unit)? = notesSource.update(note, text)
+
+    /** Añade o quita a una persona del Círculo cercano. */
+    fun toggleFavorite(key: String): Boolean = settings.toggleFavorite(key)
 
     /** Tacha una nota. Devuelve cómo deshacerlo. */
     fun removeNote(note: HomeNote): () -> Unit = notesSource.remove(note)
@@ -1095,6 +1101,7 @@ class HomeViewModel(
                     container.settings.nowEnabled,
                     container.settings.liveNowEnabled,
                     container.appLock,
+                    container.appPause,
                     container.settings,
                     container.places,
                     container.nearby,

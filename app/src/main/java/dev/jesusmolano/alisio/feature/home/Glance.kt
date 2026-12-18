@@ -54,6 +54,7 @@ import dev.jesusmolano.alisio.core.glance.LOW_BATTERY_PERCENT
 import dev.jesusmolano.alisio.core.glance.SunEventKind
 import dev.jesusmolano.alisio.core.glance.WeatherKind
 import dev.jesusmolano.alisio.core.glance.alarmToShow
+import dev.jesusmolano.alisio.core.glance.capGlancePieces
 import dev.jesusmolano.alisio.core.glance.glanceLinesThatFit
 import dev.jesusmolano.alisio.core.glance.nextEvent
 import dev.jesusmolano.alisio.core.glance.nextSunEvent
@@ -138,17 +139,19 @@ internal fun glancePieces(
     opener: HomeAppOpener = HomeAppOpener.None
 ): List<GlancePiece> {
     val context = LocalContext.current
-    return prefs.glance.mapNotNull { item ->
-        when (item) {
-            GlanceItem.ALARM -> alarmPiece(prefs, data.alarm, now, sample, context, opener)
-            GlanceItem.EVENT -> eventPiece(prefs, data.events, now, sample, context, opener)
-            GlanceItem.WEATHER -> weatherPiece(prefs, data, sample, context, opener)
-            GlanceItem.BATTERY -> batteryPiece(prefs, data, sample, context)
-            GlanceItem.SUN -> sunPiece(prefs, data, now, sample, context, opener)
-            GlanceItem.SCREEN_TIME -> screenPiece(data, sample, context)
-            GlanceItem.MUSIC -> musicPiece(music, sample)
+    val pieces =
+        prefs.glance.mapNotNull { item ->
+            when (item) {
+                GlanceItem.ALARM -> alarmPiece(prefs, data.alarm, now, sample, context, opener)
+                GlanceItem.EVENT -> eventPiece(prefs, data.events, now, sample, context, opener)
+                GlanceItem.WEATHER -> weatherPiece(prefs, data, sample, context, opener)
+                GlanceItem.BATTERY -> batteryPiece(prefs, data, sample, context)
+                GlanceItem.SUN -> sunPiece(prefs, data, now, sample, context, opener)
+                GlanceItem.SCREEN_TIME -> screenPiece(data, sample, context)
+                GlanceItem.MUSIC -> musicPiece(music, sample)
+            }
         }
-    }
+    return if (sample) pieces else capGlancePieces(pieces)
 }
 
 /**

@@ -203,7 +203,7 @@ fun PreviewChoice(
             // Sobre un fondo propio el nombre va siempre en claro: el gris no se leería.
             color = if (selected || backdrop != null) AlisioTokens.Text else AlisioTokens.TextSecondary,
             textAlign = TextAlign.Center,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         if (caption != null || reserveCaption) {
@@ -213,7 +213,7 @@ fun PreviewChoice(
                 // Sobre un fondo propio, en claro como el nombre.
                 color = if (backdrop != null) AlisioTokens.Text else AlisioTokens.TextSecondary,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -264,13 +264,18 @@ private val ChoiceGap = 8.dp
  * @param content recibe el modificador de ancho que debe llevar cada tesela.
  */
 @Composable
-fun ChoiceRow(count: Int, shown: Int = 0, content: @Composable RowScope.(tile: Modifier) -> Unit) {
+fun ChoiceRow(
+    count: Int,
+    modifier: Modifier = Modifier,
+    shown: Int = 0,
+    content: @Composable RowScope.(tile: Modifier) -> Unit
+) {
     val scrolls = count > EVEN_CHOICES
     // Con desplazamiento, la fila abre con la tesela [shown] (la elegida) a la vista, aunque quede
     // lejos del principio: si no, lo elegido no se ve al entrar.
     val start = with(LocalDensity.current) { ((ChoiceTileWidth + ChoiceGap) * shown).roundToPx() }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .then(if (scrolls) Modifier.horizontalScroll(rememberScrollState(start)) else Modifier)
             .padding(horizontal = AlisioTokens.Outset),

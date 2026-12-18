@@ -3,7 +3,6 @@ package dev.jesusmolano.alisio
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
@@ -77,7 +76,7 @@ internal class SystemPickers(private val activity: MainActivity) {
                     pickWallpaperFolder.launch(null)
                 } catch (_: ActivityNotFoundException) {
                     activity.leavingForSystemSettings = false
-                    Toast.makeText(activity, R.string.backup_no_picker, Toast.LENGTH_SHORT).show()
+                    activity.pendingNotice = activity.getString(R.string.backup_no_picker)
                 }
             },
             next = {
@@ -136,14 +135,14 @@ internal class SystemPickers(private val activity: MainActivity) {
             launch()
         } catch (_: ActivityNotFoundException) {
             activity.leavingForSystemSettings = false
-            Toast.makeText(activity, R.string.backup_no_picker, Toast.LENGTH_SHORT).show()
+            activity.pendingNotice = activity.getString(R.string.backup_no_picker)
         }
     }
 
     private suspend fun saveBackup(uri: Uri) {
         val saved = (activity.application as AlisioApp).container.backup.export(uri)
         val message = if (saved) R.string.backup_saved else R.string.backup_save_failed
-        Toast.makeText(activity.applicationContext, message, Toast.LENGTH_SHORT).show()
+        activity.pendingNotice = activity.getString(message)
     }
 
     /**
@@ -166,7 +165,7 @@ internal class SystemPickers(private val activity: MainActivity) {
                                 BackupProblem.NEWER_VERSION -> R.string.backup_load_newer
                                 BackupProblem.NOT_APPLIED -> R.string.backup_load_not_applied
                             }
-                        Toast.makeText(activity.applicationContext, message, Toast.LENGTH_LONG).show()
+                        activity.pendingNotice = activity.getString(message)
                         return@launchDetached
                     }
                 }
@@ -187,7 +186,7 @@ internal class SystemPickers(private val activity: MainActivity) {
         val container = (activity.application as AlisioApp).container
         val image = container.customImages.import(uri)
         if (image == null) {
-            Toast.makeText(activity, R.string.icon_image_failed, Toast.LENGTH_SHORT).show()
+            activity.pendingNotice = activity.getString(R.string.icon_image_failed)
             return
         }
         activity.pendingUndo =
@@ -224,7 +223,7 @@ internal class SystemPickers(private val activity: MainActivity) {
             activity.leavingForSystemSettings = false
             imageTarget = null
             onImagePicked = null
-            Toast.makeText(activity, R.string.icon_image_failed, Toast.LENGTH_SHORT).show()
+            activity.pendingNotice = activity.getString(R.string.icon_image_failed)
         }
     }
 

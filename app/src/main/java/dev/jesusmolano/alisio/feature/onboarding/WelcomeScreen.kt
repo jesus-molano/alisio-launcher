@@ -485,7 +485,7 @@ private fun WelcomeAccent(label: String, spokenName: String, chosen: Boolean, fi
             Modifier
                 .size(AlisioTokens.MinTouch)
                 .clip(CircleShape)
-                .then(if (chosen) Modifier.border(2.dp, AlisioTokens.Text, CircleShape) else Modifier)
+                .then(if (chosen) Modifier.border(2.dp, AlisioTokens.Accent, CircleShape) else Modifier)
                 .padding(6.dp)
                 .clip(CircleShape)
                 .background(fill)

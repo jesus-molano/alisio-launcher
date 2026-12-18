@@ -40,8 +40,10 @@ import dev.jesusmolano.alisio.core.icons.PackFallback
 import dev.jesusmolano.alisio.core.lock.HIDDEN_LOCK_KEY
 import dev.jesusmolano.alisio.core.lock.LOCKED_APPS_KEY
 import dev.jesusmolano.alisio.core.notify.UnreadStyle
+import dev.jesusmolano.alisio.core.pause.PAUSED_APPS_KEY
 import dev.jesusmolano.alisio.core.people.formatFavorites
 import dev.jesusmolano.alisio.core.people.parseFavorites
+import dev.jesusmolano.alisio.core.people.raiseFavorite as raisedFavorite
 import dev.jesusmolano.alisio.core.people.toggleFavorite as toggledFavorites
 import dev.jesusmolano.alisio.core.scene.MINUTES_PER_DAY
 import dev.jesusmolano.alisio.core.scene.NIGHT_DOCK_MAX
@@ -390,9 +392,10 @@ data class Prefs(
     val todayMusicGemini: Boolean = true,
     val todayAgenda: Boolean = true,
     val todayNotes: Boolean = true,
-    // Candado de apps ocultas (E11) y bloqueo biométrico individual por app.
+    // Candado de apps ocultas (E11), bloqueo individual y pausa consciente.
     val hiddenLock: Boolean = false,
     val lockedApps: Set<String> = emptySet(),
+    val pausedApps: Set<String> = emptySet(),
     // Forma de los iconos (fase 7, E12).
     val iconShape: IconShape = IconShape.ROUNDED,
     val iconScale: IconScale = IconScale.NORMAL,
@@ -668,9 +671,10 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         todayMusicGemini = stored[TODAY_MUSIC_GEMINI] ?: true,
         todayAgenda = stored[TODAY_AGENDA] ?: true,
         todayNotes = stored[TODAY_NOTES] ?: true,
-        // Candado de apps ocultas (E11) y bloqueo por app.
+        // Candado de apps ocultas (E11), bloqueo por app y pausa consciente.
         hiddenLock = stored[HIDDEN_LOCK] ?: false,
         lockedApps = stored[LOCKED_APPS].orEmpty(),
+        pausedApps = stored[PAUSED_APPS].orEmpty(),
         iconShape = IconShape.parse(stored[ICON_SHAPE]),
         iconScale = IconScale.parse(stored[ICON_SCALE]),
         packFallback = PackFallback.parse(stored[PACK_FALLBACK]),
@@ -1118,6 +1122,18 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
             }
         }
         return true
+    }
+
+    /** Sube a [key] un puesto dentro del Círculo cercano. */
+    fun raiseFavorite(key: String) = write { stored ->
+        val updated = raisedFavorite(parseFavorites(stored[FAVORITE_PEOPLE]), key)
+        stored[FAVORITE_PEOPLE] = formatFavorites(updated)
+    }
+
+    /** Activa o desactiva la pausa consciente antes de abrir [appKey]. */
+    fun setAppPaused(appKey: String, paused: Boolean) = write { prefs ->
+        val current = prefs[PAUSED_APPS].orEmpty()
+        prefs[PAUSED_APPS] = if (paused) current + appKey else current - appKey
     }
 
     /**
@@ -1633,6 +1649,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         // Candado de apps ocultas (E11) y bloqueo biométrico por app.
         val HIDDEN_LOCK = bool(HIDDEN_LOCK_KEY)
         val LOCKED_APPS = texts(LOCKED_APPS_KEY)
+        val PAUSED_APPS = texts(PAUSED_APPS_KEY)
 
         // Forma de los iconos (E12).
         val ICON_SHAPE = text("icon_shape")

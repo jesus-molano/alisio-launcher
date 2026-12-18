@@ -129,26 +129,32 @@ internal fun NowPage(
     // Tu día y lo que enseña el resto del día, juntos: son la misma placa en dos momentos.
     SettingsGroup(stringResource(R.string.settings_day_brief), id = "now.day_brief") {
         SettingAnchor("now.your_day") { DayBriefOption(context) }
-        DependentSwitch(
-            title = R.string.settings_now_day_phases,
-            icon = R.drawable.ic_schedule,
-            on = prefs.nowDayPhases,
-            met = prefs.dayBrief,
-            onToggle = {
-                context.hint(PreviewHint.Now(NowSlot.DAY))
-                settings.toggleNowDayPhases()
-            },
-            subtitle = stringResource(R.string.settings_now_day_phases_hint),
-            modifier = Modifier.settingAnchor("now.day_phases")
-        )
+        SettingAnchor("now.day_phases") {
+            DependentSwitch(
+                title = R.string.settings_now_day_phases,
+                icon = R.drawable.ic_schedule,
+                on = prefs.nowDayPhases,
+                met = prefs.dayBrief,
+                onToggle = {
+                    context.hint(PreviewHint.Now(NowSlot.DAY))
+                    settings.toggleNowDayPhases()
+                },
+                subtitle = stringResource(R.string.settings_now_day_phases_hint)
+            )
+        }
         DayPhasesSample(context, phases = prefs.nowDayPhases && prefs.dayBrief)
-        GeminiLink(
-            R.string.settings_gemini_link_day,
-            GeminiSection.NOW,
-            listOf(GeminiFeature.DAY_BRIEF),
-            prefs,
-            gemini,
-            onOpenGemini
+        InlineGeminiToggle(
+            toggleTitle = R.string.settings_day_brief_gemini,
+            toggleHint = R.string.settings_day_brief_gemini_hint,
+            linkTitle = R.string.settings_gemini_link_day,
+            section = GeminiSection.NOW,
+            feature = GeminiFeature.DAY_BRIEF,
+            on = prefs.dayBriefGemini,
+            met = prefs.dayBrief,
+            onToggle = settings::toggleDayBriefGemini,
+            prefs = prefs,
+            gemini = gemini,
+            onOpenGemini = onOpenGemini
         )
     }
 
@@ -190,7 +196,6 @@ internal fun NowPage(
         SettingAnchor("now.place") { NowPlaceOption(context) }
         SettingAnchor("now.habit") { NowHabitOption(context) }
         SettingAnchor("now.nearby") { NowNearbyOption(context) }
-        SettingAnchor("now.food_app") { FoodDeliveryAppOption(context) }
         SettingAnchor("now.call_back") { NowCallBackOption(context) }
     }
 
@@ -253,7 +258,7 @@ private fun NowHabitOption(context: SettingsContext) {
 
 /** Selector de la app de comida a domicilio usada en la placa de restaurantes/comida en el Inicio. */
 @Composable
-private fun FoodDeliveryAppOption(context: SettingsContext) {
+internal fun FoodDeliveryAppOption(context: SettingsContext, enabled: Boolean = true) {
     val prefs = context.prefs
     var choosing by remember { mutableStateOf(false) }
     val apps = remember(context.apps) {
@@ -287,7 +292,7 @@ private fun FoodDeliveryAppOption(context: SettingsContext) {
         subtitle = stringResource(R.string.settings_food_delivery_hint, modeLabel),
         subtitleLines = Int.MAX_VALUE,
         trailing = stringResource(R.string.settings_change),
-        enabled = prefs.nowEnabled,
+        enabled = enabled,
         onClick = { choosing = true }
     )
     if (choosing) {

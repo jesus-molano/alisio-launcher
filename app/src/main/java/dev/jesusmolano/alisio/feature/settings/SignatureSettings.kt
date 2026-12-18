@@ -109,6 +109,7 @@ import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.ProgressOutline
+import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
@@ -276,9 +277,9 @@ private fun NoteSample(icon: Boolean = false, struck: Boolean = false) {
 }
 
 /**
- * Personas en la barra: las caras elegidas tal como salen (un toque quita una, con deshacer) y la
- * fila que abre el selector de personas. Va en Búsqueda → Personas, porque las caras solo salen en
- * la barra; sin acceso a la agenda, la fila «Contactos» de ese grupo lo pide.
+ * Personas del Círculo cercano en Hoy: las caras elegidas (un toque quita una, con deshacer) y la
+ * fila que abre el selector de personas. Va en Hoy → Personas; sin acceso a la agenda, la fila
+ * «Contactos» de ese grupo lo pide.
  */
 @Composable
 internal fun FavoritesOptions(context: SettingsContext, home: HomeViewModel) {
@@ -300,22 +301,36 @@ internal fun FavoritesOptions(context: SettingsContext, home: HomeViewModel) {
         )
         return
     }
-    if (chosen.isNotEmpty()) {
-        AppGrid {
-            chosen.forEach { person ->
-                val photo = rememberContactPhoto(person, photos)
-                AppTile(
-                    label = person.name.substringBefore(' '),
-                    description = stringResource(R.string.settings_favorite_remove, person.name),
-                    interaction =
-                        Modifier.clickable(role = Role.Button) {
-                            val key = personKey(person.lookupKey)
-                            context.settings.toggleFavorite(key)
-                            undo.show(removed) { context.settings.toggleFavorite(key) }
-                        }
-                ) { Avatar(person.name, FavoriteTileSize, photo = photo) }
+    chosen.forEachIndexed { index, person ->
+        val photo = rememberContactPhoto(person, photos)
+        val key = personKey(person.lookupKey)
+        ItemRow(
+            title = AnnotatedString(person.name),
+            avatarName = person.name,
+            icon = photo,
+            subtitle = person.phone,
+            onClick = {},
+            readOnly = true,
+            actions = {
+                if (index > 0) {
+                    RoundIconButton(
+                        icon = R.drawable.ic_arrow_upward,
+                        description = stringResource(R.string.settings_favorites_raise, person.name),
+                        tint = AlisioTokens.TextSecondary,
+                        onClick = { context.settings.raiseFavorite(key) }
+                    )
+                }
+                RoundIconButton(
+                    icon = R.drawable.ic_close,
+                    description = stringResource(R.string.settings_favorite_remove_action, person.name),
+                    tint = AlisioTokens.TextSecondary,
+                    onClick = {
+                        context.settings.toggleFavorite(key)
+                        undo.show(removed) { context.settings.toggleFavorite(key) }
+                    }
+                )
             }
-        }
+        )
     }
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_favorites_pick)),

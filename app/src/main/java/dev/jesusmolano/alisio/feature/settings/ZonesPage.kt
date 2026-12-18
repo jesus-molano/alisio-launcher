@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.ai.NanoAvailability
+import dev.jesusmolano.alisio.core.lock.encodeLockTarget
 import dev.jesusmolano.alisio.core.settings.GeminiFeature
 import dev.jesusmolano.alisio.core.settings.GeminiSection
 import dev.jesusmolano.alisio.core.zones.ZoneId
@@ -105,6 +106,8 @@ internal fun ZonesPage(
     SettingsGroup(stringResource(R.string.settings_hidden_apps), id = "zones.hidden") {
         SettingAnchor("zones.hide_apps") { HiddenApps(context, home) }
         SettingAnchor("zones.hidden_lock") { HiddenLockOption(context, home) }
+        SettingAnchor("zones.locked_apps") { LockedAppsOption(context, home) }
+        SettingAnchor("zones.paused_apps") { PausedAppsOption(context, home) }
     }
 
     editing?.let { edit ->
@@ -244,6 +247,79 @@ private fun HiddenLockOption(context: SettingsContext, home: HomeViewModel) {
     Note(stringResource(R.string.settings_hidden_lock_note))
 }
 
+/** Lista centralizada de apps bloqueadas por huella/PIN para activar o desbloquear desde un único sitio. */
+@Composable
+private fun LockedAppsOption(context: SettingsContext, home: HomeViewModel) {
+    val locked = context.prefs.lockedApps
+    var picking by remember { mutableStateOf(false) }
+    val count = locked.size
+    val countText =
+        if (count == 0) {
+            stringResource(R.string.zones_locked_apps_none)
+        } else {
+            pluralStringResource(R.plurals.zones_apps_count, count, count)
+        }
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.zones_locked_apps)),
+        leadingIcon = R.drawable.ic_lock,
+        subtitle = "${stringResource(R.string.zones_locked_apps_hint)} · $countText",
+        subtitleLines = Int.MAX_VALUE,
+        onClick = { picking = true }
+    )
+    if (picking) {
+        val visible = remember(context.apps) { context.apps.filterNot { it.hidden } }
+        AppPickerSheet(
+            title = stringResource(R.string.zones_locked_apps),
+            items = visible,
+            key = { it.key.toString() },
+            label = { it.label },
+            icon = { it.icon },
+            chosen = { encodeLockTarget(home.lockTarget(it)) in locked },
+            onPick = { app ->
+                val isLocked = encodeLockTarget(home.lockTarget(app)) in locked
+                home.setAppLocked(app, !isLocked)
+            },
+            onDismiss = { picking = false },
+            multiple = true
+        )
+    }
+}
+
+/** Lista centralizada de apps con pausa consciente de 3 segundos antes de abrirse. */
+@Composable
+private fun PausedAppsOption(context: SettingsContext, home: HomeViewModel) {
+    val paused = context.prefs.pausedApps
+    var picking by remember { mutableStateOf(false) }
+    val count = paused.size
+    val countText =
+        if (count == 0) {
+            stringResource(R.string.zones_paused_apps_none)
+        } else {
+            pluralStringResource(R.plurals.zones_apps_count, count, count)
+        }
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.zones_paused_apps)),
+        leadingIcon = R.drawable.ic_schedule,
+        subtitle = "${stringResource(R.string.zones_paused_apps_hint)} · $countText",
+        subtitleLines = Int.MAX_VALUE,
+        onClick = { picking = true }
+    )
+    if (picking) {
+        val visible = remember(context.apps) { context.apps.filterNot { it.hidden } }
+        AppPickerSheet(
+            title = stringResource(R.string.zones_paused_apps),
+            items = visible,
+            key = { it.key.toString() },
+            label = { it.label },
+            icon = { it.icon },
+            chosen = { it.key.toString() in paused },
+            onPick = { app -> home.setAppPaused(app, app.key.toString() !in paused) },
+            onDismiss = { picking = false },
+            multiple = true
+        )
+    }
+}
+
 /**
  * «Ordenar ahora» con Gemini (docs/PLAN.md §8, G4i): la fila que abre Zonas y lanza el orden, atenuada sin
  * la opción o sin el modelo, y «Deshacer el último orden» mientras dura el deshacer del último orden
@@ -271,7 +347,7 @@ private fun ZonesGeminiOptions(
             prefs.zonesGemini && status.availability != NanoAvailability.AVAILABLE -> geminiShortStatus(status)
             else -> stringResource(R.string.zones_gemini_sort_hint)
         }
-    if (prefs.geminiAnswers && !prefs.zonesGemini) {
+    if (prefs.geminiAnswers && !prefs.zonesGemini && status.availability != NanoAvailability.AVAILABLE) {
         val openFocus = LocalOpenSettingFocus.current
         RequirementRow(
             R.string.settings_zones_needs_gemini_sort,
@@ -303,12 +379,16 @@ private fun ZonesGeminiOptions(
             onClick = editor::undoLastSort
         )
     }
-    GeminiLink(
-        R.string.settings_gemini_link_zones,
-        GeminiSection.ZONES,
-        listOf(GeminiFeature.ZONES),
-        prefs,
-        gemini,
-        onOpenGemini
+    InlineGeminiToggle(
+        toggleTitle = R.string.settings_zones_gemini,
+        toggleHint = R.string.settings_zones_gemini_hint,
+        linkTitle = R.string.settings_gemini_link_zones,
+        section = GeminiSection.ZONES,
+        feature = GeminiFeature.ZONES,
+        on = prefs.zonesGemini,
+        onToggle = context.settings::toggleZonesGemini,
+        prefs = prefs,
+        gemini = gemini,
+        onOpenGemini = onOpenGemini
     )
 }

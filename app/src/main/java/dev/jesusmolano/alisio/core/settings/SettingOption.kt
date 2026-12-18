@@ -1,6 +1,7 @@
 package dev.jesusmolano.alisio.core.settings
 
 import dev.jesusmolano.alisio.core.lock.LOCKED_APPS_KEY
+import dev.jesusmolano.alisio.core.pause.PAUSED_APPS_KEY
 
 /**
  * Una opción de los ajustes de Alisio, en su único sitio (docs/AJUSTES.md §1.4 y §5). El buscador la
@@ -43,7 +44,8 @@ val INTERNAL_PREFS_KEYS: Set<String> =
         "zone_name_dev",
         "zone_name_system",
         "zone_name_rest",
-        LOCKED_APPS_KEY
+        LOCKED_APPS_KEY,
+        PAUSED_APPS_KEY
     )
 
 private fun groups(page: SettingsDestination, vararg ids: String) = ids.map { SettingGroup(it, page) }
@@ -198,6 +200,7 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("agenda", "sections", "today_agenda")
             option("notes", "sections", "today_notes")
             option("favorites", "people", "favorite_people")
+            option("food_app", "food", "food_delivery_app")
         } +
         page(SettingsDestination.NOW) {
             option("enabled", "top", "now_enabled")
@@ -213,7 +216,6 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("place", "inputs", "now_place")
             option("habit", "inputs", "now_habit")
             option("nearby", "inputs", "now_nearby")
-            option("food_app", "inputs", "food_delivery_app")
             option("call_back", "inputs", "now_call_back")
             option("silenced_apps", "silenced")
         } +
@@ -292,6 +294,8 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("empty_dev", "order", "zones_empty_dev")
             option("hide_apps", "hidden")
             option("hidden_lock", "hidden", "hidden_lock")
+            option("locked_apps", "hidden")
+            option("paused_apps", "hidden")
         }
 
 private val OPTIONS_BY_ID: Map<String, SettingOption> = SETTING_OPTIONS.associateBy { it.id }

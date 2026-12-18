@@ -111,6 +111,7 @@ fun DockIcon(
     swipeMarkSize: DpSize = SwipeMarkSize,
     onWallpaper: Boolean = false,
     iconModifier: Modifier = Modifier,
+    labelMaxLines: Int = 1,
     icon: @Composable () -> Unit
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -121,7 +122,7 @@ fun DockIcon(
         }
         if (showLabel) {
             Spacer(Modifier.height(AlisioTokens.IconLabelGap))
-            IconLabel(label, onWallpaper = onWallpaper)
+            IconLabel(label, onWallpaper = onWallpaper, maxLines = labelMaxLines)
         }
     }
 }

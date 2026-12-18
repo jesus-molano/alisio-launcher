@@ -74,5 +74,7 @@ class HomeActionTest {
         assertFalse(sinServicio.uses(HomeAction.LOCK))
         assertFalse(sinServicio.uses(HomeAction.NOTIFICATIONS))
         assertTrue(GestureAction(HomeAction.NOTIFICATIONS).action.needsService)
+        assertTrue(GestureAction(HomeAction.TODAY).usable(canLock = false, canNotify = false) { false })
+        assertTrue(GestureAction(HomeAction.ASSISTANT).usable(canLock = false, canNotify = false) { false })
     }
 }

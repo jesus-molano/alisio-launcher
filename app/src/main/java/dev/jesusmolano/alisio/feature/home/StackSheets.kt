@@ -148,7 +148,7 @@ internal fun StackSheet(
                             if (app != null) {
                                 AppIcon(app.icon, iconSize)
                                 Spacer(Modifier.height(AlisioTokens.IconLabelGap))
-                                IconLabel(app.label)
+                                IconLabel(app.label, maxLines = 2)
                             } else if (shortcut != null) {
                                 // Su icono propio, si se deja leer; mientras tanto, el de su app.
                                 val icon by produceState(shortcut.app.icon, shortcut.key) {
@@ -156,7 +156,7 @@ internal fun StackSheet(
                                 }
                                 AppIcon(icon, iconSize)
                                 Spacer(Modifier.height(AlisioTokens.IconLabelGap))
-                                IconLabel(shortcut.label)
+                                IconLabel(shortcut.label, maxLines = 2)
                             }
                         }
                     }

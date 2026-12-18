@@ -220,6 +220,8 @@ internal fun LazyListScope.results(
                         when (target) {
                             is Target.Zones -> R.drawable.ic_zones
 
+                            is Target.Today -> R.drawable.ic_event
+
                             is Target.Setting -> R.drawable.ic_settings
 
                             // Cada sección con su dibujo, para no confundirla con un ajuste del sistema.
@@ -241,6 +243,8 @@ internal fun LazyListScope.results(
                                         stringResource(R.string.search_app_biometric_locked)
 
                                     target.app.hidden -> stringResource(R.string.search_app_hidden)
+
+                                    target.app.archived -> stringResource(R.string.app_archived)
 
                                     target.app.renamed && result.positions.isEmpty() ->
                                         stringResource(R.string.name_original, target.app.originalLabel)
@@ -264,6 +268,8 @@ internal fun LazyListScope.results(
                                 }
 
                             is Target.Zones -> null
+
+                            is Target.Today -> null
 
                             is Target.Contact -> null
                         },
@@ -327,6 +333,7 @@ internal val Target.title: String
             is Target.Setting -> label
             is Target.AlisioSettings -> label
             is Target.Zones -> label
+            is Target.Today -> label
             is Target.Contact -> person.name
         }
 
@@ -338,6 +345,7 @@ private val Target.icon
             is Target.Setting -> null
             is Target.AlisioSettings -> null
             is Target.Zones -> null
+            is Target.Today -> null
             is Target.Contact -> null
         }
 

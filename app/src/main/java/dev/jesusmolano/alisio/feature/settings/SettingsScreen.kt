@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio.feature.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
@@ -39,22 +40,29 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.scene.SceneKind
+import dev.jesusmolano.alisio.core.search.Usage
+import dev.jesusmolano.alisio.core.search.search
 import dev.jesusmolano.alisio.core.settings.Access
 import dev.jesusmolano.alisio.core.settings.GeminiSection
 import dev.jesusmolano.alisio.core.settings.PreviewAnchor
@@ -71,10 +79,15 @@ import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.PreviewHint
 import dev.jesusmolano.alisio.feature.home.PreviewHints
 import dev.jesusmolano.alisio.feature.home.dockApps
+import dev.jesusmolano.alisio.feature.search.Target
+import dev.jesusmolano.alisio.feature.search.alisioSettingIndexItems
 import dev.jesusmolano.alisio.feature.zones.ZoneView
 import dev.jesusmolano.alisio.feature.zones.ZonesViewModel
 import dev.jesusmolano.alisio.ui.components.BackFollow
 import dev.jesusmolano.alisio.ui.components.BackFollowLayer
+import dev.jesusmolano.alisio.ui.components.ItemRow
+import dev.jesusmolano.alisio.ui.components.Note
+import dev.jesusmolano.alisio.ui.components.PillTextField
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
@@ -316,6 +329,25 @@ fun SettingsScreen(
     val dock = loadedDock.orEmpty()
     // Lo que han pedido a la miniatura las opciones tocadas en esta página; al cambiar de página, nada.
     var hints by remember { mutableStateOf(PreviewHints()) }
+    val screenContext = LocalContext.current
+    val screenResources = LocalResources.current
+    var searchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    val settingIndexItems =
+        remember(screenResources) {
+            val settingTexts = SettingTexts(screenContext)
+            alisioSettingIndexItems(screenResources::getString, settingTexts)
+        }
+    LaunchedEffect(page) {
+        if (page != SettingsDestination.COVER) {
+            searchOpen = false
+            searchQuery = ""
+        }
+    }
+    BackHandler(enabled = page == SettingsDestination.COVER && searchOpen) {
+        searchOpen = false
+        searchQuery = ""
+    }
     LaunchedEffect(page) { hints = PreviewHints() }
     // La parte de la miniatura que manda mientras dura un revealPreview con ancla propia.
     var revealAnchor by remember { mutableStateOf<PreviewAnchor?>(null) }
@@ -352,8 +384,9 @@ fun SettingsScreen(
     val footerAnimated by animateDpAsState(footer, AlisioMotion.standard(), label = "settings-footer")
     // La ventana incluye la barra de estado: el fondo de pantalla llega hasta arriba, como en el Inicio.
     // Un alto o un relleno negativo cierra la app: el tope protege si la curva llegara a pasarse del destino.
+    val showingPreview = page.hasPreview && !(page == SettingsDestination.COVER && searchOpen)
     val windowAnimated by animateDpAsState(
-        targetValue = if (page.hasPreview) statusBar + (measured ?: PreviewHeight) else 0.dp,
+        targetValue = if (showingPreview) statusBar + (measured ?: PreviewHeight) else 0.dp,
         animationSpec = AlisioMotion.standard(),
         label = "settings-window"
     )
@@ -463,7 +496,7 @@ fun SettingsScreen(
                 .padding(top = (window - shown).coerceAtLeast(0.dp))
                 .clip(if (window > 0.dp) AlisioTokens.SheetShape else RectangleShape)
                 .background(
-                    if (window > 0.dp) AlisioTokens.Surface else AlisioTokens.Scrim
+                    if (window > 0.dp) AlisioTokens.Surface else AlisioTokens.Background
                 )
                 .navigationBarsPadding()
                 // Con el teclado abierto al escribir, el final de la página sigue siendo alcanzable.
@@ -503,8 +536,37 @@ fun SettingsScreen(
                                 backLabel =
                                     stringResource(if (cover) R.string.settings_close else R.string.appmenu_back),
                                 onBack = { if (cover) onClose() else onBack() },
-                                actions = { DefaultsAction(shown, settings) }
+                                actions = {
+                                    if (cover) {
+                                        RoundIconButton(
+                                            icon = if (searchOpen) R.drawable.ic_close else R.drawable.ic_search,
+                                            description = stringResource(R.string.settings_search_open),
+                                            tint = AlisioTokens.Text,
+                                            onClick = {
+                                                searchOpen = !searchOpen
+                                                if (!searchOpen) searchQuery = ""
+                                            }
+                                        )
+                                    }
+                                    DefaultsAction(shown, settings)
+                                }
                             )
+                            if (cover && searchOpen) {
+                                val searchFocus = remember { FocusRequester() }
+                                LaunchedEffect(Unit) { searchFocus.requestFocus() }
+                                PillTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    placeholder = stringResource(R.string.settings_search_hint),
+                                    leadingIcon = R.drawable.ic_search,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = AlisioTokens.Outset)
+                                            .padding(bottom = 12.dp)
+                                            .focusRequester(searchFocus)
+                                )
+                            }
                             Column(
                                 Modifier
                                     .weight(1f)
@@ -512,38 +574,76 @@ fun SettingsScreen(
                                     .padding(horizontal = AlisioTokens.Outset)
                                     .padding(bottom = PageBottom)
                             ) {
-                                when (shown) {
-                                    SettingsDestination.COVER ->
-                                        CoverPage(context, zones, backup, gemini, home, onNavigate)
-
-                                    SettingsDestination.LOOK -> LookPage(context, home, onWallpaper, wallpaper)
-
-                                    SettingsDestination.ICONS -> IconsPage(context, home)
-
-                                    SettingsDestination.HOME -> HomePage(context, home, gemini, onOpenGemini)
-
-                                    SettingsDestination.NOW -> NowPage(context, home, gemini, onOpenGemini)
-
-                                    SettingsDestination.DOCK -> DockPage(context, home)
-
-                                    SettingsDestination.GESTURES -> GesturesPage(context)
-
-                                    SettingsDestination.GEMINI -> GeminiPage(context, gemini)
-
-                                    SettingsDestination.SEARCH ->
-                                        SearchPage(context, contacts, home, gemini, onOpenGemini)
-
-                                    SettingsDestination.ZONES -> ZonesPage(context, zones, home, gemini, onOpenGemini)
-
-                                    SettingsDestination.PERMISSIONS -> PermissionsPage(context)
-
-                                    SettingsDestination.SCENES ->
-                                        ScenesPage(context, home, zones, previewScene) {
-                                            previewScene = it
+                                val matches =
+                                    remember(searchQuery, settingIndexItems, cover, searchOpen) {
+                                        if (cover && searchOpen && searchQuery.isNotBlank()) {
+                                            search(settingIndexItems, searchQuery, Usage.NONE)
+                                                .mapNotNull { it.item.payload as? Target.AlisioSettings }
+                                                .filter { it.page != SettingsDestination.COVER || it.focus != null }
+                                        } else {
+                                            emptyList()
                                         }
+                                    }
+                                when {
+                                    cover && searchOpen && searchQuery.isNotBlank() -> {
+                                        if (matches.isEmpty()) {
+                                            Note(stringResource(R.string.settings_search_empty))
+                                        } else {
+                                            matches.forEach { target ->
+                                                ItemRow(
+                                                    title = AnnotatedString(target.label),
+                                                    leadingIcon = target.page.icon(),
+                                                    subtitle = target.section,
+                                                    onClick = {
+                                                        searchOpen = false
+                                                        searchQuery = ""
+                                                        val focusId = target.focus
+                                                        if (focusId != null) {
+                                                            onOpenFocus(focusId)
+                                                        } else {
+                                                            onNavigate(target.page)
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
 
-                                    SettingsDestination.TODAY ->
-                                        TodayPage(context, home, gemini, onOpenFocus, onOpenGemini)
+                                    else ->
+                                        when (shown) {
+                                            SettingsDestination.COVER ->
+                                                CoverPage(context, zones, backup, gemini, home, onNavigate)
+
+                                            SettingsDestination.LOOK -> LookPage(context, home, onWallpaper, wallpaper)
+
+                                            SettingsDestination.ICONS -> IconsPage(context, home)
+
+                                            SettingsDestination.HOME -> HomePage(context, home, gemini, onOpenGemini)
+
+                                            SettingsDestination.NOW -> NowPage(context, home, gemini, onOpenGemini)
+
+                                            SettingsDestination.DOCK -> DockPage(context, home)
+
+                                            SettingsDestination.GESTURES -> GesturesPage(context)
+
+                                            SettingsDestination.GEMINI -> GeminiPage(context, gemini)
+
+                                            SettingsDestination.SEARCH ->
+                                                SearchPage(context, contacts, home, gemini, onOpenGemini)
+
+                                            SettingsDestination.ZONES ->
+                                                ZonesPage(context, zones, home, gemini, onOpenGemini)
+
+                                            SettingsDestination.PERMISSIONS -> PermissionsPage(context)
+
+                                            SettingsDestination.SCENES ->
+                                                ScenesPage(context, home, zones, previewScene) {
+                                                    previewScene = it
+                                                }
+
+                                            SettingsDestination.TODAY ->
+                                                TodayPage(context, home, gemini, onOpenFocus, onOpenGemini)
+                                        }
                                 }
                             }
                         }

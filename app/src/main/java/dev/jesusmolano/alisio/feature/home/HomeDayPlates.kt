@@ -177,10 +177,11 @@ internal class HomeDayPlates(
         // Hasta el final de mañana: la noche cuenta lo de mañana y la ruta mira tres horas.
         val until = zoned.toLocalDate().plusDays(2).atStartOfDay(zoned.zone).toInstant().toEpochMilli()
         val events = glanceSource.queryInstances(nowMillis - ROUTE_LATE_MILLIS, until)
+        val activePhase = phase?.takeIf { wantsDay }
         val later =
-            if (wantsDay && phase != null) {
+            if (activePhase != null) {
                 val alarm = withContext(Dispatchers.IO) { glanceSource.nextClockAlarm()?.at }
-                dayLater(phase, events, alarm, nowMillis, zoned.zone)?.takeIf { it.key !in dismissedLater.value }
+                dayLater(activePhase, events, alarm, nowMillis, zoned.zone)?.takeIf { it.key !in dismissedLater.value }
             } else {
                 null
             }

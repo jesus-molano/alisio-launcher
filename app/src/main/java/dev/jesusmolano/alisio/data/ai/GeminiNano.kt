@@ -211,7 +211,7 @@ class GeminiNano(private val clock: Clock, private val scope: CoroutineScope) {
                 Log.i(TAG, "No se han podido contar los tokens: ${e.errorCode}")
                 // La cuota vale igual aquí: hasta quotaUntil no se vuelve a llamar a AICore.
                 if (nanoFailure(e.errorCode) == NanoFailure.QUOTA) {
-                    val retryDelay = e.retryDelay?.toMillis() ?: 0L
+                    val retryDelay = e.retryDelay.toMillis()
                     quota.value = nanoBackoff(NanoFailure.QUOTA, retryDelay, clock.now()) ?: 0L
                 }
                 null
@@ -300,7 +300,7 @@ class GeminiNano(private val clock: Clock, private val scope: CoroutineScope) {
             // Al registro va solo el código: ni lo escrito ni la respuesta.
             Log.i(TAG, "Nano no ha respondido: ${e.errorCode}")
             val failure = nanoFailure(e.errorCode)
-            val retryDelay = e.retryDelay?.toMillis() ?: 0L
+            val retryDelay = e.retryDelay.toMillis()
             if (failure == NanoFailure.QUOTA) {
                 quota.value = nanoBackoff(failure, retryDelay, clock.now()) ?: 0L
             }

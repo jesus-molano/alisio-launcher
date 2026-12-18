@@ -121,6 +121,7 @@ import dev.jesusmolano.alisio.ui.components.stableSystemBars
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -161,6 +162,7 @@ fun SearchScreen(
     onAskContacts: () -> Unit,
     prefs: Prefs,
     modifier: Modifier = Modifier,
+    onOpenToday: () -> Unit = {},
     onAskMicrophone: (onGranted: () -> Unit) -> Unit = {},
     onRecentAppMenu: (AppEntry) -> Unit = onAppMenu,
     startVoice: Boolean = false,
@@ -416,8 +418,13 @@ fun SearchScreen(
     LaunchedEffect(state.query, source, whatsappWithoutRows, quickOptions, rates, clip) {
         listState.scrollToItem(0)
     }
+    val animationsOn = LocalAnimationsOn.current
     // La orden entendida llega sin tocar nada: la lista vuelve a ella, junto a la barra.
-    LaunchedEffect(geminiIntent) { if (geminiIntent != null) listState.animateScrollToItem(0) }
+    LaunchedEffect(geminiIntent, animationsOn) {
+        if (geminiIntent != null) {
+            if (animationsOn) listState.animateScrollToItem(0) else listState.scrollToItem(0)
+        }
+    }
     // Al cerrar la barra se olvida la respuesta a la vista: la próxima vez se abre limpia.
     DisposableEffect(Unit) { onDispose { viewModel.clearGemini() } }
 
@@ -458,6 +465,12 @@ fun SearchScreen(
             voice.stop()
             viewModel.record(target)
             onOpenZones()
+        }
+
+        is Target.Today -> {
+            voice.stop()
+            viewModel.record(target)
+            onOpenToday()
         }
 
         is Target.Contact -> {

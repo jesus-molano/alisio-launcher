@@ -100,14 +100,10 @@
     <string name="settings_trace_hold_open">Open the app</string>
     <string name="settings_search_app_shortcuts">Shortcuts of the best match</string>
     <string name="settings_search_app_shortcuts_hint">When you type the name of an app, up to three of its shortcuts show below it</string>
-    <string name="settings_search_app_options_preview">An app in the bar as it shows with these options</string>
     <string name="settings_search_dial">Typed phone number</string>
     <string name="settings_search_dial_hint">When you type a phone number, Enter opens the dialer with it; it never calls on its own. Off, Enter asks or searches the web</string>
     <string name="settings_search_dial_sample">600 12 34 56</string>
     <string name="settings_search_dial_preview">What Enter does when you type %1$s</string>
-    <string name="settings_search_app_options_sample_tab">New tab</string>
-    <string name="settings_search_app_options_sample_incognito">New Incognito tab</string>
-    <string name="settings_search_app_options_sample_generic">Shortcut %1$d</string>
     <string name="appmenu_in_dock">In the dock</string>
     <string name="appmenu_home_role_hint">To see its shortcuts</string>
     <string name="appmenu_dock_move">Move</string>
@@ -235,8 +231,6 @@
         <item quantity="one">%1$d icon of your own</item>
         <item quantity="other">%1$d icons of your own</item>
     </plurals>
-    <string name="settings_summary_pinch">Pinch</string>
-    <string name="settings_summary_double_tap">Double tap</string>
     <string name="settings_summary_gestures_none">No extra gestures</string>
     <string name="settings_summary_needed_granted">What you use is allowed</string>
     <string name="settings_icon_style">Style</string>
@@ -425,8 +419,6 @@
     <string name="recents_none">Nothing</string>
     <string name="settings_recents_skip_dock">Skip dock apps</string>
     <string name="settings_recents_skip_dock_hint">They are already one tap away on Home, so the next ones take their place</string>
-    <string name="settings_recents_skip_dock_with">With dock apps</string>
-    <string name="settings_recents_skip_dock_without">Without them</string>
     <string name="settings_search_keyboard">On open</string>
     <string name="search_keyboard_open">Right away</string>
     <string name="search_keyboard_tap">On tapping the field</string>
@@ -669,10 +661,11 @@
     <string name="settings_gesture_action_notifications">Pull down notifications</string>
     <string name="settings_gesture_action_search">Open the bar</string>
     <string name="settings_gesture_action_zones">Open Zones</string>
+    <string name="settings_gesture_action_today">Open Today panel</string>
+    <string name="settings_gesture_action_assistant">Open voice assistant</string>
     <string name="settings_gesture_action_settings">Open Alisio settings</string>
     <string name="settings_gesture_needs_service">%1$s · Needs the accessibility service</string>
     <string name="settings_gesture_app_missing">The app is no longer available</string>
-    <string name="settings_summary_swipe_down">Swipe down</string>
     <string name="gesture_service_silent">The accessibility service didn\'t respond</string>
 
     <!-- La línea bajo la hora del Inicio. -->
@@ -1070,6 +1063,8 @@
     <string name="note_open_link">Open link</string>
     <string name="note_more">+%1$d</string>
     <string name="note_show_all">Show all notes</string>
+    <string name="note_edit_action">Edit note</string>
+    <string name="home_note_add">Add note</string>
     <string name="undo_note_struck">Note crossed out</string>
     <string name="settings_notes">Notes on Home</string>
     <string name="settings_notes_hint">Type “+ something” in the bar or share text with Alisio</string>
@@ -1197,7 +1192,6 @@
     <string name="settings_day_brief_gemini">Your day in one sentence</string>
     <string name="settings_day_brief_gemini_hint">Gemini writes Your day as one sentence</string>
     <string name="settings_favorites_count">%1$d of %2$d</string>
-    <string name="settings_favorite_remove">Remove %1$s</string>
     <string name="undo_favorite_removed">Removed from the search bar</string>
     <string name="favorite_open">Contact</string>
     <string name="favorite_channels">See their channels</string>
@@ -1341,7 +1335,6 @@
     <string name="settings_night_icons_dim">Dimmed</string>
     <string name="settings_night_icons_color">In colour</string>
     <string name="settings_night_soft_accent">Soft night accent</string>
-    <string name="settings_night_soft_accent_hint">The night tone, muted</string>
     <string name="settings_night_dim">Dim the Home</string>
     <string name="settings_night_dim_hint">Darkens the wallpaper only at night, under the clock and the dock.</string>
     <string name="settings_night_hide_dots">No unread dots at night</string>
@@ -1431,8 +1424,6 @@
     <string name="settings_now_route_no_car">Choose your car in Settings → Scenes first</string>
     <string name="settings_now_clip">Copied text in Now</string>
     <string name="settings_now_clip_hint">A copied address or date shows in Now as “Go to…” or “Create event”, without opening the search bar. Android tells you once per copy that Alisio read the clipboard; nothing is saved</string>
-    <string name="settings_now_why_gemini">Why, with Gemini</string>
-    <string name="settings_now_why_gemini_hint">Hold a Now card to hear why it shows</string>
     <string name="settings_now_call_back_permission">Needs call logs access</string>
     <string name="settings_preview_caller">Laura</string>
     <string name="settings_preview_device">Car</string>
@@ -1613,7 +1604,6 @@
     </string-array>
     <string-array name="settings_syn_look_accent_color">
         <item>colour</item>
-        <item>color</item>
         <item>palette</item>
         <item>teal</item>
         <item>blue</item>
@@ -1731,7 +1721,6 @@
     </string-array>
     <string-array name="settings_syn_now_your_day">
         <item>day summary</item>
-        <item>daily brief</item>
     </string-array>
     <string-array name="settings_syn_now_quick_replies">
         <item>pending messages</item>
@@ -1768,10 +1757,10 @@
     </string-array>
     <string-array name="settings_syn_today_favorites">
         <item>favorites</item>
-        <item>favourites</item>
     </string-array>
     <string-array name="settings_syn_search_app_shortcuts">
         <item>shortcuts</item>
+        <item>app shortcuts</item>
     </string-array>
     <string-array name="settings_syn_search_dial">
         <item>dial</item>
@@ -1841,7 +1830,6 @@
     </string-array>
     <string-array name="settings_syn_scenes_night_icons">
         <item>grayscale</item>
-        <item>greyscale</item>
         <item>black and white</item>
     </string-array>
     <string-array name="settings_syn_scenes_night_soft_accent">
@@ -2014,7 +2002,7 @@
     <string name="settings_today_music_hint">Car / Headphones player, route and 2×2 mixes</string>
     <string name="settings_today_agenda_hint">Daily summary, next alarm, events and + button</string>
     <string name="settings_today_notes_hint">Write or dictate quick notes right inside Today</string>
-    <string name="settings_today_group_food">Music &amp; Gemini</string>
+    <string name="settings_today_group_food">Music &amp; food</string>
     <string name="settings_today_group_people">People in Today</string>
     <string name="settings_food_delivery_auto_picked">Automatic (%1$s)</string>
     <string name="settings_today_music_gemini">Curated playlists</string>
@@ -2034,4 +2022,31 @@
         <item quantity="one">%1$d person</item>
         <item quantity="other">%1$d people</item>
     </plurals>
+    <string name="settings_favorites_raise">Move %1$s up</string>
+    <string name="settings_favorite_remove_action">Remove %1$s from close circle</string>
+    <string name="settings_search_open">Search settings</string>
+    <string name="settings_search_hint">Search settings…</string>
+    <string name="settings_search_empty">No matching settings</string>
+    <string name="player_audio_output">Audio output</string>
+    <string name="player_audio_output_failed">Couldn\'t open audio output</string>
+    <string name="zones_locked_apps">Locked apps</string>
+    <string name="zones_locked_apps_none">None</string>
+    <string name="zones_locked_apps_hint">Ask for fingerprint or PIN when opened</string>
+    <string name="zones_paused_apps">Paused apps</string>
+    <string name="zones_paused_apps_none">None</string>
+    <string name="zones_paused_apps_hint">Wait 3 seconds before opening</string>
+    <plurals name="zones_apps_count">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <string name="appmenu_pause">Pause before opening</string>
+    <string name="appmenu_pause_on_hint">Waits 3 seconds and shows today\'s use</string>
+    <string name="appmenu_pause_off_hint">Opens right away</string>
+    <string name="pause_title_wait">Take a breath</string>
+    <string name="pause_stats_one">Opened 1 time today · %1$s</string>
+    <string name="pause_stats">Opened %1$d times today · %2$s</string>
+    <string name="pause_continue">Open %1$s</string>
+    <string name="pause_waiting">Wait %1$d s</string>
+    <string name="pause_back">Stay on Home</string>
+    <string name="app_archived">Archived · tap to restore</string>
 </resources>

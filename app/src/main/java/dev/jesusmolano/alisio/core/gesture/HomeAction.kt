@@ -7,6 +7,8 @@ enum class HomeAction(val id: String) {
     NOTIFICATIONS("notifications"),
     SEARCH("search"),
     ZONES("zones"),
+    TODAY("today"),
+    ASSISTANT("assistant"),
     SETTINGS("settings"),
     APP("app");
 
@@ -95,7 +97,7 @@ fun GestureAction.usable(canLock: Boolean, canNotify: Boolean, installed: (Strin
         HomeAction.LOCK -> canLock
         HomeAction.NOTIFICATIONS -> canNotify
         HomeAction.APP -> app?.let(installed) == true
-        HomeAction.SEARCH, HomeAction.ZONES, HomeAction.SETTINGS -> true
+        HomeAction.SEARCH, HomeAction.ZONES, HomeAction.TODAY, HomeAction.ASSISTANT, HomeAction.SETTINGS -> true
     }
 
 /**

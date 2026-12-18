@@ -35,6 +35,7 @@ class AppEntry(
     val hidden: Boolean = false,
     val customIcon: CustomIcon? = null,
     val suspended: Boolean = false,
+    val archived: Boolean = false,
     val hideFromSuggestions: Boolean = false,
     val removal: Removal = Removal.NONE,
     val category: AppCategory = AppCategory.UNDEFINED

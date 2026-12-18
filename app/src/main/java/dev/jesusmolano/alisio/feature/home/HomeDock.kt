@@ -217,6 +217,7 @@ internal fun DockItem(
                 .combinedClickable(
                     interactionSource = interactions,
                     indication = null,
+                    role = Role.Button,
                     onClickLabel = clickLabel,
                     onClick = onClick,
                     // Con arrastre, mantener es de dockDrag: aquí dispararía en el plazo, antes de

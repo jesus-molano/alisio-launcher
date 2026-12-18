@@ -587,9 +587,11 @@ private fun SurfaceChoices(current: SurfaceTone, tint: Boolean, onChoose: (Surfa
                         SurfaceTone.BLACK -> stringResource(R.string.settings_surface_black_caption)
                     }
             ) {
-                Row(Modifier.matchParentSize().clip(AlisioTokens.RowShape)) {
+                Row(
+                    Modifier.matchParentSize().clip(AlisioTokens.RowShape),
+                    horizontalArrangement = Arrangement.spacedBy(SurfaceSampleGap)
+                ) {
                     SurfaceHalf(reference, Modifier.weight(1f))
-                    Box(Modifier.fillMaxHeight().width(SurfaceDivider).background(AlisioTokens.Handle))
                     SurfaceHalf(surfaces, Modifier.weight(1f))
                 }
             }
@@ -608,8 +610,8 @@ private fun SurfaceHalf(surfaces: AlisioSurfaces, modifier: Modifier) {
     }
 }
 
-// La raya entre las dos mitades de una tesela de tono.
-private val SurfaceDivider = 1.dp
+// Aire entre las dos mitades de una tesela de tono, sin línea divisoria.
+private val SurfaceSampleGap = 4.dp
 
 // Lo más pequeño que se encoge el nombre de la fila de muestra de Superficies.
 private val SampleLabelMinSize = 9.sp

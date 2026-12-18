@@ -15,6 +15,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
@@ -283,13 +284,14 @@ class AppsRepository(
             component = component,
             user = user,
             // Con un icono propio, la copia de otro perfil también debe distinguirse.
-            icon = drawn?.let { badged(it, user) }?.let { if (suspended) dimmed(it) else it } ?: icon,
+            icon = drawn?.let { badged(it, user) }?.let { if (suspended || archived) dimmed(it) else it } ?: icon,
             updatedAt = updatedAt,
             originalLabel = label,
             originalIcon = icon,
             hidden = own.hidden,
             customIcon = chosen.takeIf { drawn != null },
             suspended = suspended,
+            archived = archived,
             hideFromSuggestions = hideFromSuggestions,
             removal = removal,
             category = category
@@ -696,6 +698,8 @@ class AppsRepository(
                 val packageName = info.componentName.packageName
                 val flags = info.applicationInfo.flags
                 val suspended = flags and ApplicationInfo.FLAG_SUSPENDED != 0
+                val archived =
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && info.applicationInfo.isArchived
                 val updatedAt = versions.getOrPut(packageName) { updatedAt(packageName) }
                 val iconKey = IconKey(packageName, info.componentName.className, serial, updatedAt)
                 used += iconKey
@@ -705,9 +709,10 @@ class AppsRepository(
                     label = info.label.toString(),
                     component = info.componentName,
                     user = user,
-                    icon = if (suspended) dimmed(icon) else icon,
+                    icon = if (suspended || archived) dimmed(icon) else icon,
                     updatedAt = updatedAt,
                     suspended = suspended,
+                    archived = archived,
                     hideFromSuggestions = unsuggested.getOrPut(packageName) {
                         hiddenFromSuggestions(packageName, user)
                     },

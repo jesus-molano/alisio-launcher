@@ -1,7 +1,10 @@
 package dev.jesusmolano.alisio.feature.home
 
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Process
+import android.provider.Settings
 import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
@@ -154,12 +157,14 @@ import dev.jesusmolano.alisio.feature.people.openContact
 import dev.jesusmolano.alisio.feature.search.appLabel
 import dev.jesusmolano.alisio.feature.search.clipboardText
 import dev.jesusmolano.alisio.feature.search.clipboardTextKey
+import dev.jesusmolano.alisio.feature.search.copyToClipboard
 import dev.jesusmolano.alisio.feature.search.insertEvent
 import dev.jesusmolano.alisio.feature.search.openCalendar
 import dev.jesusmolano.alisio.feature.search.openClip
 import dev.jesusmolano.alisio.feature.search.openPlayStoreApp
 import dev.jesusmolano.alisio.feature.search.openRoute
 import dev.jesusmolano.alisio.feature.search.searchHint
+import dev.jesusmolano.alisio.feature.today.EditNoteSheet
 import dev.jesusmolano.alisio.feature.zones.ZonesViewModel
 import dev.jesusmolano.alisio.feature.zones.zoneMove
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
@@ -437,6 +442,8 @@ fun HomeScreen(
     val liveLook = liveLookFor(prefs.iconStyle)
     // La persona favorita cuyos canales se enseñan, al mantener su cara.
     var channelsOf by remember { mutableStateOf<Person?>(null) }
+    var editingHomeNote by remember { mutableStateOf<HomeNote?>(null) }
+    var addingHomeNote by remember { mutableStateOf(false) }
     var homeSize by remember { mutableStateOf(IntSize.Zero) }
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -446,6 +453,8 @@ fun HomeScreen(
         openStack = null
         appMenu = null
         channelsOf = null
+        editingHomeNote = null
+        addingHomeNote = false
         sceneShown = false
     }
     // La barra pide el Interior de una app que no está en el dock: se abre aquí, donde ya están sus
@@ -585,11 +594,29 @@ fun HomeScreen(
                 val chosen = HomeGesture.of(candidate)?.let { gestureActions[it] }
                 when (chosen?.action) {
                     HomeAction.LOCK -> lockScreen?.invoke()
+
                     HomeAction.NOTIFICATIONS -> showNotifications?.invoke()
+
                     HomeAction.SEARCH -> onOpenSearch()
+
                     HomeAction.ZONES -> onOpenZones()
+
+                    HomeAction.TODAY -> onOpenToday()
+
+                    HomeAction.ASSISTANT ->
+                        context.openAssistantGesture(
+                            openFallback = {
+                                gestureApps.values
+                                    .firstOrNull { it.component.packageName == prefs.assistantPackage }
+                                    ?.let(::launch) != null
+                            },
+                            onFailed = ::launchFailed
+                        )
+
                     HomeAction.SETTINGS -> onOpenSettings()
+
                     HomeAction.APP -> chosen.app?.let(gestureApps::get)?.let(::launch)
+
                     HomeAction.NONE, null -> Unit
                 }
             }
@@ -668,7 +695,7 @@ fun HomeScreen(
         // Recordada: una pieza nueva en cada recomposición impediría saltarse ClockAndDate.
         val musicGlance =
             remember(musicApp) { musicApp?.let { app -> MusicGlance(app.label) { playMusic(app) } } }
-        // Con «Reanudar» en el sitio de Ahora, la pieza sería la misma música dos veces en pantalla.
+        // Con el reproductor a la vista o «Reanudar» en Ahora, la pieza sería música repetida en Inicio.
         val nowOffersMusic =
             slot == NowSlot.HABIT &&
                 now?.let { (suggestion, app) ->
@@ -678,6 +705,7 @@ fun HomeScreen(
                         musicApp?.component?.packageName
                     )
                 } == true
+        val playerShown = player != null
         // Recordado por lo mismo: la app elegida para la hora, la fecha y el tiempo se abre como un icono.
         val appOpener = remember(apps) { HomeAppOpener(apps.orEmpty()) { viewModel.launch(it) } }
         ClockAndDate(
@@ -686,7 +714,7 @@ fun HomeScreen(
             opener = appOpener,
             scene = scene?.kind,
             onScene = { sceneShown = true },
-            music = musicGlance?.takeIf { musicPieceShown && !nowOffersMusic },
+            music = musicGlance?.takeIf { musicPieceShown && !nowOffersMusic && !playerShown },
             notes = if (prefs.homeNotes) notes else emptyList(),
             onStrikeNote = { note ->
                 undo.show(resources.getString(R.string.undo_note_struck), viewModel.removeNote(note))
@@ -701,6 +729,8 @@ fun HomeScreen(
                 } else {
                     null
                 },
+            onEditNote = if (prefs.homeNotes) ({ editingHomeNote = it }) else null,
+            onAddNote = if (prefs.homeNotes) ({ addingHomeNote = true }) else null,
             modifier =
                 Modifier
                     .align(Alignment.TopStart)
@@ -1207,7 +1237,12 @@ fun HomeScreen(
                                     }
                                 undo.show(resources.getString(text), viewModel.hidePlayer())
                             },
-                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                            modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
+                            onAudioOutput = {
+                                context.openAudioOutput(playing.packageName) {
+                                    undo.inform(resources.getString(R.string.player_audio_output_failed))
+                                }
+                            }
                         )
                         if (playerGap > 0.dp) Spacer(Modifier.height(playerGap))
                     }
@@ -1477,7 +1512,40 @@ fun HomeScreen(
                 channelsOf = null
                 if (!context.openContact(person)) launchFailed(person.name)
             },
+            onCopyNumber = person.phone?.let { phone ->
+                {
+                    channelsOf = null
+                    context.copyToClipboard(phone)
+                    undo.inform(resources.getString(R.string.person_number_copied))
+                }
+            },
             onDismiss = { channelsOf = null }
+        )
+    }
+
+    editingHomeNote?.let { target ->
+        EditNoteSheet(
+            note = target,
+            onSave = { newText ->
+                editingHomeNote = null
+                viewModel.updateNote(target, newText)?.let { restore ->
+                    undo.show(resources.getString(R.string.undo_note_updated), restore)
+                }
+            },
+            onDismiss = { editingHomeNote = null }
+        )
+    }
+
+    if (addingHomeNote) {
+        EditNoteSheet(
+            note = null,
+            onSave = { newText ->
+                addingHomeNote = false
+                viewModel.addNote(newText)?.let { restore ->
+                    undo.show(resources.getString(R.string.undo_note_added), restore)
+                }
+            },
+            onDismiss = { addingHomeNote = false }
         )
     }
 
@@ -1678,6 +1746,8 @@ fun HomeScreen(
                 locked = encodeLockTarget(viewModel.lockTarget(app)) in prefs.lockedApps,
                 lockAvailable = remember { viewModel.hiddenLockAvailable() },
                 onToggleLock = { lockOn -> viewModel.setAppLocked(app, lockOn) },
+                paused = app.key.toString() in prefs.pausedApps,
+                onTogglePause = { pauseOn -> viewModel.setAppPaused(app, pauseOn) },
                 recentsGuardActive = recentsGuardActive,
                 onEnableRecentsGuard = onEnableRecentsGuard,
                 look = look,
@@ -1784,4 +1854,38 @@ fun HomeScreen(
             onDismiss = { editing = null }
         )
     }
+}
+
+/** Lanza el asistente de voz del sistema o, si no hay ninguno asignado, la app asistente elegida. */
+private fun Context.openAssistantGesture(openFallback: () -> Boolean, onFailed: (String) -> Unit) {
+    val systemIntents =
+        listOf(
+            Intent(Intent.ACTION_VOICE_COMMAND).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(Intent.ACTION_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    for (intent in systemIntents) {
+        try {
+            startActivity(intent)
+            return
+        } catch (_: RuntimeException) {}
+    }
+    if (!openFallback()) onFailed(getString(R.string.settings_assistant))
+}
+
+/** Abre el selector de salida de audio del sistema o, si no responde, los ajustes de Bluetooth. */
+private fun Context.openAudioOutput(packageName: String, onFailed: () -> Unit) {
+    val intents =
+        listOf(
+            Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG")
+                .putExtra("package_name", packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    for (intent in intents) {
+        try {
+            startActivity(intent)
+            return
+        } catch (_: RuntimeException) {}
+    }
+    onFailed()
 }

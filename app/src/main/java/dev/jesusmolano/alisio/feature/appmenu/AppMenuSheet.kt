@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -200,6 +201,8 @@ fun AppMenuSheet(
     locked: Boolean = false,
     lockAvailable: Boolean = true,
     onToggleLock: ((Boolean) -> Unit)? = null,
+    paused: Boolean = false,
+    onTogglePause: ((Boolean) -> Unit)? = null,
     recentsGuardActive: Boolean = true,
     onEnableRecentsGuard: (() -> Unit)? = null
 ) {
@@ -254,7 +257,7 @@ fun AppMenuSheet(
             MenuStep.MAIN -> MainStep(
                 app, usage, actions, onGrantHomeRole, own, icons, onOpenShortcut, onUnpin, gesturesEnabled, target,
                 zones, dock, slot, look, onUninstall, onDismiss, onRemoveRecent, locked, lockAvailable, onToggleLock,
-                recentsGuardActive, onEnableRecentsGuard, onStep = { step = it }
+                paused, onTogglePause, recentsGuardActive, onEnableRecentsGuard, onStep = { step = it }
             )
         }
     }
@@ -290,6 +293,8 @@ private fun MainStep(
     locked: Boolean,
     lockAvailable: Boolean,
     onToggleLock: ((Boolean) -> Unit)?,
+    paused: Boolean,
+    onTogglePause: ((Boolean) -> Unit)?,
     recentsGuardActive: Boolean,
     onEnableRecentsGuard: (() -> Unit)?,
     onStep: (MenuStep) -> Unit
@@ -369,7 +374,7 @@ private fun MainStep(
         }
         if (dock != null) {
             SectionLabel(stringResource(R.string.appmenu_dock))
-            DockSlots(dock)
+            DockSlots(dock, inScrollableParent = true)
         }
         LookRows(
             app = app,
@@ -438,6 +443,17 @@ private fun MainStep(
                     }
                 )
             }
+        }
+        if (onTogglePause != null) {
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.appmenu_pause)),
+                leadingIcon = R.drawable.ic_schedule,
+                subtitle =
+                    stringResource(if (paused) R.string.appmenu_pause_on_hint else R.string.appmenu_pause_off_hint),
+                subtitleLines = Int.MAX_VALUE,
+                checked = paused,
+                onClick = { onTogglePause(!paused) }
+            )
         }
         HideRow(app, onHide = { look.onHide(app, it) })
         if (slot != null) {
@@ -544,10 +560,17 @@ private fun Header(app: AppEntry, usage: AppUsage) {
                 text = app.label,
                 style = MaterialTheme.typography.headlineSmall,
                 color = AlisioTokens.Text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() }
             )
-            if (app.suspended) {
+            if (app.archived) {
+                Text(
+                    text = stringResource(R.string.app_archived),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = AlisioTokens.TextSecondary
+                )
+            } else if (app.suspended) {
                 // El sistema la tiene en pausa: lo dice antes que el uso, que es lo que explica el icono apagado.
                 Text(
                     text = stringResource(R.string.app_suspended),
@@ -703,15 +726,21 @@ private fun TargetRow(target: SwipeTarget?, icons: Map<String, Bitmap>, onClick:
  * tiene lleva el anillo de elegido y no hace nada.
  */
 @Composable
-private fun DockSlots(dock: DockPlacement) {
+private fun DockSlots(dock: DockPlacement, inScrollableParent: Boolean = false) {
     val shape = LocalIconShape.current
     val view = LocalView.current
     val scroll = dock.slots > SCROLLABLE_DOCK_SLOTS
+    val horizontal =
+        when {
+            scroll && inScrollableParent -> AlisioTokens.Outset
+            scroll -> 0.dp
+            else -> SlotRowInset
+        }
     Row(
         Modifier
             .fillMaxWidth()
             .then(if (scroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
-            .padding(horizontal = if (scroll) AlisioTokens.Edge else SlotRowInset),
+            .padding(horizontal = horizontal),
         horizontalArrangement = if (scroll) Arrangement.spacedBy(8.dp) else Arrangement.SpaceBetween
     ) {
         repeat(dock.slots) { position ->

@@ -112,4 +112,13 @@ class GlanceTest {
         // Sin sitio para uno, ninguno: antes eso que salirse de su caja.
         assertEquals(0, glanceLinesThatFit(room = 31f, row = 32f, max = 2))
     }
+
+    @Test
+    fun `la línea bajo la hora limita las piezas visibles conservando su orden`() {
+        assertEquals(
+            listOf("alarm", "event", "weather", "battery"),
+            capGlancePieces(listOf("alarm", "event", "weather", "battery", "sun", "music"))
+        )
+        assertEquals(listOf("alarm", "battery"), capGlancePieces(listOf("alarm", "battery")))
+    }
 }

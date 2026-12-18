@@ -81,7 +81,6 @@ internal val SETTING_OPTION_TITLES: Map<String, Int> =
         "now.place" to R.string.settings_now_place,
         "now.habit" to R.string.settings_now_habit,
         "now.nearby" to R.string.settings_now_nearby,
-        "now.food_app" to R.string.settings_food_delivery_app,
         "now.call_back" to R.string.settings_now_call_back,
         "now.silenced_apps" to R.string.settings_section_silenced,
         "today.close_circle" to R.string.today_close_circle,
@@ -89,6 +88,7 @@ internal val SETTING_OPTION_TITLES: Map<String, Int> =
         "today.agenda" to R.string.today_agenda,
         "today.notes" to R.string.settings_today_notes,
         "today.favorites" to R.string.settings_favorites_pick,
+        "today.food_app" to R.string.settings_food_delivery_app,
         "search.veil" to R.string.settings_search_backdrop,
         "search.home_pill" to R.string.settings_home_search_pill,
         "search.recents" to R.string.settings_search_recents,
@@ -152,7 +152,9 @@ internal val SETTING_OPTION_TITLES: Map<String, Int> =
         "zones.island_order" to R.string.settings_zones_order,
         "zones.empty_dev" to R.string.settings_zones_empty_dev,
         "zones.hide_apps" to R.string.settings_hidden_pick,
-        "zones.hidden_lock" to R.string.settings_hidden_lock
+        "zones.hidden_lock" to R.string.settings_hidden_lock,
+        "zones.locked_apps" to R.string.zones_locked_apps,
+        "zones.paused_apps" to R.string.zones_paused_apps
     )
 
 /** El título de cada grupo con etiqueta; los grupos sin título (el de arriba de una página) no están. */

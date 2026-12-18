@@ -113,9 +113,9 @@ internal fun DependentSwitch(
     on: Boolean,
     met: Boolean,
     onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
     subtitle: String? = null,
-    subtitleLines: Int = Int.MAX_VALUE,
-    modifier: Modifier = Modifier
+    subtitleLines: Int = Int.MAX_VALUE
 ) {
     ItemRow(
         title = AnnotatedString(stringResource(title)),
@@ -282,6 +282,39 @@ internal fun GeminiLink(
 }
 
 /**
+ * Interruptor directo de una función de Gemini dentro de la página a la que pertenece cuando el modelo
+ * está listo; si Gemini está apagado o falta descargar el modelo, ofrece el enlace a Gemini.
+ */
+@Composable
+internal fun InlineGeminiToggle(
+    @StringRes toggleTitle: Int,
+    @StringRes toggleHint: Int,
+    @StringRes linkTitle: Int,
+    section: GeminiSection,
+    feature: GeminiFeature,
+    on: Boolean,
+    met: Boolean = true,
+    onToggle: () -> Unit,
+    prefs: Prefs,
+    gemini: GeminiNano,
+    onOpenGemini: (GeminiSection) -> Unit
+) {
+    val status by gemini.status.collectAsStateWithLifecycle()
+    if (prefs.geminiAnswers && status.availability == NanoAvailability.AVAILABLE) {
+        DependentSwitch(
+            title = toggleTitle,
+            icon = R.drawable.ic_auto_awesome,
+            on = on,
+            met = met,
+            onToggle = onToggle,
+            subtitle = stringResource(toggleHint)
+        )
+    } else {
+        GeminiLink(linkTitle, section, listOf(feature), prefs, gemini, onOpenGemini)
+    }
+}
+
+/**
  * Rejilla de apps dentro de una página de ajustes, con el aspecto que tienen en el dock. Pasa a otra
  * línea si no caben: una fila con desplazamiento escondería las últimas.
  */
@@ -355,13 +388,14 @@ internal fun SwitchChoices(
     onCheckedChange: (Boolean) -> Unit,
     offLabel: String,
     onLabel: String,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     previewHeight: Dp = SwitchPreviewHeight,
     caption: (on: Boolean) -> String? = { null },
     backdrop: Modifier? = null,
     preview: @Composable BoxScope.(on: Boolean) -> Unit
 ) {
-    ChoiceRow(2) { tile ->
+    ChoiceRow(2, modifier = modifier) { tile ->
         listOf(false, true).forEach { on ->
             PreviewChoice(
                 label = if (on) onLabel else offLabel,

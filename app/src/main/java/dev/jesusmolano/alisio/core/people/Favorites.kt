@@ -21,3 +21,13 @@ fun toggleFavorite(current: List<String>, key: String): List<String>? = when {
     current.size >= MAX_FAVORITES -> null
     else -> current + key
 }
+
+/** Sube [key] un puesto en el Círculo cercano; el primero se queda donde está. */
+fun raiseFavorite(current: List<String>, key: String): List<String> {
+    val index = current.indexOf(key)
+    if (index <= 0) return current
+    return current.toMutableList().apply {
+        removeAt(index)
+        add(index - 1, key)
+    }
+}

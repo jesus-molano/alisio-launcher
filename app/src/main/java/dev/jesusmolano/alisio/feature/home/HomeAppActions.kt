@@ -37,6 +37,7 @@ import dev.jesusmolano.alisio.data.media.MediaSessions
 import dev.jesusmolano.alisio.data.media.PendingMessage
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
 import dev.jesusmolano.alisio.data.now.NowFeedbackRepository
+import dev.jesusmolano.alisio.data.pause.AppPause
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.usage.UsageAccess
 import dev.jesusmolano.alisio.feature.people.WHATSAPP_FALLBACK_LABEL
@@ -154,6 +155,9 @@ interface HomeAppActions {
     /** Activa o quita el bloqueo biométrico individual de [app]; quitarlo exige huella o PIN. */
     fun setAppLocked(app: AppEntry, locked: Boolean)
 
+    /** Activa o quita la pausa consciente antes de abrir [app]. */
+    fun setAppPaused(app: AppEntry, paused: Boolean)
+
     /** Ejecuta [action] tras pedir huella/PIN si [packageName] está protegido por candado. */
     fun openLocked(packageName: String, label: String, action: () -> Boolean): Boolean
 
@@ -226,16 +230,19 @@ internal class HomeAppActionsImpl(
     private val appCustom: AppCustomRepository,
     private val iconPacks: IconPackCatalog,
     private val appLock: AppLock,
+    private val appPause: AppPause,
     private val settings: AlisioSettings,
     private val mediaSessions: MediaSessions,
     private val nowFeedback: NowFeedbackRepository,
     private val forgotten: ForgottenRepository,
     private val clock: Clock
 ) : HomeAppActions {
-    override fun launch(app: AppEntry): Boolean = appLock.open(app) {
-        val launched = appsRepository.launch(app)
-        if (launched) history.record(LaunchHistory.TYPE_APP, app.key.toString())
-        launched
+    override fun launch(app: AppEntry): Boolean = appPause.guard(app) {
+        appLock.open(app) {
+            val launched = appsRepository.launch(app)
+            if (launched) history.record(LaunchHistory.TYPE_APP, app.key.toString())
+            launched
+        }
     }
 
     override fun launch(shortcut: ShortcutEntry): Boolean = appLock.open(shortcut) {
@@ -376,6 +383,8 @@ internal class HomeAppActionsImpl(
 
     override fun openLocked(packageName: String, label: String, action: () -> Boolean): Boolean =
         appLock.open(packageName, null, label, action)
+
+    override fun setAppPaused(app: AppEntry, paused: Boolean) = settings.setAppPaused(app.key.toString(), paused)
 
     override suspend fun packIconsFor(app: AppEntry): List<PackIcon> = iconPacks.iconsFor(app.component)
 

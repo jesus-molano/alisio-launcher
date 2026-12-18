@@ -145,13 +145,18 @@ internal fun HomePage(
             SettingAnchor("home.note_actions") { NoteActionsOption(context) }
             SettingAnchor("home.note_strike") { NoteStrikeOption(context) }
         }
-        GeminiLink(
-            R.string.settings_gemini_link_notes,
-            GeminiSection.NOTES,
-            listOf(GeminiFeature.NOTES),
-            prefs,
-            gemini,
-            onOpenGemini
+        InlineGeminiToggle(
+            toggleTitle = R.string.settings_note_actions_gemini,
+            toggleHint = R.string.settings_note_actions_gemini_hint,
+            linkTitle = R.string.settings_gemini_link_notes,
+            section = GeminiSection.NOTES,
+            feature = GeminiFeature.NOTES,
+            on = prefs.noteActionsGemini,
+            met = prefs.homeNotes && prefs.noteActions,
+            onToggle = context.settings::toggleNoteActionsGemini,
+            prefs = prefs,
+            gemini = gemini,
+            onOpenGemini = onOpenGemini
         )
     }
 
@@ -377,6 +382,8 @@ private fun HomeAction.labelRes(): Int = when (this) {
     HomeAction.NOTIFICATIONS -> R.string.settings_gesture_action_notifications
     HomeAction.SEARCH -> R.string.settings_gesture_action_search
     HomeAction.ZONES -> R.string.settings_gesture_action_zones
+    HomeAction.TODAY -> R.string.settings_gesture_action_today
+    HomeAction.ASSISTANT -> R.string.settings_gesture_action_assistant
     HomeAction.SETTINGS -> R.string.settings_gesture_action_settings
     HomeAction.APP -> R.string.settings_gesture_app_missing
 }
@@ -387,6 +394,8 @@ private fun HomeAction.iconRes(): Int = when (this) {
     HomeAction.NOTIFICATIONS -> R.drawable.ic_notifications
     HomeAction.SEARCH -> R.drawable.ic_search
     HomeAction.ZONES -> R.drawable.ic_zones
+    HomeAction.TODAY -> R.drawable.ic_event
+    HomeAction.ASSISTANT -> R.drawable.ic_auto_awesome
     HomeAction.SETTINGS -> R.drawable.ic_settings
     HomeAction.APP -> R.drawable.ic_apps
 }
@@ -513,7 +522,10 @@ private fun TraceChoices(context: SettingsContext) {
                 // El índice vive sobre el fondo de pantalla: la tesela lleva el fondo de muestra del Inicio.
                 backdrop = Modifier.exampleHomeBackdrop(context.prefs.wallpaperDim)
             ) {
-                Column(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(TraceSampleGap)
+                ) {
                     TraceEdgeSample(
                         sample,
                         letters,
@@ -525,13 +537,6 @@ private fun TraceChoices(context: SettingsContext) {
                             null
                         },
                         finger = false
-                    )
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = TraceSampleGap)
-                            .height(1.dp)
-                            .background(AlisioTokens.TextSecondary)
                     )
                     // Con el dedo en el borde: Siempre y Al tocar enseñan el índice con su lupa; Nunca, nada.
                     TraceEdgeSample(

@@ -146,6 +146,8 @@ internal fun NotesLine(
     onAgenda: (HomeNote, AgendaCommand) -> Unit = { _, _ -> },
     gemini: Boolean = false,
     onGemini: (HomeNote) -> Unit = {},
+    onEditNote: ((HomeNote) -> Unit)? = null,
+    onAddNote: (() -> Unit)? = null,
     centered: Boolean = false
 ) {
     // Al minuto: una nota cuyo evento acaba de empezar pierde su icono sin esperar a otra vuelta.
@@ -163,6 +165,7 @@ internal fun NotesLine(
     val style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium).onWallpaper()
     val strikeLabel = stringResource(R.string.note_strike)
     val openLabel = stringResource(R.string.note_open_link)
+    val editLabel = stringResource(R.string.note_edit_action)
     val noRipple = remember { MutableInteractionSource() }
     val density = LocalDensity.current
     // El alto que queda bajo la hora lo pone quien llama (en el Inicio, hasta las placas del pie): las
@@ -211,25 +214,51 @@ internal fun NotesLine(
                         .then(
                             if (!interactive) {
                                 Modifier
-                            } else if (link == null) {
+                            } else if (link == null && onEditNote == null) {
                                 Modifier.clickable(noRipple, null, onClickLabel = strikeLabel, role = Role.Button) {
                                     striking = note.id
                                 }
+                            } else if (link == null) {
+                                Modifier
+                                    .combinedClickable(
+                                        interactionSource = noRipple,
+                                        indication = null,
+                                        role = Role.Button,
+                                        onClickLabel = strikeLabel,
+                                        onClick = { striking = note.id },
+                                        onLongClickLabel = editLabel,
+                                        onLongClick = { onEditNote?.invoke(note) }
+                                    )
+                                    .semantics {
+                                        customActions = listOf(
+                                            CustomAccessibilityAction(editLabel) {
+                                                onEditNote?.invoke(note)
+                                                true
+                                            }
+                                        )
+                                    }
                             } else {
                                 Modifier
                                     .combinedClickable(
                                         interactionSource = noRipple,
                                         indication = null,
+                                        role = Role.Button,
                                         onClickLabel = openLabel,
                                         onClick = { onOpenLink(link) },
                                         onLongClickLabel = strikeLabel,
                                         onLongClick = { striking = note.id }
                                     )
                                     .semantics {
-                                        customActions = listOf(
+                                        customActions = listOfNotNull(
                                             CustomAccessibilityAction(strikeLabel) {
                                                 striking = note.id
                                                 true
+                                            },
+                                            onEditNote?.let { edit ->
+                                                CustomAccessibilityAction(editLabel) {
+                                                    edit(note)
+                                                    true
+                                                }
                                             }
                                         )
                                     }
@@ -263,29 +292,58 @@ internal fun NotesLine(
                     }
                 }
             }
-            if (visible.more > 0 && moreFits) {
-                Text(
-                    text = stringResource(R.string.note_more, visible.more),
-                    style = style,
-                    modifier =
-                        Modifier
-                            .heightIn(min = AlisioTokens.InfoRow)
-                            .then(
-                                if (interactive && canGrow) {
-                                    Modifier.clickable(
-                                        noRipple,
-                                        null,
-                                        onClickLabel = stringResource(R.string.note_show_all),
-                                        role = Role.Button
-                                    ) { expanded = true }
-                                } else {
-                                    Modifier
-                                }
+            if ((visible.more > 0 && moreFits) || (interactive && onAddNote != null)) {
+                Row(
+                    Modifier
+                        .heightIn(min = AlisioTokens.InfoRow)
+                        .padding(top = MoreTopGap),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (visible.more > 0 && moreFits) {
+                        Text(
+                            text = stringResource(R.string.note_more, visible.more),
+                            style = style,
+                            modifier =
+                                Modifier
+                                    .then(
+                                        if (interactive && canGrow) {
+                                            Modifier.clickable(
+                                                noRipple,
+                                                null,
+                                                onClickLabel = stringResource(R.string.note_show_all),
+                                                role = Role.Button
+                                            ) { expanded = true }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .wrapContentHeight()
+                        )
+                    }
+                    if (interactive && onAddNote != null) {
+                        Row(
+                            Modifier
+                                .width(AlisioTokens.MinTouch)
+                                .heightIn(min = AlisioTokens.InfoRow)
+                                .clickable(
+                                    noRipple,
+                                    null,
+                                    onClickLabel = stringResource(R.string.home_note_add),
+                                    role = Role.Button,
+                                    onClick = onAddNote
+                                ),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_add),
+                                contentDescription = stringResource(R.string.home_note_add),
+                                tint = AlisioTokens.TextSecondary,
+                                modifier = Modifier.size(16.dp)
                             )
-                            .padding(top = MoreTopGap)
-                            // Centrado en su renglón, como las notas.
-                            .wrapContentHeight()
-                )
+                        }
+                    }
+                }
             }
         }
     }
@@ -403,6 +461,7 @@ internal fun FavoritesRow(
                                 Modifier.combinedClickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
+                                    role = Role.Button,
                                     onClickLabel = openLabel,
                                     onClick = { onOpen(person) },
                                     onLongClickLabel = channelsLabel,
@@ -434,7 +493,9 @@ internal fun FavoriteChannelsSheet(
     channels: List<Channel>,
     onContact: (Channel) -> Unit,
     onOpenContact: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onCopyNumber: (() -> Unit)? = null,
+    onRemoveFavorite: (() -> Unit)? = null
 ) {
     AlisioSheet(onDismiss = onDismiss) {
         SheetTitle(person.name)
@@ -447,11 +508,27 @@ internal fun FavoriteChannelsSheet(
                     onClick = { onContact(channel) }
                 )
             }
+            onCopyNumber?.let { copy ->
+                ItemRow(
+                    title = AnnotatedString(stringResource(R.string.person_copy_number)),
+                    leadingIcon = R.drawable.ic_content_copy,
+                    subtitle = person.phone,
+                    onClick = copy
+                )
+            }
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.person_open_contact)),
                 leadingIcon = R.drawable.ic_person,
                 onClick = onOpenContact
             )
+            onRemoveFavorite?.let { remove ->
+                Spacer(Modifier.heightIn(min = AlisioTokens.GroupGap))
+                ItemRow(
+                    title = AnnotatedString(stringResource(R.string.person_favorite_remove)),
+                    leadingIcon = R.drawable.ic_close,
+                    onClick = remove
+                )
+            }
         }
         Spacer(Modifier.heightIn(min = 16.dp))
     }

@@ -51,6 +51,7 @@ import dev.jesusmolano.alisio.data.history.LaunchHistory
 import dev.jesusmolano.alisio.data.home.HomeConfigRepository
 import dev.jesusmolano.alisio.data.home.SlotConfig
 import dev.jesusmolano.alisio.data.lock.AppLock
+import dev.jesusmolano.alisio.data.pause.AppPause
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.usage.UsageAccess
 import dev.jesusmolano.alisio.data.zones.ZonesRepository
@@ -210,6 +211,7 @@ class ZonesViewModel(
     private val history: LaunchHistory,
     private val systemApps: SystemApps,
     private val appLock: AppLock,
+    private val appPause: AppPause,
     private val clock: Clock,
     private val gemini: GeminiNano,
     private val settings: AlisioSettings
@@ -290,10 +292,12 @@ class ZonesViewModel(
     }
 
     /** Abre la app y lo apunta en el historial. Devuelve `false` si no se ha podido abrir. */
-    fun launch(app: AppEntry): Boolean = appLock.open(app) {
-        val launched = appsRepository.launch(app)
-        if (launched) history.record(LaunchHistory.TYPE_APP, app.key.toString())
-        launched
+    fun launch(app: AppEntry): Boolean = appPause.guard(app) {
+        appLock.open(app) {
+            val launched = appsRepository.launch(app)
+            if (launched) history.record(LaunchHistory.TYPE_APP, app.key.toString())
+            launched
+        }
     }
 
     fun openAppInfo(app: AppEntry): Boolean = appsRepository.openDetails(app)
@@ -508,6 +512,7 @@ class ZonesViewModel(
                     container.launchHistory,
                     container.systemApps,
                     container.appLock,
+                    container.appPause,
                     container.clock,
                     container.gemini,
                     container.settings

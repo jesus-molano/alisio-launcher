@@ -5,7 +5,6 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import android.os.SystemClock
 import android.view.Choreographer
-import android.widget.Toast
 import androidx.lifecycle.Lifecycle
 import dev.jesusmolano.alisio.data.lock.AppLock
 import dev.jesusmolano.alisio.data.lock.UnlockRequest
@@ -77,8 +76,9 @@ internal fun MainActivity.leaveHome() {
     // la barra ni los ajustes, no cancela la pausa y no vuelve a bloquear. Si lo hiciera, lo que
     // pidió la huella se perdería justo al autenticarse (B2).
     if ((application as AlisioApp).container.appLock.ignoresStop) return
-    // Fuera de eso, dejar de verse el Inicio vuelve a bloquear las apps ocultas.
+    // Fuera de eso, dejar de verse el Inicio vuelve a bloquear las apps ocultas y cierra la pausa.
     (application as AlisioApp).container.appLock.onHomeStopped()
+    (application as AlisioApp).container.appPause.dismiss()
     // Al volver de otra app el Inicio aparece limpio, sin la barra, Zonas ni los ajustes a medias.
     layers.searchOpen = false
     layers.todayOpen = false
@@ -109,6 +109,7 @@ internal fun MainActivity.onHomeIntent(intent: Intent) {
         layers.todayOpen = false
         layers.zonesOpen = false
         layers.accessibilityNoticeOpen = false
+        (application as AlisioApp).container.appPause.dismiss()
         layers.homePresses++
         // Pulsar «inicio» es volver al Inicio: la escena se decide ahora, nunca con él a la vista.
         homeViewModel.refreshScene()
@@ -161,7 +162,7 @@ internal fun MainActivity.authenticate(request: UnlockRequest) {
 
                         else -> R.string.settings_hidden_lock_unavailable
                     }
-                message?.let { Toast.makeText(this@authenticate, it, Toast.LENGTH_SHORT).show() }
+                message?.let { pendingNotice = getString(it) }
             }
         }
     prompt.authenticate(CancellationSignal(), mainExecutor, callback)

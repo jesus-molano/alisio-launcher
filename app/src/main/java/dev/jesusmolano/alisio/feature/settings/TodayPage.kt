@@ -75,21 +75,20 @@ internal fun TodayPage(
     }
 
     SettingsGroup(stringResource(R.string.settings_today_group_food), id = "today.food") {
-        ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_music_app)),
-            icon = musicApp?.icon,
-            leadingIcon = R.drawable.ic_music_note.takeIf { musicApp == null },
-            subtitle = musicApp?.label ?: stringResource(R.string.settings_music_none),
-            trailing = stringResource(R.string.settings_open),
-            onClick = { onOpenFocus("home.music_app") }
-        )
-        GeminiLink(
-            R.string.settings_gemini_link_today_playlists,
-            GeminiSection.NOW,
-            listOf(GeminiFeature.PLAYLISTS),
-            prefs,
-            gemini,
-            onOpenGemini
+        MusicAppOption(context, musicApp, home::musicPackages)
+        SettingAnchor("today.food_app") { FoodDeliveryAppOption(context, enabled = true) }
+        InlineGeminiToggle(
+            toggleTitle = R.string.settings_today_music_gemini,
+            toggleHint = R.string.settings_today_music_gemini_hint,
+            linkTitle = R.string.settings_gemini_link_today_playlists,
+            section = GeminiSection.NOW,
+            feature = GeminiFeature.PLAYLISTS,
+            on = prefs.todayMusicGemini,
+            met = prefs.todayMusic,
+            onToggle = settings::toggleTodayMusicGemini,
+            prefs = prefs,
+            gemini = gemini,
+            onOpenGemini = onOpenGemini
         )
     }
 }

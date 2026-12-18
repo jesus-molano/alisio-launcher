@@ -47,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -58,6 +59,7 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -80,6 +82,7 @@ import dev.jesusmolano.alisio.core.notes.noteAgenda
 import dev.jesusmolano.alisio.core.notes.noteDisplay
 import dev.jesusmolano.alisio.core.now.routeEvent
 import dev.jesusmolano.alisio.core.people.Channel
+import dev.jesusmolano.alisio.core.people.personKey
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.core.today.MoodPlaylist
 import dev.jesusmolano.alisio.core.today.TodayAudioMode
@@ -106,6 +109,7 @@ import dev.jesusmolano.alisio.feature.people.contact
 import dev.jesusmolano.alisio.feature.people.openContact
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
 import dev.jesusmolano.alisio.feature.search.agendaIcon
+import dev.jesusmolano.alisio.feature.search.copyToClipboard
 import dev.jesusmolano.alisio.feature.search.openNewEvent
 import dev.jesusmolano.alisio.feature.search.openRoute
 import dev.jesusmolano.alisio.feature.search.playPlaylistFromSearch
@@ -375,6 +379,7 @@ fun TodayScreen(
                     launchFailed(resources.getString(R.string.search_calendar_app))
                 }
             },
+            onOpenSettings = onOpenSettings,
             onClose = onClose
         )
 
@@ -454,8 +459,10 @@ fun TodayScreen(
         }
 
         if (prefs.todayAgenda) {
+            // Si Tu día ya sale en el Inicio con Ahora, Hoy evita repetir la misma frase y abre directo con el recuento.
+            val shownOnHome = prefs.nowEnabled && prefs.dayBrief && dayBrief != null
             TodayAgendaSection(
-                dayLine = dayBrief?.line?.takeIf { prefs.dayBriefNano() },
+                dayLine = dayBrief?.line?.takeIf { prefs.dayBriefNano() && !shownOnHome },
                 events = glance.events,
                 alarmAt = glance.alarm?.at,
                 clockFormat = prefs.clockFormat,
@@ -532,6 +539,21 @@ fun TodayScreen(
                 channelsOf = null
                 if (!context.openContact(person)) launchFailed(person.name)
             },
+            onCopyNumber = person.phone?.let { phone ->
+                {
+                    channelsOf = null
+                    context.copyToClipboard(phone)
+                    undo.inform(resources.getString(R.string.person_number_copied))
+                }
+            },
+            onRemoveFavorite = {
+                val key = personKey(person.lookupKey)
+                channelsOf = null
+                viewModel.toggleFavorite(key)
+                undo.show(resources.getString(R.string.undo_person_favorite_removed, person.name)) {
+                    viewModel.toggleFavorite(key)
+                }
+            },
             onDismiss = { channelsOf = null }
         )
     }
@@ -569,7 +591,7 @@ fun TodayScreen(
 }
 
 @Composable
-private fun TodayHeader(date: String, onOpenCalendar: () -> Unit, onClose: () -> Unit) {
+private fun TodayHeader(date: String, onOpenCalendar: () -> Unit, onOpenSettings: () -> Unit, onClose: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = AlisioTokens.Outset),
         verticalAlignment = Alignment.CenterVertically
@@ -592,6 +614,12 @@ private fun TodayHeader(date: String, onOpenCalendar: () -> Unit, onClose: () ->
             stringResource(R.string.home_open_calendar),
             AlisioTokens.Text,
             onOpenCalendar
+        )
+        RoundIconButton(
+            R.drawable.ic_settings,
+            stringResource(R.string.settings_title),
+            AlisioTokens.Text,
+            onOpenSettings
         )
         RoundIconButton(R.drawable.ic_close, stringResource(R.string.today_close), AlisioTokens.Text, onClose)
     }
@@ -671,7 +699,7 @@ private fun CloseCircleSection(
                                     text = person.name.substringBefore(' '),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = AlisioTokens.Text,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -824,7 +852,7 @@ private fun TodayContextSection(
             Modifier
                 .fillMaxWidth()
                 .mattePlate(AlisioTokens.CardShape, LocalHomePlate.current.fill)
-                .padding(14.dp),
+                .padding(AlisioTokens.Outset),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (mode == TodayAudioMode.CAR && routeEvent != null) {
@@ -858,8 +886,29 @@ private fun TodayContextSection(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Chip(label = stringResource(R.string.today_route_action), icon = R.drawable.ic_place) {
-                        onOpenRoute(routeEvent.location)
+                    // Píldora visual sin toque propio: la fila entera ya abre la ruta en TalkBack y pulsado.
+                    Row(
+                        Modifier
+                            .clearAndSetSemantics {}
+                            .heightIn(min = 34.dp)
+                            .clip(AlisioTokens.PillShape)
+                            .background(AlisioTokens.Fill, AlisioTokens.PillShape)
+                            .padding(start = AlisioTokens.Outset, end = AlisioTokens.PillPadding),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_place),
+                            contentDescription = null,
+                            tint = AlisioTokens.Accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.today_route_action),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = AlisioTokens.Text,
+                            maxLines = 1
+                        )
                     }
                 }
             }
@@ -868,6 +917,7 @@ private fun TodayContextSection(
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(min = AlisioTokens.MinTouch)
                         .clickable(
                             role = Role.Button,
                             onClickLabel =
@@ -953,7 +1003,7 @@ private fun ContextActionTile(
         modifier
             .mattePlate(AlisioTokens.CardShape, LocalHomePlate.current.fill)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(14.dp),
+            .padding(AlisioTokens.Outset),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (appIcon != null) AppIcon(appIcon, 36.dp) else VectorTileIcon(fallbackIcon, size = 36.dp)
@@ -963,14 +1013,14 @@ private fun ContextActionTile(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = AlisioTokens.Text,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = AlisioTokens.TextSecondary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -1168,11 +1218,13 @@ private fun TodayNotesSection(
                         Column(
                             Modifier
                                 .weight(1f)
+                                .heightIn(min = AlisioTokens.MinTouch)
                                 .clickable(
                                     role = Role.Button,
                                     onClickLabel = stringResource(R.string.today_note_edit)
                                 ) { onEditNote(note) }
-                                .padding(vertical = 4.dp)
+                                .padding(vertical = 4.dp),
+                            verticalArrangement = Arrangement.Center
                         ) {
                             Text(
                                 text = display,
@@ -1228,10 +1280,10 @@ private fun TodayNotesSection(
 }
 
 @Composable
-private fun EditNoteSheet(note: HomeNote, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var text by remember(note.id) { mutableStateOf(note.text) }
+internal fun EditNoteSheet(note: HomeNote?, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by remember(note?.id) { mutableStateOf(note?.text.orEmpty()) }
     AlisioSheet(onDismiss = onDismiss) {
-        SheetTitle(stringResource(R.string.today_note_edit))
+        SheetTitle(stringResource(if (note == null) R.string.home_note_add else R.string.today_note_edit))
         Column(Modifier.padding(horizontal = AlisioTokens.Outset)) {
             PillTextField(
                 value = text,

@@ -42,6 +42,7 @@ import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
 import dev.jesusmolano.alisio.data.now.NearbySource
 import dev.jesusmolano.alisio.data.now.NowFeedbackRepository
+import dev.jesusmolano.alisio.data.pause.AppPause
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.system.PhoneControls
 import dev.jesusmolano.alisio.data.today.MusicTasteRepository
@@ -162,6 +163,7 @@ class AppContainer(context: Context) {
     val callLog = CallLogSource(context, clock, appScope, settings.callBackWanted)
     val systemApps = SystemApps(context)
     val appLock = AppLock(context, settings.prefs, appsRepository.apps, appScope)
+    val appPause = AppPause(settings.prefs, usageAccess, clock, appScope)
     val globalActions = GlobalActions(context)
     val notes = NotesRepository(database.homeNotes(), clock, appScope)
     val phoneControls = PhoneControls(context)

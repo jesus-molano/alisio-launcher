@@ -46,6 +46,7 @@ import dev.jesusmolano.alisio.data.lock.AppLock
 import dev.jesusmolano.alisio.data.media.MusicStarter
 import dev.jesusmolano.alisio.data.notes.NotesRepository
 import dev.jesusmolano.alisio.data.now.ForgottenRepository
+import dev.jesusmolano.alisio.data.pause.AppPause
 import dev.jesusmolano.alisio.data.system.PhoneControls
 import dev.jesusmolano.alisio.data.system.PhoneResult
 import dev.jesusmolano.alisio.feature.people.WHATSAPP_FALLBACK_LABEL
@@ -95,6 +96,7 @@ class SearchViewModel(
     private val currencyRates: CurrencyRatesSource,
     private val gemini: GeminiNano,
     private val appLock: AppLock,
+    private val appPause: AppPause,
     private val text: (Int) -> String,
     private val settingTexts: SettingTexts,
     private val playsFromSearch: (packageName: String) -> Boolean,
@@ -388,8 +390,12 @@ class SearchViewModel(
 
     /** Abre una app o un acceso directo y lo apunta. Devuelve `false` si no se ha podido abrir. */
     fun launch(target: Target): Boolean = when (target) {
-        // Con candado ([AppLock.open]), abrir y apuntar esperan a la huella si está oculta.
-        is Target.App -> appLock.open(target.app) { appsRepository.launch(target.app).also { if (it) record(target) } }
+        // Pausa consciente antes del candado para no gastar huella ni abrir la ventana de gracia si se cancela.
+        is Target.App -> appPause.guard(target.app) {
+            appLock.open(target.app) {
+                appsRepository.launch(target.app).also { if (it) record(target) }
+            }
+        }
 
         is Target.Shortcut ->
             appLock.open(target.shortcut) { appsRepository.launch(target.shortcut).also { if (it) record(target) } }
@@ -400,6 +406,8 @@ class SearchViewModel(
         is Target.AlisioSettings -> false
 
         is Target.Zones -> false
+
+        is Target.Today -> false
 
         // A una persona se la contacta desde su tarjeta, por un canal.
         is Target.Contact -> false
@@ -416,6 +424,8 @@ class SearchViewModel(
             history.record(LaunchHistory.TYPE_SETTING, alisioSettingsKey(target.page, target.focus))
 
         is Target.Zones -> history.record(LaunchHistory.TYPE_SETTING, ZONES_KEY)
+
+        is Target.Today -> history.record(LaunchHistory.TYPE_SETTING, TODAY_KEY)
 
         // Se apunta con su canal, en `recordContact`.
         is Target.Contact -> Unit
@@ -440,6 +450,7 @@ class SearchViewModel(
                     container.currencyRates,
                     container.gemini,
                     container.appLock,
+                    container.appPause,
                     // El contexto de la aplicación: sus recursos siguen el idioma actual del sistema.
                     context::getString,
                     SettingTexts(context),

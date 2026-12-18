@@ -128,3 +128,8 @@ fun nextEvent(events: List<CalendarEvent>, now: Long): CalendarEvent? = events
 const val SCREEN_TIME_MIN_MILLIS = 60_000L
 
 fun screenTimeToShow(millis: Long?): Long? = millis?.takeIf { it >= SCREEN_TIME_MIN_MILLIS }
+
+/** Máximo de piezas visibles a la vez bajo la hora para mantener la línea limpia y sin solapes. */
+const val GLANCE_MAX_PIECES = 4
+
+fun <T> capGlancePieces(pieces: List<T>, max: Int = GLANCE_MAX_PIECES): List<T> = pieces.take(max)

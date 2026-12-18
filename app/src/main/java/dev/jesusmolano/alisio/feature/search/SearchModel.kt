@@ -50,6 +50,9 @@ sealed interface Target {
 
     /** Zonas, la vista de islas con todas las apps. */
     class Zones(val label: String) : Target
+
+    /** Panel Hoy. */
+    class Today(val label: String) : Target
 }
 
 enum class Section(val limit: Int) {
@@ -239,6 +242,8 @@ internal fun sectionOf(target: Target) = when (target) {
 
     // Es donde están las apps, no un ajuste: sale con ellas.
     is Target.Zones -> Section.APPS
+
+    is Target.Today -> Section.SETTINGS
 
     is Target.Contact -> Section.PEOPLE
 }
