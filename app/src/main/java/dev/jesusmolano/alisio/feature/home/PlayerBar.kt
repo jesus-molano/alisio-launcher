@@ -54,7 +54,7 @@ import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.LocalIconShape
-import dev.jesusmolano.alisio.ui.theme.cristalPlate
+import dev.jesusmolano.alisio.ui.theme.mattePlate
 import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -148,7 +148,7 @@ internal fun PlayerBar(
                     // Se desvanece según se aleja: al pasar el umbral ya casi no está.
                     alpha = (1f - abs(slidePx) / (2 * HideDrag.toPx())).coerceIn(0f, 1f)
                 }
-                .cristalPlate(shape, LocalHomePlate.current.fill)
+                .mattePlate(shape, LocalHomePlate.current.fill)
                 .clickable(onClickLabel = stringResource(R.string.player_open, player.appLabel), onClick = onOpen)
                 // El gesto no existe para TalkBack: apartar el reproductor va como acción con nombre.
                 .semantics {

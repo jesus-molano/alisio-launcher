@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,14 +117,20 @@ fun PersonCard(
                 )
                 if (learned && main != null) {
                     // Lo aprendido se corrige donde se ve (docs/IDEAS.md §2.6): «Olvidar» va junto al motivo.
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    val forgetLabel = stringResource(R.string.person_forget_description, name)
+                    FlowRow(verticalArrangement = Arrangement.Center) {
                         Text(
                             text = stringResource(R.string.person_reason, stringResource(channelLabel(main))),
                             style = MaterialTheme.typography.bodyMedium,
                             color = AlisioTokens.TextSecondary,
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
-                        TextAction(stringResource(R.string.learned_forget), onClick = onForget, secondary = true)
+                        TextAction(
+                            stringResource(R.string.learned_forget),
+                            onClick = onForget,
+                            secondary = true,
+                            modifier = Modifier.semantics { contentDescription = forgetLabel }
+                        )
                     }
                 }
             }

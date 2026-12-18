@@ -3,8 +3,10 @@ package dev.jesusmolano.alisio.feature.people
 import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -79,7 +81,19 @@ fun ChannelButton(
                 },
             contentAlignment = Alignment.Center
         ) {
-            AppIcon(whatsappIcon, if (main) MainAppIconSize else AppIconSize)
+            if (main) {
+                Box(
+                    Modifier
+                        .size(MainAppIconSize + 4.dp)
+                        .border(2.dp, AlisioTokens.WhatsAppGreen, CircleShape)
+                        .padding(2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AppIcon(whatsappIcon, MainAppIconSize)
+                }
+            } else {
+                AppIcon(whatsappIcon, AppIconSize)
+            }
         }
     } else {
         RoundIconButton(

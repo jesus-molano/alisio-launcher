@@ -167,12 +167,6 @@ private fun DialRow(quick: Quick.Dial, dial: DialHandlers?, onCall: () -> Unit) 
         actions =
             dial?.let { handlers ->
                 {
-                    RoundIconButton(
-                        R.drawable.ic_channel_sms,
-                        stringResource(R.string.channel_sms_to, phone.text.trim()),
-                        AlisioTokens.TextSecondary,
-                        { handlers.onSms(phone) }
-                    )
                     if (digits != null) {
                         ChannelButton(
                             channel = Channel.WHATSAPP_CHAT,
@@ -180,14 +174,27 @@ private fun DialRow(quick: Quick.Dial, dial: DialHandlers?, onCall: () -> Unit) 
                             onClick = { handlers.onWhatsapp(digits) },
                             whatsappIcon = handlers.whatsappIcon
                         )
-                    }
-                    if (quick.owners.isEmpty()) {
                         RoundIconButton(
-                            R.drawable.ic_add,
-                            stringResource(R.string.search_dial_add_contact, phone.text.trim()),
+                            R.drawable.ic_channel_sms,
+                            stringResource(R.string.channel_sms_to, phone.text.trim()),
                             AlisioTokens.TextSecondary,
-                            { handlers.onAddContact(phone) }
+                            { handlers.onSms(phone) }
                         )
+                    } else {
+                        RoundIconButton(
+                            R.drawable.ic_channel_sms,
+                            stringResource(R.string.channel_sms_to, phone.text.trim()),
+                            AlisioTokens.TextSecondary,
+                            { handlers.onSms(phone) }
+                        )
+                        if (quick.owners.isEmpty()) {
+                            RoundIconButton(
+                                R.drawable.ic_add,
+                                stringResource(R.string.search_dial_add_contact, phone.text.trim()),
+                                AlisioTokens.TextSecondary,
+                                { handlers.onAddContact(phone) }
+                            )
+                        }
                     }
                 }
             }

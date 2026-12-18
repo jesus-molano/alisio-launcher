@@ -37,7 +37,7 @@ import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
-import dev.jesusmolano.alisio.ui.theme.cristalPlate
+import dev.jesusmolano.alisio.ui.theme.mattePlate
 
 /**
  * Placa de Ahora: una sola sugerencia con su motivo. Tocarla abre la app; el aspa la oculta seis
@@ -273,7 +273,7 @@ internal fun NowPlate(
     Column(
         modifier
             .fillMaxWidth()
-            .cristalPlate(shape, LocalHomePlate.current.fill)
+            .mattePlate(shape, LocalHomePlate.current.fill)
     ) {
         val spoken = stringResource(R.string.now_description, title, reason)
         NowPlateRow(icon, onOpen, onLongPress, enabled, onClickLabel = null, trailing) {
@@ -338,7 +338,7 @@ internal fun NowTextPlate(
     Column(
         modifier
             .fillMaxWidth()
-            .cristalPlate(shape, LocalHomePlate.current.fill)
+            .mattePlate(shape, LocalHomePlate.current.fill)
     ) {
         NowPlateRow(icon, onOpen, onLongPress, enabled, onClickLabel, trailing) {
             Text(

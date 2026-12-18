@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -55,6 +56,23 @@ private val RowInset = 12.dp
 private val RowVectorSize = 24.dp
 private val TrailingMarkSize = 20.dp
 private val TitleMarkSize = 16.dp
+private val ReadingTickWidth = 3.dp
+private val ReadingTickHeight = 20.dp
+private val ReadingTickInset = 4.dp
+
+/**
+ * Firma visual «La Muesca» de Alisio Instrumento: una barra vertical corta de acento que señala el
+ * foco activo (destino de Enter, elemento en curso o siguiente evento) sin añadir bordes ni cajas.
+ */
+@Composable
+fun ReadingTick(modifier: Modifier = Modifier, height: Dp = ReadingTickHeight, color: Color = AlisioTokens.Accent) {
+    Box(
+        modifier
+            .size(width = ReadingTickWidth, height = height)
+            .clip(CircleShape)
+            .background(color)
+    )
+}
 
 /**
  * Icono de app ya renderizado. Decorativo: quien lo usa pone el nombre al lado o debajo. Con
@@ -84,21 +102,10 @@ private val CalmFilters: Map<NightIcons, ColorFilter> =
  * @param gap el aire de separación: [AlisioTokens.GroupGap] o, en los ajustes, `SettingsGroupGap`.
  */
 @Composable
-fun SectionLabel(
-    text: String,
-    modifier: Modifier = Modifier,
-    first: Boolean = false,
-    gap: Dp = AlisioTokens.GroupGap,
-    accent: Boolean = false
-) {
+fun SectionLabel(text: String, modifier: Modifier = Modifier, first: Boolean = false, gap: Dp = AlisioTokens.GroupGap) {
     Text(
         text = text,
-        style =
-            if (accent) {
-                AlisioTokens.SectionLabel.copy(color = AlisioTokens.Accent.copy(alpha = 0.92f))
-            } else {
-                AlisioTokens.SectionLabel
-            },
+        style = AlisioTokens.SectionLabel,
         // Dos líneas: con la letra del sistema al máximo, títulos como «Con el servicio de
         // accesibilidad» no caben en una y cortados no se entienden.
         maxLines = 2,
@@ -243,7 +250,7 @@ fun ItemRow(
                     onClick = onClick
                 )
         }
-    Row(
+    Box(
         modifier =
             modifier
                 .fillMaxWidth()
@@ -259,74 +266,88 @@ fun ItemRow(
                     }
                 )
                 .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
-                .padding(horizontal = RowInset, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        if (avatarName != null || icon != null || leadingIcon != null) {
-            Box(Modifier.size(AlisioTokens.IconSlot), contentAlignment = Alignment.Center) {
-                when {
-                    avatarName != null -> Avatar(avatarName, AlisioTokens.IconSlot, photo = icon)
+        if (enterTarget) {
+            ReadingTick(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = ReadingTickInset)
+            )
+        }
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = AlisioTokens.RowMinHeight)
+                    .padding(horizontal = RowInset, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (avatarName != null || icon != null || leadingIcon != null) {
+                Box(Modifier.size(AlisioTokens.IconSlot), contentAlignment = Alignment.Center) {
+                    when {
+                        avatarName != null -> Avatar(avatarName, AlisioTokens.IconSlot, photo = icon)
 
-                    icon != null -> AppIcon(icon, AlisioTokens.IconSlot)
+                        icon != null -> AppIcon(icon, AlisioTokens.IconSlot)
 
-                    // Un vector va suelto, sin recuadro: la caja alrededor no dice nada.
-                    leadingIcon != null ->
+                        // Un vector va suelto, sin recuadro: la caja alrededor no dice nada.
+                        leadingIcon != null ->
+                            Icon(
+                                painter = painterResource(leadingIcon),
+                                contentDescription = null,
+                                tint = AlisioTokens.TextSecondary,
+                                modifier = Modifier.size(RowVectorSize)
+                            )
+                    }
+                }
+                Spacer(Modifier.width(AlisioTokens.IconGap))
+            }
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = title,
+                        style = if (numeral) AlisioTokens.Numeral else MaterialTheme.typography.titleMedium,
+                        color = if (secondary) AlisioTokens.TextSecondary else AlisioTokens.Text,
+                        maxLines = titleLines,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (titleMark != null) {
+                        Spacer(Modifier.width(6.dp))
                         Icon(
-                            painter = painterResource(leadingIcon),
+                            painter = painterResource(titleMark),
                             contentDescription = null,
                             tint = AlisioTokens.TextSecondary,
-                            modifier = Modifier.size(RowVectorSize)
+                            modifier = Modifier.size(TitleMarkSize)
                         )
+                    }
                 }
-            }
-            Spacer(Modifier.width(AlisioTokens.IconGap))
-        }
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    style = if (numeral) AlisioTokens.Numeral else MaterialTheme.typography.titleMedium,
-                    color = if (secondary) AlisioTokens.TextSecondary else AlisioTokens.Text,
-                    maxLines = titleLines,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (titleMark != null) {
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        painter = painterResource(titleMark),
-                        contentDescription = null,
-                        tint = AlisioTokens.TextSecondary,
-                        modifier = Modifier.size(TitleMarkSize)
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AlisioTokens.TextSecondary,
+                        maxLines = subtitleLines,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AlisioTokens.TextSecondary,
-                    maxLines = subtitleLines,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        if (actions != null) actions()
-        when {
-            checked != null -> {
-                Spacer(Modifier.width(12.dp))
-                // Sin acción propia: el interruptor es de toda la fila.
-                Switch(checked = checked, onCheckedChange = null, colors = switchColors())
-            }
+            if (actions != null) actions()
+            when {
+                checked != null -> {
+                    Spacer(Modifier.width(12.dp))
+                    // Sin acción propia: el interruptor es de toda la fila.
+                    Switch(checked = checked, onCheckedChange = null, colors = switchColors())
+                }
 
-            selected == true -> TrailingMark(R.drawable.ic_check)
+                selected == true -> TrailingMark(R.drawable.ic_check)
 
-            // Sin nombre para TalkBack: lo que hará la fila lo dice [onClickLabel].
-            enterTarget -> TrailingMark(R.drawable.ic_keyboard_return)
+                // Sin nombre para TalkBack: lo que hará la fila lo dice [onClickLabel].
+                enterTarget -> TrailingMark(R.drawable.ic_keyboard_return)
 
-            trailing != null -> {
-                Spacer(Modifier.width(12.dp))
-                Text(text = trailing, style = MaterialTheme.typography.labelLarge, color = AlisioTokens.Accent)
+                trailing != null -> {
+                    Spacer(Modifier.width(12.dp))
+                    Text(text = trailing, style = MaterialTheme.typography.labelLarge, color = AlisioTokens.Accent)
+                }
             }
         }
     }

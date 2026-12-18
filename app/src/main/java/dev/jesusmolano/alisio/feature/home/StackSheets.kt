@@ -79,6 +79,7 @@ import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.components.TitleTextField
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.appIconSize
 
 private val DockIconSize = AlisioTokens.DockIconSize
 private val StackOrderRowMinHeight = 56.dp
@@ -87,7 +88,7 @@ private const val STACK_GLYPH_LENGTH = 2
 
 // La pila abierta: cuatro columnas de filo a filo, con sitio para el nombre bajo cada icono.
 private const val STACK_COLUMNS = 4
-private val StackCellWidth = DockIconSize + 24.dp
+private val StackCellSpare = 24.dp
 
 /**
  * Hoja con las apps de una pila, en rejilla como el dock del que sale: un toque abre la app y
@@ -105,6 +106,8 @@ internal fun StackSheet(
     onDismiss: () -> Unit
 ) {
     val menuLabel = stringResource(R.string.dock_app_menu)
+    val iconSize = appIconSize()
+    val cellWidth = iconSize + StackCellSpare
     // Las apps y después los accesos fijados desde otras apps, en la misma rejilla.
     val cells: List<Any> = stack.apps + stack.shortcuts
     AlisioSheet(onDismiss = onDismiss, expanded = false) {
@@ -115,7 +118,7 @@ internal fun StackSheet(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = AlisioTokens.Edge - (StackCellWidth - DockIconSize) / 2),
+                        .padding(horizontal = AlisioTokens.Edge - StackCellSpare / 2),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     row.forEach { cell ->
@@ -123,7 +126,7 @@ internal fun StackSheet(
                         val shortcut = cell as? ShortcutEntry
                         Column(
                             Modifier
-                                .width(StackCellWidth)
+                                .width(cellWidth)
                                 .clip(AlisioTokens.RowShape)
                                 .combinedClickable(
                                     role = Role.Button,
@@ -143,7 +146,7 @@ internal fun StackSheet(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             if (app != null) {
-                                AppIcon(app.icon, DockIconSize)
+                                AppIcon(app.icon, iconSize)
                                 Spacer(Modifier.height(AlisioTokens.IconLabelGap))
                                 IconLabel(app.label)
                             } else if (shortcut != null) {
@@ -151,14 +154,14 @@ internal fun StackSheet(
                                 val icon by produceState(shortcut.app.icon, shortcut.key) {
                                     shortcutIcon(shortcut)?.let { value = it }
                                 }
-                                AppIcon(icon, DockIconSize)
+                                AppIcon(icon, iconSize)
                                 Spacer(Modifier.height(AlisioTokens.IconLabelGap))
                                 IconLabel(shortcut.label)
                             }
                         }
                     }
                     // Una fila incompleta guarda los huecos: sus iconos siguen en las mismas columnas.
-                    repeat(STACK_COLUMNS - row.size) { Spacer(Modifier.width(StackCellWidth)) }
+                    repeat(STACK_COLUMNS - row.size) { Spacer(Modifier.width(cellWidth)) }
                 }
             }
             Spacer(Modifier.height(8.dp))

@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -113,7 +114,7 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.LocalIconScale
 import dev.jesusmolano.alisio.ui.theme.appIconSize
-import dev.jesusmolano.alisio.ui.theme.cristalPlate
+import dev.jesusmolano.alisio.ui.theme.mattePlate
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import kotlin.math.roundToInt
 
@@ -560,7 +561,8 @@ private fun ZonesContent(
                 onTracing = { tracing = it }
             )
         } else if (dragging != null) {
-            DraggedIcon(dragging)
+            val topInsetPx = with(density) { bars.calculateTopPadding().toPx() }
+            DraggedIcon(dragging, topInsetPx)
         }
     }
 
@@ -639,7 +641,6 @@ private fun Modifier.islandSurface(
     zone: ZoneId,
     drag: DragState?,
     shape: Shape,
-    specular: Boolean = true,
     ring: @Composable Modifier.(hovered: Boolean) -> Modifier
 ): Modifier {
     val hovered = drag != null && drag.over == zone && drag.accepts(zone)
@@ -648,7 +649,7 @@ private fun Modifier.islandSurface(
     return this
         .alpha(if (blocked) AlisioTokens.DISABLED_ALPHA else 1f)
         // La opacidad elegida para Zonas (`Prefs.zonesPlateOpacity`), que ZonesScreen pone en LocalHomePlate.
-        .islandPlate(shape, LocalHomePlate.current.fill, specular = specular && !hovered)
+        .islandPlate(shape, LocalHomePlate.current.fill)
         .ring(hovered)
 }
 
@@ -658,10 +659,8 @@ private fun Modifier.islandSurface(
  *
  * @param fill el relleno: la placa de Zonas (`LocalHomePlate`) sobre el fondo de pantalla; dentro de una hoja, que ya
  *   es opaca, [AlisioTokens.Fill] (docs/DISENO.md §2.4).
- * @param specular `false` en tramos contiguos de Resto para evitar costuras horizontales entre filas.
  */
-internal fun Modifier.islandPlate(shape: Shape, fill: Color, specular: Boolean = true): Modifier =
-    if (specular) cristalPlate(shape, fill) else background(fill, shape)
+internal fun Modifier.islandPlate(shape: Shape, fill: Color): Modifier = mattePlate(shape, fill)
 
 /**
  * Una isla que no es Resto: su nombre y sus apps en tantas columnas como ocupa de ancho.
@@ -870,7 +869,7 @@ private fun RestPart(
             .onGloballyPositioned { coords ->
                 geometry.areas.getOrPut(key) { Geometry.Area(ZoneId.Rest, coords) }.coords = coords
             }
-            .islandSurface(ZoneId.Rest, drag, shape, specular = false) {
+            .islandSurface(ZoneId.Rest, drag, shape) {
                 selectedTileSegment(it, top, bottom, IslandShape)
             }
     ) { content() }
@@ -962,6 +961,10 @@ private fun AppCell(
                 // (DockIcon) para que TalkBack no los repita.
                 .clearAndSetSemantics {
                     contentDescription = spoken
+                    onLongClick(optionsLabel) {
+                        onMenu()
+                        true
+                    }
                     customActions =
                         listOf(
                             CustomAccessibilityAction(moveLabel) {
@@ -995,7 +998,7 @@ private fun AppCell(
 
 /** La app cogida, algo más grande y por encima del dedo para que no la tape. */
 @Composable
-private fun DraggedIcon(drag: DragState) {
+private fun DraggedIcon(drag: DragState, topInsetPx: Float) {
     val size = appIconSize() * DRAG_ICON_GROWTH
     val half = with(LocalDensity.current) { (size / 2).toPx() }
     AppIcon(
@@ -1003,7 +1006,10 @@ private fun DraggedIcon(drag: DragState) {
         size = size,
         modifier =
             Modifier.offset {
-                IntOffset((drag.position.x - half).roundToInt(), (drag.position.y - half * 2.4f).roundToInt())
+                IntOffset(
+                    (drag.position.x - half).roundToInt(),
+                    (drag.position.y - half * 2.4f).coerceAtLeast(topInsetPx).roundToInt()
+                )
             }
     )
 }

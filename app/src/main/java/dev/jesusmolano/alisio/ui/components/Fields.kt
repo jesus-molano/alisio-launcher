@@ -37,7 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-import dev.jesusmolano.alisio.ui.theme.cristalPlate
+import dev.jesusmolano.alisio.ui.theme.mattePlate
 
 private val FieldMinHeight = 56.dp
 private val FieldIconSize = 20.dp
@@ -141,7 +141,7 @@ fun PillTextField(
             Row(
                 Modifier
                     .heightIn(min = FieldMinHeight)
-                    .cristalPlate(AlisioTokens.PillShape, AlisioTokens.Fill)
+                    .mattePlate(AlisioTokens.PillShape, AlisioTokens.Fill)
                     .padding(start = 20.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

@@ -1,10 +1,7 @@
 package dev.jesusmolano.alisio.feature.search
 
 import android.view.View
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animate
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -12,7 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.ui.components.followProgress
@@ -99,22 +95,3 @@ internal fun Modifier.blockInput(): Modifier = clearAndSetSemantics {}
             while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
         }
     }
-
-// Lo justo para que el fondo de pantalla quede en manchas de color tras el velo, sin formas que distraigan.
-private val WallpaperBlurRadius = 40.dp
-
-/**
- * Con el velo, desenfoca el fondo de pantalla que hay detrás de la ventana mientras la barra está
- * abierta, y lo quita al cerrarla. No pide permisos; si el sistema tiene apagado el desenfoque entre
- * ventanas (ahorro de batería, `isCrossWindowBlurEnabled`), no hace nada y queda solo el velo.
- */
-@Composable
-internal fun WallpaperBlur(on: Boolean) {
-    val window = LocalActivity.current?.window ?: return
-    val radius = with(LocalDensity.current) { WallpaperBlurRadius.roundToPx() }
-    DisposableEffect(window, on, radius) {
-        val enabled = window.windowManager.isCrossWindowBlurEnabled
-        if (on && enabled) window.setBackgroundBlurRadius(radius)
-        onDispose { if (on && enabled) window.setBackgroundBlurRadius(0) }
-    }
-}

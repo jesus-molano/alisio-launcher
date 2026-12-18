@@ -1,12 +1,7 @@
 package dev.jesusmolano.alisio.feature.settings
 
-import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,8 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -60,6 +53,7 @@ import dev.jesusmolano.alisio.feature.home.minuteText
 import dev.jesusmolano.alisio.feature.home.openNoteLink
 import dev.jesusmolano.alisio.feature.search.appLabel
 import dev.jesusmolano.alisio.ui.components.ItemRow
+import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.SectionLabel
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
@@ -103,31 +97,26 @@ internal fun CoverPage(
     // cambian las apps, que es cuando la caché se olvida. null mientras se lee, como en LookPage.
     val iconPacks by produceState<List<IconPackInfo>?>(null, context.apps) { value = home.iconPacks() }
     // Bajo la miniatura, el estilo con el que se ve (docs/AJUSTES.md §2).
-    CoverCard { CoverStyleRow(context.settings) }
+    CoverStyleRow(context.settings)
     coverSections(blocked).forEachIndexed { index, section ->
         section.group?.let { group ->
             SectionLabel(
                 stringResource(group.title()),
                 first = false,
-                gap = AlisioTokens.SettingsGroupGap,
-                accent = true
+                gap = AlisioTokens.SettingsGroupGap
             )
         }
         val groupBody: @Composable () -> Unit = {
-            CoverCard {
-                section.pages.forEachIndexed { rowIndex, page ->
-                    if (rowIndex > 0) CoverDivider()
-                    ItemRow(
-                        title = AnnotatedString(stringResource(page.title())),
-                        leadingIcon = page.icon(),
-                        subtitle = summary(page, context, zones, gemini, iconPacks),
-                        onClick = { onNavigate(page) }
-                    )
-                }
-                if (section.group == CoverGroup.ALISIO) {
-                    if (section.pages.isNotEmpty()) CoverDivider()
-                    BackupRows(backup, context.prefs.lastBackupAt)
-                }
+            section.pages.forEach { page ->
+                ItemRow(
+                    title = AnnotatedString(stringResource(page.title())),
+                    leadingIcon = page.icon(),
+                    subtitle = summary(page, context, zones, gemini, iconPacks),
+                    onClick = { onNavigate(page) }
+                )
+            }
+            if (section.group == CoverGroup.ALISIO) {
+                BackupRows(backup, context.prefs.lastBackupAt)
             }
         }
         if (section.group == CoverGroup.ALISIO) {
@@ -141,28 +130,26 @@ internal fun CoverPage(
     }
     // Sin título, separado del grupo Alisio solo por el aire: es lo que se usa una vez, no un ajuste.
     Spacer(Modifier.height(AlisioTokens.SettingsGroupGap))
-    CoverCard {
-        ItemRow(
-            modifier = Modifier.settingAnchor("cover.welcome"),
-            title = AnnotatedString(stringResource(R.string.settings_replay_welcome)),
-            leadingIcon = R.drawable.ic_restart,
-            // Al dejar de estar vista, MainActivity enseña la bienvenida en lugar de todo lo demás.
-            onClick = { context.settings.replayWelcome() }
-        )
-        CoverDivider()
-        val android = LocalContext.current
-        val failed = stringResource(R.string.app_launch_failed, KOFI_NAME)
-        ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_kofi)),
-            leadingIcon = R.drawable.ic_kofi,
-            titleMark = R.drawable.ic_open_in_new,
-            subtitle = stringResource(R.string.settings_kofi_hint),
-            secondary = true,
-            onClick = {
-                if (!android.openNoteLink(KOFI_URL)) Toast.makeText(android, failed, Toast.LENGTH_SHORT).show()
-            }
-        )
-    }
+    ItemRow(
+        modifier = Modifier.settingAnchor("cover.welcome"),
+        title = AnnotatedString(stringResource(R.string.settings_replay_welcome)),
+        leadingIcon = R.drawable.ic_restart,
+        // Al dejar de estar vista, MainActivity enseña la bienvenida en lugar de todo lo demás.
+        onClick = { context.settings.replayWelcome() }
+    )
+    val android = LocalContext.current
+    val undo = LocalUndo.current
+    val failed = stringResource(R.string.app_launch_failed, KOFI_NAME)
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_kofi)),
+        leadingIcon = R.drawable.ic_kofi,
+        titleMark = R.drawable.ic_open_in_new,
+        subtitle = stringResource(R.string.settings_kofi_hint),
+        secondary = true,
+        onClick = {
+            if (!android.openNoteLink(KOFI_URL)) undo.inform(failed)
+        }
+    )
     CreditsVersion()
 }
 
@@ -172,31 +159,6 @@ private fun CoverGroup.title(): Int = when (this) {
     CoverGroup.WHAT_IT_DOES -> R.string.settings_group_what_it_does
     CoverGroup.APPS -> R.string.settings_group_apps
     CoverGroup.ALISIO -> R.string.app_name
-}
-
-/**
- * Contenedor suave sin borde propio para agrupar bloques dentro de la lámina de la portada.
- */
-@Composable
-private fun CoverCard(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(AlisioTokens.CardShape)
-            .background(Color.White.copy(alpha = 0.045f), AlisioTokens.CardShape),
-        content = content
-    )
-}
-
-@Composable
-private fun CoverDivider() {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(1.dp)
-            .background(Color.White.copy(alpha = 0.06f))
-    )
 }
 
 /** Versión al final de la portada, discreta y centrada. */

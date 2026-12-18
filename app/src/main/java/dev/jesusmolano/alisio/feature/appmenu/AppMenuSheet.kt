@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -87,11 +86,9 @@ private const val MENU_SHORTCUTS = 6
 private const val PICKER_SHORTCUTS = 8
 private val HeaderIconSize = 56.dp
 
-// Ancho de cada acción rápida: cabe «Desinstalar» bajo el botón sin cortarse.
-private val QuickActionWidth = 80.dp
-
 // El icono de un hueco (44 dp) va centrado en su toque de 48 dp, y es el icono el que cae en el filo.
 private val SlotRowInset = 12.dp - (AlisioTokens.MinTouch - AlisioTokens.IconSlot) / 2
+private const val SCROLLABLE_DOCK_SLOTS = 6
 
 /** Lo que el Interior de app necesita saber del uso de hoy y cómo pedirlo. */
 class AppUsage(val granted: Boolean, val today: suspend () -> Long?, val onGrant: () -> Unit)
@@ -574,11 +571,9 @@ private fun Header(app: AppEntry, usage: AppUsage) {
                 )
             } else {
                 // Sin acceso a uso no hay dato que enseñar: en su lugar, el camino para concederlo.
-                // Su relleno interior se compensa para que el texto empiece donde el nombre.
                 TextAction(
                     stringResource(R.string.app_usage_allow),
-                    onClick = usage.onGrant,
-                    modifier = Modifier.offset(x = (-12).dp)
+                    onClick = usage.onGrant
                 )
             }
         }
@@ -597,19 +592,21 @@ private fun QuickActions(
     onHide: () -> Unit,
     onUninstall: (() -> Unit)?
 ) {
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp, start = AlisioTokens.Outset, end = AlisioTokens.Outset)) {
         QuickAction(
             R.drawable.ic_info,
             stringResource(R.string.appmenu_quick_info),
             stringResource(R.string.appmenu_app_info),
-            actions.onAppInfo
+            actions.onAppInfo,
+            Modifier.weight(1f)
         )
         if (fromPlay) {
             QuickAction(
                 R.drawable.ic_open_in_new,
                 stringResource(R.string.appmenu_play_store),
                 stringResource(R.string.appmenu_play_store_description, app.label),
-                actions.onPlayStore
+                actions.onPlayStore,
+                Modifier.weight(1f)
             )
         }
         if (!app.hidden) {
@@ -617,7 +614,8 @@ private fun QuickActions(
                 R.drawable.ic_visibility_off,
                 stringResource(R.string.appmenu_quick_hide),
                 stringResource(R.string.hide_title),
-                onHide
+                onHide,
+                Modifier.weight(1f)
             )
         }
         if (onUninstall != null) {
@@ -625,7 +623,8 @@ private fun QuickActions(
                 R.drawable.ic_delete,
                 stringResource(R.string.appmenu_uninstall),
                 stringResource(R.string.appmenu_uninstall),
-                onUninstall
+                onUninstall,
+                Modifier.weight(1f)
             )
         }
     }
@@ -633,10 +632,16 @@ private fun QuickActions(
 
 /** Un botón redondo con su nombre debajo; TalkBack lee solo el botón, con [description]. */
 @Composable
-private fun QuickAction(@DrawableRes icon: Int, label: String, description: String, onClick: () -> Unit) {
-    Column(Modifier.width(QuickActionWidth), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun QuickAction(
+    @DrawableRes icon: Int,
+    label: String,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         RoundIconButton(icon, description, AlisioTokens.Text, onClick, container = AlisioTokens.Fill)
-        IconLabel(label, Modifier.clearAndSetSemantics {}, color = AlisioTokens.TextSecondary)
+        IconLabel(label, Modifier.clearAndSetSemantics {}, color = AlisioTokens.TextSecondary, maxLines = 2)
     }
 }
 
@@ -701,9 +706,13 @@ private fun TargetRow(target: SwipeTarget?, icons: Map<String, Bitmap>, onClick:
 private fun DockSlots(dock: DockPlacement) {
     val shape = LocalIconShape.current
     val view = LocalView.current
+    val scroll = dock.slots > SCROLLABLE_DOCK_SLOTS
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = SlotRowInset),
-        horizontalArrangement = Arrangement.SpaceBetween
+        Modifier
+            .fillMaxWidth()
+            .then(if (scroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+            .padding(horizontal = if (scroll) AlisioTokens.Edge else SlotRowInset),
+        horizontalArrangement = if (scroll) Arrangement.spacedBy(8.dp) else Arrangement.SpaceBetween
     ) {
         repeat(dock.slots) { position ->
             val here = dock.holds(position)

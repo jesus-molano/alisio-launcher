@@ -57,7 +57,6 @@ import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.STACKED_CLOCK_SCALE
 import dev.jesusmolano.alisio.feature.home.STACKED_LINE_HEIGHT_RATIO
-import dev.jesusmolano.alisio.feature.home.STACKED_MINUTE_ALPHA
 import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
@@ -79,8 +78,8 @@ import dev.jesusmolano.alisio.ui.theme.AlisioSurfaces
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.IconOutlineShape
 import dev.jesusmolano.alisio.ui.theme.LocalSurfaces
-import dev.jesusmolano.alisio.ui.theme.cristalPlate
 import dev.jesusmolano.alisio.ui.theme.fontsFor
+import dev.jesusmolano.alisio.ui.theme.mattePlate
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -462,7 +461,7 @@ private fun StyleFooter(look: Prefs, icons: List<Bitmap>) {
                 Modifier
                     .fillMaxWidth()
                     .height(StylePillHeight)
-                    .cristalPlate(
+                    .mattePlate(
                         AlisioTokens.PillShape,
                         AlisioTokens.homePlate(look.plateOpacity, look.plateDensity).fill
                     )
@@ -479,15 +478,16 @@ private fun SampleMiniClock(
     center: Boolean
 ) {
     if (look.clockLayout == ClockLayout.STACKED) {
+        val (hourWeight, minuteWeight) = AlisioTokens.stackedWeights(look.clockWeight)
         val stackedSize = base.fontSize * STACKED_CLOCK_SCALE
         val stacked = base.copy(fontSize = stackedSize, lineHeight = stackedSize * STACKED_LINE_HEIGHT_RATIO)
         val (hour, minute) = formatClockParts(now, look.clockFormat)
         Column(horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start) {
-            Text(text = hour, style = stacked, color = AlisioTokens.Text, maxLines = 1)
+            Text(text = hour, style = stacked.copy(fontWeight = hourWeight), color = AlisioTokens.Text, maxLines = 1)
             Text(
                 text = minute,
-                style = stacked,
-                color = AlisioTokens.Text.copy(alpha = STACKED_MINUTE_ALPHA),
+                style = stacked.copy(fontWeight = minuteWeight),
+                color = AlisioTokens.Text,
                 maxLines = 1
             )
         }

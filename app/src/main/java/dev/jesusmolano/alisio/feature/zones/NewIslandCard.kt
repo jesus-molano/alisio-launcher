@@ -31,8 +31,8 @@ import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
-import dev.jesusmolano.alisio.ui.components.PillTextField
 import dev.jesusmolano.alisio.ui.components.TextAction
+import dev.jesusmolano.alisio.ui.components.TitleTextField
 import dev.jesusmolano.alisio.ui.components.TonalButton
 import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
@@ -88,7 +88,7 @@ internal fun NewIslandCard(
     val base =
         modifier
             .fillMaxWidth()
-            .islandPlate(AlisioTokens.CardShape, fill, specular = decision != IslandDecision.CREATE)
+            .islandPlate(AlisioTokens.CardShape, fill)
             .then(if (sample) Modifier.clearAndSetSemantics {} else Modifier)
     when (decision) {
         IslandDecision.SKIP -> Row(
@@ -165,12 +165,10 @@ internal fun NewIslandCard(
                 )
                 .padding(vertical = 8.dp)
         ) {
-            PillTextField(
+            TitleTextField(
                 value = name,
                 onValueChange = onRename,
-                placeholder = stringResource(R.string.zones_gemini_new_name),
-                leadingIcon = R.drawable.ic_edit,
-                modifier = Modifier.padding(horizontal = CardInset)
+                placeholder = stringResource(R.string.zones_gemini_new_name)
             )
             if (joins != null) Note(stringResource(R.string.zones_gemini_joins, joins))
             members.forEach { member ->

@@ -30,13 +30,13 @@ enum class MonoTint(val id: String) {
 data class SurfaceColors(val background: Int, val surface: Int)
 
 /** Los colores base de Grafito (DISENO §2.4). */
-const val GRAPHITE_BACKGROUND = 0xFF0B0C0E.toInt()
-const val GRAPHITE_SURFACE = 0xFF15171A.toInt()
+const val GRAPHITE_BACKGROUND = 0xFF090C10.toInt()
+const val GRAPHITE_SURFACE = 0xFF121720.toInt()
 
 private const val BLACK_BACKGROUND = 0xFF000000.toInt()
 
 // Un escalón por debajo de Grafito: la hoja aún se separa del fondo negro sin encender el panel.
-private const val BLACK_SURFACE = 0xFF0D0E10.toInt()
+private const val BLACK_SURFACE = 0xFF0C1016.toInt()
 
 /**
  * Alfa del fondo opaco en el velo de la barra (`Prefs.searchVeil`). Es el mínimo, con margen, con el
@@ -77,9 +77,9 @@ fun surfaceColors(tone: SurfaceTone, tintAccent: Int? = null): SurfaceColors {
 /** Colores del icono Monocromo (`renderIcon`): la capa y la superficie sobre la que va. */
 data class MonoColors(val tint: Int, val surface: Int)
 
-// Tokens «Texto» y «Superficie elevada» de docs/PLAN.md §6: el Monocromo de siempre.
-private const val MONO_LIGHT_TINT = 0xFFF2F3F5.toInt()
-const val MONO_SURFACE = 0xFF1B1E22.toInt()
+// Tokens «Texto» y «Superficie elevada» de docs/DISENO.md §2.4: el Monocromo de siempre.
+private const val MONO_LIGHT_TINT = 0xFFEEF1F6.toInt()
+const val MONO_SURFACE = 0xFF171E28.toInt()
 
 // Con el acento, la superficie lleva este poco de él: el icono se conjunta sin perder contraste.
 private const val MONO_ACCENT_SURFACE_TINT = 0.25f

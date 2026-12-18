@@ -32,6 +32,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,9 +54,10 @@ private const val FOLDER_APPS = 4
 private const val FOLDER_ICON_RATIO = 20f / 52f
 private const val FOLDER_GAP_RATIO = 4f / 52f
 private const val GLYPH_ICON_RATIO = 24f / 52f
+private const val SYMBOL_TEXT_RATIO = 0.44f
 
 /**
- * El nombre de una app bajo su icono: dock, Zonas, Trazo y teselas. Una sola línea.
+ * El nombre de una app bajo su icono: dock, Zonas, Trazo y teselas. Una sola línea por defecto.
  *
  * @param onWallpaper va directo sobre el fondo de pantalla, no sobre una placa ni un fondo opaco.
  */
@@ -64,14 +66,15 @@ fun IconLabel(
     label: String,
     modifier: Modifier = Modifier,
     onWallpaper: Boolean = false,
-    color: Color = AlisioTokens.Text
+    color: Color = AlisioTokens.Text,
+    maxLines: Int = 1
 ) {
     val style = AlisioTokens.DockLabel
     Text(
         text = label,
         style = if (onWallpaper) style.onWallpaper() else style,
         color = color,
-        maxLines = 1,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,
         modifier = modifier.padding(horizontal = 2.dp)
@@ -167,10 +170,11 @@ fun VectorTileIcon(@DrawableRes icon: Int, modifier: Modifier = Modifier, size: 
  */
 @Composable
 fun SymbolTileIcon(symbol: String, modifier: Modifier = Modifier, size: Dp = AlisioTokens.DockIconSize) {
+    val fontSize = with(LocalDensity.current) { (size * SYMBOL_TEXT_RATIO).toSp() }
     IconPlate(size, modifier) {
         Text(
             text = symbol,
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineSmall.copy(fontSize = fontSize, lineHeight = fontSize),
             color = AlisioTokens.Text,
             maxLines = 1
         )
@@ -194,6 +198,7 @@ fun SymbolTileField(
     size: Dp = AlisioTokens.DockIconSize
 ) {
     var focused by remember { mutableStateOf(false) }
+    val fontSize = with(LocalDensity.current) { (size * SYMBOL_TEXT_RATIO).toSp() }
     IconPlate(size, modifier) {
         // Con el foco, el cursor ya dice dónde se escribe; el lápiz caería justo debajo de él.
         if (value.isEmpty() && !focused) {
@@ -209,7 +214,12 @@ fun SymbolTileField(
             onValueChange = onValueChange,
             singleLine = true,
             textStyle =
-                MaterialTheme.typography.headlineSmall.copy(color = AlisioTokens.Text, textAlign = TextAlign.Center),
+                MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = fontSize,
+                    lineHeight = fontSize,
+                    color = AlisioTokens.Text,
+                    textAlign = TextAlign.Center
+                ),
             cursorBrush = SolidColor(AlisioTokens.Accent),
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
             modifier =

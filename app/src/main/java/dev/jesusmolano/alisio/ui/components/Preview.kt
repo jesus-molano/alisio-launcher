@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
-private val TileRing = 1.dp
+private val TileRing = 2.dp
 private val TilePreviewHeight = 48.dp
 
 /**
@@ -150,8 +150,8 @@ fun PreviewChoice(
 
             selected && enabled ->
                 Modifier
-                    .background(AlisioTokens.Accent.copy(alpha = 0.14f), shape)
-                    .border(TileRing, AlisioTokens.Accent.copy(alpha = 0.85f), shape)
+                    .background(AlisioTokens.Fill, shape)
+                    .selectedTile(true, shape)
 
             else -> Modifier.background(AlisioTokens.Fill, shape)
         }

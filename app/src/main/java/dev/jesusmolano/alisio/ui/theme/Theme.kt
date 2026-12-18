@@ -3,9 +3,7 @@ package dev.jesusmolano.alisio.ui.theme
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,16 +24,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -181,11 +174,11 @@ object AlisioTokens {
      * el tono, así el mismo acento sale igual en los dos y sobre negro solo gana contraste.
      */
     val OnAccent = Color(GRAPHITE_BACKGROUND)
-    val Text = Color(0xFFF2F3F5)
-    val TextSecondary = Color(0xFF9AA0A8)
+    val Text = Color(0xFFEEF1F6)
+    val TextSecondary = Color(0xFF9BA5B4)
 
     /** Solo para el texto de marcador de un campo. */
-    val TextTertiary = Color(0xFF8A9099)
+    val TextTertiary = Color(0xFF848F9E)
 
     /**
      * Único relleno dentro de fondo opaco, hoja o placa: campo, chip sin elegir, botón tonal, avatar
@@ -242,14 +235,7 @@ object AlisioTokens {
             HomePlate(Surface.copy(alpha = opacity.zonesFillAlpha), Text.copy(alpha = 0.8f))
     }
 
-    /**
-     * Las manchas de color que se mueven tras la bienvenida: los acentos a esta alfa sobre
-     * [Background]. Con menos, los tres se mezclaban en un gris apagado (visto en el S26); el texto
-     * se sigue leyendo porque el pie lleva [Scrim].
-     */
-    const val WELCOME_GLOW_ALPHA = 0.7f
-
-    /** Velo uniforme de Zonas sobre el fondo de pantalla. */
+    /** Velo uniforme de Zonas y Hoy sobre el fondo de pantalla. */
     val ZonesVeil: Color
         @Composable @ReadOnlyComposable
         get() = LocalSurfaces.current.zonesVeil
@@ -268,7 +254,7 @@ object AlisioTokens {
     const val DISABLED_ALPHA = 0.38f
 
     /** Acentos; el primero es el de por defecto. */
-    val Accents = listOf(Color(0xFF6FD6C6), Color(0xFF8FB4FF), Color(0xFFF2B872), Color(0xFFC9A7FF))
+    val Accents = listOf(Color(0xFF62D8C9), Color(0xFF8AB4FF), Color(0xFFF2B468), Color(0xFFC8A6FF))
 
     /**
      * Acento de la actividad, ya fundido: lo da [AlisioTheme] por [LocalAccent], así que solo se lee
@@ -380,7 +366,7 @@ object AlisioTokens {
     val ClockTop = 40.dp
 
     /** Ancho máximo del título de un evento bajo la hora: se corta y deja sitio a la hora del evento. */
-    val GlanceEventTitleMax = 140.dp
+    val GlanceEventTitleMax = 180.dp
 
     /**
      * Alto de cada renglón bajo la hora (fecha, piezas y notas). Excepción a [MinTouch] elegida por el
@@ -412,21 +398,30 @@ object AlisioTokens {
     }
 
     /**
-     * El peso de letra de la hora del Inicio en cada grosor. Los tres pesos van separados (300, 500,
-     * 700) para que la diferencia se vea; Gruesa abre el interletrado ([clockLetterSpacing]).
+     * El peso de letra de la hora del Inicio en cada grosor. Gruesa usa SemiBold en vez de Bold: con
+     * este interletrado en Space Grotesk las cifras en Bold casi se tocan (DISENO §2.1).
      */
     fun clockWeight(weight: ClockWeight): FontWeight = when (weight) {
         ClockWeight.LIGHT -> FontWeight.Light
         ClockWeight.REGULAR -> FontWeight.Medium
-        ClockWeight.BOLD -> FontWeight.Bold
+        ClockWeight.BOLD -> FontWeight.SemiBold
+    }
+
+    /**
+     * Contraste de peso entre horas y minutos en la hora apilada, sin bajar la opacidad sobre el fondo.
+     */
+    fun stackedWeights(weight: ClockWeight): Pair<FontWeight, FontWeight> = when (weight) {
+        ClockWeight.LIGHT -> FontWeight.Medium to FontWeight.Light
+        ClockWeight.REGULAR -> FontWeight.SemiBold to FontWeight.Light
+        ClockWeight.BOLD -> FontWeight.SemiBold to FontWeight.Normal
     }
 
     /**
      * El interletrado de la hora en cada grosor: el de [Clock] salvo en Gruesa, donde a 112 sp las cifras
-     * en Bold con −0,045 em casi se tocan.
+     * en SemiBold con −0,045 em quedan demasiado juntas.
      */
     fun clockLetterSpacing(weight: ClockWeight): TextUnit = when (weight) {
-        ClockWeight.BOLD -> (-0.02).em
+        ClockWeight.BOLD -> (-0.025).em
         else -> (-0.045).em
     }
 
@@ -539,66 +534,11 @@ fun TextStyle.onWallpaper(): TextStyle {
     return copy(color = AlisioTokens.Text, shadow = Shadow(OnWallpaperShadowColor, Offset.Zero, blur))
 }
 
-private const val CRISTAL_BORDER_TOP_ALPHA = 0.14f
-private const val CRISTAL_BORDER_BOTTOM_ALPHA = 0.04f
-private const val CRISTAL_SHEET_TOP_ALPHA = 0.12f
-private const val CRISTAL_VISIBLE_FILL_THRESHOLD = 0.05f
-
 /**
- * Superficie «Cristal Oscuro»: fondo ahumado con recorte limpio y un borde especular cenital de 1 dp
- * que se atenúa hacia abajo sin cajas anidadas ni barras laterales. Las placas transparentes no pintan
- * contorno.
+ * Superficie mate de «Alisio Instrumento»: fondo plano sin bordes ni sombra, recortado a [shape].
  */
-fun Modifier.cristalPlate(shape: Shape = AlisioTokens.CardShape, fill: Color, borderAlpha: Float = 1f): Modifier {
-    val base = clip(shape).background(fill, shape)
-    if (fill.alpha <= CRISTAL_VISIBLE_FILL_THRESHOLD || borderAlpha <= 0f) return base
-    return base.border(
-        width = 1.dp,
-        brush =
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = CRISTAL_BORDER_TOP_ALPHA * borderAlpha),
-                    Color.White.copy(alpha = CRISTAL_BORDER_BOTTOM_ALPHA * borderAlpha)
-                )
-            ),
-        shape = shape
-    )
-}
-
-/**
- * Brillo cenital discreto solo en el filo curvo superior de hojas y láminas modales, sin trazar los
- * bordes verticales laterales.
- */
-fun Modifier.cristalSheetEdge(shape: CornerBasedShape = AlisioTokens.SheetShape): Modifier = drawWithContent {
-    drawContent()
-    val stroke = 1.dp.toPx()
-    val half = stroke / 2f
-    val topLeft = shape.topStart.toPx(size, this).coerceAtLeast(half)
-    val topRight = shape.topEnd.toPx(size, this).coerceAtLeast(half)
-    val w = size.width
-    val path =
-        Path().apply {
-            moveTo(half, topLeft)
-            arcTo(
-                rect = Rect(half, half, topLeft * 2f - half, topLeft * 2f - half),
-                startAngleDegrees = 180f,
-                sweepAngleDegrees = 90f,
-                forceMoveTo = false
-            )
-            lineTo(w - topRight, half)
-            arcTo(
-                rect = Rect(w - topRight * 2f + half, half, w - half, topRight * 2f - half),
-                startAngleDegrees = 270f,
-                sweepAngleDegrees = 90f,
-                forceMoveTo = false
-            )
-        }
-    drawPath(
-        path = path,
-        color = Color.White.copy(alpha = CRISTAL_SHEET_TOP_ALPHA),
-        style = Stroke(width = stroke)
-    )
-}
+fun Modifier.mattePlate(shape: Shape = AlisioTokens.CardShape, fill: Color): Modifier =
+    clip(shape).background(fill, shape)
 
 private fun colorScheme(accent: Color, surfaces: AlisioSurfaces): androidx.compose.material3.ColorScheme {
     // Lo que Material pinta como contenedor o contorno usa el único relleno de la guía.

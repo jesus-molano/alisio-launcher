@@ -89,7 +89,6 @@ import dev.jesusmolano.alisio.feature.home.MusicGlance
 import dev.jesusmolano.alisio.feature.home.PreviewHint
 import dev.jesusmolano.alisio.feature.home.STACKED_CLOCK_SCALE
 import dev.jesusmolano.alisio.feature.home.STACKED_LINE_HEIGHT_RATIO
-import dev.jesusmolano.alisio.feature.home.STACKED_MINUTE_ALPHA
 import dev.jesusmolano.alisio.feature.home.formatHomeDate
 import dev.jesusmolano.alisio.feature.home.glancePieces
 import dev.jesusmolano.alisio.feature.home.scaled
@@ -686,6 +685,7 @@ private fun ClockLayoutChoices(context: SettingsContext, now: ZonedDateTime, clo
                 modifier = tile
             ) {
                 if (layout == ClockLayout.STACKED) {
+                    val (hourWeight, minuteWeight) = AlisioTokens.stackedWeights(prefs.clockWeight)
                     val stackedSize = tileClock.fontSize * STACKED_CLOCK_SCALE
                     val stacked =
                         tileClock.copy(
@@ -693,11 +693,16 @@ private fun ClockLayoutChoices(context: SettingsContext, now: ZonedDateTime, clo
                             lineHeight = stackedSize * STACKED_LINE_HEIGHT_RATIO
                         )
                     Column(horizontalAlignment = Alignment.Start) {
-                        Text(text = hour, style = stacked, color = AlisioTokens.Text, maxLines = 1)
+                        Text(
+                            text = hour,
+                            style = stacked.copy(fontWeight = hourWeight),
+                            color = AlisioTokens.Text,
+                            maxLines = 1
+                        )
                         Text(
                             text = minute,
-                            style = stacked,
-                            color = AlisioTokens.Text.copy(alpha = STACKED_MINUTE_ALPHA),
+                            style = stacked.copy(fontWeight = minuteWeight),
+                            color = AlisioTokens.Text,
                             maxLines = 1
                         )
                     }

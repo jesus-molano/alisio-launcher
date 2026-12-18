@@ -7,11 +7,11 @@ import org.junit.Test
 
 class AccentColorTest {
     // El fondo de Alisio, que es el texto que va sobre el acento.
-    private val background = 0xFF0B0C0E.toInt()
+    private val background = 0xFF090C10.toInt()
 
     @Test
     fun `hsv y argb van y vuelven`() {
-        val colors = listOf(0xFF6FD6C6, 0xFF8FB4FF, 0xFFF2B872, 0xFFC9A7FF, 0xFFFF0000, 0xFF808080).map { it.toInt() }
+        val colors = listOf(0xFF62D8C9, 0xFF8AB4FF, 0xFFF2B468, 0xFFC8A6FF, 0xFFFF0000, 0xFF808080).map { it.toInt() }
         colors.forEach { assertEquals(hexOf(it), hexOf(hsvOf(it).toArgb())) }
     }
 
@@ -31,7 +31,7 @@ class AccentColorTest {
 
     @Test
     fun `los cuatro acentos de la paleta se leen con el fondo encima`() {
-        listOf(0xFF6FD6C6, 0xFF8FB4FF, 0xFFF2B872, 0xFFC9A7FF).forEach {
+        listOf(0xFF62D8C9, 0xFF8AB4FF, 0xFFF2B468, 0xFFC8A6FF).forEach {
             assertTrue(hexOf(it.toInt()), isLegibleAccent(it.toInt(), background))
         }
     }
@@ -47,7 +47,7 @@ class AccentColorTest {
 
     @Test
     fun `un color que ya se lee no cambia`() {
-        val teal = 0xFF6FD6C6.toInt()
+        val teal = 0xFF62D8C9.toInt()
         assertEquals(teal, legibleAccent(teal, background))
     }
 
@@ -67,6 +67,6 @@ class AccentColorTest {
 
     @Test
     fun `el color se escribe en hexadecimal`() {
-        assertEquals("#6FD6C6", hexOf(0xFF6FD6C6.toInt()))
+        assertEquals("#62D8C9", hexOf(0xFF62D8C9.toInt()))
     }
 }

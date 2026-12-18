@@ -83,19 +83,9 @@ internal fun SettingsGroup(
     id: String? = null,
     content: @Composable () -> Unit
 ) {
-    if (!first) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .padding(top = 20.dp)
-                .height(1.dp)
-                .background(Color.White.copy(alpha = 0.08f))
-        )
-    }
     when {
-        title != null -> SectionLabel(title, first = first, gap = 12.dp, accent = true)
-        !first -> Spacer(Modifier.height(12.dp))
+        title != null -> SectionLabel(title, first = first, gap = AlisioTokens.SettingsGroupGap)
+        !first -> Spacer(Modifier.height(AlisioTokens.SettingsGroupGap))
     }
     if (id == null) {
         content()

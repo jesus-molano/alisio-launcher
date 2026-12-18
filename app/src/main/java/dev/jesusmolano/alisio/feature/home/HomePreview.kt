@@ -339,6 +339,7 @@ fun HomePreview(
                     // La hora y, con una escena, su icono arriba a la derecha, como en el Inicio (ClockAndDate).
                     Box(Modifier.fillMaxWidth()) {
                         if (prefs.clockLayout == ClockLayout.STACKED) {
+                            val (hourWeight, minuteWeight) = AlisioTokens.stackedWeights(prefs.clockWeight)
                             val stackedSize = clockSize * STACKED_CLOCK_SCALE
                             val stackedStyle =
                                 clock.copy(
@@ -352,15 +353,13 @@ fun HomePreview(
                             ) {
                                 ClockText(
                                     text = hour,
-                                    style = stackedStyle,
+                                    style = stackedStyle.copy(fontWeight = hourWeight),
                                     inkToEdge = !centered,
                                     animate = prefs.clockAnimate
                                 )
                                 ClockText(
                                     text = minute,
-                                    style = stackedStyle.copy(
-                                        color = stackedStyle.color.copy(alpha = STACKED_MINUTE_ALPHA)
-                                    ),
+                                    style = stackedStyle.copy(fontWeight = minuteWeight),
                                     inkToEdge = !centered,
                                     animate = prefs.clockAnimate
                                 )

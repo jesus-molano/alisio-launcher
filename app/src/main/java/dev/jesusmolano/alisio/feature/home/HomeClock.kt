@@ -57,7 +57,6 @@ import java.time.format.DateTimeFormatter
 private const val TAG = "HomeScreen"
 internal const val STACKED_CLOCK_SCALE = 0.78f
 internal const val STACKED_LINE_HEIGHT_RATIO = 0.88f
-internal const val STACKED_MINUTE_ALPHA = 0.84f
 
 /**
  * Arriba del Inicio: la hora con el formato y el tamaño elegidos, la fecha y, debajo, la línea con
@@ -80,8 +79,7 @@ internal fun ClockAndDate(
     onNoteAgenda: ((HomeNote, AgendaCommand) -> Unit)?,
     onNoteGemini: ((HomeNote) -> Unit)?,
     onOpenFailed: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    onDate: (() -> Unit)? = null
+    modifier: Modifier = Modifier
 ) {
     val now = rememberNow()
     val time = formatClock(now, prefs.clockFormat)
@@ -117,7 +115,6 @@ internal fun ClockAndDate(
             onNoteAgenda,
             onNoteGemini,
             onOpenFailed,
-            onDate,
             noRipple
         )
         if (scene != null) SceneBadge(scene, onScene, Modifier.align(Alignment.TopEnd))
@@ -141,7 +138,6 @@ private fun ClockDateColumn(
     onNoteAgenda: ((HomeNote, AgendaCommand) -> Unit)?,
     onNoteGemini: ((HomeNote) -> Unit)?,
     onOpenFailed: (String) -> Unit,
-    onDate: (() -> Unit)?,
     noRipple: MutableInteractionSource
 ) {
     val context = LocalContext.current
@@ -163,6 +159,7 @@ private fun ClockDateColumn(
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
     ) {
         if (prefs.clockLayout == ClockLayout.STACKED) {
+            val (hourWeight, minuteWeight) = AlisioTokens.stackedWeights(prefs.clockWeight)
             val stackedBase =
                 clock.scaled(STACKED_CLOCK_SCALE).let {
                     it.copy(lineHeight = it.fontSize * STACKED_LINE_HEIGHT_RATIO)
@@ -176,13 +173,13 @@ private fun ClockDateColumn(
                 ) {
                     ClockText(
                         text = hour,
-                        style = stacked,
+                        style = stacked.copy(fontWeight = hourWeight),
                         inkToEdge = !centered,
                         animate = prefs.clockAnimate
                     )
                     ClockText(
                         text = minute,
-                        style = stacked.copy(color = stacked.color.copy(alpha = STACKED_MINUTE_ALPHA)),
+                        style = stacked.copy(fontWeight = minuteWeight),
                         inkToEdge = !centered,
                         animate = prefs.clockAnimate
                     )
@@ -208,14 +205,10 @@ private fun ClockDateColumn(
                         .clickable(
                             interactionSource = noRipple,
                             indication = null,
-                            onClickLabel = stringResource(
-                                if (onDate != null) R.string.home_open_today else R.string.home_open_calendar
-                            ),
+                            onClickLabel = stringResource(R.string.home_open_calendar),
                             role = Role.Button
                         ) {
-                            if (onDate != null) {
-                                onDate()
-                            } else if (!context.openCalendarApp(opener, prefs.calendarApp)) {
+                            if (!context.openCalendarApp(opener, prefs.calendarApp)) {
                                 onOpenFailed(resources.getString(R.string.search_calendar_app))
                             }
                         }

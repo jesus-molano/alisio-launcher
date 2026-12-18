@@ -108,8 +108,8 @@ import dev.jesusmolano.alisio.ui.theme.HomePlate
 import dev.jesusmolano.alisio.ui.theme.IconOutlineShape
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.LocalSurfaces
-import dev.jesusmolano.alisio.ui.theme.cristalPlate
 import dev.jesusmolano.alisio.ui.theme.fontsFor
+import dev.jesusmolano.alisio.ui.theme.mattePlate
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -372,7 +372,7 @@ internal fun DockPlateChoices(context: SettingsContext) {
                     Modifier
                         .then(
                             if (plate) {
-                                Modifier.cristalPlate(
+                                Modifier.mattePlate(
                                     AlisioTokens.CardShape,
                                     AlisioTokens.homePlate(prefs.plateOpacity, prefs.plateDensity).fill
                                 )

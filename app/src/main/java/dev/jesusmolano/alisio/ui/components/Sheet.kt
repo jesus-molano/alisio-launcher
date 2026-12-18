@@ -28,7 +28,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-import dev.jesusmolano.alisio.ui.theme.cristalSheetEdge
 import kotlinx.coroutines.launch
 
 private val HandleTop = 12.dp
@@ -63,7 +62,7 @@ fun AlisioSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
-        modifier = Modifier.followBack(back, SheetLayer, SHEET_BACK_FADE).cristalSheetEdge(AlisioTokens.SheetShape),
+        modifier = Modifier.followBack(back, SheetLayer, SHEET_BACK_FADE),
         // El atrás propio de Material escala la hoja: lo sustituye el de abajo, que la baja.
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         shape = AlisioTokens.SheetShape,

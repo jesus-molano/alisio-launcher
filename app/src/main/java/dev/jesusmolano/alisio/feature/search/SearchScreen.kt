@@ -8,7 +8,6 @@ import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,7 +53,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -175,16 +173,7 @@ fun SearchScreen(
     // Lo que había en el portapapeles al abrir la barra, si tiene acción. Vive solo mientras la barra
     // está abierta: no se guarda ni sobrevive a cerrarla (§5.8).
     var clip by remember { mutableStateOf<ClipContent?>(null) }
-    // La acción del portapapeles llega unos fotogramas después de abrir (hace falta el foco de la
-    // ventana) y entra junto al campo: si la lista ya se viera, los recientes subirían una fila de
-    // golpe. La lista aparece cuando ya se sabe si la hay; la barra entra con su fundido y no se nota.
     val readsClip = prefs.clipboardActions
-    var clipChecked by remember { mutableStateOf(!readsClip) }
-    val listAlpha by animateFloatAsState(
-        targetValue = if (clipChecked) 1f else 0f,
-        animationSpec = AlisioMotion.fast(),
-        label = "search-list"
-    )
     val windowInfo = LocalWindowInfo.current
     // Persona elegida: su tarjeta sustituye a los resultados hasta que se contacta o se vuelve atrás.
     // Se guarda su clave y no el objeto: si la agenda cambia con la tarjeta abierta, la tarjeta usa
@@ -243,7 +232,7 @@ fun SearchScreen(
         remember(rankedAi, activeAssistantPkg, source) {
             rankedAi
                 .filter { it.packageName != activeAssistantPkg }
-                .take(2)
+                .take(1)
                 .map { AssistantChip(it.packageName, it.label, source.appIcon(it.packageName)) }
         }
     val playIcon = remember(source) { source.appIcon(PLAY_STORE_PACKAGE) }
@@ -416,17 +405,12 @@ fun SearchScreen(
     // ventana: sin él, Android no deja leer el portapapeles y la lectura se perdería.
     LaunchedEffect(Unit) {
         if (readsClip) {
-            try {
-                snapshotFlow { windowInfo.isWindowFocused }.first { it }
-                // Se lee en el hilo principal, que es donde lo pide Android, y se mira fuera: un
-                // texto largo pasa por varias expresiones regulares y no debe frenar la apertura.
-                clip =
-                    context.clipboardText()
-                        ?.let { withContext(Dispatchers.Default) { detectClip(it) } }
-                        ?.takeUnless { it is ClipContent.LongText && assistant == null }
-            } finally {
-                clipChecked = true
-            }
+            snapshotFlow { windowInfo.isWindowFocused }.first { it }
+            // Se lee en el hilo principal, que es donde lo pide Android, y se mira fuera: un
+            // texto largo pasa por varias expresiones regulares y no debe frenar la apertura.
+            clip =
+                context.clipboardText()
+                    ?.let { withContext(Dispatchers.Default) { detectClip(it) } }
         }
     }
     LaunchedEffect(state.query, source, whatsappWithoutRows, quickOptions, rates, clip) {
@@ -822,7 +806,6 @@ fun SearchScreen(
             }
         }
 
-    WallpaperBlur(prefs.searchVeil)
     Column(
         modifier
             .fillMaxSize()
@@ -874,10 +857,7 @@ fun SearchScreen(
                 modifier =
                     Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .graphicsLayer { alpha = listAlpha }
-                        // Invisible, tampoco se toca ni la lee TalkBack: abriría algo que no se ve.
-                        .then(if (clipChecked) Modifier else Modifier.blockInput()),
+                        .fillMaxWidth(),
                 state = listState,
                 reverseLayout = true,
                 // Arriba, aire bajo la barra de estado: la última fila no se corta en seco contra ella.

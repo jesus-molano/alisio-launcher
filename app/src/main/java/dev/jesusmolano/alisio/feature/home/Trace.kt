@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -41,6 +43,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -615,13 +618,15 @@ private fun TraceOverlay(trace: TraceState, section: AppSection<AppEntry>, railL
     // La rejilla acompaña a la letra mientras el dedo está en el índice; fijada, ya no se mueve.
     val top by animateFloatAsState(grid.top, AlisioMotion.follow(), label = "trace-grid")
     val headerEnd = with(density) { (railLeft - grid.right).toDp() } + TraceRailWidth
+    var headerHeightPx by remember { mutableIntStateOf(with(density) { HeaderHeight.roundToPx() }) }
     Box(Modifier.fillMaxSize().background(AlisioTokens.Scrim)) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .offset { IntOffset(0, (top - HeaderHeight.toPx()).roundToInt()) }
-                    .height(HeaderHeight)
+                    .onSizeChanged { headerHeightPx = it.height }
+                    .offset { IntOffset(0, (top - headerHeightPx).roundToInt().coerceAtLeast(0)) }
+                    .heightIn(min = HeaderHeight)
                     .padding(start = AlisioTokens.Edge, end = headerEnd, bottom = GridGap),
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.Bottom
@@ -641,7 +646,7 @@ private fun TraceOverlay(trace: TraceState, section: AppSection<AppEntry>, railL
                     ),
                 style = MaterialTheme.typography.titleMedium,
                 color = AlisioTokens.TextSecondary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.alpha(if (selectedApp != null && !trace.held) 0f else 1f)
             )

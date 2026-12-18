@@ -244,6 +244,7 @@ internal fun MainActivity.MainContent() {
                                 viewModel = homeViewModel,
                                 prefs = prefs,
                                 onClose = { layers.todayOpen = false },
+                                onOpenSettings = { layers.openSettings(SettingsDestination.TODAY) },
                                 onAskMicrophone = permissions::askMicrophone,
                                 onAskContacts = permissions::askContacts
                             )

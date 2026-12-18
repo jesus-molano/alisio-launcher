@@ -6,9 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SurfacesTest {
-    private val palette = listOf(0xFF6FD6C6, 0xFF8FB4FF, 0xFFF2B872, 0xFFC9A7FF).map { it.toInt() }
-    private val text = 0xFFF2F3F5.toInt()
-    private val textSecondary = 0xFF9AA0A8.toInt()
+    private val palette = listOf(0xFF62D8C9, 0xFF8AB4FF, 0xFFF2B468, 0xFFC8A6FF).map { it.toInt() }
+    private val text = 0xFFEEF1F6.toInt()
+    private val textSecondary = 0xFF9BA5B4.toInt()
 
     @Test
     fun graphiteKeepsTheBaseColors() {

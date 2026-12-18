@@ -69,7 +69,7 @@ import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.LocalIconScale
-import dev.jesusmolano.alisio.ui.theme.cristalPlate
+import dev.jesusmolano.alisio.ui.theme.mattePlate
 import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -114,7 +114,7 @@ internal fun DockRow(modifier: Modifier = Modifier, plate: Boolean = false, cont
         modifier
             .fillMaxWidth()
             .padding(horizontal = AlisioTokens.Outset)
-            .cristalPlate(AlisioTokens.CardShape, LocalHomePlate.current.fill)
+            .mattePlate(AlisioTokens.CardShape, LocalHomePlate.current.fill)
             .heightIn(min = DockHeight)
             .padding(horizontal = inset - AlisioTokens.Outset, vertical = AlisioTokens.TightGap),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -452,7 +452,7 @@ internal fun SearchPill(
         modifier
             .fillMaxWidth()
             .heightIn(min = if (compact) AlisioTokens.PlateMinHeightCompact else PillMinHeight)
-            .cristalPlate(shape, LocalHomePlate.current.fill)
+            .mattePlate(shape, LocalHomePlate.current.fill)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(
                 start = 20.dp,

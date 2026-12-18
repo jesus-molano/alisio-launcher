@@ -31,14 +31,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -77,7 +74,7 @@ import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-import dev.jesusmolano.alisio.ui.theme.cristalPlate
+import dev.jesusmolano.alisio.ui.theme.mattePlate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -161,7 +158,7 @@ internal fun SearchPage(
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .height(16.dp)
-                                .cristalPlate(AlisioTokens.PillShape, AlisioTokens.Plate)
+                                .mattePlate(AlisioTokens.PillShape, AlisioTokens.Plate)
                         )
                     }
                 }
@@ -578,7 +575,7 @@ private fun MiniField(typed: Boolean = false, cursor: Boolean = false, touch: Bo
         Modifier
             .fillMaxWidth()
             .height(MiniFieldHeight)
-            .cristalPlate(AlisioTokens.PillShape, MiniFieldColor)
+            .mattePlate(AlisioTokens.PillShape, MiniFieldColor)
             .padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -753,13 +750,12 @@ private fun ScrollKeyboardChoices(current: Boolean, onChoose: (Boolean) -> Unit)
 /**
  * El fondo de la barra: opaco o con velo. Las dos teselas dibujan la barra vacía a escala sobre
  * franjas de los acentos, de color vivo para que se vea cuánto deja pasar cada una: pintar el fondo
- * real pediría un permiso. El velo las desenfoca, como hace la barra con el fondo de pantalla
- * (`WallpaperBlur` en SearchScreen); el opaco las tapa.
+ * real pediría un permiso. El velo mate las atenúa, como hace la barra sobre el fondo de pantalla
+ * (`SearchVeil` en SearchScreen); el opaco las tapa por completo.
  */
 @Composable
 private fun BackdropChoices(current: Boolean, onChoose: (Boolean) -> Unit) {
     val stripes = AlisioTokens.Accents
-    val blur = with(LocalDensity.current) { SampleBlur.toPx() }
     ChoiceRow(2) { tile ->
         listOf(false, true).forEach { veil ->
             PreviewChoice(
@@ -770,7 +766,7 @@ private fun BackdropChoices(current: Boolean, onChoose: (Boolean) -> Unit) {
                 previewHeight = RecentsPreviewHeight,
                 backdrop =
                     Modifier
-                        .blurredStripes(stripes, if (veil) blur else 0f)
+                        .colorStripes(stripes)
                         .background(if (veil) AlisioTokens.SearchVeil else AlisioTokens.Background)
             ) {
                 Column(
@@ -785,22 +781,14 @@ private fun BackdropChoices(current: Boolean, onChoose: (Boolean) -> Unit) {
     }
 }
 
-private val SampleBlur = 6.dp
-
 /**
- * Las franjas de muestra ([sampleStripes]) desenfocadas [radius] píxeles, solo ellas: la capa propia
- * deja nítido lo que la tesela pinta encima. Con radio 0 son las franjas tal cual.
+ * Las franjas de muestra en nitidez plana para enseñar cuánto deja pasar el velo mate encima.
  */
-private fun Modifier.blurredStripes(colors: List<Color>, radius: Float): Modifier = drawWithCache {
-    val layer = obtainGraphicsLayer()
-    layer.renderEffect = if (radius > 0f) BlurEffect(radius, radius, TileMode.Clamp) else null
-    layer.record {
-        val step = size.width / colors.size
-        colors.forEachIndexed { index, color ->
-            drawRect(color, topLeft = Offset(index * step, 0f), size = Size(step + 1f, size.height))
-        }
+private fun Modifier.colorStripes(colors: List<Color>): Modifier = drawBehind {
+    val step = size.width / colors.size
+    colors.forEachIndexed { index, color ->
+        drawRect(color, topLeft = Offset(index * step, 0f), size = Size(step + 1f, size.height))
     }
-    onDrawBehind { drawLayer(layer) }
 }
 
 /**

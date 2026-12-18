@@ -78,7 +78,10 @@ class AppLockGateActivity : ComponentActivity() {
         setContent {
             val prefsState by container.settings.prefs.collectAsStateWithLifecycle()
             val prefs = prefsState ?: Prefs()
+            val accent = rememberActivityAccent(container, prefs, calm = false)
             AlisioTheme(
+                accent = accent.color,
+                instantAccent = accent.instant,
                 font = prefs.font,
                 iconShape = prefs.iconShape,
                 iconScale = prefs.iconScale,

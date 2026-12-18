@@ -1,7 +1,10 @@
 package dev.jesusmolano.alisio.feature.zones
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -132,9 +135,11 @@ internal fun ZoneSortSheet(
                 style = MaterialTheme.typography.bodyLarge,
                 color = AlisioTokens.Text
             )
-            Row(
-                Modifier.align(Alignment.End).padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 // Con «Solo Resto» puede haber sitio mejor para lo colocado a mano: se ofrece una vez.
                 if (!sort.includeManual) {

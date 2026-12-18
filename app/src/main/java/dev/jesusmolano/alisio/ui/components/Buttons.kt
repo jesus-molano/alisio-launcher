@@ -131,7 +131,13 @@ fun TonalButton(
             ButtonIcon(icon, AlisioTokens.Text)
             Spacer(Modifier.width(AlisioTokens.InlineGap))
         }
-        Text(text = text, style = MaterialTheme.typography.labelLarge, color = AlisioTokens.Text)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = AlisioTokens.Text,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -168,7 +174,9 @@ fun TextAction(
                     secondary -> AlisioTokens.TextSecondary
                     else -> AlisioTokens.Accent
                 },
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

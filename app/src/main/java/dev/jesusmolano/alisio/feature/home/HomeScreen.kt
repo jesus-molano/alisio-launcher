@@ -9,8 +9,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -36,13 +34,9 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -72,7 +66,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -130,13 +123,11 @@ import dev.jesusmolano.alisio.core.notify.unreadCountFor
 import dev.jesusmolano.alisio.core.notify.unreadShown
 import dev.jesusmolano.alisio.core.now.ClipOffer
 import dev.jesusmolano.alisio.core.now.DayPhase
-import dev.jesusmolano.alisio.core.now.MAX_NOW_CARDS
 import dev.jesusmolano.alisio.core.now.NearbyKind
 import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.now.NowSlot
 import dev.jesusmolano.alisio.core.now.WhySubject
 import dev.jesusmolano.alisio.core.now.focusSlot
-import dev.jesusmolano.alisio.core.now.focusSlots
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.scene.NightNow
 import dev.jesusmolano.alisio.core.scene.SceneKind
@@ -348,22 +339,13 @@ fun HomeScreen(
     // de existir (contestada, cerrada, acabada). El primer dibujo no espera.
     val heldSlot = remember { mutableStateOf<NowSlot?>(null) }
     val slotDrawn = remember { mutableStateOf(false) }
-    val nextSlots = focusSlots(availableSlots, scene?.kind)
-    val nextSlot = nextSlots.firstOrNull()
+    val nextSlot = focusSlot(availableSlots, scene?.kind)
     val held = heldSlot.value
     // Sin placa a la vista, la que llega ocupa un hueco vacío y no aparta nada: el pie no se mueve. Así
     // lo copiado, que se lee al recibir el foco (después del primer dibujo), sale en esta vuelta y no en
     // la siguiente.
     val heldValid = held != null && held in availableSlots && focusSlot(setOf(held), scene?.kind) == held
     val slot = if (slotDrawn.value && nowFresh.value && heldValid) held else nextSlot
-    val orderedSlots =
-        remember(slot, nextSlots) {
-            if (slot == null) {
-                emptyList()
-            } else {
-                (listOf(slot) + nextSlots.filter { it != slot }).take(MAX_NOW_CARDS)
-            }
-        }
     SideEffect {
         heldSlot.value = slot
         slotDrawn.value = true
@@ -688,7 +670,7 @@ fun HomeScreen(
             remember(musicApp) { musicApp?.let { app -> MusicGlance(app.label) { playMusic(app) } } }
         // Con «Reanudar» en el sitio de Ahora, la pieza sería la misma música dos veces en pantalla.
         val nowOffersMusic =
-            NowSlot.HABIT in orderedSlots &&
+            slot == NowSlot.HABIT &&
                 now?.let { (suggestion, app) ->
                     nowRepeatsMusicPiece(
                         suggestion.rule,
@@ -704,7 +686,6 @@ fun HomeScreen(
             opener = appOpener,
             scene = scene?.kind,
             onScene = { sceneShown = true },
-            onDate = onOpenToday,
             music = musicGlance?.takeIf { musicPieceShown && !nowOffersMusic },
             notes = if (prefs.homeNotes) notes else emptyList(),
             onStrikeNote = { note ->
@@ -725,10 +706,16 @@ fun HomeScreen(
                     .align(Alignment.TopStart)
                     // La seña acaba donde empieza el pie, con el aire de una placa: las notas que no
                     // caben pasan a «+N» (NotesLine) y nunca quedan debajo de las placas. Hasta medir
-                    // los dos no hay tope.
+                    // el pie se usa una cota inicial conservadora para evitar saltos en el primer frame.
                     .then(
-                        if (homeSize.height > 0 && footerHeight > 0.dp) {
-                            val free = with(density) { homeSize.height.toDp() } - footerHeight - AlisioTokens.PlateGap
+                        if (homeSize.height > 0) {
+                            val total = with(density) { homeSize.height.toDp() }
+                            val free =
+                                if (footerHeight > 0.dp) {
+                                    total - footerHeight - AlisioTokens.PlateGap
+                                } else {
+                                    total * 0.55f
+                                }
                             Modifier.heightIn(max = free.coerceAtLeast(0.dp))
                         } else {
                             Modifier
@@ -1074,38 +1061,13 @@ fun HomeScreen(
                                             {
                                                 val orderLabel =
                                                     stringResource(R.string.today_meal_order, foodApp.label)
-                                                Box(
-                                                    Modifier
-                                                        .heightIn(min = AlisioTokens.MinTouch)
-                                                        .clip(AlisioTokens.PillShape)
-                                                        .clickable(
-                                                            enabled = fresh,
-                                                            role = Role.Button,
-                                                            onClickLabel = orderLabel,
-                                                            onClick = { launch(foodApp) }
-                                                        )
-                                                        .semantics { contentDescription = orderLabel },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Row(
-                                                        Modifier
-                                                            .widthIn(max = 128.dp)
-                                                            .clip(AlisioTokens.PillShape)
-                                                            .background(Color.White.copy(alpha = 0.08f))
-                                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        AppIcon(foodApp.icon, 20.dp)
-                                                        Text(
-                                                            text = foodApp.label,
-                                                            style = MaterialTheme.typography.labelLarge,
-                                                            color = AlisioTokens.Text,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
+                                                Chip(
+                                                    label = foodApp.label,
+                                                    appIcon = foodApp.icon,
+                                                    contentDescription = orderLabel,
+                                                    enabled = fresh,
+                                                    onClick = { launch(foodApp) }
+                                                )
                                             }
                                         } else {
                                             null
@@ -1176,47 +1138,11 @@ fun HomeScreen(
                         }
                     }
                 }
-                // Carrusel de hasta 3 tarjetas en Ahora (la primera queda fija mientras sea válida para
-                // no mover el pie bajo el pulgar; las siguientes aparecen a la derecha con un swipe).
-                when (orderedSlots.size) {
-                    0 -> Unit
-
-                    1 -> {
-                        renderSlot(orderedSlots.first())
-                        if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                    }
-
-                    else -> {
-                        val pagerState = rememberPagerState(pageCount = { orderedSlots.size })
-                        HorizontalPager(
-                            state = pagerState,
-                            key = { orderedSlots[it] },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { page ->
-                            renderSlot(orderedSlots[page])
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
-                        ) {
-                            orderedSlots.indices.forEach { index ->
-                                val active = index == pagerState.currentPage
-                                Box(
-                                    Modifier
-                                        .size(width = if (active) 14.dp else 5.dp, height = 5.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (active) {
-                                                AlisioTokens.Text.copy(alpha = 0.85f)
-                                            } else {
-                                                AlisioTokens.TextTertiary.copy(alpha = 0.45f)
-                                            }
-                                        )
-                                )
-                            }
-                        }
-                        if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                    }
+                // Una sola placa prioritaria en Ahora para no competir con el reproductor ni con el
+                // gesto de abrir «Hoy» (DISENO §6.1).
+                if (slot != null) {
+                    renderSlot(slot)
+                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
                 }
             }
             val playerBlock: @Composable ColumnScope.() -> Unit = {

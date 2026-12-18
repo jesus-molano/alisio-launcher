@@ -5,6 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -28,10 +29,12 @@ internal fun ClipRow(
     whatsappDigits: String?,
     whatsappIcon: Bitmap?,
     onClick: (() -> Unit)?,
-    onWhatsapp: (String) -> Unit
+    onWhatsapp: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val enter = content.enterSafe
     ItemRow(
+        modifier = modifier,
         readOnly = onClick == null,
         // Un enlace dice a qué sitio lleva: Enter lo abre sin haberlo escrito.
         title = AnnotatedString(clipTitle(content, assistant.orEmpty())),
@@ -154,8 +157,14 @@ internal fun LazyListScope.clipboardItems(
                 assistantIcon = assistantIcon,
                 whatsappDigits = whatsappDigits,
                 whatsappIcon = whatsappIcon,
-                onClick = { onOpen(content) },
-                onWhatsapp = onWhatsapp
+                onClick =
+                    if (content is ClipContent.LongText && assistant == null) {
+                        null
+                    } else {
+                        { onOpen(content) }
+                    },
+                onWhatsapp = onWhatsapp,
+                modifier = Modifier.animateItem()
             )
         }
     }

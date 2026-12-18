@@ -78,7 +78,6 @@ import dev.jesusmolano.alisio.ui.components.BackFollowLayer
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-import dev.jesusmolano.alisio.ui.theme.cristalSheetEdge
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -464,9 +463,8 @@ fun SettingsScreen(
                 .padding(top = (window - shown).coerceAtLeast(0.dp))
                 .clip(if (window > 0.dp) AlisioTokens.SheetShape else RectangleShape)
                 .background(
-                    if (window > 0.dp) AlisioTokens.Surface.copy(alpha = 0.98f) else AlisioTokens.Scrim
+                    if (window > 0.dp) AlisioTokens.Surface else AlisioTokens.Scrim
                 )
-                .then(if (window > 0.dp) Modifier.cristalSheetEdge(AlisioTokens.SheetShape) else Modifier)
                 .navigationBarsPadding()
                 // Con el teclado abierto al escribir, el final de la página sigue siendo alcanzable.
                 .imePadding()
