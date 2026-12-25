@@ -364,10 +364,10 @@ Gestos asignables (decisión del dueño, diciembre de 2026): dos toques, desliza
 - Fondo `Background` opaco (de serie). Sin el reloj atenuado.
   - **Velo (decisión del dueño, `searchVeil`, apagado de serie):** el fondo pasa a `SearchVeil`, el `Background` del tono elegido (Grafito o Negro, con su tinte) a α 0,88, y deja entrever el fondo de pantalla; el Inicio ya se ha desvanecido debajo. El alfa es el mínimo, con margen, con el que `TextSecondary` pasa de 4,5:1 y `Text` de 7:1 sobre un fondo de pantalla blanco con cualquier tono y tinte (`SurfacesTest`): la barra no puede leer el fondo real, así que vale para el peor caso. `ZonesVeil` (0,70) no basta, porque en Zonas el texto va en placas. En Ajustes → Búsqueda, «Fondo de la barra» enseña dos teselas con la barra vacía a escala sobre franjas con los colores del fondo de pantalla: «Opaco» las tapa y «Velo» las deja entrever.
 - **Campo** abajo: `PillTextField`, relleno `Fill`, `heightIn(min = 56.dp)`, `Outset`. Sin borde, también al escribir. Con texto, `RoundIconButton(ic_close)` «Borrar».
-- **Salidas**, 8 dp sobre el campo, fuera de la lista: a la izquierda, `Chip` con icono para el asistente (icono de su app), Web (`ic_search`) y Play Store (icono de su app); a la derecha, fijos, `RoundIconButton(ic_zones)` «Zonas» y `RoundIconButton(ic_settings)` «Ajustes de Alisio». La fila «Zonas» de la lista desaparece.
+- **Salidas**, 8 dp sobre el campo, fuera de la lista y ocultas mientras hay una tarjeta de persona abierta: una sola fila compacta de botones circulares de icono (40 dp en toque de 48 dp), agrupados en IA (asistente principal con `AccentSoft` y alternativa) y buscadores (Web, Maps y Play Store) con 12 dp extra de separación entre ambos grupos (20 dp totales). Cada botón usa el icono real de su app o su vector de respaldo y mantiene `contentDescription` completa para TalkBack. Zonas y Ajustes siguen en `emptyActions` dentro del campo vacío.
   - Cuándo salen lo elige el dueño (`searchOutputs`): al escribir (de serie), siempre o solo sin resultados. Con el campo vacío y la opción de serie no hay fila de salidas y las favoritas bajan a su sitio.
-  - Ninguna repite la fila de respaldo (`visibleOutputs`, `core/search`): con «Preguntar a Claude» en la lista no sale el chip de Claude; sin asistente, con «Buscar en la web» no sale Web. Si un extra se queda Enter no hay fila de respaldo y el chip vuelve.
-  - Con algo escrito, TalkBack lee cada chip con su destino y lo escrito («Buscar en la web: «hola»»).
+  - Ninguna repite la fila de respaldo (`visibleOutputs`, `core/search`): con «Preguntar a Claude» en la lista no sale el icono de Claude; sin asistente, con «Buscar en la web» no sale Web. Si un extra se queda Enter no hay fila de respaldo y el icono vuelve.
+  - Con algo escrito, TalkBack lee cada botón con su destino y lo escrito («Buscar en la web: «hola»», «Buscar en Maps: «hola»»).
 - **Fila de respaldo** («Preguntar a Claude: «…»»): el título admite dos líneas, para que lo escrito no se corte con la letra grande.
 - **Enter accesible:** la fila de Enter dice «Intro hace esto» como estado (el verbo lo dice la fila: abre, copia, añade o pregunta), y el campo lleva la acción de TalkBack «Hacer lo de Intro», que hace lo mismo que Enter.
 - **Cerrar deslizando hacia abajo** sigue al dedo como atrás (§2.7): la barra baja hasta 12 dp y llega a α 0,6 en el umbral (64 dp), vibra con `threshold` al cruzarlo y al deshacerlo, se cierra al soltar pasado el umbral y, si no, vuelve con `Follow`.
@@ -398,13 +398,13 @@ Gestos asignables (decisión del dueño, diciembre de 2026): dos toques, desliza
 - El botón ⋮ y las órdenes dependen de `searchAppOptions`; los accesos de la mejor app, de `searchAppShortcuts`. Las dos vienen encendidas. En Ajustes → Búsqueda, «Acciones de app en la barra» y «Accesos directos de la mejor app» comparten un `SettingsExample`: una app real (Chrome si está) como sale con lo elegido, con o sin ⋮ y, solo si la muestra es Chrome, con los chips «Nueva pestaña» y «Nueva pestaña de incógnito».
 - Importe y hora se formatean con el idioma y el formato de 12 o 24 h del sistema.
 
-**Persona elegida** (sustituye a la lista, anclada abajo, sin caja):
+**Persona elegida** (sustituye a la lista, anclada abajo, sin caja ni salidas):
 
-- De arriba abajo: fila de cabecera con `RoundIconButton(ic_arrow_back)`, `Avatar` de 56 dp, nombre en `headlineSmall`, motivo en `bodyMedium` («Sueles usar SMS») y `RoundIconButton(ic_person)` «Abrir contacto».
-- 20 dp debajo: `PrimaryButton` de ancho completo con icono y nombre del canal aprendido, y `ic_keyboard_return` al final del botón.
-- 8 dp debajo: los demás canales como `TonalButton` con icono y texto, en `FlowRow` con 8 dp.
-- 8 dp debajo, lo que no contacta, como `TextAction` secundarias en otro `FlowRow`: «Añadir a favoritas» o «Quitar de favoritas» (las de la barra, `toggleFavorite`; con cinco ya, vibración de límite y aviso) con `UndoBar`, y «Copiar número» si tiene teléfono (copia, avisa y cierra, como copiar un resultado), y «Compartir contacto» (`shareContact`: `ACTION_SEND` con su vCard por `Contacts.CONTENT_VCARD_URI` y su `LOOKUP_KEY`, permiso de lectura de un solo uso, en el selector del sistema; cierra la barra si se abre).
-- Después, las salidas y el campo.
+- De arriba abajo, en tres zonas claras:
+  1. **Cabecera:** `RoundIconButton(ic_arrow_back)`, `Avatar` de 52 dp, nombre en `headlineSmall` y, si tiene, su teléfono debajo en `bodyMedium` tabular (`tnum`).
+  2. **Canales:** 16 dp debajo, `PrimaryButton` de ancho completo con icono y nombre del canal principal, e `ic_keyboard_return` al final. Si es aprendido, justo debajo va una fila limpia con «Canal habitual» a la izquierda y `TextAction` secundaria «Olvidar» a la derecha. Debajo, los demás canales en rejilla simétrica de 2 columnas (o ancho completo si solo hay uno), cada uno en una tesela `RowShape` con relleno `Fill` e icono real (WhatsApp en su icono o verde).
+  3. **Utilidades:** 16 dp debajo, una fila uniforme de botones redondos rápidos con etiqueta corta (como `QuickActions` en el Interior de app): «Fijar» (`ic_push_pin`, resaltado en `AccentSoft` si ya es favorita), «Copiar» (`ic_content_copy`), «Compartir» (`ic_share`) y «Ficha» (`ic_person`).
+- Después, el campo.
 
 ### 6.4 Zonas
 

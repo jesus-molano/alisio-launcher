@@ -102,6 +102,7 @@ import dev.jesusmolano.alisio.feature.home.favoritePeople
 import dev.jesusmolano.alisio.feature.home.formatHomeDate
 import dev.jesusmolano.alisio.feature.home.openCalendarApp
 import dev.jesusmolano.alisio.feature.home.openClockApp
+import dev.jesusmolano.alisio.feature.home.openEvent
 import dev.jesusmolano.alisio.feature.home.openNoteLink
 import dev.jesusmolano.alisio.feature.home.runNoteAgendaCommand
 import dev.jesusmolano.alisio.feature.people.channelGlyph
@@ -166,6 +167,7 @@ fun TodayScreen(
     onAskMicrophone: (onGranted: () -> Unit) -> Unit,
     onAskContacts: () -> Unit,
     modifier: Modifier = Modifier,
+    onAskCalendar: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -180,6 +182,7 @@ fun TodayScreen(
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val people by viewModel.people.collectAsStateWithLifecycle()
     val contactsGranted by viewModel.contactsGranted.collectAsStateWithLifecycle()
+    val calendarGranted by viewModel.calendarGranted.collectAsStateWithLifecycle()
     val glance by viewModel.glance.collectAsStateWithLifecycle()
     val dayBrief by viewModel.dayBrief.collectAsStateWithLifecycle()
     val notes by viewModel.notes.collectAsStateWithLifecycle()
@@ -462,11 +465,13 @@ fun TodayScreen(
             // Si Tu día ya sale en el Inicio con Ahora, Hoy evita repetir la misma frase y abre directo con el recuento.
             val shownOnHome = prefs.nowEnabled && prefs.dayBrief && dayBrief != null
             TodayAgendaSection(
+                calendarGranted = calendarGranted,
                 dayLine = dayBrief?.line?.takeIf { prefs.dayBriefNano() && !shownOnHome },
                 events = glance.events,
                 alarmAt = glance.alarm?.at,
                 clockFormat = prefs.clockFormat,
                 nowMillis = nowMillis,
+                onAskCalendar = onAskCalendar,
                 onOpenAlarm = {
                     if (!context.openClockApp(opener, prefs.clockApp)) {
                         launchFailed(resources.getString(R.string.search_clock_app))
@@ -478,7 +483,17 @@ fun TodayScreen(
                     }
                 },
                 onAddEvent = {
-                    if (!context.openNewEvent()) {
+                    if (!context.openNewEvent(prefs.calendarApp)) {
+                        launchFailed(resources.getString(R.string.search_calendar_app))
+                    }
+                },
+                onOpenEvent = { event ->
+                    if (!context.openEvent(event, opener, prefs.calendarApp, edit = false)) {
+                        launchFailed(resources.getString(R.string.search_calendar_app))
+                    }
+                },
+                onEditEvent = { event ->
+                    if (!context.openEvent(event, opener, prefs.calendarApp, edit = true)) {
                         launchFailed(resources.getString(R.string.search_calendar_app))
                     }
                 },
@@ -1027,16 +1042,21 @@ private fun ContextActionTile(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TodayAgendaSection(
+    calendarGranted: Boolean,
     dayLine: String?,
     events: List<CalendarEvent>,
     alarmAt: Long?,
     clockFormat: ClockFormat,
     nowMillis: Long,
+    onAskCalendar: () -> Unit,
     onOpenAlarm: () -> Unit,
     onOpenCalendar: () -> Unit,
     onAddEvent: () -> Unit,
+    onOpenEvent: (CalendarEvent) -> Unit,
+    onEditEvent: (CalendarEvent) -> Unit,
     onOpenRoute: (String) -> Unit
 ) {
     val upcoming =
@@ -1064,11 +1084,27 @@ private fun TodayAgendaSection(
                 iconSize = 20.dp
             )
         }
+        if (!calendarGranted) {
+            Box(Modifier.mattePlate(AlisioTokens.CardShape, LocalHomePlate.current.fill)) {
+                ItemRow(
+                    title = AnnotatedString(stringResource(R.string.today_agenda)),
+                    leadingIcon = R.drawable.ic_event,
+                    subtitle = stringResource(R.string.today_agenda_allow_hint),
+                    subtitleLines = 3,
+                    trailing = stringResource(R.string.settings_allow),
+                    onClick = onAskCalendar
+                )
+            }
+            return
+        }
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Outset),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Outset),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text =
                         dayLine
@@ -1099,8 +1135,20 @@ private fun TodayAgendaSection(
                 }
             }
             upcoming.forEachIndexed { index, event ->
+                val title = event.title.ifBlank { stringResource(R.string.glance_event_untitled) }
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = AlisioTokens.MinTouch).padding(vertical = 2.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = AlisioTokens.MinTouch)
+                        .clip(AlisioTokens.RowShape)
+                        .combinedClickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.today_event_open),
+                            onLongClickLabel = stringResource(R.string.today_event_edit),
+                            onClick = { onOpenEvent(event) },
+                            onLongClick = { onEditEvent(event) }
+                        )
+                        .padding(start = AlisioTokens.Outset, top = 2.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (index == 0) {
@@ -1121,7 +1169,7 @@ private fun TodayAgendaSection(
                     )
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = event.title.ifBlank { stringResource(R.string.glance_event_untitled) },
+                            text = title,
                             style = MaterialTheme.typography.titleMedium.onWallpaper(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1140,9 +1188,17 @@ private fun TodayAgendaSection(
                             icon = R.drawable.ic_place,
                             description = stringResource(R.string.today_route_action),
                             tint = AlisioTokens.Accent,
-                            onClick = { onOpenRoute(event.location) }
+                            onClick = { onOpenRoute(event.location) },
+                            iconSize = 18.dp
                         )
                     }
+                    RoundIconButton(
+                        icon = R.drawable.ic_edit,
+                        description = stringResource(R.string.today_event_edit_named, title),
+                        tint = AlisioTokens.TextSecondary,
+                        onClick = { onEditEvent(event) },
+                        iconSize = 18.dp
+                    )
                 }
             }
         }

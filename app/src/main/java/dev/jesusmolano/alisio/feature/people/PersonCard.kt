@@ -1,17 +1,21 @@
 package dev.jesusmolano.alisio.feature.people
 
 import android.graphics.Bitmap
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,7 +24,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -30,14 +38,16 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.data.contacts.ContactPhotos
 import dev.jesusmolano.alisio.data.contacts.Person
+import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.Avatar
+import dev.jesusmolano.alisio.ui.components.IconLabel
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.TextAction
-import dev.jesusmolano.alisio.ui.components.TonalButton
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
-private val CardAvatarSize = 56.dp
+private val CardAvatarSize = 52.dp
+private val ChannelIconSize = 20.dp
 
 /** Nombre de cada canal: lo que se escribe en su botón de la tarjeta. */
 @StringRes
@@ -63,21 +73,22 @@ fun rememberContactPhoto(person: Person, photos: ContactPhotos?): Bitmap? {
 }
 
 /**
- * Persona elegida: sustituye a los resultados, sin caja, pegada a las salidas y al campo. El canal
- * principal es el botón relleno, que es también lo que hace Enter; los demás van debajo, cada uno
- * con su nombre. La fila de resultados solo enseña los primeros canales; aquí caben todos.
+ * Persona elegida en la barra: tres zonas claras sin cajas anidadas ni divisores (identidad, canales
+ * de contacto y utilidades del contacto). El canal principal es el botón relleno, que coincide con
+ * Enter; lo aprendido se explica justo debajo de él con «Olvidar».
  *
  * @param channels en orden de uso; el primero es el principal.
- * @param learned el canal principal sale del historial: la tarjeta lo dice.
+ * @param learned el canal principal sale del historial: ofrece olvidarlo bajo el botón principal.
  * @param onForget olvida el canal aprendido; solo se ofrece cuando [learned].
  * @param onBack vuelve a los resultados sin contactar.
  * @param onOpenContact abre su ficha en la app de Contactos.
  * @param photo su foto para el avatar; sin ella van las iniciales.
+ * @param phone teléfono principal para mostrarlo bajo el nombre en la cabecera.
+ * @param whatsappIcon icono real de WhatsApp para reconocer el chat en la rejilla de canales.
  * @param favorite si ya es una de las favoritas de la barra; con [onToggleFavorite] la tarjeta lo cambia.
  * @param onCopyNumber copia su teléfono; `null` si no tiene.
  * @param onShare comparte su ficha como vCard con otra app.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PersonCard(
     name: String,
@@ -89,12 +100,15 @@ fun PersonCard(
     onOpenContact: () -> Unit,
     modifier: Modifier = Modifier,
     photo: Bitmap? = null,
+    phone: String? = null,
+    whatsappIcon: Bitmap? = null,
     favorite: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
     onCopyNumber: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null
 ) {
     val main = channels.firstOrNull()
+    val others = channels.drop(1)
     Column(modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Outset)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RoundIconButton(
@@ -115,34 +129,19 @@ fun PersonCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { heading() }
                 )
-                if (learned && main != null) {
-                    // Lo aprendido se corrige donde se ve (docs/IDEAS.md §2.6): «Olvidar» va junto al motivo.
-                    val forgetLabel = stringResource(R.string.person_forget_description, name)
-                    FlowRow(verticalArrangement = Arrangement.Center) {
-                        Text(
-                            text = stringResource(R.string.person_reason, stringResource(channelLabel(main))),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = AlisioTokens.TextSecondary,
-                            modifier = Modifier.align(Alignment.CenterVertically)
-                        )
-                        TextAction(
-                            stringResource(R.string.learned_forget),
-                            onClick = onForget,
-                            secondary = true,
-                            modifier = Modifier.semantics { contentDescription = forgetLabel }
-                        )
-                    }
+                if (!phone.isNullOrBlank()) {
+                    Text(
+                        text = phone,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        color = AlisioTokens.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
-            RoundIconButton(
-                R.drawable.ic_person,
-                stringResource(R.string.person_open_contact),
-                AlisioTokens.TextSecondary,
-                onOpenContact
-            )
         }
         if (main != null) {
-            Spacer(Modifier.height(AlisioTokens.SheetTitleGap))
+            Spacer(Modifier.height(16.dp))
             PrimaryButton(
                 text = stringResource(channelLabel(main)),
                 onClick = { onContact(main) },
@@ -151,43 +150,160 @@ fun PersonCard(
                 // Enter hace lo mismo que este botón.
                 trailingIcon = R.drawable.ic_keyboard_return
             )
-        }
-        val others = channels.drop(1)
-        if (others.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                others.forEach { channel ->
-                    TonalButton(
-                        text = stringResource(channelLabel(channel)),
-                        onClick = { onContact(channel) },
-                        icon = channelGlyph(channel)
+            if (learned) {
+                val forgetLabel = stringResource(R.string.person_forget_description, name)
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.person_usual_channel),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AlisioTokens.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                }
-            }
-        }
-        // Lo que se hace con la persona sin contactarla, detrás de los canales y sin relleno de color:
-        // los canales siguen siendo lo principal de la tarjeta.
-        if (onToggleFavorite != null || onCopyNumber != null || onShare != null) {
-            Spacer(Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                onToggleFavorite?.let { toggle ->
                     TextAction(
-                        text =
-                            stringResource(
-                                if (favorite) R.string.person_favorite_remove else R.string.person_favorite_add
-                            ),
-                        onClick = toggle,
-                        secondary = true
+                        text = stringResource(R.string.learned_forget),
+                        onClick = onForget,
+                        secondary = true,
+                        modifier = Modifier.semantics { contentDescription = forgetLabel }
                     )
                 }
-                onCopyNumber?.let { copy ->
-                    TextAction(stringResource(R.string.person_copy_number), onClick = copy, secondary = true)
-                }
-                onShare?.let { share ->
-                    TextAction(stringResource(R.string.person_share), onClick = share, secondary = true)
+            }
+        }
+        if (others.isNotEmpty()) {
+            Spacer(Modifier.height(if (learned) 8.dp else 12.dp))
+            if (others.size == 1) {
+                ChannelTile(
+                    channel = others.first(),
+                    whatsappIcon = whatsappIcon,
+                    onClick = { onContact(others.first()) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    others.chunked(2).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { channel ->
+                                ChannelTile(
+                                    channel = channel,
+                                    whatsappIcon = whatsappIcon,
+                                    onClick = { onContact(channel) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
             }
+        }
+        // Acciones que no contactan, alineadas con el mismo patrón de botones rápidos de AppMenuSheet.
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            onToggleFavorite?.let { toggle ->
+                PersonQuickAction(
+                    icon = R.drawable.ic_push_pin,
+                    label = stringResource(R.string.person_quick_favorite),
+                    description =
+                        stringResource(
+                            if (favorite) R.string.person_favorite_remove else R.string.person_favorite_add
+                        ),
+                    active = favorite,
+                    onClick = toggle,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            onCopyNumber?.let { copy ->
+                PersonQuickAction(
+                    icon = R.drawable.ic_content_copy,
+                    label = stringResource(R.string.person_quick_copy),
+                    description = stringResource(R.string.person_copy_number),
+                    onClick = copy,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            onShare?.let { share ->
+                PersonQuickAction(
+                    icon = R.drawable.ic_share,
+                    label = stringResource(R.string.person_quick_share),
+                    description = stringResource(R.string.person_share),
+                    onClick = share,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            PersonQuickAction(
+                icon = R.drawable.ic_person,
+                label = stringResource(R.string.person_quick_contact),
+                description = stringResource(R.string.person_open_contact),
+                onClick = onOpenContact,
+                modifier = Modifier.weight(1f)
+            )
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun ChannelTile(channel: Channel, whatsappIcon: Bitmap?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val whatsapp =
+        channel == Channel.WHATSAPP_CHAT || channel == Channel.WHATSAPP_CALL || channel == Channel.WHATSAPP_VIDEO
+    Row(
+        modifier
+            .heightIn(min = AlisioTokens.MinTouch)
+            .clip(AlisioTokens.RowShape)
+            .background(AlisioTokens.Fill, AlisioTokens.RowShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (channel == Channel.WHATSAPP_CHAT && whatsappIcon != null) {
+            AppIcon(whatsappIcon, ChannelIconSize)
+        } else {
+            Icon(
+                painter = painterResource(channelGlyph(channel)),
+                contentDescription = null,
+                tint = if (whatsapp) AlisioTokens.WhatsAppGreen else AlisioTokens.Text,
+                modifier = Modifier.size(ChannelIconSize)
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = stringResource(channelLabel(channel)),
+            style = MaterialTheme.typography.labelLarge,
+            color = AlisioTokens.Text,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** Un botón redondo con su etiqueta corta debajo; TalkBack lee solo el botón, con [description]. */
+@Composable
+private fun PersonQuickAction(
+    @DrawableRes icon: Int,
+    label: String,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        RoundIconButton(
+            icon = icon,
+            description = description,
+            tint = if (active) AlisioTokens.Accent else AlisioTokens.Text,
+            onClick = onClick,
+            container = if (active) AlisioTokens.AccentSoft else AlisioTokens.Fill
+        )
+        IconLabel(
+            label = label,
+            modifier = Modifier.clearAndSetSemantics {},
+            color = if (active) AlisioTokens.Accent else AlisioTokens.TextSecondary,
+            maxLines = 1
+        )
     }
 }

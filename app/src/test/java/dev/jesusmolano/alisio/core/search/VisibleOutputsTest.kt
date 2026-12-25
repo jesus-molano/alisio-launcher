@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class VisibleOutputsTest {
-    private val none = VisibleOutputs(assistant = false, web = false, play = false)
+    private val none = VisibleOutputs(assistant = false, web = false, maps = false, play = false)
 
     @Test
     fun `con el campo vacio y al escribir no sale ninguna salida`() {
@@ -14,9 +14,9 @@ class VisibleOutputsTest {
     }
 
     @Test
-    fun `siempre saca las tres tambien con el campo vacio`() {
+    fun `siempre saca las cuatro tambien con el campo vacio`() {
         assertEquals(
-            VisibleOutputs(assistant = true, web = true, play = true),
+            VisibleOutputs(assistant = true, web = true, maps = true, play = true),
             visibleOutputs(SearchOutputs.ALWAYS, true, FallbackTarget.ASSISTANT, false)
         )
     }
@@ -24,7 +24,7 @@ class VisibleOutputsTest {
     @Test
     fun `sin salida del asistente si la fila de respaldo ya pregunta al asistente`() {
         assertEquals(
-            VisibleOutputs(assistant = false, web = true, play = true),
+            VisibleOutputs(assistant = false, web = true, maps = true, play = true),
             visibleOutputs(SearchOutputs.WHILE_TYPING, false, FallbackTarget.ASSISTANT, true)
         )
     }
@@ -32,7 +32,7 @@ class VisibleOutputsTest {
     @Test
     fun `la salida del asistente vuelve si no hay fila de respaldo`() {
         assertEquals(
-            VisibleOutputs(assistant = true, web = true, play = true),
+            VisibleOutputs(assistant = true, web = true, maps = true, play = true),
             visibleOutputs(SearchOutputs.WHILE_TYPING, false, FallbackTarget.ASSISTANT, false)
         )
     }
@@ -40,7 +40,7 @@ class VisibleOutputsTest {
     @Test
     fun `sin salida Web si la fila de respaldo ya busca en la web`() {
         assertEquals(
-            VisibleOutputs(assistant = false, web = false, play = true),
+            VisibleOutputs(assistant = false, web = false, maps = true, play = true),
             visibleOutputs(SearchOutputs.WHILE_TYPING, false, FallbackTarget.WEB, true)
         )
     }
@@ -48,7 +48,7 @@ class VisibleOutputsTest {
     @Test
     fun `sin asistente instalado no hay salida suya`() {
         assertEquals(
-            VisibleOutputs(assistant = false, web = true, play = true),
+            VisibleOutputs(assistant = false, web = true, maps = true, play = true),
             visibleOutputs(SearchOutputs.ALWAYS, false, FallbackTarget.WEB, false)
         )
     }
@@ -58,7 +58,7 @@ class VisibleOutputsTest {
         assertEquals(none, visibleOutputs(SearchOutputs.NO_RESULTS, false, FallbackTarget.ASSISTANT, false))
         assertEquals(none, visibleOutputs(SearchOutputs.NO_RESULTS, true, FallbackTarget.ASSISTANT, false))
         assertEquals(
-            VisibleOutputs(assistant = false, web = true, play = true),
+            VisibleOutputs(assistant = false, web = true, maps = true, play = true),
             visibleOutputs(SearchOutputs.NO_RESULTS, false, FallbackTarget.ASSISTANT, true)
         )
     }

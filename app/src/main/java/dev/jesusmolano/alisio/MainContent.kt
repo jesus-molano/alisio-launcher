@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio
 
+import android.Manifest
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -251,7 +252,8 @@ internal fun MainActivity.MainContent() {
                                 onClose = { layers.todayOpen = false },
                                 onOpenSettings = { layers.openSettings(SettingsDestination.TODAY) },
                                 onAskMicrophone = permissions::askMicrophone,
-                                onAskContacts = permissions::askContacts
+                                onAskContacts = permissions::askContacts,
+                                onAskCalendar = { permissions.askGlancePermission(Manifest.permission.READ_CALENDAR) }
                             )
                         }
                     }

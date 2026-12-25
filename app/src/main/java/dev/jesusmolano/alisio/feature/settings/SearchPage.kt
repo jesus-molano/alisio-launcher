@@ -363,8 +363,9 @@ private enum class MiniCase(val blank: Boolean, val fallback: Boolean, val mark:
     NOT_FOUND(blank = false, fallback = true, mark = "?")
 }
 
-// Las salidas en el orden en que salen: el asistente, la web y Play Store.
-private val OutputIcons = listOf(R.drawable.ic_auto_awesome, R.drawable.ic_search, R.drawable.ic_play)
+// Las salidas en el orden en que salen: el asistente, la web, Maps y Play Store.
+private val OutputIcons =
+    listOf(R.drawable.ic_auto_awesome, R.drawable.ic_search, R.drawable.ic_place, R.drawable.ic_play)
 
 /**
  * Cuándo salen las salidas de la barra. Cada tesela dibuja la barra a escala dos veces: vacía (∅) y
@@ -397,7 +398,7 @@ private fun OutputsChoices(current: SearchOutputs, onChoose: (SearchOutputs) -> 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(MiniCase.EMPTY, typed).forEach { case ->
                         val outputs = visibleOutputs(mode, case.blank, FallbackTarget.ASSISTANT, case.fallback)
-                        val shown = listOf(outputs.assistant, outputs.web, outputs.play)
+                        val shown = listOf(outputs.assistant, outputs.web, outputs.maps, outputs.play)
                         MiniBar(case, shown, Modifier.weight(1f))
                     }
                 }
@@ -432,14 +433,14 @@ private fun MiniBar(case: MiniCase, shown: List<Boolean>, modifier: Modifier = M
         }
         if (shown.any { it }) {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                // El hueco de las que no salen se queda vacío: las que se ven tienen el mismo ancho en todas.
+                // El hueco de las que no salen se queda vacío: los botones se ven como círculos compactos.
                 shown.forEachIndexed { index, visible ->
                     if (!visible) {
-                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.size(MiniChipHeight))
                         return@forEachIndexed
                     }
                     Box(
-                        Modifier.weight(1f).height(MiniChipHeight).background(accent, AlisioTokens.PillShape),
+                        Modifier.size(MiniChipHeight).background(accent, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(

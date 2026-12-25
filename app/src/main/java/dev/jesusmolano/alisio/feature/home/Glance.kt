@@ -531,18 +531,40 @@ internal fun pendingIntentOptions() = if (Build.VERSION.SDK_INT >= Build.VERSION
     null
 }
 
+private const val EVENT_MIME = "vnd.android.cursor.item/event"
+
 /**
- * El evento en el calendario, en su repetición de hoy. Uno de muestra solo abre el calendario: el
- * elegido en los ajustes ([calendarApp]) o el del sistema.
+ * Abre o edita un evento en el calendario en su repetición de hoy. Prueba primero la app elegida en
+ * los ajustes ([calendarApp]) y luego la del sistema; si ninguna atiende el evento suelto (o es de
+ * muestra), abre el calendario.
  */
-private fun Context.openEvent(event: CalendarEvent, opener: HomeAppOpener, calendarApp: String?) {
-    val view =
-        Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id))
-            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.begin)
-            .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end)
-    // Sin una app que abra el evento suelto (un calendario que solo sincroniza), al menos el calendario.
-    if (event.id >= 0 && open(view)) return
-    openCalendarApp(opener, calendarApp)
+internal fun Context.openEvent(
+    event: CalendarEvent,
+    opener: HomeAppOpener,
+    calendarApp: String?,
+    edit: Boolean = false
+): Boolean {
+    if (event.id >= 0) {
+        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id)
+        val actions = if (edit) listOf(Intent.ACTION_EDIT, Intent.ACTION_VIEW) else listOf(Intent.ACTION_VIEW)
+        val packages = buildList<String?> {
+            if (!calendarApp.isNullOrBlank()) add(calendarApp)
+            add(null)
+        }
+        for (action in actions) {
+            for (pkg in packages) {
+                // El MIME explícito evita el selector genérico de Android y hace que Google Calendar responda.
+                val intent =
+                    Intent(action)
+                        .setDataAndType(uri, EVENT_MIME)
+                        .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.begin)
+                        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end)
+                if (pkg != null) intent.setPackage(pkg)
+                if (open(intent)) return true
+            }
+        }
+    }
+    return openCalendarApp(opener, calendarApp)
 }
 
 /**

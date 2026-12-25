@@ -131,7 +131,11 @@
     <string name="channel_main">Principal</string>
     <string name="person_back">Volver a los resultados</string>
     <string name="person_open_contact">Abrir contacto</string>
-    <string name="person_reason">Sueles usar %1$s</string>
+    <string name="person_usual_channel">Canal habitual</string>
+    <string name="person_quick_favorite">Fijar</string>
+    <string name="person_quick_copy">Copiar</string>
+    <string name="person_quick_share">Compartir</string>
+    <string name="person_quick_contact">Ficha</string>
     <string name="search_section_people">Personas</string>
     <string name="people_allow">Busca personas desde aquí</string>
     <string name="people_allow_hint">Permite el acceso a los contactos para llamar o escribir a cualquiera por su nombre</string>
@@ -406,11 +410,12 @@
     <string name="search_answer_rate">1 %1$s = %2$s %3$s · cambio del BCE del %4$s</string>
     <string name="search_ask_assistant">Preguntar a %1$s: «%2$s»</string>
     <string name="search_ask_web">Buscar en la web: «%1$s»</string>
+    <string name="search_chip_maps_desc">Buscar en Maps: «%1$s»</string>
     <string name="search_chip_play_desc">Buscar en Play Store: «%1$s»</string>
     <string name="search_enter_target">Intro hace esto</string>
     <string name="search_do_enter">Hacer lo de Intro</string>
-    <string name="settings_search_outputs">%1$s, Web y Play Store</string>
-    <string name="settings_search_outputs_no_assistant">Web y Play Store</string>
+    <string name="settings_search_outputs">%1$s, Web, Maps y Play Store</string>
+    <string name="settings_search_outputs_no_assistant">Web, Maps y Play Store</string>
     <string name="search_outputs_typing">Al escribir</string>
     <string name="search_outputs_always">Siempre</string>
     <string name="search_outputs_none">Sin resultados</string>
@@ -1959,8 +1964,12 @@
     <string name="today_music_resume">Reanudar o elegir mix</string>
     <string name="today_route_action">Ruta</string>
     <string name="today_agenda">Agenda</string>
+    <string name="today_agenda_allow_hint">Permite el acceso al calendario para ver y editar tus próximos eventos</string>
     <string name="today_agenda_clear">Sin eventos próximos hoy</string>
     <string name="today_agenda_count">%1$d eventos próximos</string>
+    <string name="today_event_open">Abrir evento</string>
+    <string name="today_event_edit">Editar evento</string>
+    <string name="today_event_edit_named">Editar %1$s</string>
     <string name="today_all_day">Todo el día</string>
     <string name="today_note_hint">Nota rápida o dictado…</string>
     <string name="today_note_add">Guardar nota</string>

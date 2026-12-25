@@ -27,6 +27,9 @@ import dev.jesusmolano.alisio.core.glance.weatherIsStale
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.data.usage.UsageAccess
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -136,7 +139,7 @@ class GlanceRepository(
         // la lee al momento, para que la miniatura enseñe el dato real.
         scope.launch {
             prefs.filterNotNull()
-                .map { Triple(it.glance.toSet(), it.weatherPlace, it.dayAccent) }
+                .map { EventRefreshKey(it.glance.toSet(), it.weatherPlace, it.dayAccent, it.todayAgenda) }
                 .distinctUntilChanged()
                 .collect { if (started) refresh() }
         }
@@ -258,12 +261,21 @@ class GlanceRepository(
     }
 
     private suspend fun readEvents() {
-        if (!enabled(GlanceItem.EVENT) || !calendarPermission()) {
+        val wantsEvents = enabled(GlanceItem.EVENT) || prefs.value?.todayAgenda == true
+        if (!wantsEvents || !calendarPermission()) {
             _data.update { it.copy(events = emptyList()) }
             return
         }
         val now = clock.now()
-        val events = queryInstances(now, now + GLANCE_WINDOW_MILLIS)
+        val zone = ZoneId.systemDefault()
+        val endOfToday =
+            ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), zone)
+                .toLocalDate()
+                .plusDays(1)
+                .atStartOfDay(zone)
+                .toInstant()
+                .toEpochMilli()
+        val events = queryInstances(now, maxOf(now + GLANCE_WINDOW_MILLIS, endOfToday))
         _data.update { it.copy(events = events) }
     }
 
@@ -389,6 +401,13 @@ class GlanceRepository(
         val charging = getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
         return BatteryState(level * PERCENT / scale, charging)
     }
+
+    private data class EventRefreshKey(
+        val glance: Set<GlanceItem>,
+        val weatherPlace: Place?,
+        val dayAccent: Boolean,
+        val todayAgenda: Boolean
+    )
 
     private companion object {
         val INSTANCE_COLUMNS =

@@ -1,6 +1,6 @@
 package dev.jesusmolano.alisio.core.search
 
-/** Cuándo enseña la barra sus salidas (el asistente, Web y Play Store) encima del campo. */
+/** Cuándo enseña la barra sus salidas (el asistente, Web, Maps y Play Store) encima del campo. */
 enum class SearchOutputs(val id: String) {
     /** Solo con algo escrito: con el campo vacío no hay nada que mandar fuera. */
     WHILE_TYPING("typing"),
@@ -21,8 +21,8 @@ enum class SearchOutputs(val id: String) {
 enum class FallbackTarget { ASSISTANT, WEB }
 
 /** Qué salidas se pintan. Sin asistente instalado, [assistant] es siempre falso. */
-data class VisibleOutputs(val assistant: Boolean, val web: Boolean, val play: Boolean) {
-    val any: Boolean get() = assistant || web || play
+data class VisibleOutputs(val assistant: Boolean, val web: Boolean, val maps: Boolean, val play: Boolean) {
+    val any: Boolean get() = assistant || web || maps || play
 }
 
 /**
@@ -46,10 +46,11 @@ fun visibleOutputs(
             SearchOutputs.ALWAYS -> true
             SearchOutputs.NO_RESULTS -> !queryBlank && fallbackShown
         }
-    if (!shown) return VisibleOutputs(assistant = false, web = false, play = false)
+    if (!shown) return VisibleOutputs(assistant = false, web = false, maps = false, play = false)
     return VisibleOutputs(
         assistant = fallbackTarget == FallbackTarget.ASSISTANT && !fallbackShown,
         web = !(fallbackTarget == FallbackTarget.WEB && fallbackShown),
+        maps = true,
         play = true
     )
 }

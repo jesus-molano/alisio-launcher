@@ -41,6 +41,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -97,6 +98,7 @@ import dev.jesusmolano.alisio.core.search.FallbackTarget
 import dev.jesusmolano.alisio.core.search.visibleOutputs
 import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.data.apps.AppEntry
+import dev.jesusmolano.alisio.data.apps.SystemApps
 import dev.jesusmolano.alisio.data.apps.ownedBy
 import dev.jesusmolano.alisio.data.contacts.Person
 import dev.jesusmolano.alisio.data.settings.Prefs
@@ -223,6 +225,7 @@ fun SearchScreen(
     val fallbackLabel = remember(activeAssistantPkg) { activeAssistantPkg?.let { context.appLabel(it) } }
     val assistant = activeAi?.label ?: fallbackLabel
     val webLabel = stringResource(R.string.search_chip_web)
+    val mapsLabel = stringResource(R.string.search_chip_maps)
     val copiedMessage = stringResource(R.string.search_copied)
     val whatsappLabel = remember { context.appLabel(WHATSAPP_PACKAGE) }
     val whatsappInstalled = whatsappLabel != null
@@ -237,6 +240,11 @@ fun SearchScreen(
                 .take(1)
                 .map { AssistantChip(it.packageName, it.label, source.appIcon(it.packageName)) }
         }
+    val webIcon = remember(source, prefs.webSearchPackage) { prefs.webSearchPackage?.let { source.appIcon(it) } }
+    val mapsPackage by produceState<String?>(MAPS_PACKAGE) {
+        value = withContext(Dispatchers.IO) { SystemApps(context).mapsPackage() } ?: MAPS_PACKAGE
+    }
+    val mapsIcon = remember(source, mapsPackage) { mapsPackage?.let { source.appIcon(it) } }
     val playIcon = remember(source) { source.appIcon(PLAY_STORE_PACKAGE) }
     val voice =
         rememberVoiceDictation(
@@ -859,6 +867,8 @@ fun SearchScreen(
                     onBack = { selectedKey = null },
                     onOpenContact = { finish(context.openContact(card), card.name) },
                     photo = rememberContactPhoto(card, photos),
+                    phone = card.phone,
+                    whatsappIcon = whatsappIcon,
                     favorite = isFavorite(card),
                     onToggleFavorite = { toggleFavorite(card) },
                     onCopyNumber = if (card.phone != null) ({ copyNumber(card) }) else null,
@@ -1015,7 +1025,7 @@ fun SearchScreen(
                 fallbackTarget = if (assistant != null) FallbackTarget.ASSISTANT else FallbackTarget.WEB,
                 fallbackShown = card == null && state.fallback
             )
-        if (outputs.any) {
+        if (card == null && outputs.any) {
             // Sin nada escrito el nombre corto basta: no hay texto que decir a dónde va. Con `query`, lo
             // que se ve en el campo, y no `state.query`, que llega una tecla tarde.
             val typed = query.trim().takeIf { it.isNotEmpty() }
@@ -1024,12 +1034,19 @@ fun SearchScreen(
                 typed = typed,
                 assistant = assistant,
                 assistantIcon = assistantIcon,
+                webIcon = webIcon,
+                mapsIcon = mapsIcon,
                 playIcon = playIcon,
                 webLabel = webLabel,
+                mapsLabel = mapsLabel,
                 onAssistant = { name -> activeAssistantPkg?.let { askAi(it, name) } },
                 onWeb = {
                     voice.stop()
                     finish(context.searchWeb(prefs.webSearchPackage, query), webLabel)
+                },
+                onMaps = {
+                    voice.stop()
+                    finish(context.searchMaps(query, mapsPackage), mapsLabel)
                 },
                 onPlay = {
                     voice.stop()
@@ -1097,6 +1114,7 @@ fun SearchScreen(
 }
 
 private const val PLAY_STORE_PACKAGE = "com.android.vending"
+private const val MAPS_PACKAGE = "com.google.android.apps.maps"
 
 /** El icono de una app instalada, tal como sale en los resultados; `null` si no está. */
 private fun SearchSource.appIcon(packageName: String): Bitmap? = index.firstNotNullOfOrNull { item ->

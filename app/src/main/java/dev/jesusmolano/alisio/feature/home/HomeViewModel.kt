@@ -345,6 +345,9 @@ class HomeViewModel(
     /** Lo que puede decir la línea bajo la hora; qué se enseña lo decide el Inicio con la hora de cada minuto. */
     val glance: StateFlow<GlanceData> = glanceSource.data
 
+    /** Si Alisio tiene permiso para leer el calendario; Hoy lo pide si falta. */
+    val calendarGranted: StateFlow<Boolean> = glanceSource.calendarGranted
+
     /** Ciudades que se llaman así, para fijar el tiempo; `null` sin red. */
     suspend fun searchPlaces(name: String, language: String): List<Place>? = glanceSource.searchPlaces(name, language)
 

@@ -134,7 +134,11 @@
     <string name="channel_main">Main</string>
     <string name="person_back">Back to results</string>
     <string name="person_open_contact">Open contact</string>
-    <string name="person_reason">You usually use %1$s</string>
+    <string name="person_usual_channel">Usual channel</string>
+    <string name="person_quick_favorite">Pin</string>
+    <string name="person_quick_copy">Copy</string>
+    <string name="person_quick_share">Share</string>
+    <string name="person_quick_contact">Contact</string>
     <string name="search_section_people">People</string>
     <string name="people_allow">Find people from here</string>
     <string name="people_allow_hint">Allow access to contacts to call or message anyone by name</string>
@@ -403,12 +407,14 @@
     <string name="search_ask_assistant">Ask %1$s: “%2$s”</string>
     <string name="search_ask_web">Search the web: “%1$s”</string>
     <string name="search_chip_web" translatable="false">Web</string>
+    <string name="search_chip_maps" translatable="false">Maps</string>
+    <string name="search_chip_maps_desc">Search Maps: “%1$s”</string>
     <string name="search_chip_play" translatable="false">Play Store</string>
     <string name="search_chip_play_desc">Search Play Store: “%1$s”</string>
     <string name="search_enter_target">Enter does this</string>
     <string name="search_do_enter">Do what Enter does</string>
-    <string name="settings_search_outputs">%1$s, Web and Play Store</string>
-    <string name="settings_search_outputs_no_assistant">Web and Play Store</string>
+    <string name="settings_search_outputs">%1$s, Web, Maps and Play Store</string>
+    <string name="settings_search_outputs_no_assistant">Web, Maps and Play Store</string>
     <string name="search_outputs_typing">While typing</string>
     <string name="search_outputs_always">Always</string>
     <string name="search_outputs_none">When nothing matches</string>
@@ -1956,8 +1962,12 @@
     <string name="today_music_resume">Resume or pick a mix</string>
     <string name="today_route_action">Route</string>
     <string name="today_agenda">Agenda</string>
+    <string name="today_agenda_allow_hint">Allow calendar access to view and edit upcoming events</string>
     <string name="today_agenda_clear">No upcoming events today</string>
     <string name="today_agenda_count">%1$d upcoming events</string>
+    <string name="today_event_open">Open event</string>
+    <string name="today_event_edit">Edit event</string>
+    <string name="today_event_edit_named">Edit %1$s</string>
     <string name="today_all_day">All day</string>
     <string name="today_note_hint">Quick note or voice…</string>
     <string name="today_note_add">Save note</string>

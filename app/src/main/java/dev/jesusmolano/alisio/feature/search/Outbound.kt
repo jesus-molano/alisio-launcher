@@ -71,6 +71,23 @@ private fun webSearch(text: String) = Intent(Intent.ACTION_WEB_SEARCH).putExtra(
 private fun googleSearch(text: String): Uri = "https://www.google.com/search?q=${Uri.encode(text)}".toUri()
 
 /**
+ * Busca en la app de mapas ([packageName] si se conoce); si nadie atiende `geo:`, usa la URL web de
+ * Google Maps. Con texto vacío abre la app o el mapa. Lo escrito va en la URI: con `secret`.
+ */
+internal fun Context.searchMaps(text: String, packageName: String? = null): Boolean {
+    if (text.isBlank()) {
+        val launch = packageName?.let(packageManager::getLaunchIntentForPackage)
+        return (launch != null && open(launch)) || open(Intent(Intent.ACTION_VIEW, "geo:0,0".toUri()))
+    }
+    val query = Uri.encode(text)
+    val geo = "geo:0,0?q=$query".toUri()
+    val web = "https://www.google.com/maps/search/?api=1&query=$query".toUri()
+    return (packageName != null && open(Intent(Intent.ACTION_VIEW, geo).setPackage(packageName), secret = true)) ||
+        open(Intent(Intent.ACTION_VIEW, geo), secret = true) ||
+        open(Intent(Intent.ACTION_VIEW, web), secret = true)
+}
+
+/**
  * Busca en Play Store; si no hay quien abra `market://`, en la web de Play. Lo escrito va en la URI:
  * con `secret`.
  */
@@ -197,7 +214,13 @@ internal fun Context.playPlaylistFromSearch(packageName: String, query: String):
 )
 
 /** Abre el editor del calendario para crear un evento nuevo desde cero. */
-internal fun Context.openNewEvent(): Boolean = open(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI))
+internal fun Context.openNewEvent(calendarApp: String? = null): Boolean {
+    if (!calendarApp.isNullOrBlank()) {
+        val chosen = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI).setPackage(calendarApp)
+        if (open(chosen)) return true
+    }
+    return open(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI))
+}
 
 /**
  * Abre la búsqueda de [query] en la app de [target] por su dirección web ([searchUrl]); si la app no
