@@ -9,7 +9,11 @@
     <string name="trace_hint_options">Suelta para ver opciones</string>
     <string name="trace_hint_hold">Mantén para opciones · suelta para abrir</string>
     <string name="trace_more_apps">+%1$d más</string>
-    <string name="trace_pinned_label">%1$s · %2$d apps</string>
+    <string name="trace_close">Cerrar</string>
+    <plurals name="trace_pinned_label">
+        <item quantity="one">%1$s · %2$d app</item>
+        <item quantity="other">%1$s · %2$d apps</item>
+    </plurals>
     <string name="settings_trace">Trazo</string>
     <string name="settings_trace_always">Siempre</string>
     <string name="settings_trace_edge">Al tocar</string>

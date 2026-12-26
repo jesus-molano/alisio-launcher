@@ -13,14 +13,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -92,8 +91,6 @@ import dev.jesusmolano.alisio.core.zones.Pinch
 import dev.jesusmolano.alisio.core.zones.RENAMABLE_ZONES
 import dev.jesusmolano.alisio.core.zones.ZoneId
 import dev.jesusmolano.alisio.core.zones.assignmentChange
-import dev.jesusmolano.alisio.core.zones.packZones
-import dev.jesusmolano.alisio.core.zones.zoneSpan
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.OTHER_SECTION
 import dev.jesusmolano.alisio.data.apps.sectionLetter
@@ -478,7 +475,6 @@ private fun ZonesContent(
             }
         val islands = remember(zones) { zones.filter { it.id != ZoneId.Rest } }
         val rest = remember(zones) { zones.firstOrNull { it.id == ZoneId.Rest } }
-        val rows = remember(islands, columns) { packZones(islands.map { it.apps.size }, columns) }
         val restRows = remember(rest, columns) { rest?.apps.orEmpty().chunked(columns) }
         // El índice abarca todas las apps visibles de Zonas (no solo Resto) en posición fija.
         val allSections =
@@ -517,39 +513,26 @@ private fun ZonesContent(
         ) {
             item(key = "header") { Header() }
 
-            items(rows.size, key = { index -> rows[index].joinToString("+") { islands[it].id.encode() } }) { index ->
-                val row = rows[index]
-                val used = row.sumOf { zoneSpan(islands[it].apps.size, columns) }
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = IslandGap).height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(IslandGap)
-                ) {
-                    row.forEach { zoneIndex ->
-                        val zone = islands[zoneIndex]
-                        val span = zoneSpan(zone.apps.size, columns)
-                        Island(
-                            zone = zone,
-                            span = span,
-                            showLabels = prefs.zonesLabels,
-                            organizing = organizing,
-                            drag = dragging,
-                            geometry = geometry,
-                            unread = unread,
-                            unreadNumber = unreadNumber,
-                            onLaunch = ::launch,
-                            onMenu = onAppMenu,
-                            onMove = onMoveApp,
-                            onEdit = { editing = it },
-                            onRaise = viewModel::raiseZone,
-                            raisable = zone.id != state?.custom?.firstOrNull()?.let { ZoneId.Custom(it.id) },
-                            onLower = viewModel::lowerZone,
-                            lowerable = zone.id != state?.custom?.lastOrNull()?.let { ZoneId.Custom(it.id) },
-                            modifier = Modifier.weight(span.toFloat()).fillMaxHeight()
-                        )
-                    }
-                    // Una isla pequeña sola no se estira: ocupa lo que pide su tamaño.
-                    if (used < columns) Spacer(Modifier.weight((columns - used).toFloat()))
-                }
+            items(islands, key = { it.id.encode() }) { zone ->
+                Island(
+                    zone = zone,
+                    span = columns,
+                    showLabels = prefs.zonesLabels,
+                    organizing = organizing,
+                    drag = dragging,
+                    geometry = geometry,
+                    unread = unread,
+                    unreadNumber = unreadNumber,
+                    onLaunch = ::launch,
+                    onMenu = onAppMenu,
+                    onMove = onMoveApp,
+                    onEdit = { editing = it },
+                    onRaise = viewModel::raiseZone,
+                    raisable = zone.id != state?.custom?.firstOrNull()?.let { ZoneId.Custom(it.id) },
+                    onLower = viewModel::lowerZone,
+                    lowerable = zone.id != state?.custom?.lastOrNull()?.let { ZoneId.Custom(it.id) },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = IslandGap)
+                )
             }
 
             if (rest != null) {
@@ -610,44 +593,60 @@ private fun ZonesContent(
             val topInsetPx = with(density) { bars.calculateTopPadding().toPx() }
             if (dragging.moved) {
                 val trayTargets = remember(unhiddenZones, dragging) { unhiddenZones.filter { dragging.accepts(it.id) } }
-                DropTray(
-                    targets = trayTargets,
-                    drag = dragging,
-                    geometry = geometry,
-                    modifier =
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(
-                                start = StartMargin,
-                                end = StartMargin,
-                                bottom = bars.calculateBottomPadding() + 12.dp
-                            )
-                )
+                CompositionLocalProvider(
+                    LocalHomePlate provides
+                        LocalHomePlate.current.copy(
+                            fill = AlisioTokens.Surface,
+                            secondary = AlisioTokens.TextSecondary
+                        )
+                ) {
+                    DropTray(
+                        targets = trayTargets,
+                        drag = dragging,
+                        geometry = geometry,
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(
+                                    start = StartMargin,
+                                    end = StartMargin,
+                                    bottom = bars.calculateBottomPadding() + 12.dp
+                                )
+                    )
+                }
             }
             DraggedIcon(dragging, topInsetPx)
         }
 
         if (dragging == null && !tracing) {
             DisposableEffect(Unit) { onDispose { geometry.bottomBar = null } }
-            ZonesBottomBar(
-                organizing = organizing,
-                onOpenSearch = onOpenSearch,
-                onOrganize = { organizing = true },
-                onDone = { organizing = false },
-                onNew = { editing = ZoneEdit.New },
-                onSettings = onOpenSettings,
-                onSort = onSort,
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(
-                            start = StartMargin,
-                            end = StartMargin,
-                            bottom = bars.calculateBottomPadding() + 12.dp
-                        )
-                        .onGloballyPositioned { geometry.bottomBar = it }
-            )
+            CompositionLocalProvider(
+                LocalHomePlate provides
+                    LocalHomePlate.current.copy(
+                        fill = AlisioTokens.Surface,
+                        secondary = AlisioTokens.TextSecondary
+                    )
+            ) {
+                ZonesBottomBar(
+                    organizing = organizing,
+                    onOpenSearch = onOpenSearch,
+                    onOrganize = { organizing = true },
+                    onDone = { organizing = false },
+                    onNew = { editing = ZoneEdit.New },
+                    onSettings = onOpenSettings,
+                    onSort = onSort,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(
+                                start = StartMargin,
+                                end = StartMargin,
+                                bottom = bars.calculateBottomPadding() + 12.dp
+                            )
+                            .onGloballyPositioned { geometry.bottomBar = it }
+                )
+            }
         }
     }
 
