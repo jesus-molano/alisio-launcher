@@ -1,12 +1,9 @@
 package dev.jesusmolano.alisio.feature.settings
 
 import android.graphics.Bitmap
-import android.os.Process
-import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,11 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -42,31 +36,16 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
-import dev.jesusmolano.alisio.core.agenda.AgendaCommand
-import dev.jesusmolano.alisio.core.calc.convertUnits
-import dev.jesusmolano.alisio.core.command.PhoneCommand
-import dev.jesusmolano.alisio.core.command.Switch
-import dev.jesusmolano.alisio.core.media.musicAppFor
 import dev.jesusmolano.alisio.core.people.MAX_FAVORITES
 import dev.jesusmolano.alisio.core.people.personKey
 import dev.jesusmolano.alisio.core.theme.AccentPhase
@@ -86,20 +65,8 @@ import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.feature.home.favoritePeople
 import dev.jesusmolano.alisio.feature.home.rememberLiveApps
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
-import dev.jesusmolano.alisio.feature.search.AgendaRow
-import dev.jesusmolano.alisio.feature.search.AnswerRow
-import dev.jesusmolano.alisio.feature.search.InlineAnswer
-import dev.jesusmolano.alisio.feature.search.MusicSearchRow
-import dev.jesusmolano.alisio.feature.search.Quick
-import dev.jesusmolano.alisio.feature.search.agendaSubtitle
-import dev.jesusmolano.alisio.feature.search.agendaTitle
-import dev.jesusmolano.alisio.feature.search.musicDestinations
-import dev.jesusmolano.alisio.feature.search.phoneHint
-import dev.jesusmolano.alisio.feature.search.phoneIcon
-import dev.jesusmolano.alisio.feature.search.phoneTitle
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPickerSheet
-import dev.jesusmolano.alisio.ui.components.Avatar
 import dev.jesusmolano.alisio.ui.components.CalendarLiveIcon
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ClockLiveIcon
@@ -107,7 +74,6 @@ import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
-import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.ProgressOutline
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SubLabel
@@ -120,13 +86,8 @@ import dev.jesusmolano.alisio.ui.components.rememberAccentColor
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-import dev.jesusmolano.alisio.ui.theme.LocalAccent
 import dev.jesusmolano.alisio.ui.theme.nightAccentColor
-import dev.jesusmolano.alisio.ui.theme.onWallpaper
-import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZonedDateTime
 import java.time.format.TextStyle as DateTextStyle
 
 private val SampleIconSize = 40.dp
@@ -159,121 +120,58 @@ private val SampleRingWidth = 3.dp
 class WallpaperActions(val rotation: WallpaperRotation, val pickFolder: () -> Unit, val next: () -> Unit)
 
 /**
- * Notas en el Inicio: dos teselas, sin nota y con ella, sobre el fondo de muestra del Inicio. La nota
- * de debajo dice cómo se crean, que no se ve en ningún sitio. Al tocar, la miniatura de arriba se
- * despliega (`HomePage` lo hace con cualquier toque en estas filas).
+ * Notas en el Inicio: fila con interruptor que despliega la miniatura al cambiar.
  */
 @Composable
 internal fun NotesOption(context: SettingsContext) {
-    NoteSwitch(
-        context = context,
-        title = R.string.settings_notes,
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_notes)),
+        leadingIcon = R.drawable.ic_note,
+        subtitle = stringResource(R.string.settings_notes_hint),
+        subtitleLines = Int.MAX_VALUE,
         checked = context.prefs.homeNotes,
-        met = true,
-        onToggle = { context.settings.toggleHomeNotes() },
-        offLabel = R.string.settings_notes_off,
-        onLabel = R.string.settings_notes_on,
-        hint = R.string.settings_notes_hint
-    ) { on -> if (on) NoteSample() }
+        onClick = {
+            context.settings.toggleHomeNotes()
+            context.revealPreview()
+        }
+    )
 }
 
 /**
- * El icono de evento o alarma tras una nota con fecha: la misma nota sin icono y con él. Depende de
- * las notas: sin ellas no hay dónde ponerlo y las teselas se atenúan.
+ * El icono de evento o alarma tras una nota con fecha; depende de las notas en el Inicio.
  */
 @Composable
 internal fun NoteActionsOption(context: SettingsContext) {
-    NoteSwitch(
-        context = context,
+    DependentSwitch(
         title = R.string.settings_note_actions,
-        checked = context.prefs.noteActions,
+        icon = R.drawable.ic_event,
+        on = context.prefs.noteActions,
         met = context.prefs.homeNotes,
-        onToggle = { context.settings.toggleNoteActions() },
-        offLabel = R.string.settings_note_actions_off,
-        onLabel = R.string.settings_note_actions_on,
-        hint = R.string.settings_note_actions_hint
-    ) { on -> NoteSample(icon = on) }
+        onToggle = {
+            context.settings.toggleNoteActions()
+            context.revealPreview()
+        },
+        subtitle = stringResource(R.string.settings_note_actions_hint)
+    )
 }
 
 /**
- * Tachar la nota al convertirla en evento o alarma: la nota convertida normal o tachada. Cuelga de las
- * notas y de su icono. Convertirla con Gemini cuando el lector no la entiende está en el panel de Gemini.
+ * Tachar la nota al convertirla en evento o alarma; cuelga de las notas y de su icono.
  */
 @Composable
 internal fun NoteStrikeOption(context: SettingsContext) {
     val prefs = context.prefs
-    NoteSwitch(
-        context = context,
+    DependentSwitch(
         title = R.string.settings_note_strike_on_convert,
-        checked = prefs.noteStrikeOnConvert,
+        icon = R.drawable.ic_check,
+        on = prefs.noteStrikeOnConvert,
         met = prefs.homeNotes && prefs.noteActions,
-        onToggle = { context.settings.toggleNoteStrikeOnConvert() },
-        offLabel = R.string.settings_note_strike_off,
-        onLabel = R.string.settings_note_strike_on,
-        hint = R.string.settings_note_strike_on_convert_hint
-    ) { on -> NoteSample(icon = true, struck = on) }
-}
-
-/**
- * Una opción de las notas como dos teselas sobre el fondo de muestra del Inicio, con su nombre encima
- * y [hint] debajo. Sin su requisito ([met]) las teselas se atenúan y no responden.
- */
-@Composable
-private fun NoteSwitch(
-    context: SettingsContext,
-    @StringRes title: Int,
-    checked: Boolean,
-    met: Boolean,
-    onToggle: () -> Unit,
-    @StringRes offLabel: Int,
-    @StringRes onLabel: Int,
-    @StringRes hint: Int,
-    sample: @Composable (on: Boolean) -> Unit
-) {
-    SubLabel(stringResource(title))
-    SwitchChoices(
-        checked = checked,
-        onCheckedChange = { onToggle() },
-        offLabel = stringResource(offLabel),
-        onLabel = stringResource(onLabel),
-        enabled = met,
-        previewHeight = NoteSampleHeight,
-        backdrop = Modifier.exampleHomeBackdrop(context.prefs.wallpaperDim)
-    ) { on -> sample(on) }
-    Note(stringResource(hint))
-}
-
-private val NoteSampleHeight = 48.dp
-private val NoteIconSize = 18.dp
-private const val STRUCK_ALPHA = 0.5f
-
-/**
- * La nota de muestra «Dentista mañana 10» como sale bajo la hora: en claro sobre el fondo, con el
- * icono de evento en acento ([icon]) y tachada a media luz ([struck]) cuando ya se ha convertido.
- */
-@Composable
-private fun NoteSample(icon: Boolean = false, struck: Boolean = false) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = stringResource(R.string.settings_note_sample),
-            style =
-                MaterialTheme.typography.bodyLarge
-                    .copy(fontSize = 16.sp)
-                    .onWallpaper()
-                    .copy(textDecoration = if (struck) TextDecoration.LineThrough else null),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).alpha(if (struck) STRUCK_ALPHA else 1f)
-        )
-        if (icon) {
-            Icon(
-                painter = painterResource(R.drawable.ic_event),
-                contentDescription = null,
-                tint = AlisioTokens.Accent,
-                modifier = Modifier.size(NoteIconSize)
-            )
-        }
-    }
+        onToggle = {
+            context.settings.toggleNoteStrikeOnConvert()
+            context.revealPreview()
+        },
+        subtitle = stringResource(R.string.settings_note_strike_on_convert_hint)
+    )
 }
 
 /**
@@ -480,7 +378,6 @@ internal fun NightToneChooser(context: SettingsContext, day: Color, night: Color
             }
         ) { CustomSwatch(customShown) }
     }
-    NightPair(day, night)
     if (editingNight) {
         CustomAccentEditor(
             start = customNight ?: night.toArgb(),
@@ -491,34 +388,6 @@ internal fun NightToneChooser(context: SettingsContext, day: Color, night: Color
             onRemember = context.settings::rememberAccent,
             autoLegible = true
         )
-    }
-}
-
-/**
- * El acento de día y el de noche uno al lado del otro, como botón principal en cada uno: así se ve
- * de un vistazo cuánto cambia la app al caer la noche. Es muestra: no se toca y TalkBack lo salta,
- * porque los nombres de los círculos ya dicen el tono.
- */
-@Composable
-private fun NightPair(day: Color, night: Color) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = AlisioTokens.Edge - AlisioTokens.Outset, vertical = 8.dp)
-            .clearAndSetSemantics {}
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(SampleGap)) {
-            listOf(
-                day to R.string.settings_night_pair_day,
-                night to R.string.settings_night_pair_night
-            ).forEach { (accent, label) ->
-                CompositionLocalProvider(LocalAccent provides accent) {
-                    PrimaryButton(text = stringResource(label), onClick = {}, modifier = Modifier.weight(1f))
-                }
-            }
-        }
-        // Encima de los botones, para que no respondan.
-        Spacer(Modifier.matchParentSize().exampleShield())
     }
 }
 
@@ -555,6 +424,7 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
         NightToneChooser(context, day, night)
         Note(stringResource(R.string.settings_night_tone_note))
     }
+    if (!prefs.dayAccent) return
     val glance by home.glance.collectAsStateWithLifecycle()
     val now = rememberNow()
     val zone = ZoneId.systemDefault()
@@ -573,8 +443,6 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
             .padding(horizontal = AlisioTokens.Edge - AlisioTokens.Outset, vertical = 8.dp)
             .height(StripHeight)
             .clip(AlisioTokens.RowShape)
-            // Apagado se ve igual, atenuada: es lo que cambiaría al encenderlo.
-            .alpha(if (prefs.dayAccent) 1f else AlisioTokens.DISABLED_ALPHA)
             .clearAndSetSemantics {}
     ) {
         val step = size.width / strip.size
@@ -589,7 +457,6 @@ internal fun DayAccentOptions(context: SettingsContext, home: HomeViewModel) {
         )
     }
     StripHourMarks(prefs)
-    if (!prefs.dayAccent) return
     val today = now.toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
     // La marca del acento elegido arriba no es lo que se ve de noche: la nota dice qué tono manda ahora.
     val phase = remember(minute, sun) { accentPhase(minute, sun) }
@@ -736,186 +603,82 @@ internal fun WallpaperRotationOptions(context: SettingsContext, wallpaper: Wallp
 }
 
 /**
- * Órdenes del teléfono en la barra: un interruptor y, debajo, lo que hace Enter al escribir «encender
- * linterna»: la fila de la orden, con su dibujo, o buscarlo en la web con la opción apagada.
+ * Órdenes del teléfono en la barra: fila compacta con ejemplo en el subtítulo.
  */
 @Composable
 internal fun PhoneCommandsOption(context: SettingsContext) {
     val on = context.prefs.phoneCommands
+    val query = stringResource(R.string.settings_phone_commands_query)
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_phone_commands)),
         leadingIcon = R.drawable.ic_flashlight,
-        subtitle = stringResource(R.string.settings_phone_commands_hint),
+        subtitle = "${stringResource(R.string.settings_phone_commands_hint)} · «$query»",
         subtitleLines = Int.MAX_VALUE,
         checked = on,
         onClick = { context.settings.togglePhoneCommands() }
     )
-    val sample = PhoneCommand.Torch(Switch.ON)
-    val resources = LocalResources.current
-    val title = resources.phoneTitle(sample)
-    val query = stringResource(R.string.settings_phone_commands_query)
-    SettingsExample(description = if (on) title else stringResource(R.string.search_ask_web, query)) {
-        EnterOutcomeExample(on = on, query = query) {
-            ItemRow(
-                title = AnnotatedString(title),
-                leadingIcon = phoneIcon(sample),
-                subtitle = resources.phoneHint(sample),
-                enterTarget = true,
-                onClick = {}
-            )
-        }
-    }
 }
 
 /**
- * Eventos y alarmas con nombre en la barra: un interruptor y, debajo, lo que hace Enter al escribir
- * «mañana 9 dentista»: la fila real del evento, o buscarlo en la web con la opción apagada. La
- * muestra usa el día de hoy para que «mañana» sea verdad.
+ * Eventos y alarmas con nombre en la barra: fila compacta con ejemplo en el subtítulo.
  */
 @Composable
 internal fun AgendaOption(context: SettingsContext) {
     val on = context.prefs.naturalAgenda
+    val query = stringResource(R.string.settings_natural_agenda_query)
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_natural_agenda)),
         leadingIcon = R.drawable.ic_event,
-        subtitle = stringResource(R.string.settings_natural_agenda_hint),
+        subtitle = "${stringResource(R.string.settings_natural_agenda_hint)} · «$query»",
         subtitleLines = Int.MAX_VALUE,
         checked = on,
         onClick = { context.settings.toggleNaturalAgenda() }
     )
-    val title = stringResource(R.string.settings_natural_agenda_sample)
-    val today = LocalDate.now()
-    val now = remember(today) { ZonedDateTime.now() }
-    val sample =
-        remember(title, now) {
-            Quick.Agenda(AgendaCommand.Event(now.toLocalDate().plusDays(1), LocalTime.of(9, 0), title, false), now)
-        }
-    val android = LocalContext.current
-    val query = stringResource(R.string.settings_natural_agenda_query)
-    val description =
-        if (on) {
-            "${android.agendaTitle(sample.command)}, ${android.agendaSubtitle(sample.command, sample.now)}"
-        } else {
-            stringResource(R.string.search_ask_web, query)
-        }
-    SettingsExample(description = description) {
-        EnterOutcomeExample(on = on, query = query) { AgendaRow(sample, enter = true, onClick = {}) }
-    }
 }
 
 /**
- * Respuestas al momento en la barra: un interruptor con, debajo, lo que hace Enter con «10 km en
- * millas»: la fila real de la respuesta, o buscarlo en la web con la opción apagada. Encendidas, el
- * interruptor de divisas, que es el único de la barra que usa la red y dice a quién pregunta, con su
- * ejemplo ([CurrencyExample]).
+ * Respuestas al momento y divisas en la barra: filas compactas con ejemplos en sus subtítulos.
  */
 @Composable
 internal fun InlineAnswersOption(context: SettingsContext) {
     val prefs = context.prefs
+    val query = stringResource(R.string.settings_inline_answers_sample)
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_inline_answers)),
         leadingIcon = R.drawable.ic_swap_horiz,
-        subtitle = stringResource(R.string.settings_inline_answers_hint),
+        subtitle = "${stringResource(R.string.settings_inline_answers_hint)} · «$query»",
         subtitleLines = Int.MAX_VALUE,
         checked = prefs.inlineAnswers,
         onClick = { context.settings.toggleInlineAnswers() }
     )
-    val query = stringResource(R.string.settings_inline_answers_sample)
-    val sample = remember(query) { convertUnits(query)?.let { Quick.Answer(InlineAnswer.Units(it), query) } }
-    if (sample != null) {
-        val description = if (prefs.inlineAnswers) query else stringResource(R.string.search_ask_web, query)
-        SettingsExample(description = description) {
-            EnterOutcomeExample(on = prefs.inlineAnswers, query = query) {
-                AnswerRow(sample, onClick = {}, enter = true)
-            }
-        }
-    }
     if (!prefs.inlineAnswers) return
+    val currencyQuery = stringResource(R.string.settings_currency_sample_query)
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_currency_rates)),
         leadingIcon = R.drawable.ic_swap_horiz,
-        subtitle = stringResource(R.string.settings_currency_rates_hint),
+        subtitle = "${stringResource(R.string.settings_currency_rates_hint)} · «$currencyQuery»",
         subtitleLines = Int.MAX_VALUE,
         checked = prefs.currencyRates,
         onClick = { context.settings.toggleCurrencyRates() }
     )
-    CurrencyExample(prefs.currencyRates)
     // El aviso de privacidad (a quién pregunta y qué envía) va aparte, con la opción encendida.
     if (prefs.currencyRates) Note(stringResource(R.string.settings_currency_rates_note))
 }
 
 /**
- * Lo que hace Enter con «100 USD en EUR». Encendido, la fila de la respuesta con la cifra en gris
- * («…»): el tipo real llega de la red y uno inventado engañaría. Apagado, buscarlo en la web.
- */
-@Composable
-private fun CurrencyExample(on: Boolean) {
-    val query = stringResource(R.string.settings_currency_sample_query)
-    val pair = stringResource(R.string.settings_currency_sample_pair)
-    val source = stringResource(R.string.settings_currency_sample_source)
-    SettingsExample(description = if (on) "$pair, $source" else stringResource(R.string.search_ask_web, query)) {
-        EnterOutcomeExample(on = on, query = query) {
-            ItemRow(
-                title =
-                    buildAnnotatedString {
-                        append(pair)
-                        append(" ")
-                        withStyle(SpanStyle(color = AlisioTokens.TextTertiary)) { append("…") }
-                    },
-                leadingIcon = R.drawable.ic_swap_horiz,
-                subtitle = source,
-                enterTarget = true,
-                numeral = true,
-                onClick = {}
-            )
-        }
-    }
-}
-
-// Destinos que enseña el ejemplo de la música: con más, el título se queda sin sitio y se corta.
-private const val MUSIC_SAMPLE_DESTINATIONS = 2
-
-/**
- * «pon Muse» desde la barra. El ejemplo es lo que hace Enter: la fila tal como saldría, con la app de
- * música por defecto delante y el botón de otra, o buscarlo en la web con la opción apagada. Sin
- * ninguna app de música instalada no hay fila que enseñar.
+ * «pon Muse» desde la barra: fila compacta con ejemplo en el subtítulo.
  */
 @Composable
 internal fun MusicSearchOption(context: SettingsContext) {
     val prefs = context.prefs
+    val query = stringResource(R.string.settings_music_search_sample)
+    val typed = stringResource(R.string.settings_music_search_query, query)
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_music_search)),
         leadingIcon = R.drawable.ic_music_note,
-        subtitle = stringResource(R.string.settings_music_search_hint),
+        subtitle = "${stringResource(R.string.settings_music_search_hint)} · «$typed»",
         subtitleLines = Int.MAX_VALUE,
         checked = prefs.musicSearch,
         onClick = { context.settings.toggleMusicSearch() }
     )
-    val query = stringResource(R.string.settings_music_search_sample)
-    val sample =
-        remember(context.apps, prefs.musicApp, prefs.lastMusicApp, query) {
-            // Del perfil principal, como la barra (`SearchViewModel`): con un perfil de trabajo saldría
-            // su icono con distintivo.
-            val apps = context.apps.filter { it.user == Process.myUserHandle() }
-            val installed = apps.map { it.component.packageName }.toSet()
-            musicDestinations(apps, musicAppFor(prefs.musicApp, prefs.lastMusicApp, installed))
-                .take(MUSIC_SAMPLE_DESTINATIONS)
-                .takeIf { it.isNotEmpty() }
-                ?.let { Quick.MusicSearch(query, it, wins = true) }
-        }
-    if (sample != null) {
-        val first = sample.destinations.first().app.label
-        val typed = stringResource(R.string.settings_music_search_query, query)
-        val description =
-            if (prefs.musicSearch) {
-                stringResource(R.string.search_music_play, query, first)
-            } else {
-                stringResource(R.string.search_ask_web, typed)
-            }
-        SettingsExample(description = description) {
-            EnterOutcomeExample(on = prefs.musicSearch, query = typed) {
-                MusicSearchRow(sample, enter = true, onPlay = {}, onSearchIn = {})
-            }
-        }
-    }
 }

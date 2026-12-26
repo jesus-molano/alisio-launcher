@@ -58,6 +58,7 @@ private val TrailingMarkSize = 20.dp
 private val TitleMarkSize = 16.dp
 private val ReadingTickWidth = 3.dp
 private val ReadingTickHeight = 20.dp
+private val EnterTickHeight = 24.dp
 private val ReadingTickInset = 4.dp
 
 /**
@@ -270,17 +271,19 @@ fun ItemRow(
     ) {
         if (enterTarget) {
             ReadingTick(
-                Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = ReadingTickInset)
+                modifier =
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = ReadingTickInset),
+                height = EnterTickHeight
             )
         }
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = AlisioTokens.RowMinHeight)
-                    .padding(horizontal = RowInset, vertical = 6.dp),
+                    .heightIn(min = if (enterTarget) AlisioTokens.RowMinHeight + 6.dp else AlisioTokens.RowMinHeight)
+                    .padding(horizontal = RowInset, vertical = if (enterTarget) 10.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (leading != null || avatarName != null || icon != null || leadingIcon != null) {

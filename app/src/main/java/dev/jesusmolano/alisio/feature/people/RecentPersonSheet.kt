@@ -39,7 +39,7 @@ internal fun RecentPersonSheet(
         Column(Modifier.padding(horizontal = AlisioTokens.Outset)) {
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.person_favorite)),
-                leadingIcon = R.drawable.ic_person,
+                leadingIcon = R.drawable.ic_push_pin,
                 checked = favorite,
                 onClick = onToggleFavorite
             )

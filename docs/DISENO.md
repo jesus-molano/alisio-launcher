@@ -82,20 +82,21 @@ Avatares en círculo. `Shapes.small` pasa a `RowShape`. No hay un quinto radio.
 
 ### 2.4 Color y superficies
 
-Colores base de serie (tono «Grafito» en rampa mineral Slate-Ink): `Background` `#090C10`, `Surface` `#121720`, `Text` `#EEF1F6`, `TextSecondary` `#9BA5B4`, `TextTertiary` `#848F9E` (solo texto de marcador de campo). Acentos: `#62D8C9` Turquesa, `#8AB4FF` Azul, `#F2B468` Ámbar, `#C8A6FF` Lila.
+Colores base de serie (tono «Grafito» en rampa mineral Slate-Ink, Instrumento II): `Background` `#090C10`, `Surface` `#1A2230`, `Text` `#EEF1F6`, `TextSecondary` `#9BA5B4`, `TextTertiary` `#848F9E` (solo texto de marcador de campo). Acentos: `#62D8C9` Turquesa, `#8AB4FF` Azul, `#F2B468` Ámbar, `#C8A6FF` Lila.
 
-**Superficies** (decisión del dueño, Ajustes → Aspecto → Superficies, `Prefs.surfaceTone` y `Prefs.surfaceTint`): `Background`, `Surface`, `Fill`, `Plate`, `ZonesVeil`, `Scrim` y `SearchVeil` no son constantes: salen de `AlisioSurfaces` (`LocalSurfaces`, que fija `AlisioTheme`) y solo se leen al componer. Tonos: «Grafito» (de serie, los colores de arriba) y «Negro» para el panel AMOLED: `Background` `#000000`, `Surface` `#0C1016` y `Fill` `Text` α 0,08 (con 0,06 un campo casi no se separaba del negro). «Teñir con el acento» (apagado de serie) mezcla un 14 % del acento en `Surface` y un 8 % en el `Background` Grafito; el `Background` Negro sigue negro puro. Con cualquier tono y acento de la paleta, `TextSecondary` pasa de 4,5:1 sobre fondo y superficie y `Text` de 7:1 (`SurfacesTest`). El velo del Inicio (`wallpaperVeil`) sigue siempre en grafito: oscurece para leer, no es superficie. El tinte usa el acento de destino, no el del fundido.
+**Superficies** (decisión del dueño, Ajustes → Aspecto → Superficies, `Prefs.surfaceTone` y `Prefs.surfaceTint`): `Background`, `Surface`, `Fill`, `Plate`, `ZonesVeil`, `Scrim` y `SearchVeil` no son constantes: salen de `AlisioSurfaces` (`LocalSurfaces`, que fija `AlisioTheme`) y solo se leen al componer. Tonos: «Grafito» (de serie, los colores de arriba) y «Negro» para el panel AMOLED: `Background` `#000000`, `Surface` `#131822` y `Fill` `Text` α 0,08 (con 0,06 un campo casi no se separaba del negro). «Teñir con el acento» (apagado de serie) mezcla un 14 % del acento en `Surface` y un 8 % en el `Background` Grafito; el `Background` Negro sigue negro puro. Con cualquier tono y acento de la paleta, `TextSecondary` pasa de 4,5:1 sobre fondo y superficie y `Text` de 7:1 (`SurfacesTest`). El velo del Inicio (`wallpaperVeil`) sigue siempre en grafito: oscurece para leer, no es superficie. El tinte usa el acento de destino, no el del fundido.
 
 | Token | Valor | Uso |
 | --- | --- | --- |
 | `Veil` | Degradado vertical de `Background`; ver §3 | Inicio y vista previa de ajustes |
-| `ZonesVeil` | `Background` α 0,70 uniforme | Zonas |
-| `Scrim` | `Background` α 0,86 | Trazo abierto |
+| `ZonesVeil` | `Background` α 0,70 uniforme | Zonas y Hoy |
+| `Scrim` | `Background` α 0,92 | Trazo abierto |
 | `SearchVeil` | `Background` α 0,88 (`SEARCH_VEIL_ALPHA`) | Barra con velo (§6.3) |
 | `Plate` | `Surface` α 0,86 | Todo lo que flota sobre el fondo: píldora, Ahora, reproductor, islas, carpeta de pila, hueco vacío. La píldora, Ahora, En curso y el reproductor siguen la opacidad elegida (`homePlate`: 0,86, 0,62 o 0,40; con 0,62 y 0,40 su secundario pasa a `Text` α 0,8). Las islas de Zonas (decisión del dueño) siguen su propia opacidad, `Prefs.zonesPlate`: sólida de serie, media, ligera o «Como el Inicio», también por `homePlate`, con su secundario |
-| `Background` opaco | `#0B0C0E` (Negro: `#000000`) | Barra, ajustes, pausa, bienvenida, aviso |
-| `Surface` opaco | `#15171A` (Negro: `#0D0E10`) | Hojas inferiores y barra de deshacer |
-| `OnAccent` | `#0B0C0E` fijo | Texto e iconos sobre el acento y color con que se mide si un acento es legible; no cambia con el tono |
+| `PlateHighlight` | `Text` α 0,10 | Micro-filo superior de `0,75 dp` (`Modifier.floatingPlate`), exclusivo de placas sobre el fondo de pantalla |
+| `Background` opaco | `#090C10` (Negro: `#000000`) | Barra, ajustes, pausa, bienvenida, aviso |
+| `Surface` opaco | `#1A2230` (Negro: `#131822`) | Hojas inferiores, barra de deshacer y bloques `SettingsBlock` de Ajustes |
+| `OnAccent` | `#090C10` fijo | Texto e iconos sobre el acento y color con que se mide si un acento es legible; no cambia con el tono |
 | `Fill` | `Text` α 0,06 (Negro: 0,08) | Único relleno dentro de fondo opaco, hoja o placa: campo, chip sin elegir, botón tonal, avatar sin foto, fondo de tesela, pista del interruptor apagado |
 | `Handle` | `TextSecondary` α 0,4 | Asa de hoja: unos 2,1:1 sobre `Surface`. Con `Fill` quedaba a 1,15:1 y casi no se veía |
 | `AccentSoft` | `Accent` α 0,14 | Relleno del destino de Enter y del chip elegido |
@@ -185,9 +186,9 @@ Solo existen estos contenedores:
 Normas:
 
 - Ningún contenedor dentro de otro, salvo un control dentro de una placa o de una hoja, y una placa del Inicio dentro de una tesela de ejemplo con fondo de Inicio (es la miniatura de ese sitio).
-- Ningún elemento lleva a la vez fondo y borde. Los únicos trazos de la app son el anillo de la tesela elegida y el aro del punto (o del contador) de no leído.
+- Ningún elemento lleva a la vez fondo y borde de contorno. Las placas que flotan sobre el fondo de pantalla añaden solo un micro-filo superior de `0,75 dp` (`Modifier.floatingPlate`, `PlateHighlight`). Los únicos trazos completos son el anillo de la tesela elegida y el aro del punto (o del contador) de no leído.
 - Un icono de app nunca va dentro de otra caja. Un vector de fila va suelto: 24 dp, `TextSecondary`, centrado en `IconSlot`.
-- Sobre fondo opaco no hay tarjetas ni divisores.
+- Sobre fondo opaco no hay divisores. Excepción aprobada en Instrumento II: Ajustes usa bloques tonales (`SettingsBlock`, `Surface` sobre `Background`) para agrupar secciones sin cajas `Fill` anidadas.
 
 ### 4.2 Grupos
 
@@ -227,16 +228,18 @@ Sale de `StackIconOption`, que desaparece.
 
 ### 4.6 Hoja inferior
 
-- `ModalBottomSheet` con `containerColor = Surface`, esquinas superiores `PillShape`, asa de 32 × 4 dp en `Handle`.
+- `ModalBottomSheet` con `containerColor = Surface`, esquinas superiores `PillShape`, asa de 32 × 4 dp en `Handle` (`36 × 4 dp` en la hoja de `SettingsScreen`).
 - Título en `headlineSmall` en el filo; `TitleGap` de 20 dp; contenido en filas.
 - Nunca una hoja sobre otra: un segundo paso cambia el contenido de la misma hoja y añade `RoundIconButton(ic_arrow_back)` junto al título.
+- **Barrera de scroll (`SheetScrollBarrier`):** el contenido desplazable nunca filtra `onPostScroll`/`onPostFling` al cierre de la hoja. En hojas con lista o campo solo cierran el asa, la cabecera, el velo o atrás (`HANDLE_AND_HEADER_ONLY`). En hojas cortas como el Interior principal (`CONTENT_FROM_TOP`), arrastrar hacia abajo desde el contenido solo cierra si el gesto empezó con la lista ya en el tope.
 - Lo destructivo va lo último, con deshacer.
 
 ### 4.7 Selector de apps (`AppPicker`, único)
 
 - Lista con `reverseLayout` y `PillTextField` abajo, pegado al teclado, como la barra.
 - Modo simple (un toque elige y cierra) o múltiple (cada toque marca o desmarca; no cierra).
-- Marca única: `ic_check` de acento. Un grupo fijo opcional arriba de la lista: va dentro de ella, pegado encima de la primera fila y separado por la etiqueta «Apps», y se desplaza con ella.
+- Marca única: `ic_check` de acento. El grupo fijo opcional (`pinned`: crear/editar pila, quitar destino, rellenar, dejar vacío) se emite antes de la lista para quedar justo encima del campo en `reverseLayout`, al alcance del pulgar; al escribir se retira y el mejor resultado queda pegado al campo.
+- El editor de pila (`StackEditor`) es único para dock y swipe-up: cabecera arrastrable, fila «Icono» (`ICON` con 4 teselas), destino al deslizar, lista reordenable (`MutableState` estable + auto-scroll con `dtSec` y `settleCrossings`), «Quitar esta pila» al final y pie fijo `TonalButton` «+ Añadir apps» (`ADD_APPS` con `AppPicker` múltiple). Una pila nueva en swipe-up se restaura si se cierra vacía.
 - Lo usan: hueco del dock, pila, destino al deslizar, asistente, búsqueda web, apps con pausa e islas.
 
 ### 4.8 Deshacer (`UndoBar`, único)
@@ -334,9 +337,9 @@ Gestos, sin cambio: deslizar arriba o tocar la píldora abre la barra; pellizcar
 
 Gestos asignables (decisión del dueño, diciembre de 2026): dos toques, deslizar abajo, mantener una zona vacía y pellizcar pueden hacer otra cosa: nada, bloquear, bajar las notificaciones, abrir la barra, Zonas, los ajustes de Alisio o una app (no oculta). De serie hacen lo de arriba. Deslizar arriba no se asigna: siempre abre la barra, que es la salida de todo. El árbitro no cambia de reglas; solo escucha los gestos cuya acción puede hacer algo ahora (sin acción, o con bloquear o notificaciones sin el servicio, o con una app que ya no está, el gesto ni se escucha). La respuesta visual sigue al gesto: la hora baja 12 dp al deslizar abajo y mantener o pellizcar atenúan el Inicio, sea cual sea la acción; la persiana propia solo asoma si deslizar abajo baja las notificaciones.
 
-**Trazo abierto:** contenido del Inicio oculto, `Scrim`, rejilla de apps con `DockLabel`. La celda bajo el dedo lleva `selectedTile`. La letra activa del índice va en acento. Si el dedo se queda quieto sobre una app lo que dura una pulsación larga del sistema, vibra con `AlisioHaptics.hold`, la pista vuelve a salir con «Suelta para ver opciones» y soltar abre su Interior (§6.5) en lugar de la app; pasar a otra app quita la marca. La espera cuenta con el dedo quieto: moverse más que el umbral de toque dentro de la misma celda la vuelve a empezar. Igual en el índice de Resto de Zonas. Se apaga con `traceHoldMenu` (encendida): en Ajustes → Gestos → Trazo, «Quieto sobre una app al soltar» enseña dos teselas con una app real, «Ver opciones» con la pista debajo y «Abrir la app» sin ella; apagada, soltar siempre abre la app.
+**Trazo abierto (doble modo, Instrumento II):** contenido del Inicio oculto, `Scrim` (α 0,92), rejilla de apps con `DockLabel` (`traceColumns`: 1 hasta tres apps, 2 hasta ocho y 3 después) y franja acotada al alcance del pulgar (`TraceBand`). En modo continuo, la celda bajo el dedo lleva `selectedTile`, la cabecera muestra el icono y el nombre grande de la app elegida sin oclusión (y un anillo de progreso `ProgressOutline` tras 150 ms al mantener) y si no caben todas las apps se indica «+N más». Tocar una letra y soltar (o tirón rápido desde el borde en Inicio) deja el **panel fijado**: rejilla desplazable sin recorte, tocable, índice que cambia de letra y cierre con atrás o tocando fuera. `fingerY` vive en un `MutableFloatState` leído al dibujar.
 
-**Pila abierta:** hoja con el nombre en `headlineSmall`, rejilla de 4 columnas (icono de 52 dp y `DockLabel`), y al final un `TextAction` «Editar». Mantener una app abre su Interior.
+**Pila abierta:** hoja con el icono, el nombre en `headlineSmall` y botón de editar en la cabecera arrastrable, rejilla de 4 columnas con `DockIcon` (muestra puntos o contadores de avisos igual que el dock). Mantener una app abre su Interior.
 
 ### 6.2 Hoja de un hueco del dock y de una pila
 
@@ -406,26 +409,16 @@ Gestos asignables (decisión del dueño, diciembre de 2026): dos toques, desliza
   3. **Utilidades:** 16 dp debajo, una fila uniforme de botones redondos rápidos con etiqueta corta (como `QuickActions` en el Interior de app): «Fijar» (`ic_push_pin`, resaltado en `AccentSoft` si ya es favorita), «Copiar» (`ic_content_copy`), «Compartir» (`ic_share`) y «Ficha» (`ic_person`).
 - Después, el campo.
 
-### 6.4 Zonas
+### 6.4 Zonas (dos modos, Instrumento II)
 
 - El contenido del Inicio se oculta. Queda el fondo de pantalla con `ZonesVeil`.
-- **Cabecera** en el filo: «Zonas» en `headlineLarge` con sombra; 4 dp debajo, «Mantén una app para moverla o ver sus opciones» en `bodyMedium` con sombra. A la derecha, `RoundIconButton(ic_settings)` y `RoundIconButton(ic_add)` «Nueva isla». Se quitan «Pellizca para volver» y la pista del pie.
-- **Isla:** placa `CardShape` con `Outset` y relleno 12 dp. Nombre en `SectionLabel` (sin `uppercase()`), 12 dp, y rejilla de 4 columnas con iconos de 52 dp y `DockLabel` (si `zonesLabels`). `PlateGap` entre islas. Se conserva el reparto actual de anchos (completo o media columna). Placa y gris del nombre salen de `homePlate(Prefs.zonesPlateOpacity())` (`LocalHomePlate` dentro de Zonas); el velo sigue siendo `ZonesVeil` (α 0,70) con cualquier placa. Las islas translúcidas son opción del dueño, con la sólida de serie.
-- **Iconos:** el mismo `DockIcon` del dock, con el punto o el número de no leído de las mismas apps (`unreadShown` con `unreadDots`, los silenciados y `unreadStyle`); la descripción lo dice como en el dock.
-- **Orden dentro de cada isla** (`Prefs.zonesOrder`): «Por uso» (de serie, frecencia al abrir Zonas) o «De la A a la Z», que no recoloca nada. Resto va siempre de la A a la Z. «Ordenar con Gemini» describe cada isla con sus apps más usadas aunque se vean de la A a la Z.
-- **Isla propia:** el nombre es tocable y lleva `ic_edit` de 16 dp. Con TalkBack lleva las acciones «Subir isla» (salvo la primera) y «Bajar isla» (salvo la última).
-- **Islas fijas** (Diario, Dev, Sistema y Resto): el nombre también es tocable, con `ic_edit`, y abre una hoja corta con el nombre como título editable; en blanco, o con «Usar el nombre de serie, Dev», vuelve el de la interfaz (`Prefs.zoneNames`). Las pilas se renombran en su hoja del dock. Dev vacía se puede ocultar (`Prefs.zonesEmptyDev`); con apps sale siempre.
-- **Isla vacía:** la misma placa, con «Suelta apps aquí» en `bodyMedium` con el secundario de la placa, alto mínimo 48 dp.
-- **Resto:** placa a todo el ancho; su índice `RailLetter` va fuera, a la derecha.
-- **Arrastre:** como hoy, con háptica. La isla bajo el dedo lleva `selectedTile`; las imposibles bajan a α 0,38. Soltar en Diario o en una pila no mueve nada (solo se entra desde el dock): vibra `limit` y la `UndoBar` dice «Al dock se pone desde las opciones de la app» con la acción «Opciones», que abre su Interior.
-- **Mantener una app** abre su Interior; soltarla sin mover no cambia nada. Con TalkBack, cada app lleva dos acciones: «Mover a otra isla», que abre el Interior ya en el paso de elegir isla (elegir una la mueve y cierra la hoja; atrás lleva a lo principal), y «Opciones de X», que abre el Interior entero.
-- **Hoja de isla** («Nueva isla» o su nombre): nombre como título editable, igual que en la pila; `AppPicker` múltiple para marcar apps; `PrimaryButton` «Crear» o «Guardar» con `enabled = name.isNotBlank()`. Tras «Crear», la hoja sigue abierta en la lista de apps. En una isla existente, `ic_arrow_upward` «Subir isla» (salvo la primera), `ic_arrow_downward` «Bajar isla» (salvo la última) y `TextAction` secundario «Borrar isla» al final, con `UndoBar`. El nombre se guarda cuando lleva 400 ms sin cambiar y al cerrar la hoja, no en cada tecla.
-- **Ordenar con Gemini** (fase 7, G4i): con la opción encendida y el modelo listo, la cabecera lleva un tercer `RoundIconButton(ic_auto_awesome)` «Ordenar con Gemini» entre Ajustes y «Nueva isla». Un toque abre una hoja corta (`AlisioSheet` sin expandir): `CircularProgressIndicator` de 20 dp con «Colocando apps en tus islas… 2 de 4» y, con «Islas nuevas: También crear», «Buscando islas nuevas… 1 de 2», y `TextAction` «Cancelar»; cancelar conserva lo propuesto. Luego la hoja «Propuesta de Gemini», en este orden:
-  1. `SectionLabel` «Islas nuevas», una `Note` («Gemini ha agrupado estas apps. Ponle nombre a cada isla y créala o dile que no») y una `NewIslandCard` por isla (hasta tres, cada una de tres apps o más). La tarjeta usa la placa de una isla de Zonas (`Modifier.islandPlate()`). Pendiente: el nombre en `PillTextField` con `ic_edit` («Se juntará con Media» en `Note` si coincide con una isla), sus apps en `ItemRow` múltiples marcadas con «Desde Resto» de subtítulo, y una fila con `TonalButton` «Crear isla» y `TextAction` «No». Aceptada: `selectedTile(true)` y «Se creará · 4 apps»; tocarla la reabre. Rechazada: se pliega a «Viajes · no se creará» con `TextAction` «Deshacer», sin atenuar.
-  2. `SectionLabel` «Mover a tus islas»: cada app es una `ItemRow` múltiple (icono, nombre, «Resto → Dinero») marcada de serie, salvo las colocadas a mano, con un `RoundIconButton(ic_edit)` «Cambiar la isla de …» que abre el paso «Isla» del Interior (solo ofrece las islas nuevas no rechazadas).
-  3. Al pie, `PrimaryButton` «Aplicar · 1 isla, 7 apps» y `TextAction` secundario «Descartar». Solo se crean las islas aceptadas; con alguna sin decidir, la `Note` «Las islas sin decidir no se crean». Aplicar saca la `UndoBar` «2 islas creadas · 9 apps movidas».
-  Sin nada que proponer: «Todas tus apps ya encajan en una isla y Gemini no ha visto un grupo de 3 o más apps parecidas», con `TextAction` «Ordenar también las colocadas» si el alcance era «Solo Resto», y «OK». Si Android frena a Gemini, una `Note` lo dice sobre la lista; si falla sin nada, `GeminiFailure` con «Reintentar».
-- «Zonas» es la pantalla; cada grupo es una «isla», en todos los textos.
+- **Cabecera mínima** en el filo: solo «Zonas» en `headlineLarge` con sombra, sin pista permanente ni botones arriba.
+- **Dos modos con pie fijo:** en uso diario (**Usar**) el pie muestra `SearchPill` y el botón «Organizar»; se ocultan lápices e islas vacías. En **Organizar** aparecen lápices, islas vacías y una barra inferior con «Nueva isla», «Ordenar con Gemini» (si está listo), «Ajustes» y «Listo». Mantener y arrastrar funciona siempre en ambos modos.
+- **Orden de zonas:** islas propias y `Dev` primero, luego `Daily`, pilas, `System` y `Rest`.
+- **Índice A–Z completo y fijo:** incluye todas las apps visibles de Zonas (no solo Resto), anclado bajo el título hasta el pie fijo. Todas las islas reservan `TraceRailWidth` a la derecha (las columnas no cambian porque `zonesColumns` ya lo descuenta).
+- **Isla:** placa `CardShape` (`floatingPlate` en islas y tramo superior de Resto; `mattePlate` en tramos medios/finales de Resto para evitar cortes) con `Outset` y relleno 12 dp. Título en Space Grotesk (`17 sp` Medium, `Text`), sin lápiz en reposo.
+- **Arrastre con bandeja de destinos:** al coger una app surge abajo una bandeja flotante (`floatingPlate`) con todas las islas válidas, con prioridad sobre el área de scroll en `Geometry.zoneAt`. El auto-scroll usa `dtSec` real de `withFrameNanos` (independiente de 60/120 Hz).
+- **Isla nueva de Gemini (`NewIslandCard`):** confirmación en un único paso con casilla «Crear esta isla» marcada de serie (`CREATE`), alineación del campo a 12 dp y `mattePlate` (sin filo superior porque vive dentro de hoja/Ajustes).
 
 ### 6.5 Interior de app (hoja)
 
@@ -466,8 +459,9 @@ Gestos asignables (decisión del dueño, diciembre de 2026): dos toques, desliza
 
 - Lámina editorial abierta sobre `ZonesVeil` (`feature/today/TodayScreen.kt`), accesible deslizando a la derecha desde Inicio.
 - Cabecera alineada al filo de 24 dp con título «Hoy», fecha real opaca con sombra y botones de calendario y cierre.
-- Secciones abiertas separadas por `GroupGap` (28 dp) sin cajas alrededor: Círculo cercano (avatares con `pressScale` en modo normal, aviso sobre placa mate guiado a Ajustes si falta permiso o no hay favoritas; en modo coche, teselas grandes mate), Agenda (horas tabulares opacas con sombra (`onWallpaper`), primer evento próximo marcado con `ReadingTick`) y Notas rápidas (`PillTextField` mate + filas abiertas).
-- **Música y contexto** es la única placa mate protagonista de Hoy (`mattePlate`), con `ReadingTick` cuando hay reproducción o escena activa y control real de pausa/reproducción (`viewModel::togglePlayback`). Si todos los bloques están apagados, muestra un aviso con acceso directo a Ajustes → Hoy.
+- **Música y contexto** usa `floatingPlate` con `ReadingTick` cuando hay reproducción o escena activa; los chips de estado de ánimo no repiten `ic_music_note`.
+- **Agenda:** cabecera con icono de calendario y `+`, recuento total antes de truncar y `+N más` al final; el próximo evento temporal se destaca en `floatingPlate` con `ReadingTick` y hora en `titleLarge` tabular (`tnum`); separador «Mañana» al cambiar de `LocalDate`; máximo un botón por fila (ruta en `Text`, edición con pulsación larga y TalkBack).
+- **Notas:** compositor `PillTextField` fijado abajo sobre la barra de navegación/teclado. Tanto en Inicio como en Hoy, tocar una nota la edita (y `ic_close` la tacha en un toque con `UndoBar`).
 
 ### 6.8 Aviso de accesibilidad
 
@@ -488,8 +482,8 @@ Gestos asignables (decisión del dueño, diciembre de 2026): dos toques, desliza
 **Marco común.**
 
 - Cabecera fija: `RoundIconButton(ic_arrow_back)` («Cerrar» en la portada, «Volver» en las subpáginas) y título en `headlineLarge`.
-- **Vista previa viva** en las páginas con `hasPreview` (la portada, Aspecto, Iconos, Inicio, Dock y Escenas): una ventana fija de 220 dp, sin fondo propio, arriba del todo. El Inicio real está oculto (§3, punto 6) y ahí se pinta el Inicio en miniatura con las mismas piezas: `WallpaperVeil`, reloj a 48 sp, Ahora de muestra, reproductor de muestra, dock real y píldora. Cambia en el acto con cada opción. Para ello, `DockItem`, `DockLabel` y `StackSlotIcon` salen de `HomeScreen.kt` a `ui/components` con un parámetro de escala; no se copian.
-- Debajo de la ventana, el cuerpo: `Background` opaco con esquinas superiores `PillShape`, desplazable. La miniatura sigue `SheetCorner` (28 dp) por debajo del borde del cuerpo, solo fondo y velo (`HomePreview(bleed)`): en la curva de las esquinas se ve la miniatura, también al plegar. Al desplazar, el cuerpo sube primero sobre la miniatura (como una hoja) y baja al volver arriba (`SheetCollapse`). Lo que queda a la vista depende de la página (`SettingsDestination.previewAnchor`): en la portada, Inicio y Escenas, la hora y su primera línea; en Aspecto, Iconos y Dock, el reproductor, el dock y la píldora, que suben pegados al cuerpo mientras la hora y Ahora (o En curso) salen por arriba (`previewOffset`, sin saltos). Si el pie cambia de alto (otra letra con la página plegada), lo que queda a la vista se anima con `Standard`, como la ventana.
+- **Vista previa viva** en las páginas con `hasPreview` (la portada, Aspecto, Iconos, Inicio, Dock y Escenas): una ventana fija de 236 dp (`PreviewFoldedMax = 128 dp` plegada), sin fondo propio, arriba del todo. El Inicio real está oculto (§3, punto 6) y ahí se pinta el Inicio en miniatura con las mismas piezas: `WallpaperVeil`, reloj a 48 sp, Ahora de muestra, reproductor de muestra, dock real y píldora. Cambia en el acto con cada opción. Para ello, `DockItem`, `DockLabel` y `StackSlotIcon` salen de `HomeScreen.kt` a `ui/components` con un parámetro de escala; no se copian.
+- Debajo de la ventana, el cuerpo: siempre `Background` opaco con esquinas superiores `PillShape`, desplazable, y cada grupo dentro de un bloque tonal `SettingsBlock` (`Surface`). El asa superior mide 36 × 4 dp. La búsqueda de Ajustes está disponible desde la cabecera en todas las páginas y su campo `PillTextField` queda fijado abajo sobre el teclado. La miniatura sigue `SheetCorner` (28 dp) por debajo del borde del cuerpo, solo fondo y velo (`HomePreview(bleed)`): en la curva de las esquinas se ve la miniatura, también al plegar. Al desplazar, el cuerpo sube primero sobre la miniatura (como una hoja) y baja al volver arriba (`SheetCollapse`). Lo que queda a la vista depende de la página (`SettingsDestination.previewAnchor`): en la portada, Inicio y Escenas, la hora y su primera línea; en Aspecto, Iconos y Dock, el reproductor, el dock y la píldora, con tope `128 dp` plegada. Si el pie cambia de alto (otra letra con la página plegada), lo que queda a la vista se anima con `Standard`, como la ventana.
 - En Gemini, Gestos, Búsqueda, Zonas, Pausa y Permisos no hay ventana: el cuerpo ocupa toda la pantalla. Lo que Gemini cambia en el Inicio se ve en sus ejemplos con fondo de Inicio (§4.10).
 - Se abran desde donde se abran (barra, mantener el Inicio, Zonas, una sección buscada), debajo de la miniatura solo está el Inicio oculto: Zonas se retira mientras los ajustes están encima y vuelve con atrás.
 - Si la ventana transparente no sale limpia, plan B: la misma miniatura sobre `Surface`, sin foto.

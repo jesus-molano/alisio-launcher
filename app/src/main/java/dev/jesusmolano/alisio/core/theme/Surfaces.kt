@@ -29,14 +29,14 @@ enum class MonoTint(val id: String) {
 /** El fondo opaco y la superficie (hoja, placa) en ARGB. */
 data class SurfaceColors(val background: Int, val surface: Int)
 
-/** Los colores base de Grafito (DISENO §2.4). */
+/** Los colores base de Grafito (DISENO §2.4): salto tonal claro para distinguir placas y bloques. */
 const val GRAPHITE_BACKGROUND = 0xFF090C10.toInt()
-const val GRAPHITE_SURFACE = 0xFF121720.toInt()
+const val GRAPHITE_SURFACE = 0xFF1A2230.toInt()
 
 private const val BLACK_BACKGROUND = 0xFF000000.toInt()
 
-// Un escalón por debajo de Grafito: la hoja aún se separa del fondo negro sin encender el panel.
-private const val BLACK_SURFACE = 0xFF0C1016.toInt()
+// Un escalón por debajo de Grafito: la hoja y las placas se separan del negro puro sin encender el panel.
+private const val BLACK_SURFACE = 0xFF131822.toInt()
 
 /**
  * Alfa del fondo opaco en el velo de la barra (`Prefs.searchVeil`). Es el mínimo, con margen, con el

@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -100,7 +99,6 @@ private const val HAPTIC_OFF_ALPHA = 0.25f
 @Composable
 internal fun MotionChoices(current: MotionStyle, onChoose: (MotionStyle) -> Unit) {
     val plays = remember { mutableStateMapOf<MotionStyle, Int>() }
-    Note(stringResource(R.string.settings_motion_hint))
     ChoiceRow(MotionStyle.entries.size) { tile ->
         MotionStyle.entries.forEach { style ->
             PreviewChoice(

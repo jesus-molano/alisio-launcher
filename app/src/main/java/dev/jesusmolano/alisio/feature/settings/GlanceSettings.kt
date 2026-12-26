@@ -29,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,11 +39,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -53,9 +49,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -103,12 +97,10 @@ import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
-import dev.jesusmolano.alisio.ui.components.clockAutoSize
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.formatClockParts
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
@@ -194,7 +186,7 @@ private val GlanceOrder = GlanceItem.entries
  * arriba la enseña en su sitio. La fecha va aparte ([DateChoices]).
  */
 @Composable
-internal fun ClockChoices(context: SettingsContext) {
+internal fun ClockStyleChoices(context: SettingsContext) {
     val prefs = context.prefs
     val now = rememberNow()
     val clock = clockStyle(prefs.clockWeight)
@@ -204,7 +196,26 @@ internal fun ClockChoices(context: SettingsContext) {
     SettingAnchor("home.clock_format") { ClockFormatChoices(context, clock) }
     SettingAnchor("home.clock_align") { ClockAlignChoices(context, now) }
     SettingAnchor("home.clock_layout") { ClockLayoutChoices(context, now, clock) }
-    SettingAnchor("home.clock_animate") { ClockAnimateChoices(context, now, clock) }
+}
+
+@Composable
+internal fun ClockBehaviorChoices(context: SettingsContext) {
+    val prefs = context.prefs
+    val now = rememberNow()
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_clock_animate)),
+        leadingIcon = R.drawable.ic_schedule,
+        subtitle =
+            stringResource(
+                if (prefs.clockAnimate) R.string.settings_clock_animate_on else R.string.settings_clock_animate_off
+            ),
+        checked = prefs.clockAnimate,
+        onClick = {
+            context.hint(PreviewHint.SampleTime(now.plusMinutes(1).toLocalTime()))
+            context.settings.setClockAnimate(!prefs.clockAnimate)
+        },
+        modifier = Modifier.settingAnchor("home.clock_animate")
+    )
     SettingAnchor("home.clock_app") {
         ChosenAppRow(
             context = context,
@@ -263,140 +274,6 @@ private fun ClockWeightChoices(context: SettingsContext, clock: TextStyle) {
             }
         }
     }
-}
-
-/** Las fases de la muestra de «Al cambiar el minuto» mientras enseña el cambio. */
-private enum class MinuteStage { REST, BEFORE, AFTER }
-
-/**
- * Cómo cambia la hora al pasar el minuto: salta o se funde. En reposo cada tesela dibuja el cambio
- * entero (las dos cifras encimadas, o «41 → 42»); al entrar la fila en pantalla y con cada toque lo
- * reproduce una vez en las dos. Con las animaciones del sistema quitadas no se reproduce: el Inicio
- * tampoco funde.
- */
-@Composable
-private fun ClockAnimateChoices(context: SettingsContext, now: ZonedDateTime, clock: TextStyle) {
-    val prefs = context.prefs
-    val animations = LocalAnimationsOn.current
-    val before = formatClock(now, prefs.clockFormat)
-    val after = formatClock(now.plusMinutes(1), prefs.clockFormat)
-    var stage by remember { mutableStateOf(MinuteStage.REST) }
-    // Cada aumento reproduce el cambio una vez; 0 es que aún no se ha visto la fila.
-    var plays by remember { mutableIntStateOf(0) }
-    LaunchedEffect(plays) {
-        if (plays == 0 || !animations) return@LaunchedEffect
-        stage = MinuteStage.BEFORE
-        delay(MINUTE_PLAY_LEAD_MILLIS)
-        stage = MinuteStage.AFTER
-        delay(MINUTE_PLAY_HOLD_MILLIS)
-        stage = MinuteStage.REST
-    }
-    SubLabel(stringResource(R.string.settings_clock_animate))
-    Box(
-        Modifier.onGloballyPositioned { coordinates ->
-            // Los límites en la ventana salen recortados por el desplazamiento de la página: la fila
-            // cuenta como vista cuando casi entera queda dentro.
-            val shown = coordinates.boundsInWindow().height
-            if (plays == 0 && coordinates.size.height > 0 && shown >= coordinates.size.height * SEEN_FRACTION) {
-                plays = 1
-            }
-        }
-    ) {
-        ChoiceRow(2) { tile ->
-            listOf(false, true).forEach { on ->
-                PreviewChoice(
-                    label =
-                        stringResource(
-                            if (on) R.string.settings_clock_animate_on else R.string.settings_clock_animate_off
-                        ),
-                    selected = prefs.clockAnimate == on,
-                    onClick = {
-                        context.hint(PreviewHint.SampleTime(now.plusMinutes(1).toLocalTime()))
-                        context.settings.setClockAnimate(on)
-                        plays++
-                    },
-                    modifier = tile
-                ) {
-                    val style = clock.scaled(SIZE_TILE_RATIO).copy(color = AlisioTokens.Text)
-                    val modifier = Modifier.align(Alignment.CenterStart)
-                    if (stage == MinuteStage.REST) {
-                        MinuteChangeSample(before, after, fades = on, style = style, modifier = modifier)
-                    } else {
-                        ClockText(
-                            text = if (stage == MinuteStage.AFTER) after else before,
-                            style = style,
-                            autoSize = clockAutoSize(style),
-                            animate = on,
-                            modifier = modifier
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * El cambio de minuto dibujado quieto. Fundido: la hora nueva con la cifra que cambia dos veces
- * encimada, la vieja más tenue. Salto: los minutos de antes y de después con una flecha.
- */
-@Composable
-private fun MinuteChangeSample(
-    before: String,
-    after: String,
-    fades: Boolean,
-    style: TextStyle,
-    modifier: Modifier = Modifier
-) {
-    if (!fades) {
-        Text(
-            text = stringResource(R.string.settings_clock_animate_jump_sample, before.takeLast(2), after.takeLast(2)),
-            style = style,
-            maxLines = 1,
-            autoSize = TextAutoSize.StepBased(minFontSize = MinuteSampleMinSize, maxFontSize = style.fontSize),
-            modifier = modifier
-        )
-        return
-    }
-    // Con otro largo (9:59 → 10:00) cambian todas: no hay posiciones que casen.
-    val changed =
-        if (before.length ==
-            after.length
-        ) {
-            after.indices.filter { before[it] != after[it] }.toSet()
-        } else {
-            after.indices.toSet()
-        }
-    // Las tres capas llevan todos los caracteres (los que no tocan, transparentes): así autoSize elige
-    // el mismo tamaño en las tres y las cifras caen una encima de otra.
-    Box(modifier) {
-        Text(
-            text = keepChars(after) { it !in changed },
-            style = style,
-            maxLines = 1,
-            autoSize = clockAutoSize(style)
-        )
-        Text(
-            text = keepChars(before.padEnd(after.length)) { it in changed },
-            style = style,
-            maxLines = 1,
-            autoSize = clockAutoSize(style),
-            modifier = Modifier.alpha(OLD_DIGIT_ALPHA)
-        )
-        Text(
-            text = keepChars(after) { it in changed },
-            style = style,
-            maxLines = 1,
-            autoSize = clockAutoSize(style),
-            modifier = Modifier.alpha(NEW_DIGIT_ALPHA)
-        )
-    }
-}
-
-/** [text] con transparentes los caracteres cuya posición no pasa [keep]: ocupan su sitio sin verse. */
-private fun keepChars(text: String, keep: (Int) -> Boolean): AnnotatedString = buildAnnotatedString {
-    append(text)
-    text.indices.filterNot(keep).forEach { addStyle(SpanStyle(color = Color.Transparent), it, it + 1) }
 }
 
 /**
@@ -1102,15 +979,10 @@ private fun glanceStatus(
     }
 }
 
-/** Un permiso que se concede con un diálogo sobre Alisio: sin la marca de salir a otra pantalla. */
+/** Un permiso que se concede con un diálogo sobre Alisio: delega en [RequirementRow]. */
 @Composable
 internal fun PermissionRow(@StringRes title: Int, onGrant: () -> Unit) {
-    ItemRow(
-        title = AnnotatedString(stringResource(title)),
-        leadingIcon = R.drawable.ic_info,
-        trailing = stringResource(R.string.settings_allow),
-        onClick = onGrant
-    )
+    RequirementRow(title = title, onGrant = onGrant)
 }
 
 /** Un estado de la batería de muestra: su cifra, si carga y su dibujo. */

@@ -8,6 +8,9 @@
     <string name="trace_hint_slide">Release on an app</string>
     <string name="trace_hint_cancel">Release to cancel</string>
     <string name="trace_hint_options">Release for options</string>
+    <string name="trace_hint_hold">Hold for options · release to open</string>
+    <string name="trace_more_apps">+%1$d more</string>
+    <string name="trace_pinned_label">%1$s · %2$d apps</string>
     <string name="settings_trace">Trace</string>
     <string name="settings_trace_always">Always</string>
     <string name="settings_trace_edge">On touch</string>
@@ -32,11 +35,12 @@
     <string name="stack_icon_folder">Folder</string>
     <string name="stack_icon_first">First app</string>
     <string name="stack_icon_symbol">Symbol</string>
+    <string name="stack_icon_row">Icon</string>
+    <string name="stack_add_apps">Add apps</string>
+    <string name="stack_change_swipe_target">Change swipe destination</string>
     <string name="stack_symbol_hint">A symbol or an emoji</string>
     <string name="stack_order_title">In this stack</string>
     <string name="stack_all_apps">Apps</string>
-    <string name="stack_add_title">Add</string>
-    <string name="stack_add_app">Add to the stack</string>
     <string name="stack_remove_app">Remove %1$s from the stack</string>
     <string name="stack_drag">Drag to move %1$s</string>
     <string name="stack_move_up">Move up</string>
@@ -104,7 +108,6 @@
     <string name="settings_search_dial">Typed phone number</string>
     <string name="settings_search_dial_hint">When you type a phone number, Enter opens the dialer with it; it never calls on its own. Off, Enter asks or searches the web</string>
     <string name="settings_search_dial_sample">600 12 34 56</string>
-    <string name="settings_search_dial_preview">What Enter does when you type %1$s</string>
     <string name="appmenu_in_dock">In the dock</string>
     <string name="appmenu_home_role_hint">To see its shortcuts</string>
     <string name="appmenu_dock_move">Move</string>
@@ -271,8 +274,6 @@
     <string name="settings_surface_sheet">Sheet</string>
     <string name="settings_surface_tint">Tint with the accent</string>
     <string name="settings_surface_tint_hint">Sheets, settings, the bar and the plates take a touch of your accent.</string>
-    <string name="settings_surface_tint_off">No tint</string>
-    <string name="settings_surface_tint_on">Tinted</string>
     <string name="settings_surface_tint_black">The background stays black</string>
     <string name="settings_surface_black_caption">#000 · pixels off</string>
     <string name="settings_dim_same_as_medium">Same as Medium with this wallpaper</string>
@@ -514,7 +515,10 @@
     <string name="setting_accounts">Accounts</string>
 
     <string name="zones_title">Zones</string>
-    <string name="zones_hint">Hold an app to move it or see its options</string>
+    <string name="zones_organize">Organize</string>
+    <string name="zones_done">Done</string>
+    <string name="zones_drop_tray">Drop in an island</string>
+    <string name="zones_gemini_create_toggle">Create this island</string>
     <string name="zone_daily">Daily</string>
     <string name="zone_dev" translatable="false">Dev</string>
     <string name="zone_system">System</string>
@@ -568,21 +572,10 @@
     <string name="zones_gemini_new_note">Gemini grouped these apps. Name each island, then create it or say no</string>
     <string name="zones_gemini_move_section">Move to your islands</string>
     <string name="zones_gemini_joins">Joins %1$s</string>
-    <string name="zones_gemini_create">Create island</string>
-    <string name="zones_gemini_skip">No</string>
-    <string name="zones_gemini_skip_description">Don\'t create %1$s</string>
-    <string name="zones_gemini_undo_description">Undo: %1$s</string>
-    <plurals name="zones_gemini_will_create">
-        <item quantity="one">Will be created · %1$d app</item>
-        <item quantity="other">Will be created · %1$d apps</item>
-    </plurals>
-    <string name="zones_gemini_skipped">%1$s · won\'t be created</string>
-    <string name="zones_gemini_reopen">Change</string>
     <plurals name="zones_gemini_island_description">
         <item quantity="one">New island %1$s, %2$d app</item>
         <item quantity="other">New island %1$s, %2$d apps</item>
     </plurals>
-    <string name="zones_gemini_pending">Islands you haven\'t decided on won\'t be created</string>
     <string name="zones_gemini_move">%1$s → %2$s</string>
     <string name="zones_gemini_from">From %1$s</string>
     <string name="zones_gemini_change">Change the island for %1$s</string>
@@ -734,18 +727,12 @@
     <string name="settings_clock_12" translatable="false">12 h</string>
     <string name="settings_clock_24" translatable="false">24 h</string>
     <string name="settings_clock_system_is" translatable="false">= %1$s</string>
-    <string name="settings_clock_animate_jump_sample" translatable="false">%1$s → %2$s</string>
     <string name="settings_weather_place_reading" translatable="false">%1$s · %2$s</string>
-    <string name="settings_day_phase_off" translatable="false">—</string>
     <string name="settings_player_off">Without it</string>
     <string name="settings_player_on">With player</string>
     <string name="settings_unread_off">No dots</string>
     <string name="settings_unread_on">With dots</string>
-    <string name="settings_day_phase_morning">Morning</string>
-    <string name="settings_day_phase_afternoon">Afternoon</string>
-    <string name="settings_day_phase_evening">Night</string>
     <string name="settings_live_muted_sample">%1$s: won’t show</string>
-    <string name="settings_quick_replies_groups_left_out">Doesn’t show</string>
     <string name="settings_clock_align">Position</string>
     <string name="settings_clock_align_start">Left</string>
     <string name="settings_clock_align_center">Center</string>
@@ -1005,7 +992,6 @@
     <string name="settings_hide_status_bar">Hide the status bar</string>
     <string name="settings_hide_status_bar_hint">Swipe down from the top to see it for a moment</string>
     <string name="settings_motion">Motion</string>
-    <string name="settings_motion_hint">How sheets, the bar and pages come in. Tapping a tile picks it and replays it in slow motion: Serene rises a little and settles; Expressive rises more and bounces slightly</string>
     <string name="settings_motion_serene">Serene</string>
     <string name="settings_motion_expressive">Expressive</string>
     <string name="settings_clock_animate">When the minute changes</string>
@@ -1087,13 +1073,6 @@
     <string name="settings_note_actions_gemini_hint">Tap the note’s star to turn it into an event</string>
     <string name="settings_note_strike_on_convert">Strike the note when converted</string>
     <string name="settings_note_strike_on_convert_hint">After opening its event or alarm, with undo</string>
-    <string name="settings_notes_off">No notes</string>
-    <string name="settings_notes_on">With notes</string>
-    <string name="settings_note_actions_off">No icon</string>
-    <string name="settings_note_actions_on">With icon</string>
-    <string name="settings_note_strike_off">As is</string>
-    <string name="settings_note_strike_on">Struck out</string>
-    <string name="settings_note_sample">Dentist tomorrow 10</string>
     <string name="note_gemini_none">Gemini found no date in this note</string>
     <string name="note_gemini_create_event">Create event</string>
     <string name="note_gemini_set_alarm">Set alarm</string>
@@ -1130,15 +1109,12 @@
     <string name="settings_phone_commands_hint">Flashlight, Wi‑Fi, brightness, do not disturb and more</string>
     <string name="settings_natural_agenda">Events and reminders</string>
     <string name="settings_natural_agenda_hint">Creates events, reminders and alarms from what you write</string>
-    <string name="settings_natural_agenda_sample">Dentist</string>
     <string name="settings_inline_answers">Quick answers</string>
     <string name="settings_inline_answers_hint">Units, percentages, dates and the time in other cities</string>
     <string name="settings_inline_answers_sample">10 km in miles</string>
     <string name="settings_currency_rates">Currency exchange</string>
     <string name="settings_currency_rates_hint">Converts with the official exchange rates of the day</string>
     <string name="settings_currency_sample_query">100 USD in EUR</string>
-    <string name="settings_currency_sample_pair" translatable="false">100 USD → EUR</string>
-    <string name="settings_currency_sample_source">ECB rate</string>
     <string name="settings_phone_commands_query">torch on</string>
     <string name="settings_natural_agenda_query">tomorrow 9 dentist</string>
     <string name="settings_music_search_query">play %1$s</string>
@@ -1165,8 +1141,6 @@
     <string name="settings_day_accent_summary">Changes with the sun</string>
     <string name="settings_day_accent_hint">The accent shifts with the sun to the night tone and back</string>
     <string name="settings_day_accent_night">Night tone</string>
-    <string name="settings_night_pair_day">Day</string>
-    <string name="settings_night_pair_night">Night</string>
     <string name="settings_day_accent_sun">Sunrise %1$s · sunset %2$s</string>
     <string name="settings_day_accent_now_day">Now: day accent until %1$s</string>
     <string name="settings_day_accent_now_night">Now: night tone until %1$s</string>
@@ -1200,8 +1174,6 @@
     <string name="settings_day_brief_gemini_hint">Gemini writes Your day as one sentence</string>
     <string name="settings_favorites_count">%1$d of %2$d</string>
     <string name="undo_favorite_removed">Removed from the search bar</string>
-    <string name="favorite_open">Contact</string>
-    <string name="favorite_channels">See their channels</string>
     <string name="glance_music_sample">Spotify</string>
     <string name="glance_music_spoken">Play music in %1$s</string>
     <string name="glance_music_action">Resume %1$s</string>
@@ -1937,11 +1909,8 @@
     <string name="settings_style_custom">Now: your own mix, not saved</string>
     <string name="settings_follows" translatable="false">· %1$s</string>
     <string name="settings_night_icons_mono_note">The filter barely changes these icons</string>
-    <string name="settings_night_dock_usual">Usual dock</string>
-    <string name="settings_night_dock_night">Night dock</string>
     <string name="settings_night_accent_vivid">Vivid</string>
     <string name="settings_night_accent_soft">Soft</string>
-    <string name="settings_night_accent_letter" translatable="false">A</string>
     <string name="settings_night_hide_dots_needs_dots">Turn on Unread dots to see it</string>
     <string name="today_title">Today</string>
     <string name="today_close">Close Today</string>
@@ -1968,7 +1937,6 @@
     <string name="today_agenda_count">%1$d upcoming events</string>
     <string name="today_event_open">Open event</string>
     <string name="today_event_edit">Edit event</string>
-    <string name="today_event_edit_named">Edit %1$s</string>
     <string name="today_all_day">All day</string>
     <string name="today_note_hint">Quick note or voice…</string>
     <string name="today_note_add">Save note</string>
@@ -2010,7 +1978,7 @@
     <string name="settings_today_group_sections">Shown in Today</string>
     <string name="settings_today_notes">Quick notes &amp; voice</string>
     <string name="settings_today_close_circle_hint">Quick call and video row at the top</string>
-    <string name="settings_today_music_hint">Car / Headphones player, route and 2×2 mixes</string>
+    <string name="settings_today_music_hint">Car / Headphones player, route and mixes</string>
     <string name="settings_today_agenda_hint">Daily summary, next alarm, events and + button</string>
     <string name="settings_today_notes_hint">Write or dictate quick notes right inside Today</string>
     <string name="settings_today_group_food">Music &amp; food</string>
@@ -2057,7 +2025,15 @@
     <string name="pause_stats_one">Opened 1 time today · %1$s</string>
     <string name="pause_stats">Opened %1$d times today · %2$s</string>
     <string name="pause_continue">Open %1$s</string>
-    <string name="pause_waiting">Wait %1$d s</string>
     <string name="pause_back">Stay on Home</string>
     <string name="app_archived">Archived · tap to restore</string>
+    <string name="settings_search_close">Close settings search</string>
+    <string name="settings_clock_behavior">Behavior</string>
+    <string name="settings_night_group_look">How it looks</string>
+    <string name="settings_night_group_dock">Dock and islands</string>
+    <string name="settings_night_group_alerts">Alerts</string>
+    <string name="settings_zones_group_protection">Lock and pause</string>
+    <string name="today_agenda_more">+%1$d more</string>
+    <string name="today_tomorrow">Tomorrow</string>
+    <string name="note_strike_named">Strike out "%1$s"</string>
 </resources>

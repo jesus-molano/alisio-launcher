@@ -200,14 +200,16 @@ internal fun CoverStyleRow(settings: AlisioSettings) {
     val choices by settings.styles.collectAsStateWithLifecycle()
     val loaded = choices ?: return
     val openFocus = LocalOpenSettingFocus.current
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_my_styles)),
-        leadingIcon = R.drawable.ic_auto_awesome,
-        subtitle =
-            loaded.current?.let { stringResource(R.string.settings_style_line, styleLabel(it)) }
-                ?: stringResource(R.string.settings_style_custom),
-        onClick = { openFocus("look.my_styles") }
-    )
+    SettingsBlock {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_my_styles)),
+            leadingIcon = R.drawable.ic_palette,
+            subtitle =
+                loaded.current?.let { stringResource(R.string.settings_style_line, styleLabel(it)) }
+                    ?: stringResource(R.string.settings_style_custom),
+            onClick = { openFocus("look.my_styles") }
+        )
+    }
 }
 
 /**

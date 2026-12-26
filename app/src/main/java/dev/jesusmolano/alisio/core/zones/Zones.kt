@@ -161,13 +161,8 @@ class ZoneResolver(private val input: ZoneInput) {
 }
 
 /**
- * Reparte las apps en islas. El orden de las islas es fijo (§5.7: no cambian de sitio solas): Diario,
- * las pilas, Dev, las propias, Sistema y Resto. Dev (si [ZoneInput.emptyDev]), las pilas y las propias
- * salen aunque estén vacías, porque son un sitio donde soltar apps. Diario y Sistema vacías solo salen si a alguna app
- * le tocan por defecto: esa app está en otra isla por una asignación a mano, y la única forma de
- * olvidarla es llevarla de vuelta (`assignmentChange` da `Clear` solo para la isla por defecto).
- * Dentro de cada isla se ordena según [ZoneInput.order]; Resto va siempre de la A a la Z. Con
- * [ZoneInput.emptyDev] apagado, Dev vacía no sale.
+ * Reparte las apps en islas. El orden pone primero lo que el dueño organiza activamente (las islas
+ * propias y Dev), y después lo que ya refleja el dock (Diario y pilas), Sistema y Resto.
  */
 fun buildZones(input: ZoneInput, resolver: ZoneResolver = ZoneResolver(input)): List<Zone> {
     val byZone = input.apps.groupBy(resolver::zoneOf)
@@ -179,10 +174,10 @@ fun buildZones(input: ZoneInput, resolver: ZoneResolver = ZoneResolver(input)): 
     fun fixed(id: ZoneId) = zone(id).takeIf { it.apps.isNotEmpty() || id in defaults }
 
     return buildList {
+        input.custom.forEach { add(zone(ZoneId.Custom(it.id), it.name)) }
+        zone(ZoneId.Dev).takeIf { input.emptyDev || it.apps.isNotEmpty() }?.let(::add)
         fixed(ZoneId.Daily)?.let(::add)
         input.stacks.forEach { add(zone(ZoneId.Stack(it.slot), it.name)) }
-        zone(ZoneId.Dev).takeIf { input.emptyDev || it.apps.isNotEmpty() }?.let(::add)
-        input.custom.forEach { add(zone(ZoneId.Custom(it.id), it.name)) }
         fixed(ZoneId.System)?.let(::add)
         add(Zone(ZoneId.Rest, input.fixedNames[ZoneId.Rest], byZone[ZoneId.Rest].orEmpty().alphabetically()))
     }

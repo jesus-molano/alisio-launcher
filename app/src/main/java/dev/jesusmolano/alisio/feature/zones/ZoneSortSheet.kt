@@ -236,7 +236,8 @@ private fun ReviewSheet(
     val decisions = edits.decisions
     var changing by remember(review) { mutableStateOf<String?>(null) }
 
-    fun decisionOf(name: String) = decisions[name] ?: IslandDecision.PENDING
+    // Por defecto vienen marcadas para crear; el dueño desmarca las que no quiera antes de «Aplicar».
+    fun decisionOf(name: String) = decisions[name] ?: IslandDecision.CREATE
 
     // Una app que ya no está (quitada u ocultada) se queda fuera de la revisión y de lo aplicado.
     val rows =
@@ -248,7 +249,7 @@ private fun ReviewSheet(
             ReviewRow(key, app, review.candidates[key]?.current ?: ZoneId.Rest, target)
         }
     val applicable = rows.mapNotNullTo(HashSet()) { row -> row.key.takeIf { it in chosen } }
-    val created = decisions.filterValues { it == IslandDecision.CREATE }.keys
+    val created = newZones.filter { decisionOf(it) == IslandDecision.CREATE }.toSet()
     // Lo que se aplicaría ahora: da el texto del botón y si se puede pulsar.
     val result =
         remember(review, applicable, targets, renames, islands, created) {
@@ -370,7 +371,6 @@ private fun ColumnScope.ReviewList(
     // Las islas nuevas en el orden de Nano; las que ya existen, en el de Zonas.
     val fresh = review.plan.newZones.filter { groups.containsKey(ZoneTarget.New(it)) }
     val existing = islands.map { ZoneTarget.Existing(it.id) }.filter { groups.containsKey(it) }
-    val pending = fresh.any { decisionOf(it) == IslandDecision.PENDING }
     LazyColumn(
         Modifier.weight(1f, fill = false),
         contentPadding = PaddingValues(horizontal = AlisioTokens.Outset)
@@ -394,9 +394,6 @@ private fun ColumnScope.ReviewList(
                     onToggle = onToggle,
                     onDecide = { onDecide(proposed, it) }
                 )
-            }
-            if (pending) {
-                item(key = "new-pending") { Note(stringResource(R.string.zones_gemini_pending)) }
             }
         }
         if (existing.isNotEmpty()) {

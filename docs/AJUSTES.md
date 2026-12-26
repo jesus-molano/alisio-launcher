@@ -713,3 +713,16 @@ Cuatro partes en orden. Cada parte deja la app compilando y con `./gradlew spotl
 - La copia no cambia: `saved_styles` es un texto más de `Backup.prefs`. `PrefValue.encode()` y `decodePref()` pasan de privadas a internas para que los estilos escriban sus valores igual que la copia.
 
 Por probar en el S26 (release), al final de cada parte: que las miniaturas de Inicio y Ahora se distingan; el resaltado y el pliegue de la hoja desde el buscador; «De serie» con Deshacer; los estilos de serie; los nombres de los accesos en One UI 9.
+
+---
+
+## 4. Actualización Instrumento II (26 de diciembre de 2026)
+
+Cambios sobre la estructura anterior (sin modificar claves de DataStore):
+
+- **Bloques tonales y búsqueda universal.** El cuerpo de Ajustes usa siempre `Background` y cada grupo va dentro de un bloque `SettingsBlock` (`Surface`). La búsqueda está disponible desde la cabecera en todas las páginas y su campo `PillTextField` queda fijado abajo, sobre el teclado. La miniatura plegada se limita a 128 dp (`PreviewFoldedMax`).
+- **Movimiento de opción.** `search.home_pill` pasa a `dock.home_pill` (grupo `dock.slots`, visible incluso con 0 huecos).
+- **Gemini centralizado.** Se retiran los `InlineGeminiToggle` de Inicio, Ahora, Búsqueda, Zonas y Hoy; esas páginas solo muestran `GeminiLink` hacia `GeminiPage`.
+- **Nuevos grupos.** `home.clock` se divide en `home.clock` (estilo) y `home.clock_behavior` (`clock_animate`, `clock_app`). `scenes.night` se divide en `scenes.night`, `scenes.night_look`, `scenes.night_dock_islands` y `scenes.night_alerts`; las teselas superiores de Escenas filtran el grupo visible (al llegar por búsqueda se muestran todas). `zones.hidden` separa `zones.protection` (`locked_apps`, `paused_apps`).
+- **Hoy (`TodayPage`).** Bloques de Círculo cercano, Música y contexto (sin jerga «2×2»), Agenda, Notas, enlace a `home.music_app` (sin duplicar `MusicAppOption`), app de comida y enlace a Gemini.
+- **Poda de teselas binarias y ejemplos.** Las opciones binarias de reproductor, notas, tinte de superficie, placa/nombres/puntos/deslizar del dock, acento suave y dock de noche pasan a filas con interruptor (`ItemRow`/`DependentSwitch`). `PlateChoices` y `PlateDensityChoices` muestran una sola placa compacta. `SearchPage` reordena por uso diario, quita los ejemplos repetidos y deja `ClipboardPreview` (sin texto tachado) como ejemplo protagonista. Se retiran `NightPair`, `DayPhasesSample`, `GroupLeftOutSample` y la franja de 24 h cuando `!dayAccent`. `Permisos` quita las filas repetidas «Abrir» bajo cada acceso pendiente (ya listadas en el subtítulo).

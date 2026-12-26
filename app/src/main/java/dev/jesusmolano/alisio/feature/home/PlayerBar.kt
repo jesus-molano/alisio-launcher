@@ -12,9 +12,11 @@ import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,7 +34,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -49,21 +53,25 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.media.trackProgress
 import dev.jesusmolano.alisio.data.media.NowPlaying
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
+import dev.jesusmolano.alisio.ui.components.rememberTicker
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
-import dev.jesusmolano.alisio.ui.theme.LocalIconShape
-import dev.jesusmolano.alisio.ui.theme.mattePlate
+import dev.jesusmolano.alisio.ui.theme.floatingPlate
 import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-private val PlayerMinHeight = 64.dp
-private val CoverSize = AlisioTokens.IconSlot
+private val PlayerMinHeight = 68.dp
+private val CoverSize = 68.dp
+private val CompactCoverSize = 52.dp
 private val PlayerIconSize = 26.dp
+private val ProgressHeight = 2.5.dp
+private const val PROGRESS_TICK_MS = 1_000L
 
 // Recorrido en horizontal a partir del cual soltar aparta el reproductor.
 private val HideDrag = 96.dp
@@ -99,13 +107,35 @@ internal fun PlayerBar(
     val hide by rememberUpdatedState(onHide)
     val compact = LocalHomePlate.current.compact
     val vertical = if (compact) AlisioTokens.TightGap else AlisioTokens.ControlPadding
+    val coverWidth = if (compact) CompactCoverSize else CoverSize
+    val minHeight = if (compact) AlisioTokens.PlateMinHeightCompact else PlayerMinHeight
     val density = LocalDensity.current
     val config = LocalViewConfiguration.current
+    val hasProgress = player.durationMillis != null && player.durationMillis > 0L && player.positionMillis >= 0L
+    val ticker = rememberTicker(PROGRESS_TICK_MS, active = player.playing && hasProgress)
+    val progress =
+        if (hasProgress) {
+            trackProgress(
+                position = player.positionMillis,
+                positionAt = player.positionAt,
+                speed = player.speed,
+                duration = player.durationMillis,
+                playing = player.playing,
+                now = ticker
+            )
+        } else {
+            null
+        }
+    val progressState by rememberUpdatedState(progress)
+    val accent = AlisioTokens.Accent
+    val track = AlisioTokens.TextSecondary.copy(alpha = 0.16f)
+
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = if (compact) AlisioTokens.PlateMinHeightCompact else PlayerMinHeight)
+                .height(IntrinsicSize.Min)
+                .heightIn(min = minHeight)
                 // Deslizarla a un lado la aparta y pausa lo que suena (HomeViewModel.hidePlayer): una
                 // sesión en pausa puede quedarse horas en el Inicio, y la música puesta sin abrir la app
                 // no se puede cerrar desde Recientes.
@@ -153,7 +183,7 @@ internal fun PlayerBar(
                     // Se desvanece según se aleja: al pasar el umbral ya casi no está.
                     alpha = (1f - abs(slidePx) / (2 * HideDrag.toPx())).coerceIn(0f, 1f)
                 }
-                .mattePlate(shape, LocalHomePlate.current.fill)
+                .floatingPlate(shape, LocalHomePlate.current.fill)
                 .combinedClickable(
                     role = Role.Button,
                     onClickLabel = stringResource(R.string.player_open, player.appLabel),
@@ -176,37 +206,72 @@ internal fun PlayerBar(
                                 }
                             }
                         )
-                }
-                .padding(start = 12.dp, end = 4.dp, top = vertical, bottom = vertical),
+                },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Cover(player.art, appIcon)
-        Spacer(Modifier.width(AlisioTokens.IconGap))
-        val subtitle =
-            player.artist?.let { stringResource(R.string.player_subtitle, it, player.appLabel) } ?: player.appLabel
-        // Compacta: la app sigue al título en la misma línea, como el motivo en Ahora.
-        if (compact) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(AlisioTokens.ControlPadding)) {
-                PlayerText(player.title, subtitle, Modifier.weight(1f, fill = false).alignByBaseline())
+        // Carátula a sangre a toda la altura de la placa: aporta color real sin teñir el texto.
+        Cover(player.art, appIcon, coverWidth)
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(start = AlisioTokens.Outset, end = 4.dp, top = vertical, bottom = vertical),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val subtitle =
+                    player.artist?.let {
+                        stringResource(R.string.player_subtitle, it, player.appLabel)
+                    } ?: player.appLabel
+                // Compacta: la app sigue al título en la misma línea, como el motivo en Ahora.
+                if (compact) {
+                    Row(
+                        Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(AlisioTokens.ControlPadding)
+                    ) {
+                        PlayerText(player.title, subtitle, Modifier.weight(1f, fill = false).alignByBaseline())
+                    }
+                } else {
+                    Column(Modifier.weight(1f)) { PlayerText(player.title, subtitle, Modifier) }
+                }
+                RoundIconButton(
+                    icon = if (player.playing) R.drawable.ic_pause else R.drawable.ic_play,
+                    description = stringResource(if (player.playing) R.string.player_pause else R.string.player_play),
+                    tint = AlisioTokens.Text,
+                    onClick = onToggle,
+                    iconSize = PlayerIconSize
+                )
+                if (player.canSkip) {
+                    RoundIconButton(
+                        icon = R.drawable.ic_skip_next,
+                        description = stringResource(R.string.player_next),
+                        tint = LocalHomePlate.current.secondary,
+                        onClick = onNext,
+                        iconSize = PlayerIconSize
+                    )
+                }
             }
-        } else {
-            Column(Modifier.weight(1f)) { PlayerText(player.title, subtitle, Modifier) }
-        }
-        RoundIconButton(
-            icon = if (player.playing) R.drawable.ic_pause else R.drawable.ic_play,
-            description = stringResource(if (player.playing) R.string.player_pause else R.string.player_play),
-            tint = AlisioTokens.Text,
-            onClick = onToggle,
-            iconSize = PlayerIconSize
-        )
-        if (player.canSkip) {
-            RoundIconButton(
-                icon = R.drawable.ic_skip_next,
-                description = stringResource(R.string.player_next),
-                tint = LocalHomePlate.current.secondary,
-                onClick = onNext,
-                iconSize = PlayerIconSize
-            )
+            // La pista arranca tras la carátula para no chocar con el radio de 22 dp de la esquina izquierda.
+            if (hasProgress) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = AlisioTokens.Outset, end = 16.dp, bottom = 0.dp)
+                        .height(ProgressHeight)
+                        .drawBehind {
+                            val radius = CornerRadius(size.height / 2f, size.height / 2f)
+                            drawRoundRect(track, cornerRadius = radius)
+                            val fraction = progressState ?: return@drawBehind
+                            if (fraction > 0f) {
+                                drawRoundRect(
+                                    color = accent,
+                                    size = Size(size.width * fraction.coerceIn(0f, 1f), size.height),
+                                    cornerRadius = radius
+                                )
+                            }
+                        }
+                )
+            }
         }
     }
 }
@@ -233,21 +298,30 @@ private fun PlayerText(title: String, subtitle: String, modifier: Modifier = Mod
 }
 
 @Composable
-private fun Cover(art: Bitmap?, appIcon: Bitmap?) {
-    val shape = LocalIconShape.current
+private fun Cover(art: Bitmap?, appIcon: Bitmap?, width: androidx.compose.ui.unit.Dp) {
     when {
         art != null ->
-            Image(
-                bitmap = remember(art) { art.asImageBitmap() },
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(CoverSize).clip(shape)
-            )
+            // Box del ancho fijo para que el alto intrínseco del bitmap no estire la fila.
+            Box(Modifier.width(width).fillMaxHeight()) {
+                Image(
+                    bitmap = remember(art) { art.asImageBitmap() },
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
 
-        appIcon != null -> AppIcon(appIcon, CoverSize)
+        appIcon != null ->
+            Box(
+                Modifier.width(width).fillMaxHeight().background(AlisioTokens.Fill),
+                contentAlignment = Alignment.Center
+            ) { AppIcon(appIcon, AlisioTokens.IconSlot) }
 
         else ->
-            Box(Modifier.size(CoverSize).background(AlisioTokens.Fill, shape), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.width(width).fillMaxHeight().background(AlisioTokens.Fill),
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_music_note),
                     contentDescription = null,

@@ -20,6 +20,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.search.filterByName
+import dev.jesusmolano.alisio.core.ui.SheetDismissPolicy
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 // Claves del grupo fijo dentro de la lista, con prefijo para no coincidir con la de ningún elemento.
@@ -60,11 +61,20 @@ fun <T> AppPicker(
     val found = remember(items, query) { items.filterByName(query, label) }
     Column(modifier.fillMaxWidth().imePadding()) {
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            // Con la lista invertida el primer elemento es el más cercano al buscador y al pulgar.
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .sheetScrollBarrier(SheetDismissPolicy.HANDLE_AND_HEADER_ONLY),
+            // Con la lista invertida lo primero que se emite queda abajo, pegado al buscador y al pulgar.
             reverseLayout = true,
             contentPadding = PaddingValues(horizontal = AlisioTokens.Outset, vertical = 8.dp)
         ) {
+            // Las acciones fijas van pegadas al campo para que el usuario no tenga que subir por toda la
+            // lista (donde el gesto choca con el cierre de la hoja). Al escribir se retiran.
+            if (pinned != null && query.isBlank()) {
+                item(key = PINNED_KEY) { Column(content = pinned) }
+            }
             items(found, key = key) { item ->
                 ItemRow(
                     title = AnnotatedString(label(item)),
@@ -76,12 +86,9 @@ fun <T> AppPicker(
                     onClick = { onPick(item) }
                 )
             }
-            // El grupo fijo va dentro de la lista y después de las apps: por estar invertida queda
-            // pegado encima de ellas y se desplaza con ellas, sin un hueco entre los dos cuando hay
-            // pocas. La etiqueta separa ese grupo de las apps en todos los usos.
-            if (pinned != null && query.isBlank()) {
+            // Con reverseLayout, la etiqueta emitida después queda visualmente arriba de las apps.
+            if (pinned != null && query.isBlank() && found.isNotEmpty()) {
                 item(key = PINNED_LABEL_KEY) { SectionLabel(stringResource(R.string.stack_all_apps)) }
-                item(key = PINNED_KEY) { Column(content = pinned) }
             }
         }
         PillTextField(
@@ -122,8 +129,7 @@ fun <T> AppPickerSheet(
     searchHint: String = stringResource(R.string.picker_search),
     pinned: (@Composable ColumnScope.() -> Unit)? = null
 ) {
-    AlisioSheet(onDismiss = onDismiss) {
-        SheetTitle(title)
+    AlisioSheet(onDismiss = onDismiss, header = { SheetTitle(title) }) {
         AppPicker(
             items = items,
             key = key,

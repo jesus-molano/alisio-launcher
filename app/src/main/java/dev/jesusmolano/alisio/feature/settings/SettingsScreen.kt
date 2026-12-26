@@ -113,8 +113,9 @@ private const val TITLE_STEP_SCALE = 0.05f
 private val PageBottom = 88.dp
 
 // Lo que queda de la miniatura bajo la barra de estado con el cuerpo subido del todo: la hora y la
-// primera línea bajo ella o, en las páginas ancladas abajo, al menos esto del pie.
+// primera línea bajo ella o, en las páginas ancladas abajo, al menos esto del pie con tope compacto.
 private val PreviewMinVisible = 96.dp
+private val PreviewFoldedMax = 128.dp
 
 // Lo que revealPreview deja la miniatura desplegada antes de volver a plegarla.
 private const val REVEAL_HOLD_MILLIS = 1_500L
@@ -339,12 +340,13 @@ fun SettingsScreen(
             alisioSettingIndexItems(screenResources::getString, settingTexts)
         }
     LaunchedEffect(page) {
-        if (page != SettingsDestination.COVER) {
-            searchOpen = false
-            searchQuery = ""
-        }
+        searchOpen = false
+        searchQuery = ""
     }
-    BackHandler(enabled = page == SettingsDestination.COVER && searchOpen) {
+    LaunchedEffect(page, focus) {
+        if (page == SettingsDestination.SCENES && focus != null) previewScene = null
+    }
+    BackHandler(enabled = searchOpen) {
         searchOpen = false
         searchQuery = ""
     }
@@ -384,7 +386,7 @@ fun SettingsScreen(
     val footerAnimated by animateDpAsState(footer, AlisioMotion.standard(), label = "settings-footer")
     // La ventana incluye la barra de estado: el fondo de pantalla llega hasta arriba, como en el Inicio.
     // Un alto o un relleno negativo cierra la app: el tope protege si la curva llegara a pasarse del destino.
-    val showingPreview = page.hasPreview && !(page == SettingsDestination.COVER && searchOpen)
+    val showingPreview = page.hasPreview && !searchOpen
     val windowAnimated by animateDpAsState(
         targetValue = if (showingPreview) statusBar + (measured ?: PreviewHeight) else 0.dp,
         animationSpec = AlisioMotion.standard(),
@@ -396,10 +398,14 @@ fun SettingsScreen(
     // Con la línea, las notas y las caras la miniatura llega a pasar de media pantalla: al desplazar la
     // página, el cuerpo sube sobre ella como una hoja y baja al volver arriba. Así las opciones tienen
     // sitio sin quitar la vista previa. Lo que queda a la vista depende de la página (previewAnchor):
-    // la hora, o el pie, que sube con el cuerpo.
+    // la hora, o el pie, con un tope para no robar media pantalla.
     val anchor = revealAnchor ?: page.previewAnchor
     val foldedVisible =
-        if (anchor == PreviewAnchor.BOTTOM) maxOf(PreviewMinVisible, footerAnimated) else PreviewMinVisible
+        if (anchor == PreviewAnchor.BOTTOM) {
+            footerAnimated.coerceIn(PreviewMinVisible, PreviewFoldedMax)
+        } else {
+            PreviewMinVisible
+        }
     val contentPx = with(density) { (window - statusBar).coerceAtLeast(0.dp).toPx() }
     val maxCollapse =
         with(density) { (window - statusBar - foldedVisible).coerceAtLeast(0.dp).toPx() }
@@ -495,9 +501,7 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(top = (window - shown).coerceAtLeast(0.dp))
                 .clip(if (window > 0.dp) AlisioTokens.SheetShape else RectangleShape)
-                .background(
-                    if (window > 0.dp) AlisioTokens.Surface else AlisioTokens.Background
-                )
+                .background(AlisioTokens.Background)
                 .navigationBarsPadding()
                 // Con el teclado abierto al escribir, el final de la página sigue siendo alcanzable.
                 .imePadding()
@@ -535,38 +539,36 @@ fun SettingsScreen(
                                 title = stringResource(shown.title()),
                                 backLabel =
                                     stringResource(if (cover) R.string.settings_close else R.string.appmenu_back),
-                                onBack = { if (cover) onClose() else onBack() },
-                                actions = {
-                                    if (cover) {
-                                        RoundIconButton(
-                                            icon = if (searchOpen) R.drawable.ic_close else R.drawable.ic_search,
-                                            description = stringResource(R.string.settings_search_open),
-                                            tint = AlisioTokens.Text,
-                                            onClick = {
-                                                searchOpen = !searchOpen
-                                                if (!searchOpen) searchQuery = ""
-                                            }
-                                        )
+                                onBack = {
+                                    if (searchOpen) {
+                                        searchOpen = false
+                                        searchQuery = ""
+                                    } else if (cover) {
+                                        onClose()
+                                    } else {
+                                        onBack()
                                     }
+                                },
+                                actions = {
+                                    RoundIconButton(
+                                        icon = if (searchOpen) R.drawable.ic_close else R.drawable.ic_search,
+                                        description =
+                                            stringResource(
+                                                if (searchOpen) {
+                                                    R.string.settings_search_close
+                                                } else {
+                                                    R.string.settings_search_open
+                                                }
+                                            ),
+                                        tint = AlisioTokens.Text,
+                                        onClick = {
+                                            searchOpen = !searchOpen
+                                            if (!searchOpen) searchQuery = ""
+                                        }
+                                    )
                                     DefaultsAction(shown, settings)
                                 }
                             )
-                            if (cover && searchOpen) {
-                                val searchFocus = remember { FocusRequester() }
-                                LaunchedEffect(Unit) { searchFocus.requestFocus() }
-                                PillTextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    placeholder = stringResource(R.string.settings_search_hint),
-                                    leadingIcon = R.drawable.ic_search,
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = AlisioTokens.Outset)
-                                            .padding(bottom = 12.dp)
-                                            .focusRequester(searchFocus)
-                                )
-                            }
                             Column(
                                 Modifier
                                     .weight(1f)
@@ -575,8 +577,8 @@ fun SettingsScreen(
                                     .padding(bottom = PageBottom)
                             ) {
                                 val matches =
-                                    remember(searchQuery, settingIndexItems, cover, searchOpen) {
-                                        if (cover && searchOpen && searchQuery.isNotBlank()) {
+                                    remember(searchQuery, settingIndexItems, searchOpen) {
+                                        if (searchOpen && searchQuery.isNotBlank()) {
                                             search(settingIndexItems, searchQuery, Usage.NONE)
                                                 .mapNotNull { it.item.payload as? Target.AlisioSettings }
                                                 .filter { it.page != SettingsDestination.COVER || it.focus != null }
@@ -585,26 +587,28 @@ fun SettingsScreen(
                                         }
                                     }
                                 when {
-                                    cover && searchOpen && searchQuery.isNotBlank() -> {
+                                    searchOpen && searchQuery.isNotBlank() -> {
                                         if (matches.isEmpty()) {
                                             Note(stringResource(R.string.settings_search_empty))
                                         } else {
-                                            matches.forEach { target ->
-                                                ItemRow(
-                                                    title = AnnotatedString(target.label),
-                                                    leadingIcon = target.page.icon(),
-                                                    subtitle = target.section,
-                                                    onClick = {
-                                                        searchOpen = false
-                                                        searchQuery = ""
-                                                        val focusId = target.focus
-                                                        if (focusId != null) {
-                                                            onOpenFocus(focusId)
-                                                        } else {
-                                                            onNavigate(target.page)
+                                            SettingsBlock {
+                                                matches.forEach { target ->
+                                                    ItemRow(
+                                                        title = AnnotatedString(target.label),
+                                                        leadingIcon = target.page.icon(),
+                                                        subtitle = target.section,
+                                                        onClick = {
+                                                            searchOpen = false
+                                                            searchQuery = ""
+                                                            val focusId = target.focus
+                                                            if (focusId != null) {
+                                                                onOpenFocus(focusId)
+                                                            } else {
+                                                                onNavigate(target.page)
+                                                            }
                                                         }
-                                                    }
-                                                )
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -645,6 +649,22 @@ fun SettingsScreen(
                                                 TodayPage(context, home, gemini, onOpenFocus, onOpenGemini)
                                         }
                                 }
+                            }
+                            if (searchOpen) {
+                                val searchFocus = remember { FocusRequester() }
+                                LaunchedEffect(Unit) { searchFocus.requestFocus() }
+                                PillTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    placeholder = stringResource(R.string.settings_search_hint),
+                                    leadingIcon = R.drawable.ic_search,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .background(AlisioTokens.Background)
+                                            .padding(horizontal = AlisioTokens.Outset, vertical = 10.dp)
+                                            .focusRequester(searchFocus)
+                                )
                             }
                         }
                     }

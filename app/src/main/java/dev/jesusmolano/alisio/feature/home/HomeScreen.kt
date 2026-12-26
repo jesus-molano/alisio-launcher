@@ -1403,7 +1403,7 @@ fun HomeScreen(
                                         unread = unreadCountFor(listOf(slot.app.component.packageName), dockUnread),
                                         unreadNumber = unreadNumber,
                                         onPlate = prefs.dockPlate,
-                                        swipe = target?.let { DockSwipe(it.label) { launchSwipe(owner, it) } },
+                                        swipe = target?.let { DockSwipe(it.label, it) { launchSwipe(owner, it) } },
                                         drag = handler,
                                         actions = actions,
                                         layer = layer,
@@ -1431,7 +1431,7 @@ fun HomeScreen(
                                         unread = unreadCountFor(slot.apps.map { it.component.packageName }, dockUnread),
                                         unreadNumber = unreadNumber,
                                         onPlate = prefs.dockPlate,
-                                        swipe = target?.let { DockSwipe(it.label) { launchSwipe(owner, it) } },
+                                        swipe = target?.let { DockSwipe(it.label, it) { launchSwipe(owner, it) } },
                                         drag = handler,
                                         actions = actions,
                                         layer = layer,
@@ -1498,7 +1498,10 @@ fun HomeScreen(
                         if (it) TouchTrace.mark("trazo")
                         tracing = it
                     },
-                    leaving = searchOpen
+                    leaving = searchOpen,
+                    unread = dockUnread,
+                    unreadNumber = unreadNumber,
+                    closeSignal = homePresses
                 )
             }
         }
@@ -1584,7 +1587,9 @@ fun HomeScreen(
                     openStack = null
                     editing = position
                 },
-                onDismiss = { openStack = null }
+                onDismiss = { openStack = null },
+                unread = dockUnread,
+                unreadNumber = unreadNumber
             )
         }
     }
@@ -1613,7 +1618,9 @@ fun HomeScreen(
                     openSwipeStack = null
                     editingSwipeStack = owner
                 },
-                onDismiss = { openSwipeStack = null }
+                onDismiss = { openSwipeStack = null },
+                unread = dockUnread,
+                unreadNumber = unreadNumber
             )
         }
     }

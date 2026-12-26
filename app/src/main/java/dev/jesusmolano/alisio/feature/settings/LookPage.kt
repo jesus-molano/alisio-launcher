@@ -6,7 +6,6 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,13 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -35,20 +32,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jesusmolano.alisio.R
@@ -60,7 +52,6 @@ import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.icons.PackFallback
 import dev.jesusmolano.alisio.core.notify.UnreadStyle
-import dev.jesusmolano.alisio.core.settings.SettingsDestination
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.GRAPHITE_BACKGROUND
 import dev.jesusmolano.alisio.core.theme.MonoTint
@@ -72,20 +63,14 @@ import dev.jesusmolano.alisio.core.wallpaper.veilStops
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.AppKey
 import dev.jesusmolano.alisio.data.apps.IconPackInfo
-import dev.jesusmolano.alisio.data.media.NowPlaying
 import dev.jesusmolano.alisio.data.settings.WallpaperDim
 import dev.jesusmolano.alisio.feature.appmenu.AppIconSheet
 import dev.jesusmolano.alisio.feature.home.DockSlot
 import dev.jesusmolano.alisio.feature.home.DockSlotIcon
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
-import dev.jesusmolano.alisio.feature.home.NowPlate
-import dev.jesusmolano.alisio.feature.home.PlayerBar
 import dev.jesusmolano.alisio.feature.home.SAMPLE_UNREAD_COUNT
-import dev.jesusmolano.alisio.feature.home.SearchPill
 import dev.jesusmolano.alisio.feature.home.dockApps
-import dev.jesusmolano.alisio.feature.home.dockCellWidth
 import dev.jesusmolano.alisio.feature.home.rememberAppLook
-import dev.jesusmolano.alisio.feature.home.rememberDockIconSize
 import dev.jesusmolano.alisio.feature.search.searchPlayStore
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPickerSheet
@@ -104,13 +89,10 @@ import dev.jesusmolano.alisio.ui.components.rememberWallpaperColors
 import dev.jesusmolano.alisio.ui.components.wallpaperVeil
 import dev.jesusmolano.alisio.ui.theme.AlisioSurfaces
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-import dev.jesusmolano.alisio.ui.theme.HomePlate
 import dev.jesusmolano.alisio.ui.theme.IconOutlineShape
-import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.LocalSurfaces
 import dev.jesusmolano.alisio.ui.theme.fontsFor
 import dev.jesusmolano.alisio.ui.theme.mattePlate
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 private val VeilPreviewHeight = 88.dp
@@ -209,11 +191,21 @@ internal fun LookPage(
             SurfaceChoices(prefs.surfaceTone, prefs.surfaceTint, settings::setSurfaceTone)
         }
         SettingAnchor("look.surface_tint") {
-            SubLabel(stringResource(R.string.settings_surface_tint))
-            Note(stringResource(R.string.settings_surface_tint_hint))
-            SurfaceTintChoices(prefs.surfaceTone, prefs.surfaceTint) { on ->
-                if (on != prefs.surfaceTint) settings.toggleSurfaceTint()
-            }
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.settings_surface_tint)),
+                leadingIcon = R.drawable.ic_palette,
+                subtitle =
+                    stringResource(
+                        if (prefs.surfaceTone == SurfaceTone.BLACK) {
+                            R.string.settings_surface_tint_black
+                        } else {
+                            R.string.settings_surface_tint_hint
+                        }
+                    ),
+                subtitleLines = Int.MAX_VALUE,
+                checked = prefs.surfaceTint,
+                onClick = { settings.toggleSurfaceTint() }
+            )
         }
     }
 
@@ -293,30 +285,6 @@ internal fun IconsPage(context: SettingsContext, home: HomeViewModel) {
 }
 
 /**
- * Los nombres bajo los iconos del dock, con tres huecos reales dibujados con nombre y sin él. Con
- * muchos huecos, cada uno es más estrecho en el Inicio y los nombres se cortan: la muestra usa ese
- * ancho real (nunca más del que cabe en la tesela), para que el corte se vea antes de elegir.
- */
-@Composable
-internal fun DockLabelChoices(context: SettingsContext) {
-    val prefs = context.prefs
-    val dockSample = remember(context.dock) { context.dock.filter { it != DockSlot.Empty }.take(LABEL_APPS) }
-    val dockIcon = rememberDockIconSize(context.dock.size)
-    val iconSize = minOf(dockIcon, LabelIconSize)
-    val cellWidth = minOf(dockCellWidth(dockIcon), LabelCellWidth)
-    LabelChoices(shown = prefs.dockLabels, onToggle = { context.settings.setDockLabels(!prefs.dockLabels) }) { labels ->
-        dockSample.forEach { slot ->
-            DockIcon(
-                label = slot.name(),
-                showLabel = labels,
-                size = iconSize,
-                modifier = Modifier.width(cellWidth)
-            ) { DockSlotIcon(slot, iconSize) }
-        }
-    }
-}
-
-/**
  * Los nombres bajo los iconos de Zonas. En Zonas están las apps que no caben en el dock: se enseñan
  * esas, las de nombre más corto, para que la muestra «con nombres» se lea entera en celdas tan
  * estrechas.
@@ -338,63 +306,6 @@ internal fun ZonesLabelChoices(context: SettingsContext) {
                 size = LabelIconSize,
                 modifier = Modifier.width(LabelCellWidth)
             ) { AppIcon(app.icon, LabelIconSize) }
-        }
-    }
-}
-
-/**
- * El dock sin placa y con ella: tres huecos reales sobre las franjas de muestra con el velo elegido,
- * con la placa de la opacidad elegida (como la barra). Con placa los nombres pierden la sombra,
- * como en el Inicio.
- */
-@Composable
-internal fun DockPlateChoices(context: SettingsContext) {
-    val prefs = context.prefs
-    val lightWallpaper = rememberLightWallpaper()
-    val stripes = rememberSampleStripes()
-    val dockSample = remember(context.dock) { context.dock.filter { it != DockSlot.Empty }.take(LABEL_APPS) }
-    ChoiceRow(2) { tile ->
-        listOf(false, true).forEach { plate ->
-            PreviewChoice(
-                label = stringResource(
-                    if (plate) R.string.settings_dock_plate_on else R.string.settings_dock_plate_off
-                ),
-                selected = prefs.dockPlate == plate,
-                onClick = { context.settings.setDockPlate(plate) },
-                modifier = tile,
-                previewHeight = VeilPreviewHeight,
-                backdrop =
-                    Modifier
-                        .sampleStripes(stripes)
-                        .wallpaperVeil(prefs.wallpaperDim.factor, lightWallpaper)
-            ) {
-                Row(
-                    Modifier
-                        .then(
-                            if (plate) {
-                                Modifier.mattePlate(
-                                    AlisioTokens.CardShape,
-                                    AlisioTokens.homePlate(prefs.plateOpacity, prefs.plateDensity).fill
-                                )
-                            } else {
-                                Modifier
-                            }
-                        )
-                        // El mismo aire con y sin placa: los iconos no se mueven al cambiar de tesela.
-                        .padding(horizontal = DockPlateSampleInset, vertical = AlisioTokens.TightGap),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    dockSample.forEach { slot ->
-                        DockIcon(
-                            label = slot.name(),
-                            showLabel = prefs.dockLabels,
-                            size = DockPlateSampleIcon,
-                            onWallpaper = !plate,
-                            modifier = Modifier.width(DockPlateSampleCell).padding(vertical = AlisioTokens.TightGap)
-                        ) { DockSlotIcon(slot, DockPlateSampleIcon) }
-                    }
-                }
-            }
         }
     }
 }
@@ -616,30 +527,6 @@ private val SurfaceSampleGap = 4.dp
 // Lo más pequeño que se encoge el nombre de la fila de muestra de Superficies.
 private val SampleLabelMinSize = 9.sp
 
-/**
- * Teñir las superficies con el acento, como dos teselas: sin tinte y con él, cada una con la fila y la
- * hoja de muestra sobre el fondo del tono elegido. Con Negro el fondo no se tiñe (`surfaceColors`):
- * solo cambian la fila y la hoja, y el nombre lo dice.
- */
-@Composable
-private fun SurfaceTintChoices(tone: SurfaceTone, tint: Boolean, onChange: (Boolean) -> Unit) {
-    val accent = AlisioTokens.Accent
-    val blackCaption = stringResource(R.string.settings_surface_tint_black)
-    SwitchChoices(
-        checked = tint,
-        onCheckedChange = onChange,
-        offLabel = stringResource(R.string.settings_surface_tint_off),
-        onLabel = stringResource(R.string.settings_surface_tint_on),
-        previewHeight = VeilPreviewHeight,
-        caption = { on -> blackCaption.takeIf { on && tone == SurfaceTone.BLACK } }
-    ) { on ->
-        val surfaces = remember(tone, on, accent) { AlisioSurfaces.of(tone, accent.takeIf { on }) }
-        Box(Modifier.matchParentSize().clip(AlisioTokens.RowShape)) {
-            SurfaceHalf(surfaces, Modifier.fillMaxWidth())
-        }
-    }
-}
-
 /** Una fila con su relleno y, debajo, el borde de una hoja: con las superficies de [LocalSurfaces]. */
 @Composable
 private fun SurfaceSample() {
@@ -686,10 +573,8 @@ private fun SurfaceSample() {
 }
 
 /**
- * Las opacidades de las placas del Inicio, cada una con el pie entero (Ahora, el reproductor y la
- * píldora) dibujado con ella, abajo de la tesela y bajo el velo de abajo de verdad: se ve cuánto del
- * fondo deja pasar donde de verdad van. Detrás van franjas con los colores del fondo de pantalla (o
- * los acentos, sin ellos) alternadas con gris: sobre un fondo liso las tres se verían iguales.
+ * Las opacidades de las placas del Inicio, cada una con una sola placa compacta sobre franjas de
+ * muestra bajo el velo elegido.
  */
 @Composable
 private fun PlateChoices(current: PlateOpacity, dim: WallpaperDim, onChoose: (PlateOpacity) -> Unit) {
@@ -697,6 +582,7 @@ private fun PlateChoices(current: PlateOpacity, dim: WallpaperDim, onChoose: (Pl
     val stripes = rememberSampleStripes()
     ChoiceRow(PlateOpacity.entries.size) { tile ->
         PlateOpacity.entries.forEach { opacity ->
+            val plate = AlisioTokens.homePlate(opacity)
             PreviewChoice(
                 label =
                     stringResource(
@@ -709,31 +595,45 @@ private fun PlateChoices(current: PlateOpacity, dim: WallpaperDim, onChoose: (Pl
                 selected = opacity == current,
                 onClick = { onChoose(opacity) },
                 modifier = tile,
-                previewHeight = PlateFooterPreviewHeight,
+                previewHeight = PlateTilePreviewHeight,
                 caption = stringResource(R.string.settings_percent, (opacity.fillAlpha * PERCENT).roundToInt()),
-                previewAlignment = Alignment.BottomCenter,
                 backdrop =
                     Modifier
                         .sampleStripes(stripes)
                         .wallpaperVeil(dim.factor, lightWallpaper)
-            ) { FooterSample(PLATE_TILE_SCALE, AlisioTokens.homePlate(opacity)) }
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(PlateSampleHeight)
+                        .mattePlate(AlisioTokens.CardShape, plate.fill)
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        text = stringResource(R.string.glance_sample_event),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AlisioTokens.Text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }
 
+private val PlateTilePreviewHeight = 76.dp
+private val PlateSampleHeight = 40.dp
+
 /**
- * Las densidades de las placas: cada tesela dibuja el pie entero (Ahora, el reproductor y la píldora)
- * a escala, con la opacidad elegida y esa densidad, sobre una línea de base común. Una raya marca lo
- * alto que llega la Normal: así se ve cuánto sitio ahorra la Compacta.
+ * Las densidades de las placas: una placa compacta frente a la normal con la opacidad elegida.
  */
 @Composable
 private fun PlateDensityChoices(current: PlateDensity, opacity: PlateOpacity, onChoose: (PlateDensity) -> Unit) {
-    // Lo que mide el pie Normal en la tesela: lo mide su propia muestra y la raya lo sigue en las dos.
-    var normalHeight by remember { mutableIntStateOf(0) }
-    val markColor = AlisioTokens.TextSecondary.copy(alpha = REFERENCE_MARK_ALPHA)
-    val normalHeightDp = with(LocalDensity.current) { normalHeight.toDp() }
     ChoiceRow(PlateDensity.entries.size) { tile ->
         PlateDensity.entries.forEach { choice ->
+            val plate = AlisioTokens.homePlate(opacity, choice)
             PreviewChoice(
                 label =
                     stringResource(
@@ -745,67 +645,42 @@ private fun PlateDensityChoices(current: PlateDensity, opacity: PlateOpacity, on
                 selected = choice == current,
                 onClick = { onChoose(choice) },
                 modifier = tile,
-                previewHeight = normalHeightDp,
-                previewAlignment = Alignment.BottomCenter
+                previewHeight = PlateTilePreviewHeight
             ) {
-                Box(
-                    Modifier.matchParentSize().drawBehind {
-                        if (normalHeight > 0) {
-                            val y = size.height - normalHeight
-                            drawLine(markColor, Offset(0f, y), Offset(size.width, y), ReferenceMark.toPx())
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .mattePlate(AlisioTokens.CardShape, plate.fill)
+                        .padding(plate.rowPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    VectorTileIcon(R.drawable.ic_event, size = if (plate.compact) 24.dp else 32.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.glance_sample_event),
+                            style =
+                                if (plate.compact) {
+                                    MaterialTheme.typography.bodyMedium
+                                } else {
+                                    MaterialTheme.typography.titleMedium
+                                },
+                            color = AlisioTokens.Text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!plate.compact) {
+                            Text(
+                                text = stringResource(R.string.now_reason_habit),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = plate.secondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
-                )
-                FooterSample(
-                    DENSITY_TILE_SCALE,
-                    AlisioTokens.homePlate(opacity, choice),
-                    if (choice == PlateDensity.NORMAL) Modifier.onSizeChanged { normalHeight = it.height } else Modifier
-                )
+                }
             }
-        }
-    }
-}
-
-/**
- * El pie del Inicio a [scale]: Ahora, el reproductor y la píldora con [plate], como en el Inicio. Es un
- * dibujo: la capa de encima se queda los toques y TalkBack no lo lee.
- */
-@Composable
-private fun FooterSample(scale: Float, plate: HomePlate, modifier: Modifier = Modifier) = BoxWithConstraints(modifier) {
-    // Como mucho [scale], y menos si la tesela es más estrecha que el pie del Inicio a esa escala: con
-    // una escala fija, el título del reproductor no cabía y salía como «S…».
-    val fitted = min(scale, maxWidth / FooterReferenceWidth)
-    FooterSampleAt(fitted, plate)
-}
-
-@Composable
-private fun FooterSampleAt(scale: Float, plate: HomePlate, modifier: Modifier = Modifier) {
-    val density = LocalDensity.current
-    val miniature = remember(density, scale) { Density(density.density * scale, density.fontScale) }
-    val player =
-        NowPlaying(
-            packageName = "",
-            appLabel = stringResource(R.string.settings_preview_artist),
-            title = stringResource(R.string.settings_preview_track),
-            artist = null,
-            art = null,
-            playing = true,
-            canSkip = true
-        )
-    CompositionLocalProvider(LocalDensity provides miniature, LocalHomePlate provides plate) {
-        Box(modifier.fillMaxWidth().clearAndSetSemantics {}) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AlisioTokens.PlateGap)) {
-                NowPlate(
-                    icon = { VectorTileIcon(R.drawable.ic_event, size = AlisioTokens.IconSlot) },
-                    title = stringResource(R.string.glance_sample_event),
-                    reason = stringResource(R.string.now_reason_habit),
-                    onOpen = {},
-                    enabled = false
-                )
-                PlayerBar(player = player, appIcon = null, onOpen = {}, onToggle = {}, onNext = {}, onHide = {})
-                SearchPill(hint = stringResource(R.string.search_hint_plain), onClick = {})
-            }
-            Box(Modifier.matchParentSize().pointerInput(Unit) {})
         }
     }
 }
