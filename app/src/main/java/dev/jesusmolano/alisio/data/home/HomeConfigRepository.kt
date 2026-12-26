@@ -2,9 +2,12 @@ package dev.jesusmolano.alisio.data.home
 
 import dev.jesusmolano.alisio.core.dock.MAX_DOCK_SLOTS
 import dev.jesusmolano.alisio.core.dock.dockMoves
+import dev.jesusmolano.alisio.core.dock.stackSwipeOwner
 import dev.jesusmolano.alisio.data.db.DockSlot
 import dev.jesusmolano.alisio.data.db.HomeConfigDao
+import dev.jesusmolano.alisio.data.db.IconGesture
 import dev.jesusmolano.alisio.data.db.StackItem
+import dev.jesusmolano.alisio.data.db.SwipeStackItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -68,11 +71,9 @@ enum class StackIcon(val id: String) {
 class HomeConfigRepository(
     private val dao: HomeConfigDao,
     private val scope: CoroutineScope,
-    private val visibleSlots: StateFlow<Int>
+    private val visibleSlots: StateFlow<Int>,
+    private val writes: Mutex = Mutex()
 ) {
-    // Las escrituras van de una en una: dos toques seguidos sobre la misma app de una pila deben
-    // añadirla y quitarla, y el segundo tiene que ver ya lo que escribió el primero.
-    private val writes = Mutex()
 
     /**
      * Los [MAX_DOCK_SLOTS] huecos, también los ocultos; `null` hasta que se lee de la base de datos.
@@ -108,42 +109,52 @@ class HomeConfigRepository(
 
     /** Pone una app en el hueco. Devuelve cómo deshacerlo: lo que el hueco tenía antes vuelve entero. */
     fun setApp(position: Int, appKey: String): () -> Unit = replace(position) {
-        dao.clearStack(position)
-        dao.setSlot(DockSlot(position, appKey = appKey))
+        dao.setAppSlot(position, appKey, stackSwipeOwner(position))
     }
 
     /**
      * Hace [change] en el hueco y devuelve la orden que lo deja como estaba: su app, o su pila con
-     * nombre, icono, apps y orden. Lo anterior se lee dentro de la misma escritura, así que es
-     * exactamente lo que [change] pisa.
+     * nombre, icono, apps, orden y gesto de pila. Lo anterior se lee dentro de la misma escritura,
+     * así que es exactamente lo que [change] pisa.
      */
     private fun replace(position: Int, change: suspend () -> Unit): () -> Unit {
         // Solo se toca bajo `writes`, y deshacer se encola detrás de la escritura que lo rellena.
-        var before: Pair<DockSlot?, List<StackItem>>? = null
+        val owner = stackSwipeOwner(position)
+        var before: SlotSnapshot? = null
         write {
-            before = dao.slot(position) to dao.stackOf(position)
+            before =
+                SlotSnapshot(dao.slot(position), dao.stackOf(position), dao.gesture(owner), dao.swipeStackOf(owner))
             change()
         }
         return {
             write {
-                before?.let { (slot, items) ->
-                    dao.clearStack(position)
-                    if (slot == null) dao.clearSlot(position) else dao.setSlot(slot)
-                    items.forEach { dao.addToStack(it) }
+                before?.let { snapshot ->
+                    dao.restoreSlotWithGesture(
+                        position,
+                        snapshot.slot,
+                        snapshot.items,
+                        owner,
+                        snapshot.gesture,
+                        snapshot.swipeItems
+                    )
                 }
             }
         }
     }
+
+    private class SlotSnapshot(
+        val slot: DockSlot?,
+        val items: List<StackItem>,
+        val gesture: IconGesture?,
+        val swipeItems: List<SwipeStackItem>
+    )
 
     /**
      * Convierte el hueco en una pila. Si tenía una app, queda como la primera de la pila: convertir
      * no debe parecer que la app se ha perdido ni obligar a buscarla otra vez.
      */
     fun makeStack(position: Int, name: String) = write {
-        val seed = dao.slot(position)?.appKey
-        dao.clearStack(position)
-        dao.setSlot(DockSlot(position, stackName = name))
-        if (seed != null) dao.addToStack(StackItem(position, seed, 0))
+        dao.makeStackSlot(position, name, stackSwipeOwner(position))
     }
 
     /**
@@ -191,8 +202,7 @@ class HomeConfigRepository(
 
     /** Vacía el hueco. Devuelve cómo deshacerlo, igual que [setApp]. */
     fun clear(position: Int): () -> Unit = replace(position) {
-        dao.clearStack(position)
-        dao.clearSlot(position)
+        dao.clearSlotWithGesture(position, stackSwipeOwner(position))
     }
 
     /**

@@ -72,6 +72,7 @@
     <string name="appmenu_swipe_choose">Choose</string>
     <string name="appmenu_swipe_title">Swipe-up destination</string>
     <string name="appmenu_swipe_search">Search apps and shortcuts</string>
+    <string name="appmenu_swipe_new_stack_hint">Several apps when swiping up</string>
     <string name="appmenu_swipe_clear">Remove the destination</string>
     <string name="appmenu_back">Back</string>
     <string name="appmenu_app_info">App info</string>
@@ -113,8 +114,8 @@
     <string name="appmenu_dock">Put in the dock</string>
     <string name="appmenu_change_app">Change app</string>
     <string name="settings_dock_gestures">Swipe up on the dock</string>
-    <string name="settings_swipe_targets">Tap an app to choose where swiping up on it leads</string>
-    <string name="settings_swipe_targets_empty">Put single apps in the dock to give them a destination</string>
+    <string name="settings_swipe_targets">Tap an app or stack to choose where swiping up on it leads</string>
+    <string name="settings_swipe_targets_empty">Put apps or stacks in the dock to give them a destination</string>
     <string name="settings_swipe_target">Swipe destination for %1$s: %2$s</string>
     <string name="settings_swipe_target_none">Swipe destination for %1$s: none</string>
     <string name="settings_usage">Usage access</string>
@@ -1542,7 +1543,7 @@
     <!-- Registro de opciones: títulos que faltaban, la ruta del resultado y la nota de llegada. -->
     <string name="settings_unread_style_title">Dot or number</string>
     <string name="settings_unread_muted_title">Dock apps with a dot</string>
-    <string name="settings_swipe_targets_title">Target for each app</string>
+    <string name="settings_swipe_targets_title">Target for each icon</string>
     <string name="settings_search_path">%1$s › %2$s</string>
     <string name="settings_search_path_term">%1$s · %2$s</string>
     <string name="settings_focus_depends">“%1$s” shows with “%2$s”</string>

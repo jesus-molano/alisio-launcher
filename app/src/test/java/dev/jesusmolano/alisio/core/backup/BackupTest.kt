@@ -30,7 +30,22 @@ class BackupTest {
                 BackupStackItem(1, "com.bank/.Main#0", 0),
                 BackupStackItem(1, "shortcut:com.maps/casa#0", 1)
             ),
-            gestures = listOf(BackupGesture("com.a/.Main#0", null, "com.maps", "casa", 10L)),
+            gestures = listOf(
+                BackupGesture("com.a/.Main#0", null, "com.maps", "casa", 10L),
+                BackupGesture("stack:1", "com.ai/.Main#0", null, null, null),
+                BackupGesture(
+                    "com.b/.Main#0",
+                    null,
+                    null,
+                    null,
+                    null,
+                    stackName = "Notas",
+                    stackIcon = "image",
+                    stackGlyph = null,
+                    stackImage = "swipe.png"
+                )
+            ),
+            swipeStacks = listOf(BackupSwipeStackItem("com.b/.Main#0", "com.notes/.Main#0", 0)),
             zones = listOf(BackupZone(3, "Trabajo", 0)),
             assignments = mapOf("com.dev/.Main#0" to "dev"),
             custom = listOf(BackupCustom("com.a/.Main#0", "Correo", "image:a.png", hidden = true)),
@@ -46,6 +61,7 @@ class BackupTest {
         assertEquals(full.dock, read.dock)
         assertEquals(full.stacks, read.stacks)
         assertEquals(full.gestures, read.gestures)
+        assertEquals(full.swipeStacks, read.swipeStacks)
         assertEquals(full.zones, read.zones)
         assertEquals(full.assignments, read.assignments)
         assertEquals(full.custom, read.custom)
@@ -78,8 +94,21 @@ class BackupTest {
 
     @Test
     fun `dice que apps faltan con su nombre`() {
-        val missing = missingApps(full, installed = setOf("com.a", "com.dev"))
-        assertEquals(listOf("com.bank" to "Banco", "com.maps" to "com.maps"), missing)
+        val missing = missingApps(full, installed = setOf("com.a", "com.b", "com.dev", "com.ai"))
+        assertEquals(
+            listOf("com.bank" to "Banco", "com.maps" to "com.maps", "com.notes" to "com.notes"),
+            missing
+        )
+    }
+
+    @Test
+    fun `una copia de la version 1 se sigue leyendo`() {
+        val v1 =
+            """{"alisio": 1, "gestures": [{"app": "com.a/.Main#0", "targetApp": "com.b/.Main#0"}]}"""
+        val read = decodeBackup(v1)
+        assertEquals(1, read.version)
+        assertEquals(listOf(BackupGesture("com.a/.Main#0", "com.b/.Main#0", null, null, null)), read.gestures)
+        assertEquals(emptyList<BackupSwipeStackItem>(), read.swipeStacks)
     }
 
     @Test

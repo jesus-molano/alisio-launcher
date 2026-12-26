@@ -28,6 +28,7 @@ import dev.jesusmolano.alisio.data.history.LaunchHistory
 import dev.jesusmolano.alisio.data.home.GestureTarget
 import dev.jesusmolano.alisio.data.home.HomeConfigRepository
 import dev.jesusmolano.alisio.data.home.IconGestureRepository
+import dev.jesusmolano.alisio.data.home.ResolvedStack
 import dev.jesusmolano.alisio.data.home.SlotConfig
 import dev.jesusmolano.alisio.data.home.StackIcon
 import dev.jesusmolano.alisio.data.home.SwipeTarget
@@ -57,10 +58,26 @@ interface HomeAppActions {
     /** Abre el acceso directo y lo apunta en el historial, igual que desde la barra. */
     fun launch(shortcut: ShortcutEntry): Boolean
 
-    fun launch(target: SwipeTarget): Boolean
+    /**
+     * Fija el destino secundario directo de [owner] (clave de app o `stackSwipeOwner`); `null` lo
+     * quita. Devuelve cómo deshacerlo.
+     */
+    fun setSwipeTarget(owner: String, target: SwipeTarget.Direct?): () -> Unit
 
-    /** Fija el destino secundario del icono de [app]; `null` lo quita. */
-    fun setSwipeTarget(app: AppEntry, target: SwipeTarget?)
+    /** Quita el destino secundario (y la pila propia, si la tenía) de [owner]. Devuelve cómo deshacerlo. */
+    fun clearSwipeTarget(owner: String): () -> Unit
+
+    fun makeSwipeStack(owner: String, name: String)
+
+    fun renameSwipeStack(owner: String, name: String)
+
+    fun setSwipeStackIcon(owner: String, icon: StackIcon, glyph: String)
+
+    fun reorderSwipeStack(owner: String, apps: List<AppEntry>)
+
+    fun toggleInSwipeStack(owner: String, app: AppEntry)
+
+    fun removeFromSwipeStack(owner: String, shortcut: ShortcutEntry)
 
     /** Tiempo de uso de hoy, o `null` sin acceso a uso o si la app es de otro perfil. */
     suspend fun usageToday(app: AppEntry): Long?
@@ -251,26 +268,36 @@ internal class HomeAppActionsImpl(
         launched
     }
 
-    override fun launch(target: SwipeTarget): Boolean = when (target) {
-        is SwipeTarget.App -> launch(target.app)
-        is SwipeTarget.Shortcut -> launch(target.shortcut)
-    }
+    override fun setSwipeTarget(owner: String, target: SwipeTarget.Direct?): () -> Unit = when (target) {
+        null -> iconGestures.clear(owner)
 
-    override fun setSwipeTarget(app: AppEntry, target: SwipeTarget?) {
-        val owner = app.key.toString()
-        when (target) {
-            null -> iconGestures.clear(owner)
+        is SwipeTarget.App -> iconGestures.set(owner, GestureTarget.App(target.app.key.toString()))
 
-            is SwipeTarget.App -> iconGestures.set(owner, GestureTarget.App(target.app.key.toString()))
-
-            is SwipeTarget.Shortcut -> {
-                val shortcut = target.shortcut
-                // La serie de usuario es la de la app dueña del acceso directo, no la del icono.
-                val serial = shortcut.app.key.userSerial
-                iconGestures.set(owner, GestureTarget.Shortcut(shortcut.info.`package`, shortcut.info.id, serial))
-            }
+        is SwipeTarget.Shortcut -> {
+            val shortcut = target.shortcut
+            // La serie de usuario es la de la app dueña del acceso directo, no la del icono.
+            val serial = shortcut.app.key.userSerial
+            iconGestures.set(owner, GestureTarget.Shortcut(shortcut.info.`package`, shortcut.info.id, serial))
         }
     }
+
+    override fun clearSwipeTarget(owner: String): () -> Unit = iconGestures.clear(owner)
+
+    override fun makeSwipeStack(owner: String, name: String) = iconGestures.makeStack(owner, name)
+
+    override fun renameSwipeStack(owner: String, name: String) = iconGestures.renameStack(owner, name)
+
+    override fun setSwipeStackIcon(owner: String, icon: StackIcon, glyph: String) =
+        iconGestures.setStackIcon(owner, icon, glyph)
+
+    override fun reorderSwipeStack(owner: String, apps: List<AppEntry>) =
+        iconGestures.reorderStack(owner, apps.map { it.key.toString() })
+
+    override fun toggleInSwipeStack(owner: String, app: AppEntry) =
+        iconGestures.toggleInStack(owner, app.key.toString())
+
+    override fun removeFromSwipeStack(owner: String, shortcut: ShortcutEntry) =
+        iconGestures.toggleInStack(owner, shortcut.key)
 
     override suspend fun usageToday(app: AppEntry): Long? =
         // El sistema solo da el uso del perfil en el que corre Alisio.
@@ -462,6 +489,44 @@ internal fun resolveSlots(
                     // Uno que su app ya no publica no sale, pero sigue guardado por si vuelve.
                     shortcuts = slot.appKeys.mapNotNull(shortcutByKey::get)
                 )
+        }
+    }
+}
+
+/**
+ * Los destinos de deslizar resueltos a apps, accesos directos y pilas propias. Fuera del hilo
+ * principal: la imagen de una pila propia se lee del disco la primera vez ([images]).
+ */
+internal fun resolveSwipeTargets(
+    apps: List<AppEntry>?,
+    shortcuts: List<ShortcutEntry>,
+    targets: Map<String, GestureTarget>,
+    images: CustomImages
+): Map<String, SwipeTarget> {
+    if (apps == null || targets.isEmpty()) return emptyMap()
+    val appByKey = apps.associateBy { it.key.toString() }
+    val shortcutByKey = shortcuts.associateBy { it.key }
+    return buildMap {
+        targets.forEach { (owner, target) ->
+            val resolved =
+                when (target) {
+                    is GestureTarget.App -> appByKey[target.appKey]?.let(SwipeTarget::App)
+
+                    is GestureTarget.Shortcut -> shortcutByKey[target.key]?.let(SwipeTarget::Shortcut)
+
+                    is GestureTarget.Stack ->
+                        SwipeTarget.Stack(
+                            ResolvedStack(
+                                name = target.name,
+                                apps = target.appKeys.mapNotNull(appByKey::get),
+                                icon = target.icon,
+                                glyph = target.glyph,
+                                image = target.image?.let(images::load),
+                                shortcuts = target.appKeys.mapNotNull(shortcutByKey::get)
+                            )
+                        )
+                }
+            if (resolved != null) put(owner, resolved)
         }
     }
 }

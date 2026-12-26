@@ -13,6 +13,8 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import dev.jesusmolano.alisio.core.dock.remapSwipeOwner
+import dev.jesusmolano.alisio.core.dock.stackSwipeOwner
 import dev.jesusmolano.alisio.core.search.moved
 import dev.jesusmolano.alisio.core.zones.ZoneId
 import kotlinx.coroutines.flow.Flow
@@ -101,8 +103,9 @@ data class SuggestionFeedback(
 )
 
 /**
- * Destino secundario del icono de [appKey] (deslizar hacia arriba sobre él): otra app
- * ([targetAppKey]) o un acceso directo, que se identifica por paquete, id y serie de usuario.
+ * Destino secundario del icono o pila [appKey] (deslizar hacia arriba sobre él): otra app
+ * ([targetAppKey]), un acceso directo (paquete, id y serie de usuario) o una pila propia
+ * ([stackName], cuyas apps están en [SwipeStackItem]).
  */
 @Entity(tableName = "icon_gesture")
 data class IconGesture(
@@ -110,8 +113,16 @@ data class IconGesture(
     @ColumnInfo(name = "target_app_key") val targetAppKey: String? = null,
     @ColumnInfo(name = "shortcut_package") val shortcutPackage: String? = null,
     @ColumnInfo(name = "shortcut_id") val shortcutId: String? = null,
-    @ColumnInfo(name = "shortcut_user") val shortcutUser: Long? = null
+    @ColumnInfo(name = "shortcut_user") val shortcutUser: Long? = null,
+    @ColumnInfo(name = "stack_name") val stackName: String? = null,
+    @ColumnInfo(name = "stack_icon") val stackIcon: String? = null,
+    @ColumnInfo(name = "stack_glyph") val stackGlyph: String? = null,
+    @ColumnInfo(name = "stack_image") val stackImage: String? = null
 )
+
+/** App o acceso directo fijado dentro de la pila propia del gesto de [owner]. */
+@Entity(tableName = "swipe_stack_item", primaryKeys = ["owner", "app_key"])
+data class SwipeStackItem(val owner: String, @ColumnInfo(name = "app_key") val appKey: String, val position: Int)
 
 /** Isla de Zonas creada por el usuario. Las demás (Diario, las pilas, Dev, Sistema y Resto) se calculan. */
 @Entity(tableName = "zone")
@@ -232,6 +243,25 @@ val MIGRATION_9_10 =
         }
     }
 
+/**
+ * De la 10 a la 11: los gestos del dock admiten pilas propias (tanto en apps como en pilas del
+ * dock). Las columnas nuevas de `icon_gesture` y la tabla `swipe_stack_item` nacen vacías.
+ */
+val MIGRATION_10_11 =
+    object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE icon_gesture ADD COLUMN stack_name TEXT")
+            db.execSQL("ALTER TABLE icon_gesture ADD COLUMN stack_icon TEXT")
+            db.execSQL("ALTER TABLE icon_gesture ADD COLUMN stack_glyph TEXT")
+            db.execSQL("ALTER TABLE icon_gesture ADD COLUMN stack_image TEXT")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `swipe_stack_item` (" +
+                    "`owner` TEXT NOT NULL, `app_key` TEXT NOT NULL, `position` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`owner`, `app_key`))"
+            )
+        }
+    }
+
 @Dao
 interface HomeNoteDao {
     @Query("SELECT * FROM home_note ORDER BY created_at DESC, id DESC")
@@ -274,6 +304,9 @@ abstract class BackupDao {
     @Query("SELECT * FROM icon_gesture")
     abstract suspend fun gestures(): List<IconGesture>
 
+    @Query("SELECT * FROM swipe_stack_item")
+    abstract suspend fun swipeStackItems(): List<SwipeStackItem>
+
     @Query("SELECT * FROM zone")
     abstract suspend fun zones(): List<ZoneRow>
 
@@ -291,6 +324,9 @@ abstract class BackupDao {
 
     @Query("DELETE FROM icon_gesture")
     protected abstract suspend fun clearGestures()
+
+    @Query("DELETE FROM swipe_stack_item")
+    protected abstract suspend fun clearSwipeStackItems()
 
     @Query("DELETE FROM zone")
     protected abstract suspend fun clearZones()
@@ -311,6 +347,9 @@ abstract class BackupDao {
     protected abstract suspend fun insertGestures(rows: List<IconGesture>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
+    protected abstract suspend fun insertSwipeStackItems(rows: List<SwipeStackItem>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     protected abstract suspend fun insertZones(rows: List<ZoneRow>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -325,6 +364,7 @@ abstract class BackupDao {
         slots: List<DockSlot>,
         stackItems: List<StackItem>,
         gestures: List<IconGesture>,
+        swipeStackItems: List<SwipeStackItem>,
         zones: List<ZoneRow>,
         assignments: List<ZoneAssignment>,
         custom: List<AppCustom>
@@ -332,12 +372,14 @@ abstract class BackupDao {
         clearSlots()
         clearStackItems()
         clearGestures()
+        clearSwipeStackItems()
         clearZones()
         clearAssignments()
         clearCustom()
         insertSlots(slots)
         insertStackItems(stackItems)
         insertGestures(gestures)
+        insertSwipeStackItems(swipeStackItems)
         insertZones(zones)
         insertAssignments(assignments)
         insertCustom(custom)
@@ -358,10 +400,11 @@ interface AppCustomDao {
     @Query("DELETE FROM app_custom WHERE app_key = :appKey")
     suspend fun clear(appKey: String)
 
-    /** Las imágenes que aún usa alguna app o pila: las demás se pueden borrar del disco. */
+    /** Las imágenes que aún usa alguna app o pila (también las de deslizar): las demás se pueden borrar del disco. */
     @Query(
         "SELECT icon FROM app_custom WHERE icon IS NOT NULL " +
-            "UNION SELECT 'image:' || stack_image FROM dock_slot WHERE stack_image IS NOT NULL"
+            "UNION SELECT 'image:' || stack_image FROM dock_slot WHERE stack_image IS NOT NULL " +
+            "UNION SELECT 'image:' || stack_image FROM icon_gesture WHERE stack_image IS NOT NULL"
     )
     suspend fun usedIcons(): List<String>
 }
@@ -496,11 +539,84 @@ interface IconGestureDao {
     @Query("SELECT * FROM icon_gesture")
     fun all(): Flow<List<IconGesture>>
 
+    @Query("SELECT * FROM swipe_stack_item ORDER BY owner, position")
+    fun stackItems(): Flow<List<SwipeStackItem>>
+
+    @Query("SELECT * FROM icon_gesture WHERE app_key = :owner")
+    suspend fun find(owner: String): IconGesture?
+
+    @Query("SELECT * FROM swipe_stack_item WHERE owner = :owner ORDER BY position")
+    suspend fun stackOf(owner: String): List<SwipeStackItem>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun set(gesture: IconGesture)
 
     @Query("DELETE FROM icon_gesture WHERE app_key = :appKey")
     suspend fun clear(appKey: String)
+
+    @Query("UPDATE icon_gesture SET stack_name = :name WHERE app_key = :owner AND stack_name IS NOT NULL")
+    suspend fun renameStack(owner: String, name: String)
+
+    @Query(
+        "UPDATE icon_gesture SET stack_icon = :icon, stack_glyph = :glyph " +
+            "WHERE app_key = :owner AND stack_name IS NOT NULL"
+    )
+    suspend fun setStackIcon(owner: String, icon: String, glyph: String?)
+
+    @Query(
+        "UPDATE icon_gesture SET stack_icon = :icon, stack_image = :image " +
+            "WHERE app_key = :owner AND stack_name IS NOT NULL"
+    )
+    suspend fun setStackImage(owner: String, icon: String, image: String?)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addToStack(item: SwipeStackItem)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertStackItems(items: List<SwipeStackItem>)
+
+    @Query("UPDATE swipe_stack_item SET position = :position WHERE owner = :owner AND app_key = :appKey")
+    suspend fun setStackPosition(owner: String, appKey: String, position: Int)
+
+    @Query("DELETE FROM swipe_stack_item WHERE owner = :owner AND app_key = :appKey")
+    suspend fun removeFromStack(owner: String, appKey: String)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM swipe_stack_item WHERE owner = :owner AND app_key = :appKey)")
+    suspend fun isInStack(owner: String, appKey: String): Boolean
+
+    @Query("DELETE FROM swipe_stack_item WHERE owner = :owner")
+    suspend fun clearStack(owner: String)
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM swipe_stack_item WHERE owner = :owner")
+    suspend fun nextStackPosition(owner: String): Int
+
+    /**
+     * Añade o quita [appKey] de la pila propia de [owner] en una transacción; no inserta nada si la
+     * fila del gesto ya no existe o dejó de ser una pila, evitando huérfanos en `swipe_stack_item`.
+     */
+    @Transaction
+    suspend fun toggleInStack(owner: String, appKey: String) {
+        if (isInStack(owner, appKey)) {
+            removeFromStack(owner, appKey)
+        } else if (find(owner)?.stackName != null) {
+            addToStack(SwipeStackItem(owner, appKey, nextStackPosition(owner)))
+        }
+    }
+
+    /** Sustituye o borra el gesto de [owner] y limpia cualquier app de su pila anterior. */
+    @Transaction
+    suspend fun replace(owner: String, gesture: IconGesture?) {
+        clearStack(owner)
+        if (gesture == null) clear(owner) else set(gesture)
+    }
+
+    /** Restaura en una sola transacción el gesto y los elementos de su pila propia. */
+    @Transaction
+    suspend fun restore(owner: String, gesture: IconGesture?, items: List<SwipeStackItem>) {
+        clearStack(owner)
+        if (gesture == null) clear(owner) else set(gesture)
+        if (items.isNotEmpty()) insertStackItems(items)
+    }
 }
 
 @Dao
@@ -637,23 +753,113 @@ interface HomeConfigDao {
     @Insert
     suspend fun insertStackItems(items: List<StackItem>)
 
+    @Query("SELECT * FROM icon_gesture WHERE app_key = :owner")
+    suspend fun gesture(owner: String): IconGesture?
+
+    @Query("SELECT * FROM swipe_stack_item WHERE owner = :owner ORDER BY position")
+    suspend fun swipeStackOf(owner: String): List<SwipeStackItem>
+
+    @Query("SELECT * FROM icon_gesture WHERE app_key IN (:owners)")
+    suspend fun gesturesOf(owners: List<String>): List<IconGesture>
+
+    @Query("SELECT * FROM swipe_stack_item WHERE owner IN (:owners)")
+    suspend fun swipeStackItemsOf(owners: List<String>): List<SwipeStackItem>
+
+    @Query("DELETE FROM icon_gesture WHERE app_key = :owner")
+    suspend fun clearGesture(owner: String)
+
+    @Query("DELETE FROM swipe_stack_item WHERE owner = :owner")
+    suspend fun clearSwipeStack(owner: String)
+
+    @Query("DELETE FROM icon_gesture WHERE app_key IN (:owners)")
+    suspend fun clearGesturesOf(owners: List<String>)
+
+    @Query("DELETE FROM swipe_stack_item WHERE owner IN (:owners)")
+    suspend fun clearSwipeStackItemsOf(owners: List<String>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGesture(gesture: IconGesture)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGestures(rows: List<IconGesture>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSwipeStackItems(rows: List<SwipeStackItem>)
+
+    @Transaction
+    suspend fun clearStackGesture(owner: String) {
+        clearSwipeStack(owner)
+        clearGesture(owner)
+    }
+
+    /** Pone una app en [position], borrando la pila anterior y su gesto de pila en una transacción. */
+    @Transaction
+    suspend fun setAppSlot(position: Int, appKey: String, owner: String) {
+        clearStack(position)
+        clearStackGesture(owner)
+        setSlot(DockSlot(position, appKey = appKey))
+    }
+
+    /** Vacía [position] junto con su pila y su gesto de pila en una transacción. */
+    @Transaction
+    suspend fun clearSlotWithGesture(position: Int, owner: String) {
+        clearStack(position)
+        clearStackGesture(owner)
+        clearSlot(position)
+    }
+
+    /** Convierte [position] en una pila conservando la app previa como primer elemento si la había. */
+    @Transaction
+    suspend fun makeStackSlot(position: Int, name: String, owner: String) {
+        val seed = slot(position)?.appKey
+        clearStack(position)
+        clearStackGesture(owner)
+        setSlot(DockSlot(position, stackName = name))
+        if (seed != null) addToStack(StackItem(position, seed, 0))
+    }
+
+    /** Restaura el hueco junto con el gesto de pila que tenía antes del cambio. */
+    @Transaction
+    suspend fun restoreSlotWithGesture(
+        position: Int,
+        slot: DockSlot?,
+        items: List<StackItem>,
+        owner: String,
+        gesture: IconGesture?,
+        swipeItems: List<SwipeStackItem>
+    ) {
+        clearStack(position)
+        if (slot == null) clearSlot(position) else setSlot(slot)
+        if (items.isNotEmpty()) insertStackItems(items)
+        clearSwipeStack(owner)
+        if (gesture == null) clearGesture(owner) else insertGesture(gesture)
+        if (swipeItems.isNotEmpty()) insertSwipeStackItems(swipeItems)
+    }
+
     /**
      * Cambia de puesto los huecos según [moves] (puesto viejo → nuevo, `dockMoves`), cada uno con su
-     * pila, su icono y sus apps. Lee el tramo, lo borra y lo vuelve a escribir en una transacción: a
-     * medias, una pila quedaría sin sus apps o con las del hueco de al lado. Los huecos vacíos no
-     * tienen fila, así que viajan solos.
+     * pila, su icono, sus apps y el gesto asociado a esa pila. Lee el tramo, lo borra y lo vuelve a
+     * escribir en una transacción: a medias, una pila quedaría sin sus apps o con el gesto de al lado.
+     * Los huecos vacíos no tienen fila, así que viajan solos.
      */
     @Transaction
     suspend fun moveSlots(moves: Map<Int, Int>) {
         if (moves.isEmpty()) return
         val lo = moves.keys.min()
         val hi = moves.keys.max()
+        val owners = (lo..hi).map(::stackSwipeOwner)
         val slots = slotsBetween(lo, hi)
         val items = stackItemsBetween(lo, hi)
+        val gestures = gesturesOf(owners)
+        val swipeItems = swipeStackItemsOf(owners)
         clearSlotsBetween(lo, hi)
         clearStacksBetween(lo, hi)
+        clearGesturesOf(owners)
+        clearSwipeStackItemsOf(owners)
         insertSlots(slots.map { it.copy(position = moves[it.position] ?: it.position) })
         insertStackItems(items.map { it.copy(slot = moves[it.slot] ?: it.slot) })
+        insertGestures(gestures.map { it.copy(appKey = remapSwipeOwner(it.appKey, moves)) })
+        insertSwipeStackItems(swipeItems.map { it.copy(owner = remapSwipeOwner(it.owner, moves)) })
     }
 }
 
@@ -664,13 +870,14 @@ interface HomeConfigDao {
         StackItem::class,
         SuggestionFeedback::class,
         IconGesture::class,
+        SwipeStackItem::class,
         ZoneRow::class,
         ZoneAssignment::class,
         AppCustom::class,
         Forgotten::class,
         HomeNote::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class AlisioDatabase : RoomDatabase() {

@@ -6,6 +6,7 @@ import dev.jesusmolano.alisio.core.ai.NanoFailure
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
 import dev.jesusmolano.alisio.data.db.HomeNote
+import dev.jesusmolano.alisio.data.home.ResolvedStack
 import dev.jesusmolano.alisio.data.home.StackIcon
 import java.time.ZonedDateTime
 
@@ -29,6 +30,8 @@ sealed interface DockSlot {
     ) : DockSlot {
         /** Sin nada que abrir: tocarla abre su hoja de edición. */
         val isEmpty: Boolean get() = apps.isEmpty() && shortcuts.isEmpty()
+
+        fun toResolved(): ResolvedStack = ResolvedStack(name, apps, icon, glyph, image, shortcuts)
     }
 }
 

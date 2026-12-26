@@ -163,8 +163,8 @@ fun Note(text: String, modifier: Modifier = Modifier) {
  * La fila de la app (docs/DISENO.md §4.3): resultado, opción de ajustes o elemento de una hoja. Sin
  * fondo ni borde; solo el destino de Enter lleva relleno.
  *
- * Al principio va, como mucho, una de estas cosas: [avatarName] (con [icon] como foto), [icon] o
- * [leadingIcon]. Al final va, como mucho, una de estas: [checked], [selected], [enterTarget] o
+ * Al principio va, como mucho, una de estas cosas: [leading], [avatarName] (con [icon] como foto),
+ * [icon] o [leadingIcon]. Al final va, como mucho, una de estas: [checked], [selected], [enterTarget] o
  * [trailing]; [actions] son botones propios y pueden acompañar a cualquiera.
  *
  * @param avatarName nombre de una persona: la fila enseña su avatar, con [icon] como foto si la hay.
@@ -197,6 +197,7 @@ fun ItemRow(
     icon: Bitmap? = null,
     avatarName: String? = null,
     @DrawableRes leadingIcon: Int? = null,
+    leading: (@Composable () -> Unit)? = null,
     @DrawableRes titleMark: Int? = null,
     subtitle: String? = null,
     titleLines: Int = 1,
@@ -282,9 +283,11 @@ fun ItemRow(
                     .padding(horizontal = RowInset, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (avatarName != null || icon != null || leadingIcon != null) {
+            if (leading != null || avatarName != null || icon != null || leadingIcon != null) {
                 Box(Modifier.size(AlisioTokens.IconSlot), contentAlignment = Alignment.Center) {
                     when {
+                        leading != null -> leading()
+
                         avatarName != null -> Avatar(avatarName, AlisioTokens.IconSlot, photo = icon)
 
                         icon != null -> AppIcon(icon, AlisioTokens.IconSlot)

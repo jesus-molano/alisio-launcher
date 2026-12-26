@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.dock.stackSwipeOwner
 import dev.jesusmolano.alisio.core.notify.UnreadStyle
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.home.SwipeTarget
@@ -37,9 +39,13 @@ import dev.jesusmolano.alisio.feature.home.DockSlot
 import dev.jesusmolano.alisio.feature.home.DockSlotIcon
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.SAMPLE_UNREAD_COUNT
+import dev.jesusmolano.alisio.feature.home.StackSlotIcon
+import dev.jesusmolano.alisio.feature.home.SwipeTargetIcon
 import dev.jesusmolano.alisio.feature.home.dockApps
+import dev.jesusmolano.alisio.feature.home.rememberSwipeStackActions
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.DockIcon
+import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
@@ -164,10 +170,8 @@ private fun SampleDockIcons(context: SettingsContext, modifier: Modifier = Modif
 private fun DockSwipeChoices(context: SettingsContext, home: HomeViewModel) {
     val targets by home.swipeTargets.collectAsStateWithLifecycle()
     val accent = AlisioTokens.Accent
-    val target =
-        remember(targets, context.apps) {
-            targets.values.firstOrNull()?.icon() ?: context.apps.filterNot { it.hidden }.getOrNull(1)?.icon
-        }
+    val configuredTarget = remember(targets) { targets.values.firstOrNull() }
+    val fallbackIcon = remember(context.apps) { context.apps.filterNot { it.hidden }.getOrNull(1)?.icon }
     SwitchChoices(
         checked = context.prefs.dockGestures,
         onCheckedChange = { context.settings.toggleDockGestures() },
@@ -181,7 +185,10 @@ private fun DockSwipeChoices(context: SettingsContext, home: HomeViewModel) {
                 Modifier.width(SampleDockIcon).alpha(if (on) 1f else 0f),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                target?.let { AppIcon(it, SwipeTargetSample) }
+                when {
+                    configuredTarget != null -> SwipeTargetIcon(configuredTarget, SwipeTargetSample)
+                    fallbackIcon != null -> AppIcon(fallbackIcon, SwipeTargetSample)
+                }
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_upward),
                     contentDescription = null,
@@ -229,43 +236,74 @@ private fun UnreadApps(apps: List<AppEntry>, muted: Set<String>, sampleCount: In
     }
 }
 
+private sealed interface SwipeSlotOwner {
+    val owner: String
+    val label: String
+    val app: AppEntry?
+
+    class App(override val app: AppEntry) : SwipeSlotOwner {
+        override val owner: String get() = app.key.toString()
+        override val label: String get() = app.label
+    }
+
+    class Stack(val position: Int, val stack: DockSlot.Stack) : SwipeSlotOwner {
+        override val owner: String get() = stackSwipeOwner(position)
+        override val label: String get() = stack.name
+        override val app: AppEntry? get() = null
+    }
+}
+
 /**
- * A dónde lleva deslizar hacia arriba sobre cada icono suelto del dock: el destino va en pequeño en
- * su esquina, y un toque abre el selector. Las apps de una pila no tienen este gesto.
+ * A dónde lleva deslizar hacia arriba sobre cada icono o pila del dock: el destino va en pequeño en
+ * su esquina, y un toque abre el selector.
  */
 @Composable
 private fun SwipeTargets(context: SettingsContext, home: HomeViewModel) {
     val targets by home.swipeTargets.collectAsStateWithLifecycle()
     val shortcuts by home.shortcuts.collectAsStateWithLifecycle()
-    val loose = remember(context.dock) { context.dock.filterIsInstance<DockSlot.App>().map { it.app } }
-    // App cuyo destino se está eligiendo en su hoja.
-    var picking by remember { mutableStateOf<AppEntry?>(null) }
+    val items =
+        remember(context.dock) {
+            context.dock.mapIndexedNotNull { position, slot ->
+                when (slot) {
+                    DockSlot.Empty -> null
+                    is DockSlot.App -> SwipeSlotOwner.App(slot.app)
+                    is DockSlot.Stack -> SwipeSlotOwner.Stack(position, slot)
+                }
+            }
+        }
+    // Clave del hueco cuyo destino se está eligiendo en su hoja; se resuelve siempre contra `items`.
+    var pickingOwner by remember { mutableStateOf<String?>(null) }
+    val undo = LocalUndo.current
+    val resources = LocalResources.current
 
     Note(
         stringResource(
-            if (loose.isEmpty()) R.string.settings_swipe_targets_empty else R.string.settings_swipe_targets
+            if (items.isEmpty()) R.string.settings_swipe_targets_empty else R.string.settings_swipe_targets
         )
     )
     AppGrid {
-        loose.forEach { app ->
-            val target = targets[app.key.toString()]
+        items.forEach { item ->
+            val target = targets[item.owner]
             AppTile(
-                label = app.label,
+                label = item.label,
                 description =
                     if (target == null) {
-                        stringResource(R.string.settings_swipe_target_none, app.label)
+                        stringResource(R.string.settings_swipe_target_none, item.label)
                     } else {
-                        stringResource(R.string.settings_swipe_target, app.label, target.label)
+                        stringResource(R.string.settings_swipe_target, item.label, target.label)
                     },
-                interaction = Modifier.clickable(role = Role.Button) { picking = app },
+                interaction = Modifier.clickable(role = Role.Button) { pickingOwner = item.owner },
                 // La misma marca que lleva en el dock: así se reconoce allí cuál tiene destino.
                 swipeMark = target != null
             ) {
                 Box(Modifier.size(AlisioTokens.DockIconSize)) {
-                    AppIcon(app.icon, AlisioTokens.DockIconSize)
+                    when (item) {
+                        is SwipeSlotOwner.App -> AppIcon(item.app.icon, AlisioTokens.DockIconSize)
+                        is SwipeSlotOwner.Stack -> StackSlotIcon(item.stack, AlisioTokens.DockIconSize)
+                    }
                     if (target != null) {
-                        AppIcon(
-                            target.icon(),
+                        SwipeTargetIcon(
+                            target,
                             TargetBadgeSize,
                             Modifier.align(Alignment.BottomEnd).offset(x = TargetBadgeOffset, y = TargetBadgeOffset)
                         )
@@ -275,20 +313,26 @@ private fun SwipeTargets(context: SettingsContext, home: HomeViewModel) {
         }
     }
 
-    picking?.let { app ->
+    pickingOwner?.let { owner ->
+        val item = items.firstOrNull { it.owner == owner }
+        if (item == null) {
+            pickingOwner = null
+            return@let
+        }
+        val swipeStack = rememberSwipeStackActions(item.owner, home)
         SwipeTargetSheet(
-            app = app,
+            ownApp = item.app,
             apps = context.apps,
             shortcuts = shortcuts,
-            target = targets[app.key.toString()],
+            target = targets[item.owner],
             shortcutIcon = home::shortcutIcon,
-            onSetTarget = { home.setSwipeTarget(app, it) },
-            onDismiss = { picking = null }
+            swipeStack = swipeStack,
+            onSetTarget = { target ->
+                val replacingStack = targets[item.owner] is SwipeTarget.Stack
+                val restore = home.setSwipeTarget(item.owner, target)
+                if (replacingStack) undo.show(resources.getString(R.string.undo_stack_removed), restore)
+            },
+            onDismiss = { pickingOwner = null }
         )
     }
-}
-
-private fun SwipeTarget.icon() = when (this) {
-    is SwipeTarget.App -> app.icon
-    is SwipeTarget.Shortcut -> shortcut.app.icon
 }

@@ -58,12 +58,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.dock.stackSwipeOwner
 import dev.jesusmolano.alisio.core.search.filterByName
 import dev.jesusmolano.alisio.core.search.moved
 import dev.jesusmolano.alisio.core.text.takeGraphemes
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
+import dev.jesusmolano.alisio.data.home.ResolvedStack
 import dev.jesusmolano.alisio.data.home.StackIcon
+import dev.jesusmolano.alisio.data.home.SwipeTarget
+import dev.jesusmolano.alisio.feature.appmenu.TargetPicker
+import dev.jesusmolano.alisio.feature.appmenu.TargetRow
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPicker
@@ -97,7 +102,7 @@ private val StackCellSpare = 24.dp
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun StackSheet(
-    stack: DockSlot.Stack,
+    stack: ResolvedStack,
     onLaunch: (AppEntry) -> Unit,
     onLaunchShortcut: (ShortcutEntry) -> Unit,
     shortcutIcon: suspend (ShortcutEntry) -> Bitmap?,
@@ -175,15 +180,54 @@ internal fun StackSheet(
 }
 
 /**
+ * Hoja para editar directamente una pila propia del gesto de deslizar (al abrirla vacía o pulsar
+ * «Editar esta pila» desde [StackSheet]).
+ */
+@Composable
+internal fun SwipeStackSheet(
+    owner: String,
+    stack: ResolvedStack,
+    apps: List<AppEntry>,
+    actions: SwipeStackActions,
+    onDismiss: () -> Unit
+) {
+    AlisioSheet(onDismiss = onDismiss) {
+        StackEditor(
+            editorKey = "swipe:$owner",
+            stack = stack,
+            apps = apps,
+            onToggleInStack = actions.onToggleApp,
+            onRenameStack = actions.onRename,
+            onSetStackIcon = actions.onSetIcon,
+            onPickImage = actions.onPickImage,
+            onReorderStack = actions.onReorder,
+            onRemoveShortcut = actions.onRemoveShortcut,
+            onRemove = {
+                actions.onRemove()
+                onDismiss()
+            }
+        )
+    }
+}
+
+private enum class StackSheetStep { MAIN, SWIPE_TARGET, SWIPE_STACK }
+
+/**
  * Hoja para configurar un hueco del dock: elegir su app, convertirlo en pila o vaciarlo. Si ya es
- * una pila, cambia su nombre y marca qué apps contiene; en ese caso elegir una app no cierra la hoja.
+ * una pila, cambia su nombre, su icono, su gesto al deslizar y qué apps contiene; añadir o quitar
+ * una app no cierra la hoja.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SlotSheet(
+    position: Int,
     slot: DockSlot,
     apps: List<AppEntry>,
+    shortcuts: List<ShortcutEntry>,
     fillWith: List<AppEntry>,
+    gesturesEnabled: Boolean,
+    swipeTarget: SwipeTarget?,
+    shortcutIcon: suspend (ShortcutEntry) -> Bitmap?,
     onFill: () -> Unit,
     onPickApp: (AppEntry) -> Unit,
     onToggleInStack: (AppEntry) -> Unit,
@@ -193,11 +237,35 @@ internal fun SlotSheet(
     onPickStackImage: () -> Unit,
     onReorderStack: (List<AppEntry>) -> Unit,
     onRemoveShortcut: (ShortcutEntry) -> Unit,
+    onSetSwipeTarget: (SwipeTarget.Direct?) -> Unit,
+    swipeStack: SwipeStackActions,
     onClear: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val stack = slot as? DockSlot.Stack
-    AlisioSheet(onDismiss = onDismiss) {
+    var step by remember(position, stack != null) { mutableStateOf(StackSheetStep.MAIN) }
+    val swipeShortcut = (swipeTarget as? SwipeTarget.Shortcut)?.shortcut
+    val swipeShortcutIcons by produceState(emptyMap<String, Bitmap>(), swipeShortcut?.key) {
+        value =
+            if (swipeShortcut != null) {
+                shortcutIcon(swipeShortcut)?.let { mapOf(swipeShortcut.key to it) }.orEmpty()
+            } else {
+                emptyMap()
+            }
+    }
+    val onSheetBack: (() -> Unit)? =
+        when {
+            stack == null || step == StackSheetStep.MAIN -> null
+
+            step == StackSheetStep.SWIPE_STACK -> {
+                { step = StackSheetStep.SWIPE_TARGET }
+            }
+
+            else -> {
+                { step = StackSheetStep.MAIN }
+            }
+        }
+    AlisioSheet(onDismiss = onDismiss, onBack = onSheetBack) {
         if (stack == null) {
             val current = (slot as? DockSlot.App)?.app?.key
             SheetTitle(stringResource(R.string.slot_title))
@@ -239,29 +307,82 @@ internal fun SlotSheet(
                 }
             }
         } else {
-            StackEditor(
-                stack,
-                apps,
-                onToggleInStack,
-                onRenameStack,
-                onSetStackIcon,
-                onPickStackImage,
-                onReorderStack,
-                onRemoveShortcut,
-                onClear
-            )
+            when (step) {
+                StackSheetStep.MAIN ->
+                    StackEditor(
+                        editorKey = "dock:$position",
+                        stack = stack.toResolved(),
+                        apps = apps,
+                        onToggleInStack = onToggleInStack,
+                        onRenameStack = onRenameStack,
+                        onSetStackIcon = onSetStackIcon,
+                        onPickImage = onPickStackImage,
+                        onReorderStack = onReorderStack,
+                        onRemoveShortcut = onRemoveShortcut,
+                        onRemove = onClear,
+                        swipeTarget = swipeTarget,
+                        swipeShortcutIcons = swipeShortcutIcons,
+                        onEditSwipeTarget = { step = StackSheetStep.SWIPE_TARGET }.takeIf { gesturesEnabled }
+                    )
+
+                StackSheetStep.SWIPE_TARGET ->
+                    TargetPicker(
+                        excludeAppKey = null,
+                        apps = apps,
+                        shortcuts = shortcuts,
+                        own = emptyList(),
+                        icons = swipeShortcutIcons,
+                        target = swipeTarget,
+                        onPick = {
+                            val replacingStack = swipeTarget is SwipeTarget.Stack
+                            onSetSwipeTarget(it)
+                            // Cerrar deja visible la barra de deshacer al sustituir o quitar una pila propia.
+                            if (replacingStack) onDismiss() else step = StackSheetStep.MAIN
+                        },
+                        onCreateStack = {
+                            swipeStack.onCreate()
+                            step = StackSheetStep.SWIPE_STACK
+                        },
+                        onEditStack = { step = StackSheetStep.SWIPE_STACK },
+                        onBack = { step = StackSheetStep.MAIN }
+                    )
+
+                StackSheetStep.SWIPE_STACK -> {
+                    // Mientras Room guarda la pila recién creada, se pinta vacía con su nombre por defecto.
+                    val edited =
+                        (swipeTarget as? SwipeTarget.Stack)?.stack
+                            ?: ResolvedStack(swipeStack.defaultName, emptyList(), StackIcon.FOLDER, "")
+                    StackEditor(
+                        editorKey = "swipe:${stackSwipeOwner(position)}",
+                        stack = edited,
+                        apps = apps,
+                        onToggleInStack = swipeStack.onToggleApp,
+                        onRenameStack = swipeStack.onRename,
+                        onSetStackIcon = swipeStack.onSetIcon,
+                        onPickImage = swipeStack.onPickImage,
+                        onReorderStack = swipeStack.onReorder,
+                        onRemoveShortcut = swipeStack.onRemoveShortcut,
+                        onRemove = {
+                            swipeStack.onRemove()
+                            onDismiss()
+                        },
+                        onBack = { step = StackSheetStep.SWIPE_TARGET }
+                    )
+                }
+            }
         }
     }
 }
 
 /**
- * El contenido de la hoja de una pila: su nombre, cómo se dibuja su icono, sus apps en orden (cada
- * una con su botón de quitar), las que se pueden añadir y, al pie junto al teclado, el buscador de
- * esas. Añadir o quitar no cierra la hoja.
+ * El contenido de la hoja de una pila: su nombre, cómo se dibuja su icono, su destino al deslizar
+ * (si aplica), sus apps en orden (cada una con su botón de quitar), las que se pueden añadir y, al
+ * pie junto al teclado, el buscador de esas. Añadir o quitar no cierra la hoja.
  */
 @Composable
-private fun ColumnScope.StackEditor(
-    stack: DockSlot.Stack,
+internal fun ColumnScope.StackEditor(
+    editorKey: Any,
+    stack: ResolvedStack,
     apps: List<AppEntry>,
     onToggleInStack: (AppEntry) -> Unit,
     onRenameStack: (String) -> Unit,
@@ -269,18 +390,22 @@ private fun ColumnScope.StackEditor(
     onPickImage: () -> Unit,
     onReorderStack: (List<AppEntry>) -> Unit,
     onRemoveShortcut: (ShortcutEntry) -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    swipeTarget: SwipeTarget? = null,
+    swipeShortcutIcons: Map<String, Bitmap> = emptyMap(),
+    onEditSwipeTarget: (() -> Unit)? = null
 ) {
-    var query by remember { mutableStateOf("") }
+    var query by remember(editorKey) { mutableStateOf("") }
     // El nombre se edita en local y se guarda en cada cambio: releerlo de la base movería el cursor.
-    var name by remember { mutableStateOf(stack.name) }
-    var glyph by remember { mutableStateOf(stack.glyph) }
+    var name by remember(editorKey) { mutableStateOf(stack.name) }
+    var glyph by remember(editorKey) { mutableStateOf(stack.glyph) }
     val inStack = remember(stack.apps) { stack.apps.map { it.key }.toSet() }
     // «Añadir» solo ofrece lo que falta: lo que ya está en la pila se ve y se quita arriba.
     val addable = remember(apps, inStack, query) { apps.filter { it.key !in inStack }.filterByName(query) { it.label } }
     val symbolFocus = remember { FocusRequester() }
     // Elegir «Símbolo» lleva el teclado a su tesela; abrir la hoja de una pila que ya lo usa, no.
-    var focusSymbol by remember { mutableStateOf(false) }
+    var focusSymbol by remember(editorKey) { mutableStateOf(false) }
     LaunchedEffect(focusSymbol, stack.icon) {
         if (focusSymbol && stack.icon == StackIcon.SYMBOL) {
             symbolFocus.requestFocus()
@@ -296,7 +421,8 @@ private fun ColumnScope.StackEditor(
             name = it
             if (it.isNotBlank()) onRenameStack(it.trim())
         },
-        placeholder = stringResource(R.string.stack_name_hint)
+        placeholder = stringResource(R.string.stack_name_hint),
+        onBack = onBack
     )
     Spacer(Modifier.height(AlisioTokens.SheetTitleGap - 8.dp))
     // Cada opción se enseña dibujada con las apps de esta pila, no descrita con palabras.
@@ -342,7 +468,7 @@ private fun ColumnScope.StackEditor(
                         focusRequester = symbolFocus
                     )
                 } else {
-                    StackSlotIcon(DockSlot.Stack(stack.name, stack.apps, mode, glyph, stack.image, stack.shortcuts))
+                    StackSlotIcon(ResolvedStack(stack.name, stack.apps, mode, glyph, stack.image, stack.shortcuts))
                 }
             }
         }
@@ -351,6 +477,9 @@ private fun ColumnScope.StackEditor(
         Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = AlisioTokens.Outset, vertical = 8.dp)
     ) {
+        if (query.isBlank() && onEditSwipeTarget != null) {
+            item(key = "swipe-target") { TargetRow(swipeTarget, swipeShortcutIcons, onClick = onEditSwipeTarget) }
+        }
         // Al buscar, la lista es solo lo que se puede añadir: lo que ya está no se mezcla con ello.
         if (query.isBlank() && stack.apps.isNotEmpty()) {
             item { SectionLabel(stringResource(R.string.stack_order_title)) }

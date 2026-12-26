@@ -71,6 +71,7 @@
     <string name="appmenu_swipe_choose">Elegir</string>
     <string name="appmenu_swipe_title">Destino al deslizar</string>
     <string name="appmenu_swipe_search">Buscar apps y accesos directos</string>
+    <string name="appmenu_swipe_new_stack_hint">Varias apps al deslizar hacia arriba</string>
     <string name="appmenu_swipe_clear">Quitar el destino</string>
     <string name="appmenu_back">Volver</string>
     <string name="appmenu_app_info">Información de la app</string>
@@ -112,8 +113,8 @@
     <string name="appmenu_dock">Poner en el dock</string>
     <string name="appmenu_change_app">Cambiar la app</string>
     <string name="settings_dock_gestures">Deslizar sobre el dock</string>
-    <string name="settings_swipe_targets">Toca una app para elegir a dónde lleva deslizar sobre ella</string>
-    <string name="settings_swipe_targets_empty">Pon apps sueltas en el dock para darles un destino</string>
+    <string name="settings_swipe_targets">Toca una app o una pila para elegir a dónde lleva deslizar sobre ella</string>
+    <string name="settings_swipe_targets_empty">Pon apps o pilas en el dock para darles un destino</string>
     <string name="settings_swipe_target">Destino al deslizar sobre %1$s: %2$s</string>
     <string name="settings_swipe_target_none">Destino al deslizar sobre %1$s: sin destino</string>
     <string name="settings_usage">Acceso a datos de uso</string>
@@ -1544,7 +1545,7 @@
     <!-- Registro de opciones: títulos que faltaban, la ruta del resultado y la nota de llegada. -->
     <string name="settings_unread_style_title">Punto o número</string>
     <string name="settings_unread_muted_title">Apps del dock con su punto</string>
-    <string name="settings_swipe_targets_title">Destino de cada app</string>
+    <string name="settings_swipe_targets_title">Destino de cada icono</string>
     <string name="settings_search_path">%1$s › %2$s</string>
     <string name="settings_search_path_term">%1$s · %2$s</string>
     <string name="settings_focus_depends">«%1$s» sale con «%2$s»</string>

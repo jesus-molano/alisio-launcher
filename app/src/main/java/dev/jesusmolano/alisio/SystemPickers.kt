@@ -204,6 +204,10 @@ internal class SystemPickers(private val activity: MainActivity) {
                 is ImageTarget.Stack ->
                     activity.getString(R.string.undo_stack_image) to
                         container.homeConfig.setStackImage(target.position, image)
+
+                is ImageTarget.SwipeStack ->
+                    activity.getString(R.string.undo_stack_image) to
+                        container.iconGestures.setStackImage(target.owner, image)
             }
         then?.invoke()
     }

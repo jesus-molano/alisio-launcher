@@ -65,9 +65,15 @@ import dev.jesusmolano.alisio.core.search.filterByName
 import dev.jesusmolano.alisio.core.usage.usageDuration
 import dev.jesusmolano.alisio.core.zones.ZoneId
 import dev.jesusmolano.alisio.data.apps.AppEntry
+import dev.jesusmolano.alisio.data.apps.AppKey
 import dev.jesusmolano.alisio.data.apps.ShortcutEntry
 import dev.jesusmolano.alisio.data.apps.ownedBy
+import dev.jesusmolano.alisio.data.home.ResolvedStack
+import dev.jesusmolano.alisio.data.home.StackIcon
 import dev.jesusmolano.alisio.data.home.SwipeTarget
+import dev.jesusmolano.alisio.feature.home.StackEditor
+import dev.jesusmolano.alisio.feature.home.StackSlotIcon
+import dev.jesusmolano.alisio.feature.home.SwipeStackActions
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.IconLabel
@@ -192,7 +198,7 @@ fun AppMenuSheet(
     look: AppLook,
     onOpenShortcut: (ShortcutEntry) -> Unit,
     onUnpin: ((ShortcutEntry) -> Unit)?,
-    onSetTarget: (SwipeTarget?) -> Unit,
+    onSetTarget: (SwipeTarget.Direct?) -> Unit,
     actions: AppActions,
     onUninstall: (() -> Unit)?,
     onDismiss: () -> Unit,
@@ -204,30 +210,79 @@ fun AppMenuSheet(
     paused: Boolean = false,
     onTogglePause: ((Boolean) -> Unit)? = null,
     recentsGuardActive: Boolean = true,
-    onEnableRecentsGuard: (() -> Unit)? = null
+    onEnableRecentsGuard: (() -> Unit)? = null,
+    swipeStack: SwipeStackActions? = null
 ) {
     // El segundo paso que ocupa la hoja, si hay alguno: nunca una hoja sobre otra.
     var step by remember { mutableStateOf(if (startAtZone) MenuStep.ZONE else MenuStep.MAIN) }
     val own = rememberOwnShortcuts(shortcuts, app)
     val icons = rememberShortcutIcons(own, shortcutIcon)
     val back = { step = MenuStep.MAIN }
+    val onSheetBack: (() -> Unit)? =
+        when (step) {
+            MenuStep.MAIN -> null
 
-    AlisioSheet(onDismiss = onDismiss, onBack = back.takeIf { step != MenuStep.MAIN }) {
+            MenuStep.SWIPE_STACK -> {
+                { step = MenuStep.TARGET }
+            }
+
+            else -> back
+        }
+
+    AlisioSheet(onDismiss = onDismiss, onBack = onSheetBack) {
         when (step) {
             MenuStep.TARGET ->
                 TargetPicker(
-                    app = app,
+                    excludeAppKey = app.key,
                     apps = apps,
                     shortcuts = shortcuts,
                     own = own,
                     icons = icons,
                     target = target,
                     onPick = {
+                        val replacingStack = target is SwipeTarget.Stack
                         onSetTarget(it)
-                        back()
+                        // Cerrar deja visible la barra de deshacer al sustituir o quitar una pila propia.
+                        if (replacingStack) onDismiss() else back()
                     },
+                    onCreateStack =
+                        swipeStack?.let { actions ->
+                            {
+                                actions.onCreate()
+                                step = MenuStep.SWIPE_STACK
+                            }
+                        },
+                    onEditStack = swipeStack?.let { { step = MenuStep.SWIPE_STACK } },
                     onBack = back
                 )
+
+            MenuStep.SWIPE_STACK -> {
+                val actions = swipeStack
+                if (actions != null) {
+                    // Mientras Room guarda la pila recién creada, se pinta vacía con su nombre por defecto.
+                    val edited =
+                        (target as? SwipeTarget.Stack)?.stack
+                            ?: ResolvedStack(actions.defaultName, emptyList(), StackIcon.FOLDER, "")
+                    StackEditor(
+                        editorKey = "swipe:${app.key}",
+                        stack = edited,
+                        apps = apps,
+                        onToggleInStack = actions.onToggleApp,
+                        onRenameStack = actions.onRename,
+                        onSetStackIcon = actions.onSetIcon,
+                        onPickImage = actions.onPickImage,
+                        onReorderStack = actions.onReorder,
+                        onRemoveShortcut = actions.onRemoveShortcut,
+                        onRemove = {
+                            actions.onRemove()
+                            onDismiss()
+                        },
+                        onBack = { step = MenuStep.TARGET }
+                    )
+                } else {
+                    LaunchedEffect(Unit) { back() }
+                }
+            }
 
             MenuStep.ICON -> IconStep(app, look, onDone = onDismiss, onBack = back)
 
@@ -264,7 +319,7 @@ fun AppMenuSheet(
 }
 
 /** Los pasos de la hoja: lo principal, o uno de sus segundos pasos. */
-private enum class MenuStep { MAIN, TARGET, ICON, NAME, MOVE, ZONE }
+private enum class MenuStep { MAIN, TARGET, SWIPE_STACK, ICON, NAME, MOVE, ZONE }
 
 /**
  * Lo principal del Interior, con tres etiquetas como mucho: cabecera y acciones rápidas; «Accesos
@@ -487,43 +542,80 @@ private fun MainStep(
 
 /**
  * El selector de destino al deslizar en su propia hoja, para elegirlo sin pasar por el Interior de
- * app: lo usan los ajustes, que enseñan el destino de cada icono del dock.
+ * app: lo usan los ajustes, que enseñan el destino de cada icono o pila del dock.
  *
+ * @param ownApp la app del dock si el dueño es una app suelta; `null` si es una pila del dock.
  * @param onSetTarget fija el destino; `null` lo quita. La hoja se cierra al elegir.
  */
 @Composable
 fun SwipeTargetSheet(
-    app: AppEntry,
+    ownApp: AppEntry?,
     apps: List<AppEntry>,
     shortcuts: List<ShortcutEntry>,
     target: SwipeTarget?,
     shortcutIcon: suspend (ShortcutEntry) -> Bitmap?,
-    onSetTarget: (SwipeTarget?) -> Unit,
+    swipeStack: SwipeStackActions,
+    onSetTarget: (SwipeTarget.Direct?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val own = rememberOwnShortcuts(shortcuts, app)
+    var step by remember { mutableStateOf(SwipeSheetStep.PICKER) }
+    val own = rememberOwnShortcuts(shortcuts, ownApp)
     val icons = rememberShortcutIcons(own, shortcutIcon)
-    AlisioSheet(onDismiss = onDismiss) {
-        TargetPicker(
-            app = app,
-            apps = apps,
-            shortcuts = shortcuts,
-            own = own,
-            icons = icons,
-            target = target,
-            onPick = {
-                onSetTarget(it)
-                onDismiss()
-            },
-            onBack = null
-        )
+    val backToPicker = { step = SwipeSheetStep.PICKER }
+    AlisioSheet(onDismiss = onDismiss, onBack = backToPicker.takeIf { step == SwipeSheetStep.STACK }) {
+        when (step) {
+            SwipeSheetStep.PICKER ->
+                TargetPicker(
+                    excludeAppKey = ownApp?.key,
+                    apps = apps,
+                    shortcuts = shortcuts,
+                    own = own,
+                    icons = icons,
+                    target = target,
+                    onPick = {
+                        onSetTarget(it)
+                        onDismiss()
+                    },
+                    onCreateStack = {
+                        swipeStack.onCreate()
+                        step = SwipeSheetStep.STACK
+                    },
+                    onEditStack = { step = SwipeSheetStep.STACK },
+                    onBack = null
+                )
+
+            SwipeSheetStep.STACK -> {
+                val edited =
+                    (target as? SwipeTarget.Stack)?.stack
+                        ?: ResolvedStack(swipeStack.defaultName, emptyList(), StackIcon.FOLDER, "")
+                StackEditor(
+                    editorKey = "swipe:${ownApp?.key ?: "stack"}",
+                    stack = edited,
+                    apps = apps,
+                    onToggleInStack = swipeStack.onToggleApp,
+                    onRenameStack = swipeStack.onRename,
+                    onSetStackIcon = swipeStack.onSetIcon,
+                    onPickImage = swipeStack.onPickImage,
+                    onReorderStack = swipeStack.onReorder,
+                    onRemoveShortcut = swipeStack.onRemoveShortcut,
+                    onRemove = {
+                        swipeStack.onRemove()
+                        onDismiss()
+                    },
+                    onBack = backToPicker
+                )
+            }
+        }
     }
 }
 
+private enum class SwipeSheetStep { PICKER, STACK }
+
 /** Los accesos directos de [app], con las acciones por delante de las conversaciones. */
 @Composable
-private fun rememberOwnShortcuts(shortcuts: List<ShortcutEntry>, app: AppEntry): List<ShortcutEntry> =
+private fun rememberOwnShortcuts(shortcuts: List<ShortcutEntry>, app: AppEntry?): List<ShortcutEntry> =
     remember(shortcuts, app) {
+        if (app == null) return@remember emptyList()
         shortcuts
             .ownedBy(app)
             .sortedBy { it.isConversation }
@@ -685,7 +777,7 @@ internal fun usageText(millis: Long): String {
  * verá al abrirlo; sin él, el dibujo del gesto.
  */
 @Composable
-private fun TargetRow(target: SwipeTarget?, icons: Map<String, Bitmap>, onClick: () -> Unit) {
+internal fun TargetRow(target: SwipeTarget?, icons: Map<String, Bitmap>, onClick: () -> Unit) {
     val title = AnnotatedString(stringResource(R.string.appmenu_swipe))
     when (target) {
         null ->
@@ -715,6 +807,15 @@ private fun TargetRow(target: SwipeTarget?, icons: Map<String, Bitmap>, onClick:
                 leadingIcon = R.drawable.ic_swipe_up,
                 subtitle =
                     stringResource(R.string.appmenu_swipe_shortcut, target.shortcut.label, target.shortcut.app.label),
+                trailing = stringResource(R.string.settings_change),
+                onClick = onClick
+            )
+
+        is SwipeTarget.Stack ->
+            ItemRow(
+                title = title,
+                leading = { StackSlotIcon(target.stack, AlisioTokens.IconSlot) },
+                subtitle = target.stack.name,
                 trailing = stringResource(R.string.settings_change),
                 onClick = onClick
             )
@@ -828,23 +929,27 @@ internal fun ColumnScope.ZoneStep(zones: ZoneMove, onPick: (ZoneId) -> Unit, onB
 }
 
 /**
- * Elige el destino secundario: una app o un acceso directo de cualquier app. Sin texto, salen
- * primero los accesos directos de la propia app, que es lo más probable; al escribir se busca en todo.
+ * Elige el destino secundario: una app, un acceso directo o una pila propia. Sin texto, salen
+ * primero los accesos directos de la propia app (si el dueño es una app); al escribir se busca en todo.
  */
 @Composable
-private fun ColumnScope.TargetPicker(
-    app: AppEntry,
+internal fun ColumnScope.TargetPicker(
+    excludeAppKey: AppKey?,
     apps: List<AppEntry>,
     shortcuts: List<ShortcutEntry>,
     own: List<ShortcutEntry>,
     icons: Map<String, Bitmap>,
     target: SwipeTarget?,
-    onPick: (SwipeTarget?) -> Unit,
+    onPick: (SwipeTarget.Direct?) -> Unit,
+    onCreateStack: (() -> Unit)? = null,
+    onEditStack: (() -> Unit)? = null,
     onBack: (() -> Unit)?
 ) {
     var query by remember { mutableStateOf("") }
-    // Deslizar sobre una app para abrir esa misma app no aporta nada.
-    val others = remember(apps, app) { apps.filter { it.key != app.key } }
+    // Deslizar sobre una app para abrir esa misma app no aporta nada; en una pila se ofrecen todas.
+    val others = remember(apps, excludeAppKey) {
+        if (excludeAppKey == null) apps else apps.filter { it.key != excludeAppKey }
+    }
     val foundApps = remember(others, query) { others.filterByName(query) { it.label } }
     val foundShortcuts =
         remember(shortcuts, own, query) {
@@ -860,7 +965,7 @@ private fun ColumnScope.TargetPicker(
     SheetTitle(stringResource(R.string.appmenu_swipe_title), onBack = onBack)
     // Invertida como AppPicker: lo primero que se emite queda abajo, junto al buscador. Por eso van
     // primero las apps (la A, o la que mejor coincide, junto al pulgar) y después, encima, los accesos
-    // directos y «Quitar el destino». Cada etiqueta se emite tras sus filas para quedar encima de ellas.
+    // directos, «Quitar el destino» y la pila propia. Cada etiqueta se emite tras sus filas para quedar encima.
     LazyColumn(
         Modifier.weight(1f).fillMaxWidth(),
         reverseLayout = true,
@@ -891,6 +996,28 @@ private fun ColumnScope.TargetPicker(
                 )
             }
         }
+        if (query.isBlank()) {
+            if (target is SwipeTarget.Stack && onEditStack != null) {
+                item(key = "edit-stack") {
+                    ItemRow(
+                        title = AnnotatedString(target.stack.name),
+                        leading = { StackSlotIcon(target.stack, AlisioTokens.IconSlot) },
+                        subtitle = stringResource(R.string.stack_edit),
+                        trailing = stringResource(R.string.settings_change),
+                        onClick = onEditStack
+                    )
+                }
+            } else if (target !is SwipeTarget.Stack && onCreateStack != null) {
+                item(key = "create-stack") {
+                    ItemRow(
+                        title = AnnotatedString(stringResource(R.string.slot_new_stack)),
+                        leadingIcon = R.drawable.ic_stacks,
+                        subtitle = stringResource(R.string.appmenu_swipe_new_stack_hint),
+                        onClick = onCreateStack
+                    )
+                }
+            }
+        }
     }
     // El buscador va al pie, junto al teclado, como en la barra.
     PillTextField(
@@ -914,7 +1041,7 @@ private fun LazyListScope.shortcutRows(
     @StringRes label: Int,
     icons: Map<String, Bitmap>,
     chosenKey: String?,
-    onPick: (SwipeTarget?) -> Unit
+    onPick: (SwipeTarget.Direct?) -> Unit
 ) {
     if (shortcuts.isEmpty()) return
     items(shortcuts.asReversed(), key = { it.key }) { shortcut ->

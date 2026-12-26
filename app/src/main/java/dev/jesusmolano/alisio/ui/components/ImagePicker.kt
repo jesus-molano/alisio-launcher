@@ -14,18 +14,24 @@ sealed interface ImageTarget {
     /** El icono de la pila de un hueco del dock. */
     data class Stack(val position: Int) : ImageTarget
 
+    /** El icono de la pila propia del gesto de deslizar de [owner]. */
+    data class SwipeStack(val owner: String) : ImageTarget
+
     fun encode(): String = when (this) {
         is App -> APP_PREFIX + key
         is Stack -> STACK_PREFIX + position
+        is SwipeStack -> SWIPE_STACK_PREFIX + owner
     }
 
     companion object {
         private const val APP_PREFIX = "app:"
         private const val STACK_PREFIX = "stack:"
+        private const val SWIPE_STACK_PREFIX = "swipe_stack:"
 
         fun decode(text: String?): ImageTarget? = when {
             text == null -> null
             text.startsWith(APP_PREFIX) -> App(text.removePrefix(APP_PREFIX))
+            text.startsWith(SWIPE_STACK_PREFIX) -> SwipeStack(text.removePrefix(SWIPE_STACK_PREFIX))
             text.startsWith(STACK_PREFIX) -> text.removePrefix(STACK_PREFIX).toIntOrNull()?.let(::Stack)
             else -> null
         }

@@ -111,6 +111,7 @@ import dev.jesusmolano.alisio.core.apps.Removal
 import dev.jesusmolano.alisio.core.clip.ClipContent
 import dev.jesusmolano.alisio.core.day.dayBriefParts
 import dev.jesusmolano.alisio.core.dock.MAX_DOCK_SLOTS
+import dev.jesusmolano.alisio.core.dock.stackSwipeOwner
 import dev.jesusmolano.alisio.core.gesture.Candidate
 import dev.jesusmolano.alisio.core.gesture.GestureThresholds
 import dev.jesusmolano.alisio.core.gesture.Haptic
@@ -426,9 +427,11 @@ fun HomeScreen(
         animationSpec = if (searchOpen || tracing) AlisioMotion.exit() else AlisioMotion.standard(),
         label = "home-content"
     )
-    // Posición del hueco que se está configurando y de la pila abierta.
+    // Posición del hueco que se está configurando, de la pila abierta y de las pilas propias de deslizar.
     var editing by remember { mutableStateOf<Int?>(null) }
     var openStack by remember { mutableStateOf<Int?>(null) }
+    var openSwipeStack by remember { mutableStateOf<String?>(null) }
+    var editingSwipeStack by remember { mutableStateOf<String?>(null) }
     // La app cuyo Interior está abierto: una del dock o una de una pila.
     var appMenu by remember { mutableStateOf<MenuTarget?>(null) }
     val dockSuggestions by viewModel.dockSuggestions.collectAsStateWithLifecycle()
@@ -451,6 +454,8 @@ fun HomeScreen(
     LaunchedEffect(homePresses) {
         editing = null
         openStack = null
+        openSwipeStack = null
+        editingSwipeStack = null
         appMenu = null
         channelsOf = null
         editingHomeNote = null
@@ -506,12 +511,12 @@ fun HomeScreen(
         )
     }
 
-    // Un acceso directo que falla también lleva a la ficha de su app.
-    fun launch(target: SwipeTarget) {
-        if (viewModel.launch(target)) return
+    // Una pila propia se abre en su hoja (o en su editor si está vacía); un acceso fallido lleva a su app.
+    fun launchSwipe(owner: String, target: SwipeTarget) {
         when (target) {
-            is SwipeTarget.App -> appFailed(target.app)
-            is SwipeTarget.Shortcut -> appFailed(target.shortcut.app)
+            is SwipeTarget.App -> if (!viewModel.launch(target.app)) appFailed(target.app)
+            is SwipeTarget.Shortcut -> if (!viewModel.launch(target.shortcut)) appFailed(target.shortcut.app)
+            is SwipeTarget.Stack -> if (target.stack.isEmpty) editingSwipeStack = owner else openSwipeStack = owner
         }
     }
 
@@ -1386,18 +1391,19 @@ fun HomeScreen(
 
                                 is DockSlot.App -> {
                                     // Con los gestos apagados el destino sigue guardado, pero el icono no lo anuncia.
-                                    val target = swipeTargets[slot.app.key.toString()]?.takeIf { prefs.dockGestures }
+                                    val owner = slot.app.key.toString()
+                                    val target = swipeTargets[owner]?.takeIf { prefs.dockGestures }
                                     DockItem(
                                         label = slot.app.label,
                                         description = null,
                                         onClick = { launch(slot.app) },
-                                        onLongClick = { appMenu = MenuTarget(slot.app.key.toString(), position) },
+                                        onLongClick = { appMenu = MenuTarget(owner, position) },
                                         longClickLabel = stringResource(R.string.dock_app_menu),
                                         showLabel = showLabel,
                                         unread = unreadCountFor(listOf(slot.app.component.packageName), dockUnread),
                                         unreadNumber = unreadNumber,
                                         onPlate = prefs.dockPlate,
-                                        swipe = target?.let { DockSwipe(it.label) { launch(it) } },
+                                        swipe = target?.let { DockSwipe(it.label) { launchSwipe(owner, it) } },
                                         drag = handler,
                                         actions = actions,
                                         layer = layer,
@@ -1412,7 +1418,9 @@ fun HomeScreen(
                                     }
                                 }
 
-                                is DockSlot.Stack ->
+                                is DockSlot.Stack -> {
+                                    val owner = stackSwipeOwner(position)
+                                    val target = swipeTargets[owner]?.takeIf { prefs.dockGestures }
                                     DockItem(
                                         label = slot.name,
                                         description = null,
@@ -1423,12 +1431,14 @@ fun HomeScreen(
                                         unread = unreadCountFor(slot.apps.map { it.component.packageName }, dockUnread),
                                         unreadNumber = unreadNumber,
                                         onPlate = prefs.dockPlate,
+                                        swipe = target?.let { DockSwipe(it.label) { launchSwipe(owner, it) } },
                                         drag = handler,
                                         actions = actions,
                                         layer = layer,
                                         iconSize = iconSize,
                                         modifier = itemModifier
                                     ) { StackSlotIcon(slot, iconSize) }
+                                }
                             }
                         }
                     }
@@ -1555,7 +1565,7 @@ fun HomeScreen(
             openStack = null
         } else {
             StackSheet(
-                stack = stack,
+                stack = stack.toResolved(),
                 onLaunch = {
                     openStack = null
                     launch(it)
@@ -1575,6 +1585,50 @@ fun HomeScreen(
                     editing = position
                 },
                 onDismiss = { openStack = null }
+            )
+        }
+    }
+
+    openSwipeStack?.let { owner ->
+        val stack = (swipeTargets[owner] as? SwipeTarget.Stack)?.stack
+        if (stack == null) {
+            openSwipeStack = null
+        } else {
+            StackSheet(
+                stack = stack,
+                onLaunch = {
+                    openSwipeStack = null
+                    launch(it)
+                },
+                onLaunchShortcut = {
+                    openSwipeStack = null
+                    if (!viewModel.launch(it)) launchFailed(it.label)
+                },
+                shortcutIcon = viewModel::shortcutIcon,
+                onMenu = {
+                    openSwipeStack = null
+                    appMenu = MenuTarget(it.key.toString(), slot = null)
+                },
+                onEdit = {
+                    openSwipeStack = null
+                    editingSwipeStack = owner
+                },
+                onDismiss = { openSwipeStack = null }
+            )
+        }
+    }
+
+    editingSwipeStack?.let { owner ->
+        val stack = (swipeTargets[owner] as? SwipeTarget.Stack)?.stack
+        if (stack == null) {
+            editingSwipeStack = null
+        } else {
+            SwipeStackSheet(
+                owner = owner,
+                stack = stack,
+                apps = apps.orEmpty(),
+                actions = rememberSwipeStackActions(owner, viewModel),
+                onDismiss = { editingSwipeStack = null }
             )
         }
     }
@@ -1753,7 +1807,7 @@ fun HomeScreen(
                 look = look,
                 onOpenShortcut = { shortcut ->
                     appMenu = null
-                    launch(SwipeTarget.Shortcut(shortcut))
+                    if (!viewModel.launch(shortcut)) appFailed(shortcut.app)
                 },
                 // La hoja se cierra: abierta taparía la barra de deshacer, que va en la ventana de abajo.
                 onUnpin = { shortcut ->
@@ -1761,7 +1815,13 @@ fun HomeScreen(
                     val restore = viewModel.unpinShortcut(shortcut)
                     undo.show(resources.getString(R.string.undo_unpinned, shortcut.label), restore)
                 },
-                onSetTarget = { viewModel.setSwipeTarget(app, it) },
+                onSetTarget = { target ->
+                    val owner = app.key.toString()
+                    val replacingStack = swipeTargets[owner] is SwipeTarget.Stack
+                    val restore = viewModel.setSwipeTarget(owner, target)
+                    if (replacingStack) undo.show(resources.getString(R.string.undo_stack_removed), restore)
+                },
+                swipeStack = if (position != null) rememberSwipeStackActions(app.key.toString(), viewModel) else null,
                 actions =
                     AppActions(
                         fromPlay = { viewModel.installedFromPlay(app) },
@@ -1823,11 +1883,18 @@ fun HomeScreen(
     }
 
     editing?.let { position ->
+        val stackOwner = stackSwipeOwner(position)
+        val stackSwipeActions = rememberSwipeStackActions(stackOwner, viewModel)
         SlotSheet(
+            position = position,
             slot = dock.getOrNull(position) ?: DockSlot.Empty,
             apps = apps.orEmpty(),
+            shortcuts = shortcuts,
             // Solo con el dock entero vacío: después, cada hueco se elige a mano.
             fillWith = dockSuggestions.takeIf { dock.all { it == DockSlot.Empty } }.orEmpty(),
+            gesturesEnabled = prefs.dockGestures,
+            swipeTarget = swipeTargets[stackOwner],
+            shortcutIcon = viewModel::shortcutIcon,
             onFill = {
                 undo.show(resources.getString(R.string.undo_dock_filled), viewModel.fillDock())
                 editing = null
@@ -1847,6 +1914,12 @@ fun HomeScreen(
             onPickStackImage = { pickImage(ImageTarget.Stack(position)) {} },
             onReorderStack = { viewModel.reorderStack(position, it) },
             onRemoveShortcut = { viewModel.removeFromStack(position, it) },
+            onSetSwipeTarget = { target ->
+                val replacingStack = swipeTargets[stackOwner] is SwipeTarget.Stack
+                val restore = viewModel.setSwipeTarget(stackOwner, target)
+                if (replacingStack) undo.show(resources.getString(R.string.undo_stack_removed), restore)
+            },
+            swipeStack = stackSwipeActions,
             onClear = {
                 clearSlot(position)
                 editing = null

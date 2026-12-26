@@ -56,7 +56,9 @@ import dev.jesusmolano.alisio.core.gesture.FLING_STEP_MIN_DP
 import dev.jesusmolano.alisio.core.gesture.isAxisFling
 import dev.jesusmolano.alisio.core.notify.unreadCountFor
 import dev.jesusmolano.alisio.data.apps.AppEntry
+import dev.jesusmolano.alisio.data.home.ResolvedStack
 import dev.jesusmolano.alisio.data.home.StackIcon
+import dev.jesusmolano.alisio.data.home.SwipeTarget
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.FolderTileIcon
@@ -418,24 +420,46 @@ internal fun DockSlot.holds(app: AppEntry): Boolean = when (this) {
  * @param size lado del icono; el contenido se escala con él, para dibujarlo también en una vista previa.
  */
 @Composable
-internal fun StackSlotIcon(stack: DockSlot.Stack, size: Dp = DockIconSize) {
+internal fun StackSlotIcon(stack: DockSlot.Stack, size: Dp = DockIconSize, modifier: Modifier = Modifier) =
+    StackSlotIcon(stack.toResolved(), size, modifier)
+
+@Composable
+internal fun StackSlotIcon(stack: ResolvedStack, size: Dp = DockIconSize, modifier: Modifier = Modifier) {
     when {
-        stack.icon == StackIcon.IMAGE && stack.image != null -> AppIcon(stack.image, size)
+        stack.icon == StackIcon.IMAGE && stack.image != null -> AppIcon(stack.image, size, modifier)
 
         // La imagen elegida ya no está en el disco: el dibujo de imagen dice qué falta por elegir.
-        stack.icon == StackIcon.IMAGE -> VectorTileIcon(R.drawable.ic_image, size = size)
+        stack.icon == StackIcon.IMAGE -> VectorTileIcon(R.drawable.ic_image, modifier = modifier, size = size)
 
-        stack.icon == StackIcon.SYMBOL && stack.glyph.isNotBlank() -> SymbolTileIcon(stack.glyph, size = size)
+        stack.icon == StackIcon.SYMBOL && stack.glyph.isNotBlank() ->
+            SymbolTileIcon(stack.glyph, modifier = modifier, size = size)
 
-        stack.icon == StackIcon.SYMBOL || stack.isEmpty -> VectorTileIcon(R.drawable.ic_stacks, size = size)
+        stack.icon == StackIcon.SYMBOL || stack.isEmpty ->
+            VectorTileIcon(R.drawable.ic_stacks, modifier = modifier, size = size)
 
         // Un acceso fijado se ve con el icono de su app, como en la barra.
         stack.icon == StackIcon.FIRST_APP -> AppIcon(
             (stack.apps.firstOrNull() ?: stack.shortcuts.first().app).icon,
-            size
+            size,
+            modifier
         )
 
-        else -> FolderTileIcon(stack.apps.map { it.icon } + stack.shortcuts.map { it.app.icon }, size = size)
+        else ->
+            FolderTileIcon(
+                stack.apps.map { it.icon } + stack.shortcuts.map { it.app.icon },
+                modifier = modifier,
+                size = size
+            )
+    }
+}
+
+/** Icono del destino al deslizar: el de su app, el de la app del acceso directo o el de la pila propia. */
+@Composable
+internal fun SwipeTargetIcon(target: SwipeTarget, size: Dp, modifier: Modifier = Modifier) {
+    when (target) {
+        is SwipeTarget.App -> AppIcon(target.app.icon, size, modifier)
+        is SwipeTarget.Shortcut -> AppIcon(target.shortcut.app.icon, size, modifier)
+        is SwipeTarget.Stack -> StackSlotIcon(target.stack, size, modifier)
     }
 }
 

@@ -47,6 +47,7 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.day.DayBriefParts
 import dev.jesusmolano.alisio.core.day.DayEvent
 import dev.jesusmolano.alisio.core.day.DayWeather
+import dev.jesusmolano.alisio.core.dock.stackSwipeOwner
 import dev.jesusmolano.alisio.core.glance.CalendarEvent
 import dev.jesusmolano.alisio.core.glance.GlanceItem
 import dev.jesusmolano.alisio.core.glance.WeatherKind
@@ -154,7 +155,7 @@ private val SceneBadgeSize = 28.dp
  * Va sin fondo propio en lo alto de la pantalla: debajo se ve el Inicio real, que con los ajustes
  * abiertos solo conserva el fondo y su velo.
  *
- * @param swipeOwners claves de las apps del dock con destino al deslizar: llevan su marca.
+ * @param swipeOwners claves de las apps y pilas del dock con destino al deslizar: llevan su marca.
  * @param sampleApp la app que hace de sugerencia de Ahora; sin ninguna no hay sugerencia que enseñar.
  * @param notificationsGranted sin el acceso a notificaciones el Inicio real no tiene reproductor ni
  *   puntos, y la miniatura tampoco los enseña aunque estén encendidos.
@@ -662,7 +663,7 @@ fun HomePreview(
                                     size = iconSize,
                                     unread = position in dotted,
                                     unreadCount = SAMPLE_UNREAD_COUNT.takeIf { prefs.unreadStyle == UnreadStyle.COUNT },
-                                    swipeMark = prefs.dockGestures && slot.hasTarget(swipeOwners),
+                                    swipeMark = prefs.dockGestures && slot.hasTarget(position, swipeOwners),
                                     // La marca mide lo mismo que en el Inicio, sin la reducción de la miniatura.
                                     swipeMarkSize = SwipeMarkSize / PREVIEW_SCALE,
                                     onWallpaper = !prefs.dockPlate,
@@ -821,8 +822,12 @@ private fun DockSlot.label(): String = when (this) {
     is DockSlot.Stack -> name
 }
 
-/** Solo un icono suelto tiene destino al deslizar; una pila y un hueco vacío, nunca. */
-private fun DockSlot.hasTarget(owners: Set<String>): Boolean = this is DockSlot.App && app.key.toString() in owners
+/** Una app suelta comprueba su `AppKey`; una pila, su clave `stackSwipeOwner(position)`. */
+private fun DockSlot.hasTarget(position: Int, owners: Set<String>): Boolean = when (this) {
+    DockSlot.Empty -> false
+    is DockSlot.App -> app.key.toString() in owners
+    is DockSlot.Stack -> stackSwipeOwner(position) in owners
+}
 
 private fun DockSlot.packages(): List<String> = when (this) {
     DockSlot.Empty -> emptyList()

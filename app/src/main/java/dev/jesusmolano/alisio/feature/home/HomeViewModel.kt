@@ -82,7 +82,6 @@ import dev.jesusmolano.alisio.data.glance.GlanceData
 import dev.jesusmolano.alisio.data.glance.GlanceRepository
 import dev.jesusmolano.alisio.data.glance.NextAlarm
 import dev.jesusmolano.alisio.data.history.LaunchHistory
-import dev.jesusmolano.alisio.data.home.GestureTarget
 import dev.jesusmolano.alisio.data.home.HomeConfigRepository
 import dev.jesusmolano.alisio.data.home.IconGestureRepository
 import dev.jesusmolano.alisio.data.home.SwipeTarget
@@ -357,25 +356,15 @@ class HomeViewModel(
     val usageGranted: StateFlow<Boolean> = usageAccess.granted
 
     /**
-     * Destino secundario por clave de app. Un destino que ya no existe (app desinstalada, acceso
-     * directo que su app ha retirado) no sale aquí, pero sigue guardado por si vuelve.
+     * Destino secundario por clave de dueño (app o `stackSwipeOwner`). Un destino que ya no existe
+     * (app desinstalada, acceso directo retirado) no sale aquí, pero sigue guardado por si vuelve.
      */
     val swipeTargets: StateFlow<Map<String, SwipeTarget>> =
         combine(appsRepository.apps, appsRepository.shortcuts, iconGestures.targets) { apps, shortcuts, targets ->
-            if (targets.isEmpty()) return@combine emptyMap()
-            val appByKey = apps.orEmpty().associateBy { it.key.toString() }
-            val shortcutByKey = shortcuts.associateBy { it.key }
-            buildMap {
-                targets.forEach { (owner, target) ->
-                    val resolved =
-                        when (target) {
-                            is GestureTarget.App -> appByKey[target.appKey]?.let(SwipeTarget::App)
-                            is GestureTarget.Shortcut -> shortcutByKey[target.key]?.let(SwipeTarget::Shortcut)
-                        }
-                    if (resolved != null) put(owner, resolved)
-                }
-            }
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+            resolveSwipeTargets(apps, shortcuts, targets, images)
+        }
+            .flowOn(Dispatchers.IO)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     /**
      * Lo que suena o lo último que sonó; `null` sin sesiones, sin acceso a notificaciones o si se ha

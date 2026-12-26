@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio.core.backup
 
+import dev.jesusmolano.alisio.core.dock.isStackSwipeOwner
 import dev.jesusmolano.alisio.core.json.JsonException
 import dev.jesusmolano.alisio.core.json.parseJson
 import dev.jesusmolano.alisio.core.json.toJson
@@ -11,7 +12,7 @@ import kotlin.reflect.KClass
  * La versión del formato del archivo. Sube cuando un archivo nuevo dejaría de leerse bien en una
  * versión anterior de Alisio; leer uno más antiguo sigue funcionando.
  */
-const val BACKUP_VERSION = 1
+const val BACKUP_VERSION = 2
 
 /** Un valor de las preferencias de DataStore, con su tipo: al cargar tiene que volver con el mismo. */
 sealed interface PrefValue {
@@ -62,14 +63,21 @@ data class BackupSlot(
 /** Una app o un acceso directo fijado dentro de una pila, como en `stack_item`. */
 data class BackupStackItem(val slot: Int, val key: String, val position: Int)
 
-/** El destino al deslizar sobre el icono de [appKey], como en `icon_gesture`. */
+/** El destino al deslizar sobre el icono o pila [appKey], como en `icon_gesture`. */
 data class BackupGesture(
     val appKey: String,
     val targetAppKey: String?,
     val shortcutPackage: String?,
     val shortcutId: String?,
-    val shortcutUser: Long?
+    val shortcutUser: Long?,
+    val stackName: String? = null,
+    val stackIcon: String? = null,
+    val stackGlyph: String? = null,
+    val stackImage: String? = null
 )
+
+/** Una app o un acceso directo fijado dentro de la pila propia de un gesto, como en `swipe_stack_item`. */
+data class BackupSwipeStackItem(val owner: String, val key: String, val position: Int)
 
 data class BackupZone(val id: Long, val name: String, val position: Int)
 
@@ -92,6 +100,7 @@ data class Backup(
     val dock: List<BackupSlot> = emptyList(),
     val stacks: List<BackupStackItem> = emptyList(),
     val gestures: List<BackupGesture> = emptyList(),
+    val swipeStacks: List<BackupSwipeStackItem> = emptyList(),
     val zones: List<BackupZone> = emptyList(),
     val assignments: Map<String, String> = emptyMap(),
     val custom: List<BackupCustom> = emptyList(),
@@ -104,10 +113,11 @@ data class Backup(
         dock.forEach { slot -> slot.appKey?.let { add(packageOf(it)) } }
         stacks.forEach { add(packageOf(it.key)) }
         gestures.forEach { gesture ->
-            add(packageOf(gesture.appKey))
+            if (!isStackSwipeOwner(gesture.appKey)) add(packageOf(gesture.appKey))
             gesture.targetAppKey?.let { add(packageOf(it)) }
             gesture.shortcutPackage?.let(::add)
         }
+        swipeStacks.forEach { add(packageOf(it.key)) }
         assignments.keys.forEach { add(packageOf(it)) }
         custom.forEach { add(packageOf(it.appKey)) }
         pins.forEach { add(it.packageName) }
@@ -178,8 +188,15 @@ fun encodeBackup(backup: Backup): String = toJson(
                 "shortcutPackage" to it.shortcutPackage,
                 "shortcutId" to it.shortcutId,
                 // Como texto: un número tan grande podría perder cifras al leerlo como decimal.
-                "shortcutUser" to it.shortcutUser?.toString()
+                "shortcutUser" to it.shortcutUser?.toString(),
+                "stack" to it.stackName,
+                "stackIcon" to it.stackIcon,
+                "stackGlyph" to it.stackGlyph,
+                "stackImage" to it.stackImage
             )
+        },
+        "swipeStacks" to backup.swipeStacks.map {
+            mapOf("owner" to it.owner, "key" to it.key, "position" to it.position)
         },
         "zones" to backup.zones.map { mapOf("id" to it.id.toString(), "name" to it.name, "position" to it.position) },
         "assignments" to backup.assignments.toSortedMap(),
@@ -249,7 +266,18 @@ fun decodeBackup(text: String): Backup {
                 targetAppKey = it.str("targetApp"),
                 shortcutPackage = it.str("shortcutPackage"),
                 shortcutId = it.str("shortcutId"),
-                shortcutUser = it.str("shortcutUser")?.toLongOrNull()
+                shortcutUser = it.str("shortcutUser")?.toLongOrNull(),
+                stackName = it.str("stack"),
+                stackIcon = it.str("stackIcon"),
+                stackGlyph = it.str("stackGlyph"),
+                stackImage = it.str("stackImage")
+            )
+        },
+        swipeStacks = root.rows("swipeStacks").mapNotNull {
+            BackupSwipeStackItem(
+                owner = it.str("owner") ?: return@mapNotNull null,
+                key = it.str("key") ?: return@mapNotNull null,
+                position = it.int("position") ?: 0
             )
         },
         zones = root.rows("zones").mapNotNull {
