@@ -196,6 +196,7 @@ fun TitleTextField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
     onEnter: (() -> Unit)? = null
 ) {
     val (field, onFieldChange) = rememberFieldValue(value, onValueChange)
@@ -215,9 +216,22 @@ fun TitleTextField(
         keyboardActions = KeyboardActions(onGo = { onEnter?.invoke() }),
         decorationBox = { innerField ->
             Row(
-                Modifier.heightIn(min = AlisioTokens.MinTouch).padding(horizontal = AlisioTokens.Edge),
+                Modifier
+                    .heightIn(min = AlisioTokens.MinTouch)
+                    .padding(
+                        start = if (onBack != null) AlisioTokens.Outset else AlisioTokens.Edge,
+                        end = AlisioTokens.Edge
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onBack != null) {
+                    RoundIconButton(
+                        R.drawable.ic_arrow_back,
+                        stringResource(R.string.appmenu_back),
+                        AlisioTokens.Text,
+                        onBack
+                    )
+                }
                 Box(Modifier.weight(1f)) {
                     if (value.isEmpty()) {
                         Text(

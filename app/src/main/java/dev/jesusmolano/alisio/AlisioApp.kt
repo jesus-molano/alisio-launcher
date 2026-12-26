@@ -21,6 +21,7 @@ import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.data.currency.CurrencyRatesSource
 import dev.jesusmolano.alisio.data.day.DayBriefRepository
 import dev.jesusmolano.alisio.data.db.AlisioDatabase
+import dev.jesusmolano.alisio.data.db.MIGRATION_10_11
 import dev.jesusmolano.alisio.data.db.MIGRATION_2_3
 import dev.jesusmolano.alisio.data.db.MIGRATION_3_4
 import dev.jesusmolano.alisio.data.db.MIGRATION_4_5
@@ -60,6 +61,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 
 class AlisioApp : Application() {
     lateinit var container: AppContainer
@@ -91,7 +93,8 @@ class AppContainer(context: Context) {
                 MIGRATION_6_7,
                 MIGRATION_7_8,
                 MIGRATION_8_9,
-                MIGRATION_9_10
+                MIGRATION_9_10,
+                MIGRATION_10_11
             )
             // Si falta una migración se empieza de cero: es de uso personal y aún en desarrollo.
             .fallbackToDestructiveMigration(dropAllTables = true)
@@ -145,8 +148,11 @@ class AppContainer(context: Context) {
         ) {
             bluetoothAudio.connected.value
         }
-    val homeConfig = HomeConfigRepository(database.homeConfig(), appScope, settings.dockSlots)
-    val iconGestures = IconGestureRepository(database.iconGestures(), appScope)
+
+    // Dock y gestos comparten mutex porque ambos escriben en `icon_gesture` y `swipe_stack_item`.
+    private val dockWrites = Mutex()
+    val homeConfig = HomeConfigRepository(database.homeConfig(), appScope, settings.dockSlots, dockWrites)
+    val iconGestures = IconGestureRepository(database.iconGestures(), appScope, dockWrites)
     val usageAccess = UsageAccess(context, clock)
     val glance = GlanceRepository(context, settings.prefs, usageAccess, clock, appScope)
     val dayBriefs = DayBriefRepository(context, glance, clock)

@@ -11,6 +11,7 @@ import dev.jesusmolano.alisio.core.backup.BackupPin
 import dev.jesusmolano.alisio.core.backup.BackupProblem
 import dev.jesusmolano.alisio.core.backup.BackupSlot
 import dev.jesusmolano.alisio.core.backup.BackupStackItem
+import dev.jesusmolano.alisio.core.backup.BackupSwipeStackItem
 import dev.jesusmolano.alisio.core.backup.BackupZone
 import dev.jesusmolano.alisio.core.backup.decodeBackup
 import dev.jesusmolano.alisio.core.backup.encodeBackup
@@ -23,6 +24,7 @@ import dev.jesusmolano.alisio.data.db.BackupDao
 import dev.jesusmolano.alisio.data.db.DockSlot
 import dev.jesusmolano.alisio.data.db.IconGesture
 import dev.jesusmolano.alisio.data.db.StackItem
+import dev.jesusmolano.alisio.data.db.SwipeStackItem
 import dev.jesusmolano.alisio.data.db.ZoneAssignment
 import dev.jesusmolano.alisio.data.db.ZoneRow
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
@@ -123,12 +125,14 @@ class BackupRepository(
     private suspend fun current(): Backup {
         val slots = dao.slots()
         val custom = dao.custom()
-        // Las imágenes que de verdad se usan: las de las apps y la de cada pila.
-        val imageNames =
-            custom.mapNotNull { (CustomIcon.parse(it.icon) as? CustomIcon.Image)?.file } +
-                slots.mapNotNull { it.stackImage }
         val stackItems = dao.stackItems()
         val gestures = dao.gestures()
+        val swipeStackItems = dao.swipeStackItems()
+        // Las imágenes que de verdad se usan: las de las apps, las de cada pila y las de sus gestos.
+        val imageNames =
+            custom.mapNotNull { (CustomIcon.parse(it.icon) as? CustomIcon.Image)?.file } +
+                slots.mapNotNull { it.stackImage } +
+                gestures.mapNotNull { it.stackImage }
         val assignments = dao.assignments()
         val pins = apps.pinnedShortcuts().map { (packageName, id, serial) -> BackupPin(packageName, id, serial) }
         val backup =
@@ -139,8 +143,19 @@ class BackupRepository(
                 },
                 stacks = stackItems.map { BackupStackItem(it.slot, it.appKey, it.position) },
                 gestures = gestures.map {
-                    BackupGesture(it.appKey, it.targetAppKey, it.shortcutPackage, it.shortcutId, it.shortcutUser)
+                    BackupGesture(
+                        it.appKey,
+                        it.targetAppKey,
+                        it.shortcutPackage,
+                        it.shortcutId,
+                        it.shortcutUser,
+                        it.stackName,
+                        it.stackIcon,
+                        it.stackGlyph,
+                        it.stackImage
+                    )
                 },
+                swipeStacks = swipeStackItems.map { BackupSwipeStackItem(it.owner, it.appKey, it.position) },
                 zones = dao.zones().map { BackupZone(it.id, it.name, it.position) },
                 assignments = assignments.associate { it.appKey to it.zone },
                 custom = custom.map { BackupCustom(it.appKey, it.label, it.icon, it.hidden) },
@@ -170,8 +185,19 @@ class BackupRepository(
             },
             stackItems = backup.stacks.map { StackItem(it.slot, it.key, it.position) },
             gestures = backup.gestures.map {
-                IconGesture(it.appKey, it.targetAppKey, it.shortcutPackage, it.shortcutId, it.shortcutUser)
+                IconGesture(
+                    it.appKey,
+                    it.targetAppKey,
+                    it.shortcutPackage,
+                    it.shortcutId,
+                    it.shortcutUser,
+                    it.stackName,
+                    it.stackIcon,
+                    it.stackGlyph,
+                    it.stackImage
+                )
             },
+            swipeStackItems = backup.swipeStacks.map { SwipeStackItem(it.owner, it.key, it.position) },
             zones = backup.zones.map { ZoneRow(it.id, it.name, it.position) },
             assignments = backup.assignments.map { (app, zone) -> ZoneAssignment(app, zone) },
             custom = backup.custom.map { AppCustom(it.appKey, it.label, it.icon, it.hidden) }

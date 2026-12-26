@@ -14,8 +14,8 @@ android {
         applicationId = "dev.jesusmolano.alisio"
         minSdk = 31
         targetSdk = 37
-        versionCode = 22
-        versionName = "0.15.1"
+        versionCode = 23
+        versionName = "0.15.2"
     }
 
     buildTypes {
