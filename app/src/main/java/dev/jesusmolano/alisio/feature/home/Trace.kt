@@ -58,6 +58,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -859,43 +860,47 @@ private fun PinnedTracePanel(
     ) {
         val maxCols = (maxWidth / cellWidth).toInt().coerceAtLeast(1)
         val columns = traceColumns(section.items.size, maxCols)
+        val gridWidth = (cellWidth * columns + 8.dp * (columns - 1)).coerceAtMost(maxWidth)
         Column(Modifier.fillMaxSize()) {
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = section.letter,
-                style = AlisioTokens.Numeral,
-                color = AlisioTokens.Text,
-                modifier = Modifier.align(Alignment.End).semantics { heading() }
-            )
-            Spacer(Modifier.height(8.dp))
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(columns),
-                modifier = Modifier.fillMaxWidth().weight(3f, fill = false),
-                contentPadding = PaddingValues(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(section.items, key = { it.key.toString() }) { app ->
-                    val count = unreadCountFor(listOf(app.component.packageName), unread)
-                    Box(
-                        Modifier
-                            .combinedClickable(
-                                role = Role.Button,
-                                onLongClickLabel = menuLabel.takeIf { onMenu != null },
-                                onLongClick = onMenu?.let { { it(app) } },
-                                onClick = { onLaunch(app) }
-                            )
-                            .padding(vertical = 6.dp),
-                        contentAlignment = Alignment.TopCenter
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomEnd) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = section.letter,
+                        style = AlisioTokens.Numeral,
+                        color = AlisioTokens.Text,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        modifier = Modifier.width(gridWidth).weight(1f, fill = false),
+                        contentPadding = PaddingValues(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        DockIcon(
-                            label = app.label,
-                            showLabel = true,
-                            size = iconSize,
-                            unread = count > 0,
-                            unreadCount = count.takeIf { unreadNumber },
-                            labelMaxLines = 2
-                        ) { AppIcon(app.icon, iconSize) }
+                        items(section.items, key = { it.key.toString() }) { app ->
+                            val count = unreadCountFor(listOf(app.component.packageName), unread)
+                            Box(
+                                Modifier
+                                    .combinedClickable(
+                                        role = Role.Button,
+                                        onLongClickLabel = menuLabel.takeIf { onMenu != null },
+                                        onLongClick = onMenu?.let { { it(app) } },
+                                        onClick = { onLaunch(app) }
+                                    )
+                                    .padding(vertical = 6.dp),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                DockIcon(
+                                    label = app.label,
+                                    showLabel = true,
+                                    size = iconSize,
+                                    unread = count > 0,
+                                    unreadCount = count.takeIf { unreadNumber },
+                                    labelMaxLines = 2
+                                ) { AppIcon(app.icon, iconSize) }
+                            }
+                        }
                     }
                 }
             }
@@ -904,17 +909,27 @@ private fun PinnedTracePanel(
                 Modifier
                     .fillMaxWidth()
                     .background(AlisioTokens.Surface, AlisioTokens.RowShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
                     .padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = stringResource(R.string.trace_pinned_label, section.letter, section.items.size),
+                    text =
+                        pluralStringResource(
+                            R.plurals.trace_pinned_label,
+                            section.items.size,
+                            section.letter,
+                            section.items.size
+                        ),
                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                     color = AlisioTokens.TextSecondary,
                     modifier = Modifier.weight(1f)
                 )
                 TextAction(
-                    text = stringResource(R.string.today_close),
+                    text = stringResource(R.string.trace_close),
                     onClick = onClose
                 )
             }
