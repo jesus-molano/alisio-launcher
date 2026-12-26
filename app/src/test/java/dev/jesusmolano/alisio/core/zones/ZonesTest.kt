@@ -40,11 +40,11 @@ class ZonesTest {
     private fun List<Zone>.labels(id: ZoneId) = first { it.id == id }.apps.map { it.label }
 
     @Test
-    fun `reparte por dock, pilas, sistema y resto en un orden fijo`() {
+    fun `reparte por dev, dock, pilas, sistema y resto en un orden fijo`() {
         val zones = buildZones(input())
 
         assertEquals(
-            listOf(ZoneId.Daily, ZoneId.Stack(5), ZoneId.Dev, ZoneId.System, ZoneId.Rest),
+            listOf(ZoneId.Dev, ZoneId.Daily, ZoneId.Stack(5), ZoneId.System, ZoneId.Rest),
             zones.map { it.id }
         )
         assertEquals(listOf("Claude", "Spotify"), zones.labels(ZoneId.Daily))
@@ -98,17 +98,17 @@ class ZonesTest {
     }
 
     @Test
-    fun `las islas propias salen tras Dev, en su orden y aunque esten vacias`() {
+    fun `las islas propias salen primero, en su orden y aunque esten vacias`() {
         val custom = listOf(CustomZone(7, "Viajes"), CustomZone(2, "Juegos"))
         val zones = buildZones(input(assignments = mapOf(maps.key to ZoneId.Custom(7)), custom = custom))
 
         assertEquals(
             listOf(
-                ZoneId.Daily,
-                ZoneId.Stack(5),
-                ZoneId.Dev,
                 ZoneId.Custom(7),
                 ZoneId.Custom(2),
+                ZoneId.Dev,
+                ZoneId.Daily,
+                ZoneId.Stack(5),
                 ZoneId.System,
                 ZoneId.Rest
             ),
@@ -150,7 +150,7 @@ class ZonesTest {
             )
 
         assertEquals(
-            listOf(ZoneId.Daily, ZoneId.Stack(5), ZoneId.Dev, ZoneId.System, ZoneId.Rest),
+            listOf(ZoneId.Dev, ZoneId.Daily, ZoneId.Stack(5), ZoneId.System, ZoneId.Rest),
             zones.map { it.id }
         )
         assertEquals(emptyList<String>(), zones.labels(ZoneId.Daily))

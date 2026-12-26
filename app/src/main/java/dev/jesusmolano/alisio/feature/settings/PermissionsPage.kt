@@ -15,7 +15,6 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.settings.Access
 import dev.jesusmolano.alisio.core.settings.AccessReason
 import dev.jesusmolano.alisio.core.settings.accessGroups
-import dev.jesusmolano.alisio.core.settings.settingDestination
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
@@ -223,19 +222,6 @@ internal fun PermissionsPage(context: SettingsContext) {
                             )
                         }
                 )
-                // Dos motivos pueden llevar al mismo sitio (el evento y el uso de hoy son «De un vistazo»).
-                if (item !in access.granted) {
-                    reasons.distinctBy { it.settingId }.forEach { reason ->
-                        val page = settingDestination(reason.settingId) ?: return@forEach
-                        ItemRow(
-                            title = AnnotatedString(stringResource(reason.label())),
-                            leadingIcon = R.drawable.ic_settings,
-                            subtitle = stringResource(page.title()),
-                            trailing = stringResource(R.string.settings_open),
-                            onClick = { openFocus(reason.settingId) }
-                        )
-                    }
-                }
             }
         }
     }

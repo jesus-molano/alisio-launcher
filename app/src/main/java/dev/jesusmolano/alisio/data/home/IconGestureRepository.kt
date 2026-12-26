@@ -141,8 +141,18 @@ class IconGestureRepository(
         }
     }
 
-    fun makeStack(owner: String, name: String) = write {
-        dao.replace(owner, IconGesture(owner, stackName = name))
+    /** Crea una pila propia en [owner] y devuelve cómo restaurar el destino anterior. */
+    fun makeStack(owner: String, name: String): () -> Unit {
+        var before: Pair<IconGesture?, List<SwipeStackItem>>? = null
+        write {
+            before = dao.find(owner) to dao.stackOf(owner)
+            dao.replace(owner, IconGesture(owner, stackName = name))
+        }
+        return {
+            write {
+                before?.let { (gesture, items) -> dao.restore(owner, gesture, items) }
+            }
+        }
     }
 
     fun renameStack(owner: String, name: String) = write { dao.renameStack(owner, name) }

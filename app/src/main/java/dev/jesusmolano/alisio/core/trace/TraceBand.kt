@@ -8,17 +8,38 @@ import kotlin.math.roundToInt
  * El índice mientras dura un trazo: las letras se abren desde el dedo. La letra tocada
  * ([anchor]) se queda bajo él, en [anchorY], y las demás se separan hacia arriba y hacia abajo
  * hasta [maxPitch] o hasta llenar el sitio que hay a cada lado ([minTop]..[maxBottom], centros de
- * letra en píxeles). Así cada lado usa todo su alto: con el pie del Inicio oculto, las letras de
- * abajo bajan hasta el pulgar en vez de apretarse.
- *
- * El índice en reposo cabe dentro de esos límites, así que ninguna letra queda más junta que en
- * reposo.
+ * letra en píxeles). Si se indica [reachTop] y [minReachPitch], respeta la zona de alcance del
+ * pulgar mientras todas las letras superiores quepan con al menos [minReachPitch] de separación.
  */
-class TraceBand(val count: Int, val anchor: Int, anchorY: Float, minTop: Float, maxBottom: Float, maxPitch: Float) {
+class TraceBand(
+    val count: Int,
+    val anchor: Int,
+    anchorY: Float,
+    minTop: Float,
+    maxBottom: Float,
+    maxPitch: Float,
+    reachTop: Float = minTop,
+    minReachPitch: Float = 0f
+) {
     val anchorY: Float = anchorY.coerceIn(minTop, maxOf(minTop, maxBottom))
 
+    // Evita mandar la letra A cerca de la cámara cuando todas las letras superiores caben en alcance.
+    private val effectiveTop: Float =
+        if (minReachPitch > 0f && anchor > 0) {
+            val clampedReach = reachTop.coerceIn(minTop, this.anchorY)
+            if ((this.anchorY - clampedReach) / anchor >= minReachPitch) clampedReach else minTop
+        } else {
+            minTop
+        }
+
     /** Separación entre letras por encima de la tocada. */
-    val pitchAbove: Float = if (anchor <= 0) maxPitch else min(maxPitch, (this.anchorY - minTop) / anchor).atLeast()
+    val pitchAbove: Float = if (anchor <=
+        0
+    ) {
+        maxPitch
+    } else {
+        min(maxPitch, (this.anchorY - effectiveTop) / anchor).atLeast()
+    }
 
     /** Separación entre letras por debajo de la tocada. */
     val pitchBelow: Float = when {

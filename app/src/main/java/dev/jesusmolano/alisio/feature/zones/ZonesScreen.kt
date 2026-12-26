@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio.feature.zones
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,7 +41,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,17 +74,18 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.ai.NanoAvailability
 import dev.jesusmolano.alisio.core.notify.UnreadStyle
 import dev.jesusmolano.alisio.core.notify.unreadCountFor
 import dev.jesusmolano.alisio.core.scene.hideableAtNight
+import dev.jesusmolano.alisio.core.text.normalize
 import dev.jesusmolano.alisio.core.trace.TraceRail
 import dev.jesusmolano.alisio.core.zones.AssignmentChange
 import dev.jesusmolano.alisio.core.zones.Pinch
@@ -93,17 +95,17 @@ import dev.jesusmolano.alisio.core.zones.assignmentChange
 import dev.jesusmolano.alisio.core.zones.packZones
 import dev.jesusmolano.alisio.core.zones.zoneSpan
 import dev.jesusmolano.alisio.data.apps.AppEntry
+import dev.jesusmolano.alisio.data.apps.OTHER_SECTION
+import dev.jesusmolano.alisio.data.apps.sectionLetter
 import dev.jesusmolano.alisio.data.apps.toSections
 import dev.jesusmolano.alisio.data.settings.Prefs
-import dev.jesusmolano.alisio.feature.appmenu.AppMenuSheet
-import dev.jesusmolano.alisio.feature.appmenu.AppUsage
-import dev.jesusmolano.alisio.feature.home.RestMinPitch
+import dev.jesusmolano.alisio.feature.home.SearchPill
 import dev.jesusmolano.alisio.feature.home.Trace
 import dev.jesusmolano.alisio.feature.home.TraceRailWidth
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.DockIcon
-import dev.jesusmolano.alisio.ui.components.IconLabel
 import dev.jesusmolano.alisio.ui.components.LocalUndo
+import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.onPinch
 import dev.jesusmolano.alisio.ui.components.pressScale
@@ -111,24 +113,20 @@ import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.components.selectedTileSegment
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAlisioFonts
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.LocalIconScale
 import dev.jesusmolano.alisio.ui.theme.appIconSize
+import dev.jesusmolano.alisio.ui.theme.floatingPlate
 import dev.jesusmolano.alisio.ui.theme.mattePlate
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import kotlin.math.roundToInt
 
 private val StartMargin = AlisioTokens.Outset
 
-// Lo que Resto se retira además del margen para que su índice de Trazo quepa a su derecha.
-private val RestRailGap = TraceRailWidth - StartMargin
-
-// El índice no sube más allá de la cabecera de Zonas ni baja hasta el borde de la pantalla.
-private val RailMinTop = 104.dp
-
-// Abajo deja sitio para que, al tocar las últimas letras, se abran hacia abajo sin pisar la zona
-// del gesto de inicio del sistema.
-private val RailEdgeGap = 72.dp
+// El índice completo arranca siempre bajo el título y termina sobre la barra inferior fija.
+private val RailMinTop = 88.dp
+private val BottomBarSpace = 88.dp
 
 // Claves de Resto en la lista: de ellas sale si Resto está a la vista y dónde empieza.
 private const val REST_TITLE_KEY = "rest-title"
@@ -166,8 +164,10 @@ private val CellRowInset = IslandInset - CellLabelSpare / 2
 private const val DRAG_ICON_GROWTH = 1.04f
 
 // Franja junto al borde superior e inferior en la que, con una app cogida, la lista se desplaza sola.
-private val AutoScrollEdge = 88.dp
-private val AutoScrollStep = 14.dp
+// Velocidades en dp/s para que el ritmo sea el mismo a 60 Hz y a 120 Hz.
+private val AutoScrollEdge = 96.dp
+private val AutoScrollMinSpeed = 360.dp
+private val AutoScrollMaxSpeed = 1260.dp
 private val IslandShape = AlisioTokens.CardShape
 private val Square = CornerSize(0.dp)
 
@@ -182,7 +182,7 @@ private class DragState(val app: AppEntry, val from: ZoneId, val default: ZoneId
     var over by mutableStateOf<ZoneId?>(null)
 
     // Si no se ha movido del sitio, soltar no es arrastrar a ninguna parte: abre el menú de la app.
-    var moved = false
+    var moved by mutableStateOf(false)
 
     /** Si soltar aquí cambiaría algo: otra isla, y una a la que esta app pueda ir. */
     fun accepts(zone: ZoneId): Boolean = zone != from && assignmentChange(zone, default) != AssignmentChange.Invalid
@@ -201,9 +201,20 @@ private class Geometry {
     val cells = HashMap<String, Cell>()
     val areas = HashMap<Any, Area>()
 
+    // La bandeja de destinos flota sobre la lista y tiene prioridad al soltar.
+    val trayAreas = HashMap<ZoneId, Area>()
+    var trayRoot: LayoutCoordinates? = null
+    var bottomBar: LayoutCoordinates? = null
+
     fun cellAt(position: Offset): Cell? = cells.values.firstOrNull { position in it.coords }
 
-    fun zoneAt(position: Offset): ZoneId? = areas.values.firstOrNull { position in it.coords }?.zone
+    fun inBottomBar(position: Offset): Boolean = bottomBar?.let { position in it } == true
+
+    fun zoneAt(position: Offset): ZoneId? {
+        trayAreas.values.firstOrNull { position in it.coords }?.let { return it.zone }
+        if (trayRoot?.let { position in it } == true) return null
+        return areas.values.firstOrNull { position in it.coords }?.zone
+    }
 
     private operator fun LayoutCoordinates.contains(position: Offset): Boolean {
         val root = root ?: return false
@@ -237,7 +248,8 @@ fun ZonesScreen(
     onMoveApp: (AppEntry) -> Unit,
     modifier: Modifier = Modifier,
     hiddenIslands: Set<ZoneId> = emptySet(),
-    unread: Map<String, Int> = emptyMap()
+    unread: Map<String, Int> = emptyMap(),
+    onOpenSearch: () -> Unit = {}
 ) {
     // Zonas tiene su propio tamaño de icono y su opacidad de placa; la placa y su gris secundario
     // salen de `zonesPlate`, así que con la translúcida el texto se lee igual que en el Inicio.
@@ -245,7 +257,18 @@ fun ZonesScreen(
         LocalIconScale provides prefs.zonesIconSize(),
         LocalHomePlate provides AlisioTokens.zonesPlate(prefs.zonesPlateOpacity())
     ) {
-        ZonesContent(viewModel, prefs, onClose, onOpenSettings, onAppMenu, onMoveApp, modifier, hiddenIslands, unread)
+        ZonesContent(
+            viewModel,
+            prefs,
+            onClose,
+            onOpenSettings,
+            onAppMenu,
+            onMoveApp,
+            modifier,
+            hiddenIslands,
+            unread,
+            onOpenSearch
+        )
     }
 }
 
@@ -260,7 +283,8 @@ private fun ZonesContent(
     onMoveApp: (AppEntry) -> Unit,
     modifier: Modifier,
     hiddenIslands: Set<ZoneId>,
-    unread: Map<String, Int>
+    unread: Map<String, Int>,
+    onOpenSearch: () -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -273,6 +297,9 @@ private fun ZonesContent(
     val listState = rememberLazyListState()
     val geometry = remember { Geometry() }
     var drag by remember { mutableStateOf<DragState?>(null) }
+    var tracing by remember { mutableStateOf(false) }
+    val isTracing by rememberUpdatedState(tracing)
+    var organizing by remember { mutableStateOf(false) }
     // El gesto de coger una app vive lo que vive la pantalla: lee siempre la orden de ahora.
     val openMenu by rememberUpdatedState(onAppMenu)
     var editing by remember { mutableStateOf<ZoneEdit?>(null) }
@@ -282,6 +309,8 @@ private fun ZonesContent(
     val devName = zoneName(ZoneId.Dev, state?.fixedName(ZoneId.Dev))
     val kindNames = zoneKindNames()
     val unreadNumber = prefs.unreadStyle == UnreadStyle.COUNT
+
+    BackHandler(enabled = organizing && drag == null) { organizing = false }
 
     LaunchedEffect(Unit) { viewModel.onOpened() }
     // El estado del modelo sigue en UNKNOWN hasta que alguien lo mira: sin esto el botón no saldría
@@ -302,25 +331,39 @@ private fun ZonesContent(
         }
     }
 
-    // Con una app cogida cerca del borde, la lista se desplaza sola: la isla de destino puede no
-    // estar a la vista. El dedo no se mueve, así que la isla bajo él se vuelve a mirar en cada paso.
+    // Con una app cogida cerca del borde, la lista se desplaza sola según el tiempo real entre
+    // fotogramas y acelera al acercarse al borde.
     LaunchedEffect(drag) {
         val current = drag ?: return@LaunchedEffect
         val edge = with(density) { AutoScrollEdge.toPx() }
-        val step = with(density) { AutoScrollStep.toPx() }
+        val minSpeed = with(density) { AutoScrollMinSpeed.toPx() }
+        val maxSpeed = with(density) { AutoScrollMaxSpeed.toPx() }
+        var lastNanos = 0L
         while (true) {
-            withFrameNanos {}
+            val frameNanos = withFrameNanos { it }
+            val dtSec =
+                if (lastNanos == 0L) 0f else ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+            lastNanos = frameNanos
             // Una app cogida junto al borde y aún sin mover no desplaza nada: si no, otra isla
             // pasaría bajo el dedo y soltar para abrir el Interior movería la app a esa isla.
-            if (!current.moved) continue
+            if (!current.moved || dtSec == 0f) continue
             val height = geometry.root?.takeIf { it.isAttached }?.size?.height ?: continue
             val y = current.position.y
-            val delta =
+            val speed =
                 when {
-                    y < edge -> -step
-                    y > height - edge -> step
+                    y < edge -> {
+                        val proximity = ((edge - y) / edge).coerceIn(0f, 1f)
+                        -(minSpeed + (maxSpeed - minSpeed) * proximity)
+                    }
+
+                    y > height - edge -> {
+                        val proximity = ((y - (height - edge)) / edge).coerceIn(0f, 1f)
+                        minSpeed + (maxSpeed - minSpeed) * proximity
+                    }
+
                     else -> 0f
                 }
+            val delta = speed * dtSec
             if (delta != 0f && listState.scrollBy(delta) != 0f) current.over = geometry.zoneAt(current.position)
         }
     }
@@ -337,6 +380,7 @@ private fun ZonesContent(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (isTracing || geometry.inBottomBar(down.position)) return@awaitEachGesture
                     val cell = geometry.cellAt(down.position) ?: return@awaitEachGesture
                     // Hasta que pasa el tiempo de la pulsación larga el toque es de la lista y del
                     // icono: si se levanta, se mueve, lo consume el desplazamiento o llega otro dedo,
@@ -376,17 +420,21 @@ private fun ZonesContent(
                             if ((change.position - picked.start).getDistance() > viewConfiguration.touchSlop * 2) {
                                 picked.moved = true
                             }
-                            val over = geometry.zoneAt(change.position)
-                            if (over != picked.over) {
-                                picked.over = over
-                                if (over != null && picked.accepts(over)) {
-                                    AlisioHaptics.step(view)
+                            if (picked.moved) {
+                                val over = geometry.zoneAt(change.position)
+                                if (over != picked.over) {
+                                    picked.over = over
+                                    if (over != null && picked.accepts(over)) {
+                                        AlisioHaptics.step(view)
+                                    }
                                 }
                             }
                         }
                         if (dropped) {
                             val target = picked.over
                             when {
+                                !picked.moved -> openMenu(picked.app)
+
                                 target != null && picked.accepts(target) -> {
                                     AlisioHaptics.done(view)
                                     viewModel.move(picked.app, target)
@@ -404,8 +452,6 @@ private fun ZonesContent(
                                         ) { openMenu(app) }
                                     }
                                 }
-
-                                !picked.moved -> openMenu(picked.app)
                             }
                         }
                     } finally {
@@ -415,24 +461,43 @@ private fun ZonesContent(
                 }
             }
     ) {
-        // Las columnas salen del ancho de Resto, la más estrecha: así todas las islas tienen las mismas.
+        val dragging = drag
         val columns = zonesColumns(maxWidth, appIconSize())
         val allZones = state?.zones.orEmpty()
-        val zones =
+        val unhiddenZones =
             remember(allZones, hiddenIslands) {
                 allZones.filterNot { it.id in hiddenIslands && hideableAtNight(it.id) }
+            }
+        val zones =
+            remember(unhiddenZones, organizing, dragging?.moved == true) {
+                if (organizing || dragging?.moved == true) {
+                    unhiddenZones
+                } else {
+                    unhiddenZones.filter { it.apps.isNotEmpty() || it.id == ZoneId.Rest }
+                }
             }
         val islands = remember(zones) { zones.filter { it.id != ZoneId.Rest } }
         val rest = remember(zones) { zones.firstOrNull { it.id == ZoneId.Rest } }
         val rows = remember(islands, columns) { packZones(islands.map { it.apps.size }, columns) }
         val restRows = remember(rest, columns) { rest?.apps.orEmpty().chunked(columns) }
-        val restSections = remember(rest) { rest?.apps.orEmpty().toSections { it.label } }
-        val dragging = drag
-        var tracing by remember { mutableStateOf(false) }
+        // El índice abarca todas las apps visibles de Zonas (no solo Resto) en posición fija.
+        val allSections =
+            remember(unhiddenZones) {
+                unhiddenZones
+                    .flatMap { it.apps }
+                    .distinctBy { it.key }
+                    .sortedWith(
+                        compareBy(
+                            { if (sectionLetter(it.label) == OTHER_SECTION) 1 else 0 },
+                            { normalize(it.label) }
+                        )
+                    )
+                    .toSections { it.label }
+            }
 
         LazyColumn(
             state = listState,
-            // Durante un trazo sobre el índice de Resto, las islas se retiran para dejar ver su rejilla.
+            // Durante un trazo sobre el índice de Trazo, las islas se retiran para dejar ver su rejilla.
             modifier =
                 Modifier
                     .fillMaxSize()
@@ -443,15 +508,14 @@ private fun ZonesContent(
             contentPadding =
                 PaddingValues(
                     start = StartMargin,
-                    // Márgenes iguales a los dos lados; solo Resto deja sitio a su índice (RestPart).
-                    end = StartMargin,
+                    // Reservamos el ancho del índice en todas las islas: las columnas no se reducen
+                    // porque zonesColumns ya descuenta TraceRailWidth.
+                    end = TraceRailWidth,
                     top = 24.dp,
-                    bottom = bars.calculateBottomPadding() + 24.dp
+                    bottom = bars.calculateBottomPadding() + BottomBarSpace
                 )
         ) {
-            item(key = "header") {
-                Header(onSettings = onOpenSettings, onNew = { editing = ZoneEdit.New }, onSort = onSort)
-            }
+            item(key = "header") { Header() }
 
             items(rows.size, key = { index -> rows[index].joinToString("+") { islands[it].id.encode() } }) { index ->
                 val row = rows[index]
@@ -467,6 +531,7 @@ private fun ZonesContent(
                             zone = zone,
                             span = span,
                             showLabels = prefs.zonesLabels,
+                            organizing = organizing,
                             drag = dragging,
                             geometry = geometry,
                             unread = unread,
@@ -492,7 +557,7 @@ private fun ZonesContent(
                 // fondo de la isla se compone con el de sus filas.
                 item(key = REST_TITLE_KEY) {
                     RestPart("title", top = true, bottom = false, dragging, geometry) {
-                        FixedIslandTitle(ZoneId.Rest, rest.name) { editing = it }
+                        FixedIslandTitle(ZoneId.Rest, rest.name, organizing) { editing = it }
                     }
                 }
                 if (restRows.isEmpty()) {
@@ -525,44 +590,64 @@ private fun ZonesContent(
             }
         }
 
-        // El índice es de Resto: solo sale con Resto a la vista y no sube de su altura, para no quedar
-        // junto a islas que no indexa.
-        val railBottom = bars.calculateBottomPadding() + RailEdgeGap
-        val railMinTop = bars.calculateTopPadding() + RailMinTop
-        val restTop by remember(listState) {
-            derivedStateOf {
-                val info = listState.layoutInfo
-                val visible = info.visibleItemsInfo
-                val title = visible.firstOrNull { it.key == REST_TITLE_KEY }
-                when {
-                    title != null -> with(density) { (title.offset - info.viewportStartOffset).toDp() }
-                    visible.any { (it.key as? String)?.startsWith(REST_ROW_PREFIX) == true } -> 0.dp
-                    else -> null
-                }
-            }
-        }
-        // Con una app cogida el índice se retira: el borde derecho es entonces sitio para soltar.
-        // Si Resto aún asoma tan abajo que sus letras no caben a su altura, el índice espera a que se
-        // desplace: subirlo lo dejaba encima de las islas de arriba, que no indexa.
-        val railTop =
-            restTop
-                ?.let { (bars.calculateTopPadding() + it).coerceAtLeast(railMinTop) }
-                ?.takeIf { maxHeight - railBottom - it >= RestMinPitch * restSections.size }
-        if (dragging == null && railTop != null) {
+        val railBottom = bars.calculateBottomPadding() + BottomBarSpace
+        val railTop = bars.calculateTopPadding() + RailMinTop
+        if (dragging == null && allSections.isNotEmpty()) {
             Trace(
-                sections = restSections,
-                // La preferencia es del Inicio: aquí el índice es la forma de recorrer Resto y se ve siempre.
+                sections = allSections,
+                // Aquí el índice es la forma fija de saltar a cualquier app de Zonas.
                 mode = TraceRail.ALWAYS,
                 railTop = railTop,
                 railBottom = railBottom,
                 railTopLimit = railTop,
                 onLaunch = ::launch,
                 onMenu = onAppMenu.takeIf { prefs.traceHoldMenu },
-                onTracing = { tracing = it }
+                onTracing = { tracing = it },
+                unread = unread,
+                unreadNumber = unreadNumber
             )
         } else if (dragging != null) {
             val topInsetPx = with(density) { bars.calculateTopPadding().toPx() }
+            if (dragging.moved) {
+                val trayTargets = remember(unhiddenZones, dragging) { unhiddenZones.filter { dragging.accepts(it.id) } }
+                DropTray(
+                    targets = trayTargets,
+                    drag = dragging,
+                    geometry = geometry,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = StartMargin,
+                                end = StartMargin,
+                                bottom = bars.calculateBottomPadding() + 12.dp
+                            )
+                )
+            }
             DraggedIcon(dragging, topInsetPx)
+        }
+
+        if (dragging == null && !tracing) {
+            DisposableEffect(Unit) { onDispose { geometry.bottomBar = null } }
+            ZonesBottomBar(
+                organizing = organizing,
+                onOpenSearch = onOpenSearch,
+                onOrganize = { organizing = true },
+                onDone = { organizing = false },
+                onNew = { editing = ZoneEdit.New },
+                onSettings = onOpenSettings,
+                onSort = onSort,
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(
+                            start = StartMargin,
+                            end = StartMargin,
+                            bottom = bars.calculateBottomPadding() + 12.dp
+                        )
+                        .onGloballyPositioned { geometry.bottomBar = it }
+            )
         }
     }
 
@@ -595,27 +680,76 @@ private fun ZonesContent(
 }
 
 /**
- * Título, botones y, debajo, la única pista: cómo se mueve una app. Todo sobre el fondo, sin placa.
- *
- * @param onSort «Ordenar con Gemini»; sin él (opción apagada o sin modelo) el botón no sale.
+ * Cabecera mínima sobre el fondo: las acciones viven abajo, al alcance del pulgar.
  */
 @Composable
-private fun Header(onSettings: () -> Unit, onNew: () -> Unit, onSort: (() -> Unit)?) {
-    // Las islas empiezan en el margen exterior; el título, como su contenido, en el filo.
-    Column(Modifier.fillMaxWidth().padding(start = IslandInset, bottom = AlisioTokens.TitleGap)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.zones_title),
-                style = MaterialTheme.typography.headlineLarge.onWallpaper(),
-                modifier = Modifier.weight(1f).semantics { heading() }
+private fun Header() {
+    Box(Modifier.fillMaxWidth().padding(start = IslandInset, bottom = AlisioTokens.TitleGap)) {
+        Text(
+            text = stringResource(R.string.zones_title),
+            style = MaterialTheme.typography.headlineLarge.onWallpaper(),
+            modifier = Modifier.semantics { heading() }
+        )
+    }
+}
+
+/** Pie fijo de Zonas: píldora y «Organizar» en uso diario, o barra de acciones al organizar. */
+@Composable
+private fun ZonesBottomBar(
+    organizing: Boolean,
+    onOpenSearch: () -> Unit,
+    onOrganize: () -> Unit,
+    onDone: () -> Unit,
+    onNew: () -> Unit,
+    onSettings: () -> Unit,
+    onSort: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    if (!organizing) {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SearchPill(
+                hint = stringResource(R.string.search_hint_plain),
+                onClick = onOpenSearch,
+                modifier = Modifier.weight(1f)
             )
-            // Los ajustes no tenían ninguna salida a la vista: aquí y en la barra hay una.
-            RoundIconButton(
-                R.drawable.ic_settings,
-                stringResource(R.string.settings_title),
-                AlisioTokens.Text,
-                onSettings
-            )
+            Row(
+                modifier =
+                    Modifier
+                        .heightIn(min = 52.dp)
+                        .floatingPlate(AlisioTokens.PillShape, LocalHomePlate.current.fill)
+                        .clickable(role = Role.Button, onClick = onOrganize)
+                        .padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_edit),
+                    contentDescription = null,
+                    tint = AlisioTokens.Text,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(R.string.zones_organize),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AlisioTokens.Text,
+                    maxLines = 1
+                )
+            }
+        }
+    } else {
+        Row(
+            modifier =
+                modifier
+                    .floatingPlate(AlisioTokens.PillShape, LocalHomePlate.current.fill)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            RoundIconButton(R.drawable.ic_add, stringResource(R.string.zone_new), AlisioTokens.Text, onNew)
             if (onSort != null) {
                 RoundIconButton(
                     R.drawable.ic_auto_awesome,
@@ -624,9 +758,64 @@ private fun Header(onSettings: () -> Unit, onNew: () -> Unit, onSort: (() -> Uni
                     onSort
                 )
             }
-            RoundIconButton(R.drawable.ic_add, stringResource(R.string.zone_new), AlisioTokens.Text, onNew)
+            RoundIconButton(
+                R.drawable.ic_settings,
+                stringResource(R.string.settings_title),
+                AlisioTokens.Text,
+                onSettings
+            )
+            Spacer(Modifier.weight(1f))
+            PrimaryButton(text = stringResource(R.string.zones_done), onClick = onDone)
         }
-        Text(text = stringResource(R.string.zones_hint), style = MaterialTheme.typography.bodyMedium.onWallpaper())
+    }
+}
+
+/** Bandeja temporal al arrastrar una app: ofrece todas las islas válidas al alcance del pulgar. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DropTray(targets: List<ZoneView>, drag: DragState, geometry: Geometry, modifier: Modifier = Modifier) {
+    if (targets.isEmpty()) return
+    DisposableEffect(Unit) { onDispose { geometry.trayRoot = null } }
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .onGloballyPositioned { geometry.trayRoot = it }
+                .floatingPlate(IslandShape, LocalHomePlate.current.fill)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.zones_drop_tray),
+            style = AlisioTokens.SectionLabel,
+            color = LocalHomePlate.current.secondary
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            targets.forEach { target ->
+                val hovered = drag.over == target.id
+                DisposableEffect(target.id) { onDispose { geometry.trayAreas.remove(target.id) } }
+                Box(
+                    Modifier
+                        .onGloballyPositioned { coords ->
+                            geometry.trayAreas.getOrPut(target.id) { Geometry.Area(target.id, coords) }.coords = coords
+                        }
+                        .clip(AlisioTokens.PillShape)
+                        .background(if (hovered) AlisioTokens.Accent else AlisioTokens.Fill, AlisioTokens.PillShape)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = zoneName(target.id, target.name),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (hovered) AlisioTokens.OnAccent else AlisioTokens.Text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -641,6 +830,7 @@ private fun Modifier.islandSurface(
     zone: ZoneId,
     drag: DragState?,
     shape: Shape,
+    topHighlight: Boolean = true,
     ring: @Composable Modifier.(hovered: Boolean) -> Modifier
 ): Modifier {
     val hovered = drag != null && drag.over == zone && drag.accepts(zone)
@@ -649,7 +839,13 @@ private fun Modifier.islandSurface(
     return this
         .alpha(if (blocked) AlisioTokens.DISABLED_ALPHA else 1f)
         // La opacidad elegida para Zonas (`Prefs.zonesPlateOpacity`), que ZonesScreen pone en LocalHomePlate.
-        .islandPlate(shape, LocalHomePlate.current.fill)
+        .then(
+            if (topHighlight) {
+                Modifier.floatingPlate(shape, LocalHomePlate.current.fill)
+            } else {
+                Modifier.mattePlate(shape, LocalHomePlate.current.fill)
+            }
+        )
         .ring(hovered)
 }
 
@@ -675,6 +871,7 @@ private fun Island(
     zone: ZoneView,
     span: Int,
     showLabels: Boolean,
+    organizing: Boolean,
     drag: DragState?,
     geometry: Geometry,
     unread: Map<String, Int>,
@@ -708,7 +905,7 @@ private fun Island(
                 val lowerLabel = stringResource(R.string.zone_lower)
                 IslandTitle(
                     name = name,
-                    editable = true,
+                    editable = organizing,
                     modifier =
                         Modifier
                             .clip(IslandShape)
@@ -734,7 +931,7 @@ private fun Island(
                 )
             }
 
-            zone.id in RENAMABLE_ZONES -> FixedIslandTitle(zone.id, zone.name, onEdit)
+            zone.id in RENAMABLE_ZONES -> FixedIslandTitle(zone.id, zone.name, organizing, onEdit)
 
             // Las pilas se renombran en su hoja del dock.
             else -> IslandTitle(name)
@@ -765,12 +962,12 @@ private fun Island(
 
 /** El nombre tocable de Diario, Dev, Sistema o Resto: abre la hoja que lo renombra. */
 @Composable
-private fun FixedIslandTitle(id: ZoneId, name: String?, onEdit: (ZoneEdit) -> Unit) {
+private fun FixedIslandTitle(id: ZoneId, name: String?, organizing: Boolean, onEdit: (ZoneEdit) -> Unit) {
     val shown = zoneName(id, name)
     val description = stringResource(R.string.zone_rename, shown)
     IslandTitle(
         name = shown,
-        editable = true,
+        editable = organizing,
         modifier =
             Modifier
                 .clip(IslandShape)
@@ -801,9 +998,12 @@ private fun IslandTitle(name: String, modifier: Modifier = Modifier, editable: B
     ) {
         Text(
             text = name,
-            style = AlisioTokens.SectionLabel,
-            // El gris de la placa elegida: sobre la translúcida el de siempre no se lee (`zonesPlate`).
-            color = LocalHomePlate.current.secondary,
+            style =
+                MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = LocalAlisioFonts.current.display,
+                    fontSize = 17.sp
+                ),
+            color = AlisioTokens.Text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false).semantics { heading() }
@@ -841,7 +1041,7 @@ private fun EmptyIsland() {
  * la misma isla al soltar.
  *
  * @param part lo que distingue a este tramo de los demás.
- * @param top es el primer tramo: lleva las esquinas de arriba de la isla.
+ * @param top es el primer tramo: lleva las esquinas de arriba de la isla y el filo superior.
  * @param bottom es el último: lleva las de abajo.
  */
 @Composable
@@ -864,12 +1064,10 @@ private fun RestPart(
     Box(
         Modifier
             .fillMaxWidth()
-            // Solo Resto deja sitio a su índice, que va fuera de la placa, a la derecha.
-            .padding(end = RestRailGap)
             .onGloballyPositioned { coords ->
                 geometry.areas.getOrPut(key) { Geometry.Area(ZoneId.Rest, coords) }.coords = coords
             }
-            .islandSurface(ZoneId.Rest, drag, shape) {
+            .islandSurface(ZoneId.Rest, drag, shape, topHighlight = top) {
                 selectedTileSegment(it, top, bottom, IslandShape)
             }
     ) { content() }

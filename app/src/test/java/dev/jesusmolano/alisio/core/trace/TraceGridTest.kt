@@ -19,29 +19,47 @@ class TraceGridTest {
     )
 
     @Test
-    fun `pocas apps forman una fila pegada al indice y a la altura del dedo`() {
+    fun `traceColumns progresa de 1 a 2 a 3 segun la cantidad`() {
+        assertEquals(1, traceColumns(1, maxColumns = 4))
+        assertEquals(1, traceColumns(3, maxColumns = 4))
+        assertEquals(2, traceColumns(4, maxColumns = 4))
+        assertEquals(2, traceColumns(8, maxColumns = 4))
+        assertEquals(3, traceColumns(9, maxColumns = 4))
+        assertEquals(2, traceColumns(12, maxColumns = 2))
+    }
+
+    @Test
+    fun `pocas apps forman una columna pegada al indice y a la altura del dedo`() {
         val grid = grid(count = 3)
-        assertEquals(3, grid.columns)
-        assertEquals(1, grid.rows)
-        assertEquals(600f, grid.left)
-        assertEquals(450f, grid.top)
+        assertEquals(1, grid.columns)
+        assertEquals(3, grid.rows)
+        assertEquals(800f, grid.left)
+        assertEquals(350f, grid.top)
         assertEquals(800f, grid.cellLeft(2))
     }
 
     @Test
-    fun `muchas apps se reparten en filas en orden de lectura`() {
-        val grid = grid(count = 10)
-        assertEquals(4, grid.columns)
+    fun `ocho apps usan dos columnas pegadas al indice`() {
+        val grid = grid(count = 6)
+        assertEquals(2, grid.columns)
         assertEquals(3, grid.rows)
-        assertEquals(500f, grid.cellLeft(4))
-        assertEquals(grid.top + 100f, grid.cellTop(4))
+        assertEquals(700f, grid.left)
+        assertEquals(800f, grid.cellLeft(1))
+    }
+
+    @Test
+    fun `muchas apps se reparten en tres columnas en orden de lectura`() {
+        val grid = grid(count = 10)
+        assertEquals(3, grid.columns)
+        assertEquals(4, grid.rows)
+        assertEquals(600f, grid.cellLeft(3))
+        assertEquals(grid.top + 100f, grid.cellTop(3))
     }
 
     @Test
     fun `la ultima fila incompleta se pega al indice`() {
         val grid = grid(count = 10)
-        // Dos huecos a la izquierda: las dos últimas apps quedan junto al índice.
-        assertEquals(700f, grid.cellLeft(8))
+        // Dos huecos a la izquierda: la décima app queda pegada al índice.
         assertEquals(800f, grid.cellLeft(9))
     }
 
@@ -52,49 +70,53 @@ class TraceGridTest {
     }
 
     @Test
-    fun `solo enseña las que caben`() {
-        assertEquals(8, grid(count = 30, maxRows = 2).shown)
+    fun `solo enseña las que caben y expone overflow`() {
+        val grid = grid(count = 30, maxRows = 2)
+        assertEquals(8, grid.shown)
+        assertEquals(22, grid.overflow)
+        assertEquals(4, grid.columns)
     }
 
     @Test
     fun `encuentra la app bajo el dedo`() {
         val grid = grid(count = 10)
-        assertEquals(0, grid.indexAt(510f, grid.top + 10f))
-        assertEquals(7, grid.indexAt(890f, grid.top + 150f))
-        assertEquals(9, grid.indexAt(890f, grid.top + 250f))
+        assertEquals(0, grid.indexAt(610f, grid.top + 10f))
+        assertEquals(5, grid.indexAt(890f, grid.top + 150f))
+        assertEquals(9, grid.indexAt(890f, grid.top + 350f))
     }
 
     @Test
     fun `un hueco de la ultima fila no elige nada`() {
         val grid = grid(count = 10)
-        assertNull(grid.indexAt(510f, grid.top + 250f))
-        assertNull(grid.indexAt(610f, grid.top + 250f))
+        assertNull(grid.indexAt(610f, grid.top + 350f))
+        assertNull(grid.indexAt(710f, grid.top + 350f))
     }
 
     @Test
     fun `el margen deja el borde de la rejilla como su ultima columna`() {
         val grid = grid(count = 3, margin = 12f)
-        assertEquals(2, grid.indexAt(905f, 500f))
-        assertNull(grid.indexAt(915f, 500f))
+        assertEquals(2, grid.indexAt(905f, grid.cellTop(2) + 50f))
+        assertNull(grid.indexAt(915f, grid.cellTop(2) + 50f))
     }
 
     @Test
     fun `la app elegida aguanta un poco al pasar a la vecina`() {
         val grid = grid(count = 4)
+        val y = grid.cellTop(0) + 50f
         // 10 px dentro de la vecina: sigue la de antes.
-        assertEquals(1, grid.indexAt(710f, 500f, current = 1))
+        assertEquals(0, grid.indexAt(810f, y, current = 0))
         // 20 px dentro: ya cambia.
-        assertEquals(2, grid.indexAt(720f, 500f, current = 1))
+        assertEquals(1, grid.indexAt(820f, y, current = 0))
         // Sin app elegida, manda la celda.
-        assertEquals(2, grid.indexAt(710f, 500f))
+        assertEquals(1, grid.indexAt(810f, y))
     }
 
     @Test
     fun `lejos de la rejilla no hay seleccion`() {
         val grid = grid(count = 3)
         assertNull(grid.indexAt(500f, 500f))
-        assertNull(grid.indexAt(700f, 300f))
-        assertNull(grid.indexAt(700f, 700f))
-        assertNull(grid(count = 0).indexAt(700f, 500f))
+        assertNull(grid.indexAt(850f, 200f))
+        assertNull(grid.indexAt(850f, 900f))
+        assertNull(grid(count = 0).indexAt(850f, 500f))
     }
 }

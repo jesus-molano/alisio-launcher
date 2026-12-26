@@ -67,7 +67,7 @@ interface HomeAppActions {
     /** Quita el destino secundario (y la pila propia, si la tenía) de [owner]. Devuelve cómo deshacerlo. */
     fun clearSwipeTarget(owner: String): () -> Unit
 
-    fun makeSwipeStack(owner: String, name: String)
+    fun makeSwipeStack(owner: String, name: String): () -> Unit
 
     fun renameSwipeStack(owner: String, name: String)
 
@@ -283,7 +283,7 @@ internal class HomeAppActionsImpl(
 
     override fun clearSwipeTarget(owner: String): () -> Unit = iconGestures.clear(owner)
 
-    override fun makeSwipeStack(owner: String, name: String) = iconGestures.makeStack(owner, name)
+    override fun makeSwipeStack(owner: String, name: String): () -> Unit = iconGestures.makeStack(owner, name)
 
     override fun renameSwipeStack(owner: String, name: String) = iconGestures.renameStack(owner, name)
 

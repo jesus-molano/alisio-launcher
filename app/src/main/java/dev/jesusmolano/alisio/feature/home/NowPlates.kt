@@ -32,12 +32,11 @@ import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.media.LiveNow
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.Avatar
-import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
-import dev.jesusmolano.alisio.ui.theme.mattePlate
+import dev.jesusmolano.alisio.ui.theme.floatingPlate
 
 /**
  * Placa de Ahora: una sola sugerencia con su motivo. Tocarla abre la app; el aspa la oculta seis
@@ -111,14 +110,7 @@ internal fun NowCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             secondaryAction?.invoke()
-            RoundIconButton(
-                R.drawable.ic_close,
-                stringResource(R.string.now_dismiss),
-                LocalHomePlate.current.secondary,
-                onDismiss,
-                iconSize = AlisioTokens.PlateIconSize,
-                enabled = enabled
-            )
+            DismissButton(R.string.now_dismiss, onDismiss, enabled)
         }
     }
 }
@@ -243,15 +235,7 @@ internal fun MessageCard(
         onOpen = onOpen,
         modifier = modifier,
         onLongPress = onExplain
-    ) {
-        RoundIconButton(
-            R.drawable.ic_close,
-            stringResource(R.string.reply_dismiss),
-            LocalHomePlate.current.secondary,
-            onDismiss,
-            iconSize = AlisioTokens.PlateIconSize
-        )
-    }
+    ) { DismissButton(R.string.reply_dismiss, onDismiss) }
 }
 
 /**
@@ -273,7 +257,7 @@ internal fun NowPlate(
     Column(
         modifier
             .fillMaxWidth()
-            .mattePlate(shape, LocalHomePlate.current.fill)
+            .floatingPlate(shape, LocalHomePlate.current.fill)
     ) {
         val spoken = stringResource(R.string.now_description, title, reason)
         NowPlateRow(icon, onOpen, onLongPress, enabled, onClickLabel = null, trailing) {
@@ -338,7 +322,7 @@ internal fun NowTextPlate(
     Column(
         modifier
             .fillMaxWidth()
-            .mattePlate(shape, LocalHomePlate.current.fill)
+            .floatingPlate(shape, LocalHomePlate.current.fill)
     ) {
         NowPlateRow(icon, onOpen, onLongPress, enabled, onClickLabel, trailing) {
             Text(

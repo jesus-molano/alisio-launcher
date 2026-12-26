@@ -67,7 +67,15 @@ val SETTING_GROUPS: List<SettingGroup> =
             "look.screen"
         ) +
         groups(SettingsDestination.ICONS, "icons.style", "icons.shape", "icons.size", "icons.live", "icons.app") +
-        groups(SettingsDestination.HOME, "home.clock", "home.date", "home.glance", "home.notes", "home.music") +
+        groups(
+            SettingsDestination.HOME,
+            "home.clock",
+            "home.clock_behavior",
+            "home.date",
+            "home.glance",
+            "home.notes",
+            "home.music"
+        ) +
         groups(SettingsDestination.DOCK, "dock.slots", "dock.labels", "dock.dots", "dock.swipe") +
         groups(
             SettingsDestination.NOW,
@@ -97,8 +105,25 @@ val SETTING_GROUPS: List<SettingGroup> =
             "gemini.notes",
             "gemini.zones"
         ) +
-        groups(SettingsDestination.SCENES, "scenes.top", "scenes.car", "scenes.night", "scenes.headphones") +
-        groups(SettingsDestination.ZONES, "zones.top", "zones.islands", "zones.look", "zones.order", "zones.hidden") +
+        groups(
+            SettingsDestination.SCENES,
+            "scenes.top",
+            "scenes.car",
+            "scenes.night",
+            "scenes.night_look",
+            "scenes.night_dock_islands",
+            "scenes.night_alerts",
+            "scenes.headphones"
+        ) +
+        groups(
+            SettingsDestination.ZONES,
+            "zones.top",
+            "zones.islands",
+            "zones.look",
+            "zones.order",
+            "zones.hidden",
+            "zones.protection"
+        ) +
         groups(SettingsDestination.TODAY, "today.sections", "today.people", "today.food")
 
 /** Arma las opciones de una página: el grupo se escribe sin la página delante. */
@@ -161,8 +186,8 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("clock_format", "clock", "clock_format")
             option("clock_align", "clock", "clock_align")
             option("clock_layout", "clock", "clock_layout")
-            option("clock_animate", "clock", "clock_animate")
-            option("clock_app", "clock", "clock_app")
+            option("clock_animate", "clock_behavior", "clock_animate")
+            option("clock_app", "clock_behavior", "clock_app")
             option("date_style", "date", "date_style")
             option("calendar_app", "date", "calendar_app")
             option("glance_items", "glance", "glance")
@@ -186,6 +211,7 @@ val SETTING_OPTIONS: List<SettingOption> =
         page(SettingsDestination.DOCK) {
             // Con 0 huecos solo sale Huecos: todo lo demás depende de tener dock.
             option("slot_count", "slots", "dock_slots")
+            option("home_pill", "slots", "show_search_pill")
             option("plate", "slots", "dock_plate", dependsOn = "slot_count")
             option("label_choice", "labels", "dock_labels", dependsOn = "slot_count")
             option("unread_dots", "dots", "unread_dots", dependsOn = "slot_count")
@@ -221,7 +247,6 @@ val SETTING_OPTIONS: List<SettingOption> =
         } +
         page(SettingsDestination.SEARCH) {
             option("veil", "bar", "search_veil")
-            option("home_pill", "bar", "show_search_pill")
             option("recents", "bar", "search_recents")
             option("recents_skip_dock", "bar", "recents_skip_dock")
             option("keyboard_open", "keyboard", "search_keyboard_on_open")
@@ -267,19 +292,19 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("car_apps", "car", "car_apps", dependsOn = "car_on")
             option("night_on", "night", "scene_night")
             option("night_hours", "night", "night_from", "night_until", dependsOn = "night_on")
-            option("night_icons", "night", "night_icons", dependsOn = "night_on")
-            option("night_soft_accent", "night", "night_soft_accent", dependsOn = "night_on")
-            option("night_dim", "night", "night_dim", dependsOn = "night_on")
-            option("night_hide_dots", "night", "night_hide_dots", dependsOn = "night_on")
-            option("night_hidden", "night", "night_hidden_zones", dependsOn = "night_on")
+            option("night_icons", "night_look", "night_icons", dependsOn = "night_on")
+            option("night_soft_accent", "night_look", "night_soft_accent", dependsOn = "night_on")
+            option("night_dim", "night_look", "night_dim", dependsOn = "night_on")
+            option("night_hide_dots", "night_look", "night_hide_dots", dependsOn = "night_on")
+            option("night_hidden", "night_dock_islands", "night_hidden_zones", dependsOn = "night_on")
             // Lo útil de la noche: su dock, su placa de Ahora y «No molestar».
-            option("night_dock", "night", "night_dock", dependsOn = "night_on")
-            option("night_apps", "night", "night_apps", dependsOn = "night_dock")
-            option("night_alarm", "night", "night_alarm", dependsOn = "night_on")
-            option("night_charge", "night", "night_charge", dependsOn = "night_on")
-            option("night_favorite_messages", "night", "night_favorite_messages", dependsOn = "night_on")
-            option("night_dnd_settings", "night", dependsOn = "night_on")
-            option("night_dnd", "night", "night_dnd", dependsOn = "night_on")
+            option("night_dock", "night_dock_islands", "night_dock", dependsOn = "night_on")
+            option("night_apps", "night_dock_islands", "night_apps", dependsOn = "night_dock")
+            option("night_alarm", "night_alerts", "night_alarm", dependsOn = "night_on")
+            option("night_charge", "night_alerts", "night_charge", dependsOn = "night_on")
+            option("night_favorite_messages", "night_alerts", "night_favorite_messages", dependsOn = "night_on")
+            option("night_dnd_settings", "night_alerts", dependsOn = "night_on")
+            option("night_dnd", "night_alerts", "night_dnd", dependsOn = "night_on")
             option("headphones_on", "headphones", "scene_headphones")
         } +
         page(SettingsDestination.ZONES) {
@@ -294,8 +319,8 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("empty_dev", "order", "zones_empty_dev")
             option("hide_apps", "hidden")
             option("hidden_lock", "hidden", "hidden_lock")
-            option("locked_apps", "hidden")
-            option("paused_apps", "hidden")
+            option("locked_apps", "protection")
+            option("paused_apps", "protection")
         }
 
 private val OPTIONS_BY_ID: Map<String, SettingOption> = SETTING_OPTIONS.associateBy { it.id }

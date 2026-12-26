@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,7 +40,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -70,22 +67,18 @@ import dev.jesusmolano.alisio.core.notes.visibleNotes
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.personKey
 import dev.jesusmolano.alisio.data.apps.AppEntry
-import dev.jesusmolano.alisio.data.contacts.ContactPhotos
 import dev.jesusmolano.alisio.data.contacts.Person
 import dev.jesusmolano.alisio.data.db.HomeNote
 import dev.jesusmolano.alisio.data.media.NowPlaying
 import dev.jesusmolano.alisio.feature.people.channelGlyph
 import dev.jesusmolano.alisio.feature.people.channelLabel
-import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
 import dev.jesusmolano.alisio.feature.search.agendaIcon
 import dev.jesusmolano.alisio.feature.search.agendaSubtitle
 import dev.jesusmolano.alisio.feature.search.timeText
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
-import dev.jesusmolano.alisio.ui.components.Avatar
 import dev.jesusmolano.alisio.ui.components.CalendarLiveIcon
 import dev.jesusmolano.alisio.ui.components.ClockLiveIcon
-import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LiveLook
 import dev.jesusmolano.alisio.ui.components.ProgressOutline
@@ -114,14 +107,6 @@ private const val PROGRESS_TICK_MILLIS = 1_000L
 private const val TIMER_TICK_MILLIS = 10_000L
 
 private val NoteIconGap = 6.dp
-private val FavoriteSize = 44.dp
-
-// Ancho de cada cara con su nombre: con el del dock (52 dp) un nombre de pila como «Samuel» o uno
-// con emoji se cortaba. Las cinco favoritas (MAX_FAVORITES) caben en 384 dp.
-private val FavoriteCellWidth = 72.dp
-
-/** El borde de la fila de caras: el mismo que el del dock, para que la primera cara caiga en el filo. */
-private val FavoritesInset = AlisioTokens.Edge - (FavoriteCellWidth - FavoriteSize) / 2
 
 /**
  * Las notas del Inicio bajo la hora (bloque «Seña propia»): las dos más recientes y, si hay más,
@@ -224,15 +209,15 @@ internal fun NotesLine(
                                         interactionSource = noRipple,
                                         indication = null,
                                         role = Role.Button,
-                                        onClickLabel = strikeLabel,
-                                        onClick = { striking = note.id },
-                                        onLongClickLabel = editLabel,
-                                        onLongClick = { onEditNote?.invoke(note) }
+                                        onClickLabel = editLabel,
+                                        onClick = { onEditNote?.invoke(note) },
+                                        onLongClickLabel = strikeLabel,
+                                        onLongClick = { striking = note.id }
                                     )
                                     .semantics {
                                         customActions = listOf(
-                                            CustomAccessibilityAction(editLabel) {
-                                                onEditNote?.invoke(note)
+                                            CustomAccessibilityAction(strikeLabel) {
+                                                striking = note.id
                                                 true
                                             }
                                         )
@@ -245,20 +230,20 @@ internal fun NotesLine(
                                         role = Role.Button,
                                         onClickLabel = openLabel,
                                         onClick = { onOpenLink(link) },
-                                        onLongClickLabel = strikeLabel,
-                                        onLongClick = { striking = note.id }
+                                        onLongClickLabel = editLabel,
+                                        onLongClick = { onEditNote?.invoke(note) ?: run { striking = note.id } }
                                     )
                                     .semantics {
                                         customActions = listOfNotNull(
-                                            CustomAccessibilityAction(strikeLabel) {
-                                                striking = note.id
-                                                true
-                                            },
                                             onEditNote?.let { edit ->
                                                 CustomAccessibilityAction(editLabel) {
                                                     edit(note)
                                                     true
                                                 }
+                                            },
+                                            CustomAccessibilityAction(strikeLabel) {
+                                                striking = note.id
+                                                true
                                             }
                                         )
                                     }
@@ -288,6 +273,16 @@ internal fun NotesLine(
                         val understand = stringResource(R.string.note_understand, text)
                         NoteTrailingIcon(R.drawable.ic_auto_awesome, understand, interactive, noRipple) {
                             onGemini(note)
+                        }
+                    }
+                    if (interactive) {
+                        NoteTrailingIcon(
+                            R.drawable.ic_close,
+                            stringResource(R.string.note_strike_named, text),
+                            true,
+                            noRipple
+                        ) {
+                            striking = note.id
                         }
                     }
                 }
@@ -338,7 +333,7 @@ internal fun NotesLine(
                             Icon(
                                 painter = painterResource(R.drawable.ic_add),
                                 contentDescription = stringResource(R.string.home_note_add),
-                                tint = AlisioTokens.TextSecondary,
+                                tint = AlisioTokens.Text,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -428,57 +423,6 @@ internal fun Context.openNoteLink(link: String): Boolean = try {
     false
 }
 
-/**
- * Las caras de las personas favoritas, con su nombre de pila debajo. Salen en la barra con el campo
- * vacío (SearchScreen), que decide qué hacen un toque ([onOpen]) y mantener ([onChannels]).
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun FavoritesRow(
-    people: List<Person>,
-    photos: ContactPhotos?,
-    showLabels: Boolean,
-    onOpen: (Person) -> Unit,
-    onChannels: (Person) -> Unit,
-    modifier: Modifier = Modifier,
-    interactive: Boolean = true
-) {
-    val openLabel = stringResource(R.string.favorite_open)
-    val channelsLabel = stringResource(R.string.favorite_channels)
-    Row(modifier.fillMaxWidth().padding(start = FavoritesInset), horizontalArrangement = Arrangement.Start) {
-        people.forEach { person ->
-            val photo = rememberContactPhoto(person, photos)
-            DockIcon(
-                label = person.name.substringBefore(' '),
-                showLabel = showLabels,
-                size = FavoriteSize,
-                onWallpaper = true,
-                modifier =
-                    Modifier
-                        .width(FavoriteCellWidth)
-                        .then(
-                            if (interactive) {
-                                Modifier.combinedClickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    role = Role.Button,
-                                    onClickLabel = openLabel,
-                                    onClick = { onOpen(person) },
-                                    onLongClickLabel = channelsLabel,
-                                    onLongClick = { onChannels(person) }
-                                )
-                            } else {
-                                Modifier
-                            }
-                        )
-                        // Debajo solo se ve el nombre de pila: TalkBack dice el nombre completo, una vez.
-                        .clearAndSetSemantics { contentDescription = person.name }
-                        .padding(vertical = 4.dp)
-            ) { Avatar(person.name, FavoriteSize, photo = photo, onWallpaper = true) }
-        }
-    }
-}
-
 /** Las personas favoritas tal como están guardadas, con las que ya no están en la agenda fuera. */
 internal fun favoritePeople(keys: List<String>, people: List<Person>): List<Person> {
     if (keys.isEmpty()) return emptyList()
@@ -518,14 +462,14 @@ internal fun FavoriteChannelsSheet(
             }
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.person_open_contact)),
-                leadingIcon = R.drawable.ic_person,
+                leadingIcon = R.drawable.ic_contacts,
                 onClick = onOpenContact
             )
             onRemoveFavorite?.let { remove ->
                 Spacer(Modifier.heightIn(min = AlisioTokens.GroupGap))
                 ItemRow(
                     title = AnnotatedString(stringResource(R.string.person_favorite_remove)),
-                    leadingIcon = R.drawable.ic_close,
+                    leadingIcon = R.drawable.ic_push_pin,
                     onClick = remove
                 )
             }

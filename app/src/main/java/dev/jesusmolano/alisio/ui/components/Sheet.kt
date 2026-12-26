@@ -2,6 +2,7 @@ package dev.jesusmolano.alisio.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,16 +18,24 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.core.ui.SheetDismissPolicy
+import dev.jesusmolano.alisio.core.ui.SheetDragGate
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlinx.coroutines.launch
 
@@ -34,6 +43,42 @@ private val HandleTop = 12.dp
 private val HandleBottom = 16.dp
 private val HandleWidth = 32.dp
 private val HandleHeight = 4.dp
+
+/**
+ * Impide que el sobrante de scroll o fling de una lista dentro de una hoja cierre `ModalBottomSheet`
+ * por accidente al llegar al tope. El asa y la cabecera fija quedan fuera de la barrera y siguen
+ * cerrando con naturalidad.
+ */
+@Composable
+fun Modifier.sheetScrollBarrier(policy: SheetDismissPolicy = SheetDismissPolicy.HANDLE_AND_HEADER_ONLY): Modifier {
+    val gate = remember { SheetDragGate(policy) }
+    gate.policy = policy
+    val connection =
+        remember(gate) {
+            object : NestedScrollConnection {
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                    if (gate.shouldConsumePostScroll(available.y, consumed.y)) {
+                        Offset(0f, available.y)
+                    } else {
+                        Offset.Zero
+                    }
+
+                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+                    if (gate.shouldConsumePostFling(available.y)) {
+                        Velocity(0f, available.y)
+                    } else {
+                        Velocity.Zero
+                    }
+
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    // Cualquier arrastre hacia arriba que no ha salido del tope marca el gesto como scroll.
+                    if (available.y < 0f && source == NestedScrollSource.UserInput) gate.onContentScrolled(available.y)
+                    return Offset.Zero
+                }
+            }
+        }
+    return nestedScroll(connection)
+}
 
 /**
  * La hoja inferior de la app (docs/DISENO.md §4.6): una sola superficie, un asa discreta y el
@@ -46,6 +91,9 @@ private val HandleHeight = 4.dp
  * @param expanded `true` la abre entera, sin el paso intermedio a media altura; es lo que necesita
  *   una hoja con lista o con campo de texto.
  * @param onBack con valor, la hoja está en un segundo paso: atrás vuelve al primero en vez de cerrarla.
+ * @param header cabecera fija situada fuera de la barrera de scroll: arrastrarla cierra la hoja.
+ * @param dismissFromContent si es `true`, las hojas cortas dejan cerrar arrastrando desde el contenido
+ *   solo cuando el gesto empezó arriba del todo; por defecto solo cierran asa, cabecera, velo y atrás.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,12 +101,16 @@ fun AlisioSheet(
     onDismiss: () -> Unit,
     expanded: Boolean = true,
     onBack: (() -> Unit)? = null,
+    header: (@Composable ColumnScope.() -> Unit)? = null,
+    dismissFromContent: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = expanded)
     val scope = rememberCoroutineScope()
     val back = rememberBackFollow()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val policy =
+        if (dismissFromContent) SheetDismissPolicy.CONTENT_FROM_TOP else SheetDismissPolicy.HANDLE_AND_HEADER_ONLY
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
@@ -87,7 +139,15 @@ fun AlisioSheet(
                 scope.launch { state.hide() }.invokeOnCompletion { currentOnDismiss() }
             }
         }
-        content()
+        header?.invoke(this)
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .sheetScrollBarrier(policy),
+            content = content
+        )
     }
 }
 

@@ -107,16 +107,18 @@ internal fun CoverPage(
             )
         }
         val groupBody: @Composable () -> Unit = {
-            section.pages.forEach { page ->
-                ItemRow(
-                    title = AnnotatedString(stringResource(page.title())),
-                    leadingIcon = page.icon(),
-                    subtitle = summary(page, context, zones, gemini, iconPacks),
-                    onClick = { onNavigate(page) }
-                )
-            }
-            if (section.group == CoverGroup.ALISIO) {
-                BackupRows(backup, context.prefs.lastBackupAt)
+            SettingsBlock {
+                section.pages.forEach { page ->
+                    ItemRow(
+                        title = AnnotatedString(stringResource(page.title())),
+                        leadingIcon = page.icon(),
+                        subtitle = summary(page, context, zones, gemini, iconPacks),
+                        onClick = { onNavigate(page) }
+                    )
+                }
+                if (section.group == CoverGroup.ALISIO) {
+                    BackupRows(backup, context.prefs.lastBackupAt)
+                }
             }
         }
         if (section.group == CoverGroup.ALISIO) {
@@ -130,26 +132,28 @@ internal fun CoverPage(
     }
     // Sin título, separado del grupo Alisio solo por el aire: es lo que se usa una vez, no un ajuste.
     Spacer(Modifier.height(AlisioTokens.SettingsGroupGap))
-    ItemRow(
-        modifier = Modifier.settingAnchor("cover.welcome"),
-        title = AnnotatedString(stringResource(R.string.settings_replay_welcome)),
-        leadingIcon = R.drawable.ic_restart,
-        // Al dejar de estar vista, MainActivity enseña la bienvenida en lugar de todo lo demás.
-        onClick = { context.settings.replayWelcome() }
-    )
     val android = LocalContext.current
     val undo = LocalUndo.current
     val failed = stringResource(R.string.app_launch_failed, KOFI_NAME)
-    ItemRow(
-        title = AnnotatedString(stringResource(R.string.settings_kofi)),
-        leadingIcon = R.drawable.ic_kofi,
-        titleMark = R.drawable.ic_open_in_new,
-        subtitle = stringResource(R.string.settings_kofi_hint),
-        secondary = true,
-        onClick = {
-            if (!android.openNoteLink(KOFI_URL)) undo.inform(failed)
-        }
-    )
+    SettingsBlock {
+        ItemRow(
+            modifier = Modifier.settingAnchor("cover.welcome"),
+            title = AnnotatedString(stringResource(R.string.settings_replay_welcome)),
+            leadingIcon = R.drawable.ic_restart,
+            // Al dejar de estar vista, MainActivity enseña la bienvenida en lugar de todo lo demás.
+            onClick = { context.settings.replayWelcome() }
+        )
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_kofi)),
+            leadingIcon = R.drawable.ic_kofi,
+            titleMark = R.drawable.ic_open_in_new,
+            subtitle = stringResource(R.string.settings_kofi_hint),
+            secondary = true,
+            onClick = {
+                if (!android.openNoteLink(KOFI_URL)) undo.inform(failed)
+            }
+        )
+    }
     CreditsVersion()
 }
 
@@ -203,10 +207,8 @@ internal fun SettingsContext.accessNeeds(): Map<Access, List<AccessReason>> = ac
     )
 )
 
-// Lo que cabe en el resumen de una fila antes de que se corte: las tres primeras piezas, en el orden
-// de importancia de cada página (docs/AJUSTES.md §2). Con nombres largos como «Cambia con el sol» o
-// «Fondo de la barra: Ligero», una cuarta ya no cabe.
-private const val SUMMARY_ITEMS = 3
+// Las dos primeras piezas del resumen de la portada: legibles en una línea sin ruido.
+private const val SUMMARY_ITEMS = 2
 
 // En el resumen de la hora, lo que no es de serie cuenta como una sola pieza: como mucho dos nombres.
 private const val CLOCK_SUMMARY_ITEMS = 2

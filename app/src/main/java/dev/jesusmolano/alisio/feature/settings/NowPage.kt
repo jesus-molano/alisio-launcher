@@ -3,8 +3,6 @@ package dev.jesusmolano.alisio.feature.settings
 import android.os.Process
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,19 +20,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
-import dev.jesusmolano.alisio.core.day.DayEvent
 import dev.jesusmolano.alisio.core.now.CALL_BACK_WINDOW_MILLIS
-import dev.jesusmolano.alisio.core.now.DayLater
-import dev.jesusmolano.alisio.core.now.DayPhase
 import dev.jesusmolano.alisio.core.now.NowRule
 import dev.jesusmolano.alisio.core.now.NowSlot
 import dev.jesusmolano.alisio.core.now.PLACE_CELL_METERS
@@ -45,16 +37,12 @@ import dev.jesusmolano.alisio.core.today.KNOWN_FOOD_DELIVERY_APPS
 import dev.jesusmolano.alisio.core.today.foodDeliveryAppFor
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.apps.AppEntry
-import dev.jesusmolano.alisio.feature.home.DayBriefCard
-import dev.jesusmolano.alisio.feature.home.DayLaterCard
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.PreviewHint
-import dev.jesusmolano.alisio.feature.home.sampleDayBrief
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPickerSheet
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
-import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.selectedFirst
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlin.math.roundToInt
@@ -142,19 +130,13 @@ internal fun NowPage(
                 subtitle = stringResource(R.string.settings_now_day_phases_hint)
             )
         }
-        DayPhasesSample(context, phases = prefs.nowDayPhases && prefs.dayBrief)
-        InlineGeminiToggle(
-            toggleTitle = R.string.settings_day_brief_gemini,
-            toggleHint = R.string.settings_day_brief_gemini_hint,
-            linkTitle = R.string.settings_gemini_link_day,
+        GeminiLink(
+            title = R.string.settings_gemini_link_day,
             section = GeminiSection.NOW,
-            feature = GeminiFeature.DAY_BRIEF,
-            on = prefs.dayBriefGemini,
-            met = prefs.dayBrief,
-            onToggle = settings::toggleDayBriefGemini,
+            features = listOf(GeminiFeature.DAY_BRIEF),
             prefs = prefs,
             gemini = gemini,
-            onOpenGemini = onOpenGemini
+            onOpen = onOpenGemini
         )
     }
 
@@ -442,102 +424,6 @@ private fun NowMoreOptions(context: SettingsContext) {
         subtitle = stringResource(R.string.settings_now_clip_hint),
         modifier = Modifier.settingAnchor("now.clip")
     )
-}
-
-/**
- * Tu día en sus tres momentos, como tres placas reales pequeñas y de solo lectura: la mañana, la tarde
- * y la noche. Sin «a lo largo del día» (o sin Tu día) solo sale la de la mañana: la tarde y la noche
- * van tenues y tachadas con «—».
- *
- * @param phases si la tarde y la noche salen con lo elegido ahora.
- */
-@Composable
-private fun DayPhasesSample(context: SettingsContext, phases: Boolean) {
-    val prefs = context.prefs
-    val now = rememberNow()
-    val nowMillis = now.toInstant().toEpochMilli()
-    val zone = now.zone
-    val tomorrow = now.toLocalDate().plusDays(1)
-    val event = stringResource(R.string.settings_preview_day_later_event)
-    val morning = sampleDayBrief(prefs, nowMillis)
-    val afternoon =
-        DayLater(
-            phase = DayPhase.AFTERNOON,
-            date = now.toLocalDate(),
-            first = DayEvent(event, nowMillis + DAY_SAMPLE_SOON_MILLIS, allDay = false),
-            count = 2,
-            alarmAt = null
-        )
-    // La noche cuenta lo de mañana y la alarma: por eso lleva su dibujo.
-    val evening =
-        DayLater(
-            phase = DayPhase.EVENING,
-            date = now.toLocalDate(),
-            first =
-                DayEvent(
-                    event,
-                    tomorrow.atTime(DAY_SAMPLE_EVENT_HOUR, 0).atZone(zone).toInstant().toEpochMilli(),
-                    allDay = false
-                ),
-            count = 1,
-            alarmAt = tomorrow.atTime(DAY_SAMPLE_ALARM_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
-        )
-    val density = LocalDensity.current
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Outset, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        DayPhase.entries.forEach { phase ->
-            val shown = phase == DayPhase.MORNING || phases
-            Column(
-                Modifier.weight(1f).alpha(if (shown) 1f else AlisioTokens.DISABLED_ALPHA),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(Modifier.fillMaxWidth().clip(AlisioTokens.CardShape), contentAlignment = Alignment.Center) {
-                    // Las placas a escala, como en la miniatura: a escala 1 no caben tres en una fila.
-                    CompositionLocalProvider(
-                        LocalDensity provides Density(density.density * DAY_SAMPLE_SCALE, density.fontScale)
-                    ) {
-                        when (phase) {
-                            DayPhase.MORNING ->
-                                DayBriefCard(parts = morning, clockFormat = prefs.clockFormat, onOpen = {
-                                }, onDismiss = {})
-
-                            DayPhase.AFTERNOON, DayPhase.EVENING ->
-                                DayLaterCard(
-                                    later = if (phase == DayPhase.AFTERNOON) afternoon else evening,
-                                    clockFormat = prefs.clockFormat,
-                                    onOpen = {},
-                                    onDismiss = {},
-                                    onExplain = {}
-                                )
-                        }
-                    }
-                    if (!shown) {
-                        Text(
-                            text = stringResource(R.string.settings_day_phase_off),
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = AlisioTokens.Text
-                        )
-                    }
-                    // Encima de la placa: es una muestra y no se toca.
-                    Spacer(Modifier.matchParentSize().exampleShield())
-                }
-                Text(
-                    text = stringResource(phase.label()),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AlisioTokens.TextSecondary,
-                    modifier = Modifier.padding(top = AlisioTokens.TightGap)
-                )
-            }
-        }
-    }
-}
-
-private fun DayPhase.label(): Int = when (this) {
-    DayPhase.MORNING -> R.string.settings_day_phase_morning
-    DayPhase.AFTERNOON -> R.string.settings_day_phase_afternoon
-    DayPhase.EVENING -> R.string.settings_day_phase_evening
 }
 
 /**

@@ -54,6 +54,7 @@ import dev.jesusmolano.alisio.core.glance.GlanceItem
 import dev.jesusmolano.alisio.core.settings.Access
 import dev.jesusmolano.alisio.core.theme.SurfaceTone
 import dev.jesusmolano.alisio.core.theme.WALLPAPER_ACCENT
+import dev.jesusmolano.alisio.core.time.ClockLayout
 import dev.jesusmolano.alisio.core.today.KNOWN_FOOD_DELIVERY_APPS
 import dev.jesusmolano.alisio.core.today.foodDeliveryAppFor
 import dev.jesusmolano.alisio.data.apps.AppEntry
@@ -77,6 +78,7 @@ import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.SectionLabel
 import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.components.TonalButton
+import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.formatClockParts
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.rememberWallpaperAccent
@@ -333,11 +335,10 @@ private fun StepPage(
     }
 }
 
-/** Reloj apilado y fecha reales en directo, tal como se verán en el Inicio al elegir acento y tono. */
+/** Reloj y fecha reales en directo, respetando la disposición elegida en ajustes. */
 @Composable
 private fun LiveClockPreview(prefs: Prefs, modifier: Modifier = Modifier) {
     val now = rememberNow()
-    val (hour, minute) = formatClockParts(now, prefs.clockFormat)
     val date = formatHomeDate(now, prefs.dateStyle)
     val (hourWeight, minuteWeight) = AlisioTokens.stackedWeights(prefs.clockWeight)
     val style =
@@ -345,18 +346,28 @@ private fun LiveClockPreview(prefs: Prefs, modifier: Modifier = Modifier) {
             .scaled(LIVE_CLOCK_SCALE)
             .let { it.copy(lineHeight = it.fontSize * STACKED_LINE_HEIGHT_RATIO) }
     Column(modifier.clearAndSetSemantics {}) {
-        ClockText(
-            text = hour,
-            style = style.copy(fontWeight = hourWeight, color = AlisioTokens.Text),
-            inkToEdge = true,
-            animate = false
-        )
-        ClockText(
-            text = minute,
-            style = style.copy(fontWeight = minuteWeight, color = AlisioTokens.Accent),
-            inkToEdge = true,
-            animate = false
-        )
+        if (prefs.clockLayout == ClockLayout.HORIZONTAL) {
+            ClockText(
+                text = formatClock(now, prefs.clockFormat),
+                style = style.copy(fontWeight = AlisioTokens.clockWeight(prefs.clockWeight), color = AlisioTokens.Text),
+                inkToEdge = true,
+                animate = false
+            )
+        } else {
+            val (hour, minute) = formatClockParts(now, prefs.clockFormat)
+            ClockText(
+                text = hour,
+                style = style.copy(fontWeight = hourWeight, color = AlisioTokens.Text),
+                inkToEdge = true,
+                animate = false
+            )
+            ClockText(
+                text = minute,
+                style = style.copy(fontWeight = minuteWeight, color = AlisioTokens.Text),
+                inkToEdge = true,
+                animate = false
+            )
+        }
         if (date != null) {
             Spacer(Modifier.height(4.dp))
             Text(

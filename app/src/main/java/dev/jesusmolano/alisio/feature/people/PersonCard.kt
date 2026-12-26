@@ -236,7 +236,7 @@ fun PersonCard(
                 )
             }
             PersonQuickAction(
-                icon = R.drawable.ic_person,
+                icon = R.drawable.ic_contacts,
                 label = stringResource(R.string.person_quick_contact),
                 description = stringResource(R.string.person_open_contact),
                 onClick = onOpenContact,

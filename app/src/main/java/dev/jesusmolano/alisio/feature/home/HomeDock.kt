@@ -1,6 +1,10 @@
 package dev.jesusmolano.alisio.feature.home
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -8,11 +12,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -71,7 +77,7 @@ import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.LocalIconScale
-import dev.jesusmolano.alisio.ui.theme.mattePlate
+import dev.jesusmolano.alisio.ui.theme.floatingPlate
 import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -89,6 +95,8 @@ private val SwipeOpenDrag = 40.dp
 private val SwipeFlingMinDrag = 24.dp
 private val SwipeMaxLift = 14.dp
 private const val SWIPE_LIFT_RATIO = 0.5f
+private val SwipePeekSize = 36.dp
+private val SwipePeekOffset = 52.dp
 
 /**
  * La fila del dock, igual en el Inicio y en su miniatura. Mientras carga guarda su sitio para que la
@@ -112,17 +120,23 @@ internal fun DockRow(modifier: Modifier = Modifier, plate: Boolean = false, cont
         )
         return
     }
-    Row(
+    Box(
         modifier
             .fillMaxWidth()
             .padding(horizontal = AlisioTokens.Outset)
-            .mattePlate(AlisioTokens.CardShape, LocalHomePlate.current.fill)
-            .heightIn(min = DockHeight)
-            .padding(horizontal = inset - AlisioTokens.Outset, vertical = AlisioTokens.TightGap),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-        content = content
-    )
+    ) {
+        // La placa va como fondo hermano para no recortar el icono que asoma al deslizar hacia arriba.
+        Box(Modifier.matchParentSize().floatingPlate(AlisioTokens.CardShape, LocalHomePlate.current.fill))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = DockHeight)
+                .padding(horizontal = inset - AlisioTokens.Outset, vertical = AlisioTokens.TightGap),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
+    }
 }
 
 /**
@@ -147,7 +161,7 @@ internal fun rememberDockIconSize(count: Int): Dp {
 internal fun dockCellWidth(iconSize: Dp): Dp = iconSize + dockItemSpareDp(LocalIconScale.current).dp
 
 /** Destino secundario de un icono del dock: [label] es lo que abre [open], para decirlo en voz alta. */
-internal class DockSwipe(val label: String, val open: () -> Unit)
+internal class DockSwipe(val label: String, val target: SwipeTarget? = null, val open: () -> Unit)
 
 /**
  * @param swipe con destino secundario, deslizar hacia arriba sobre el icono lo abre y el icono lleva
@@ -197,6 +211,7 @@ internal fun DockItem(
     val currentLongClick by rememberUpdatedState(onLongClick)
     val movable = drag != null
     var liftPx by remember { mutableFloatStateOf(0f) }
+    var swipeArmed by remember { mutableStateOf(false) }
     var liftJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val view = LocalView.current
@@ -205,149 +220,172 @@ internal fun DockItem(
     // El mismo origen da el clic y el pulsado del icono: el deslizar y el arrastre consumen el gesto,
     // el clic lo cancela y el icono recupera su tamaño al despegarse.
     val interactions = remember { MutableInteractionSource() }
-    DockIcon(
-        label = label,
-        showLabel = showLabel,
-        size = iconSize,
-        unread = unread > 0,
-        unreadCount = unread.takeIf { unreadNumber },
-        swipeMark = swipe != null,
-        onWallpaper = !onPlate,
-        iconModifier = Modifier.graphicsLayer { translationY = liftPx }.pressScale(interactions),
-        modifier =
-            modifier
-                .combinedClickable(
-                    interactionSource = interactions,
-                    indication = null,
-                    role = Role.Button,
-                    onClickLabel = clickLabel,
-                    onClick = onClick,
-                    // Con arrastre, mantener es de dockDrag: aquí dispararía en el plazo, antes de
-                    // saber si el dedo se va a mover. TalkBack la recibe en la semántica de abajo.
-                    onLongClickLabel = longClickLabel.takeUnless { movable },
-                    onLongClick = onLongClick.takeUnless { movable }
-                )
-                .then(
-                    if (swipe == null) {
-                        Modifier
-                    } else {
-                        // Va en el propio icono para ganarle el arrastre al Inicio: al consumirlo aquí,
-                        // el árbitro del Inicio lo da por perdido. Solo se lo queda hacia arriba: hacia
-                        // abajo, o de lado, sigue siendo del Inicio (bajar las notificaciones).
-                        Modifier.pointerInput(config, density) {
-                            val openAt = -SwipeOpenDrag.toPx()
-                            val flingMinDrag = -SwipeFlingMinDrag.toPx()
-                            val flingVelocity = FLING_DP_PER_MS * this.density
-                            val flingStepMin = FLING_STEP_MIN_DP * this.density
-                            val maxLift = SwipeMaxLift.toPx()
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                var claimed = false
-                                // Hasta salir de la holgura no se decide; si no sale hacia arriba, no es suyo.
-                                while (!claimed) {
-                                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
-                                    if (change == null || !change.pressed || change.isConsumed) return@awaitEachGesture
-                                    val moved = change.position - down.position
-                                    if (moved.getDistance() <= viewConfiguration.touchSlop) continue
-                                    if (moved.y >= 0f || abs(moved.x) > abs(moved.y)) return@awaitEachGesture
-                                    claimed = true
-                                    liftJob?.cancel()
-                                    change.consume()
-                                }
-                                var dragged = 0f
-                                var armed = false
-                                var released = false
-                                var upTime = down.uptimeMillis
-                                val start = down.position.y
-                                val samples = ArrayList<Pair<Float, Long>>(16)
-                                samples += 0f to down.uptimeMillis
-                                try {
-                                    while (true) {
-                                        val change =
-                                            awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                        // Llega ya consumido si el sistema cancela el gesto o si un segundo
-                                        // dedo lo ha vuelto pellizco (homeFingers): no se abre nada.
-                                        if (change.isConsumed) break
-                                        if (!change.pressed) {
-                                            released = true
-                                            upTime = change.uptimeMillis
-                                            dragged = change.position.y - start
-                                            samples += -dragged to upTime
-                                            change.consume()
-                                            break
+    Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
+        DockIcon(
+            label = label,
+            showLabel = showLabel,
+            size = iconSize,
+            unread = unread > 0,
+            unreadCount = unread.takeIf { unreadNumber },
+            swipeMark = swipe != null,
+            onWallpaper = !onPlate,
+            iconModifier = Modifier.graphicsLayer { translationY = liftPx }.pressScale(interactions),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        interactionSource = interactions,
+                        indication = null,
+                        role = Role.Button,
+                        onClickLabel = clickLabel,
+                        onClick = onClick,
+                        // Con arrastre, mantener es de dockDrag: aquí dispararía en el plazo, antes de
+                        // saber si el dedo se va a mover. TalkBack la recibe en la semántica de abajo.
+                        onLongClickLabel = longClickLabel.takeUnless { movable },
+                        onLongClick = onLongClick.takeUnless { movable }
+                    )
+                    .then(
+                        if (swipe == null) {
+                            Modifier
+                        } else {
+                            // Va en el propio icono para ganarle el arrastre al Inicio: al consumirlo aquí,
+                            // el árbitro del Inicio lo da por perdido. Solo se lo queda hacia arriba: hacia
+                            // abajo, o de lado, sigue siendo del Inicio (bajar las notificaciones).
+                            Modifier.pointerInput(config, density) {
+                                val openAt = -SwipeOpenDrag.toPx()
+                                val flingMinDrag = -SwipeFlingMinDrag.toPx()
+                                val flingVelocity = FLING_DP_PER_MS * this.density
+                                val flingStepMin = FLING_STEP_MIN_DP * this.density
+                                val maxLift = SwipeMaxLift.toPx()
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    var claimed = false
+                                    // Hasta salir de la holgura no se decide; si no sale hacia arriba, no es suyo.
+                                    while (!claimed) {
+                                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                                        if (change == null || !change.pressed || change.isConsumed) {
+                                            return@awaitEachGesture
                                         }
+                                        val moved = change.position - down.position
+                                        if (moved.getDistance() <= viewConfiguration.touchSlop) continue
+                                        if (moved.y >= 0f || abs(moved.x) > abs(moved.y)) {
+                                            return@awaitEachGesture
+                                        }
+                                        claimed = true
+                                        liftJob?.cancel()
                                         change.consume()
-                                        dragged = change.position.y - start
-                                        samples += -dragged to change.uptimeMillis
-                                        // Una sola vibración por sentido: al cruzar el umbral (soltar ya
-                                        // abre el destino) y al volver atrás (soltar ya no hace nada).
-                                        val nowArmed = dragged <= openAt
-                                        if (nowArmed != armed) AlisioHaptics.threshold(view, nowArmed)
-                                        armed = nowArmed
-                                        // Escribe directo al estado de snapshot sin crear corrutinas a 120 Hz.
-                                        liftPx = (dragged * SWIPE_LIFT_RATIO).coerceIn(-maxLift, 0f)
                                     }
-                                } finally {
-                                    liftJob?.cancel()
-                                    liftJob =
-                                        scope.launch {
-                                            animate(liftPx, 0f, animationSpec = AlisioMotion.follow()) { v, _ ->
-                                                liftPx = v
+                                    var dragged = 0f
+                                    var armed = false
+                                    var released = false
+                                    var upTime = down.uptimeMillis
+                                    val start = down.position.y
+                                    val samples = ArrayList<Pair<Float, Long>>(16)
+                                    samples += 0f to down.uptimeMillis
+                                    try {
+                                        while (true) {
+                                            val change =
+                                                awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                            // Llega ya consumido si el sistema cancela el gesto o si un segundo
+                                            // dedo lo ha vuelto pellizco (homeFingers): no se abre nada.
+                                            if (change.isConsumed) break
+                                            if (!change.pressed) {
+                                                released = true
+                                                upTime = change.uptimeMillis
+                                                dragged = change.position.y - start
+                                                samples += -dragged to upTime
+                                                change.consume()
+                                                break
                                             }
+                                            change.consume()
+                                            dragged = change.position.y - start
+                                            samples += -dragged to change.uptimeMillis
+                                            // Una sola vibración por sentido: al cruzar el umbral (soltar ya
+                                            // abre el destino) y al volver atrás (soltar ya no hace nada).
+                                            val nowArmed = dragged <= openAt
+                                            if (nowArmed != armed) {
+                                                AlisioHaptics.threshold(view, nowArmed)
+                                                swipeArmed = nowArmed
+                                            }
+                                            armed = nowArmed
+                                            // Escribe directo al estado de snapshot sin crear corrutinas a 120 Hz.
+                                            liftPx = (dragged * SWIPE_LIFT_RATIO).coerceIn(-maxLift, 0f)
                                         }
-                                }
-                                val cancelled = SystemCancel.at >= down.uptimeMillis
-                                if (released && !cancelled) {
-                                    val fling =
-                                        !armed && dragged <= flingMinDrag &&
-                                            isAxisFling(samples, upTime, flingStepMin, flingVelocity)
-                                    if (fling) AlisioHaptics.threshold(view, true)
-                                    if (armed || fling) currentSwipe?.open?.invoke()
+                                    } finally {
+                                        swipeArmed = false
+                                        liftJob?.cancel()
+                                        liftJob =
+                                            scope.launch {
+                                                animate(liftPx, 0f, animationSpec = AlisioMotion.follow()) { v, _ ->
+                                                    liftPx = v
+                                                }
+                                            }
+                                    }
+                                    val cancelled = SystemCancel.at >= down.uptimeMillis
+                                    if (released && !cancelled) {
+                                        val fling =
+                                            !armed && dragged <= flingMinDrag &&
+                                                isAxisFling(samples, upTime, flingStepMin, flingVelocity)
+                                        if (fling) AlisioHaptics.threshold(view, true)
+                                        if (armed || fling) currentSwipe?.open?.invoke()
+                                    }
                                 }
                             }
                         }
-                    }
-                )
-                .then(
-                    if (movable) {
-                        // Por dentro del deslizar: antes del plazo se retira sin consumir, así que
-                        // deslizar hacia arriba sigue siendo del detector de arriba.
-                        Modifier.dockDrag(
-                            view = view,
-                            maxLift = SwipeMaxLift,
-                            liftRatio = SWIPE_LIFT_RATIO,
-                            handler = { currentDrag },
-                            onHold = { currentLongClick() }
-                        )
-                    } else {
-                        Modifier
-                    }
-                )
-                // `spoken` dice el nombre (o la descripción de la pila) y los avisos, con o sin etiqueta
-                // visible: se borran el nombre y el número de dentro (DockIcon) para que no se repitan.
-                .clearAndSetSemantics {
-                    contentDescription = spoken
-                    if (movable) {
-                        onLongClick(longClickLabel) {
-                            currentLongClick()
-                            true
+                    )
+                    .then(
+                        if (movable) {
+                            // Por dentro del deslizar: antes del plazo se retira sin consumir, así que
+                            // deslizar hacia arriba sigue siendo del detector de arriba.
+                            Modifier.dockDrag(
+                                view = view,
+                                maxLift = SwipeMaxLift,
+                                liftRatio = SWIPE_LIFT_RATIO,
+                                handler = { currentDrag },
+                                onHold = { currentLongClick() }
+                            )
+                        } else {
+                            Modifier
                         }
-                    }
-                    // El gesto no existe para TalkBack: el destino secundario va como acción con nombre.
-                    val swipeOpen =
-                        swipeAction?.let {
-                            CustomAccessibilityAction(it) {
-                                currentSwipe?.open?.invoke()
+                    )
+                    // `spoken` dice el nombre (o la descripción de la pila) y los avisos, con o sin etiqueta
+                    // visible: se borran el nombre y el número de dentro (DockIcon) para que no se repitan.
+                    .clearAndSetSemantics {
+                        contentDescription = spoken
+                        if (movable) {
+                            onLongClick(longClickLabel) {
+                                currentLongClick()
                                 true
                             }
                         }
-                    val all = listOfNotNull(swipeOpen) + actions
-                    if (all.isNotEmpty()) customActions = all
-                }
-                .padding(vertical = 4.dp)
-                .then(layer),
-        icon = icon
-    )
+                        // El gesto no existe para TalkBack: el destino secundario va como acción con nombre.
+                        val swipeOpen =
+                            swipeAction?.let {
+                                CustomAccessibilityAction(it) {
+                                    currentSwipe?.open?.invoke()
+                                    true
+                                }
+                            }
+                        val all = listOfNotNull(swipeOpen) + actions
+                        if (all.isNotEmpty()) customActions = all
+                    }
+                    .padding(vertical = 4.dp)
+                    .then(layer),
+            icon = icon
+        )
+        // Al cruzar el umbral de deslizar hacia arriba, asoma el icono del destino para confirmar qué se abre.
+        val peekTarget = currentSwipe?.target
+        if (peekTarget != null) {
+            AnimatedVisibility(
+                visible = swipeArmed,
+                enter = fadeIn(AlisioMotion.fast()) + slideInVertically(AlisioMotion.fast()) { it / 2 },
+                exit = fadeOut(AlisioMotion.exit()),
+                modifier = Modifier.offset(y = -SwipePeekOffset)
+            ) {
+                SwipeTargetIcon(peekTarget, SwipePeekSize)
+            }
+        }
+    }
 }
 
 /**
@@ -477,7 +515,7 @@ internal fun SearchPill(
         modifier
             .fillMaxWidth()
             .heightIn(min = if (compact) AlisioTokens.PlateMinHeightCompact else PillMinHeight)
-            .mattePlate(shape, LocalHomePlate.current.fill)
+            .floatingPlate(shape, LocalHomePlate.current.fill)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(
                 start = 20.dp,

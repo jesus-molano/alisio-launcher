@@ -4,6 +4,21 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
+ * Columnas ergonómicas para la rejilla de Trazo según cuántas apps tiene la letra: mantiene las apps
+ * pegadas al borde derecho y al pulgar (1 hasta 3 apps, 2 hasta 8, y 3+ después).
+ */
+fun traceColumns(count: Int, maxColumns: Int): Int {
+    val limit = max(maxColumns, 1)
+    val preferred =
+        when {
+            count <= 3 -> 1
+            count <= 8 -> 2
+            else -> 3
+        }
+    return min(preferred, limit)
+}
+
+/**
  * Geometría de la rejilla de Trazo, en píxeles y sin Android: las apps de una letra en orden de
  * lectura, pegadas a [right] (el borde del índice) y centradas en [centerY] sin salirse de
  * [minTop]..[maxBottom]. La última fila, si no está llena, se pega también a la derecha: así los
@@ -23,16 +38,29 @@ class TraceGrid(
     maxBottom: Float,
     private val margin: Float = 0f
 ) {
-    /** Las que caben; el resto se busca en la barra o en Zonas. */
-    val shown: Int = min(count, max(maxColumns, 1) * max(maxRows, 1))
-    val columns: Int = min(shown, max(maxColumns, 1)).coerceAtLeast(1)
-    val rows: Int = (shown + columns - 1) / columns
+    private val safeMaxCols = max(maxColumns, 1)
+    private val safeMaxRows = max(maxRows, 1)
+
+    /** Las que caben; el resto se ve desplazando el panel fijado o buscando. */
+    val shown: Int = min(count, safeMaxCols * safeMaxRows)
+
+    /** Cuántas apps de esta letra quedan fuera de la rejilla continua. */
+    val overflow: Int = (count - shown).coerceAtLeast(0)
+
+    val columns: Int =
+        if (shown == 0) {
+            1
+        } else {
+            val minToFit = (shown + safeMaxRows - 1) / safeMaxRows
+            maxOf(traceColumns(shown, safeMaxCols), minToFit).coerceIn(1, safeMaxCols)
+        }
+    val rows: Int = if (shown == 0) 0 else (shown + columns - 1) / columns
     val left: Float = right - columns * cellWidth
     val top: Float = (centerY - rows * cellHeight / 2).coerceIn(minTop, max(minTop, maxBottom - rows * cellHeight))
     val bottom: Float = top + rows * cellHeight
 
     // Huecos de la última fila, que quedan a su izquierda.
-    private val lastRowGap: Int = rows * columns - shown
+    private val lastRowGap: Int = if (rows == 0) 0 else rows * columns - shown
 
     fun column(index: Int): Int = index % columns + if (index / columns == rows - 1) lastRowGap else 0
 

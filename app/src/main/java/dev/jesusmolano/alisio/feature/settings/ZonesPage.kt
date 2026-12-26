@@ -102,10 +102,13 @@ internal fun ZonesPage(
         }
     }
 
-    // El candado va con las apps ocultas, que es lo que protege.
+    // El candado protege las apps ocultas; el bloqueo y la pausa tienen su propio bloque.
     SettingsGroup(stringResource(R.string.settings_hidden_apps), id = "zones.hidden") {
         SettingAnchor("zones.hide_apps") { HiddenApps(context, home) }
         SettingAnchor("zones.hidden_lock") { HiddenLockOption(context, home) }
+    }
+
+    SettingsGroup(stringResource(R.string.settings_zones_group_protection), id = "zones.protection") {
         SettingAnchor("zones.locked_apps") { LockedAppsOption(context, home) }
         SettingAnchor("zones.paused_apps") { PausedAppsOption(context, home) }
     }
@@ -379,16 +382,12 @@ private fun ZonesGeminiOptions(
             onClick = editor::undoLastSort
         )
     }
-    InlineGeminiToggle(
-        toggleTitle = R.string.settings_zones_gemini,
-        toggleHint = R.string.settings_zones_gemini_hint,
-        linkTitle = R.string.settings_gemini_link_zones,
+    GeminiLink(
+        title = R.string.settings_gemini_link_zones,
         section = GeminiSection.ZONES,
-        feature = GeminiFeature.ZONES,
-        on = prefs.zonesGemini,
-        onToggle = context.settings::toggleZonesGemini,
+        features = listOf(GeminiFeature.ZONES),
         prefs = prefs,
         gemini = gemini,
-        onOpenGemini = onOpenGemini
+        onOpen = onOpenGemini
     )
 }

@@ -24,7 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
@@ -96,7 +98,7 @@ data class AlisioSurfaces(
                 fill = AlisioTokens.Text.copy(alpha = if (tone == SurfaceTone.BLACK) 0.08f else 0.06f),
                 plate = surface.copy(alpha = 0.86f),
                 zonesVeil = background.copy(alpha = 0.70f),
-                scrim = background.copy(alpha = 0.86f),
+                scrim = background.copy(alpha = 0.92f),
                 searchVeil = background.copy(alpha = SEARCH_VEIL_ALPHA)
             )
         }
@@ -198,6 +200,9 @@ object AlisioTokens {
     val Plate: Color
         @Composable @ReadOnlyComposable
         get() = LocalSurfaces.current.plate
+
+    /** Micro-filo superior sutil exclusivo para placas que flotan sobre el fondo de pantalla. */
+    val PlateHighlight = Text.copy(alpha = 0.10f)
 
     /**
      * Las placas del Inicio con la opacidad elegida. Medias y translúcidas llevan el texto secundario
@@ -539,6 +544,42 @@ fun TextStyle.onWallpaper(): TextStyle {
  */
 fun Modifier.mattePlate(shape: Shape = AlisioTokens.CardShape, fill: Color): Modifier =
     clip(shape).background(fill, shape)
+
+/**
+ * Placa flotante de «Alisio Instrumento II»: mismo relleno mate con un micro-filo superior sutil
+ * (0,75 dp, degradado hacia los lados) que separa la placa del fondo de pantalla sin bordes duros
+ * ni sombras. Usar solo sobre el wallpaper (nunca en campos, chips ni contenedores opacos).
+ */
+fun Modifier.floatingPlate(
+    shape: Shape = AlisioTokens.CardShape,
+    fill: Color,
+    highlight: Color = AlisioTokens.PlateHighlight
+): Modifier = clip(shape)
+    .background(fill, shape)
+    .drawWithCache {
+        val stroke = 0.75.dp.toPx()
+        val insetX = (size.height * 0.28f).coerceAtMost(24.dp.toPx())
+        val brush =
+            Brush.horizontalGradient(
+                0f to Color.Transparent,
+                0.18f to highlight,
+                0.82f to highlight,
+                1f to Color.Transparent,
+                startX = insetX,
+                endX = (size.width - insetX).coerceAtLeast(insetX + 1f)
+            )
+        onDrawWithContent {
+            drawContent()
+            if (size.width > insetX * 2f) {
+                drawLine(
+                    brush = brush,
+                    start = Offset(insetX, stroke / 2f),
+                    end = Offset(size.width - insetX, stroke / 2f),
+                    strokeWidth = stroke
+                )
+            }
+        }
+    }
 
 private fun colorScheme(accent: Color, surfaces: AlisioSurfaces): androidx.compose.material3.ColorScheme {
     // Lo que Material pinta como contenedor o contorno usa el único relleno de la guía.

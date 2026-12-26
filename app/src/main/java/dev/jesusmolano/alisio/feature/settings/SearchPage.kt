@@ -1,6 +1,5 @@
 package dev.jesusmolano.alisio.feature.settings
 
-import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -38,7 +35,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -51,7 +47,6 @@ import dev.jesusmolano.alisio.core.search.SearchRecents
 import dev.jesusmolano.alisio.core.search.visibleOutputs
 import dev.jesusmolano.alisio.core.settings.GeminiFeature
 import dev.jesusmolano.alisio.core.settings.GeminiSection
-import dev.jesusmolano.alisio.core.settings.PreviewAnchor
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
@@ -119,42 +114,12 @@ internal fun SearchPage(
     var picking by remember { mutableStateOf<SearchChoice?>(null) }
     val assistantName = remember(prefs.assistantPackage) { android.appLabel(prefs.assistantPackage) }
 
-    // Lo que se ve al abrir la barra, que es lo que se usa a diario, va primero.
+    // Ordenados por uso diario: barra, salidas, órdenes, respuestas, apps, personas y teclado.
     SettingsGroup(stringResource(R.string.settings_section_bar), first = true, id = "search.bar") {
         SettingAnchor("search.veil") {
             SubLabel(stringResource(R.string.settings_search_backdrop), first = true)
             BackdropChoices(prefs.searchVeil) { veil ->
                 if (veil != prefs.searchVeil) settings.toggleSearchVeil()
-            }
-        }
-        SettingAnchor("search.home_pill") {
-            SubLabel(stringResource(R.string.settings_home_search_pill))
-            SwitchChoices(
-                checked = prefs.showSearchPill,
-                onCheckedChange = { show ->
-                    settings.setShowSearchPill(show)
-                    context.revealPreview(PreviewAnchor.BOTTOM)
-                },
-                offLabel = stringResource(R.string.settings_home_search_pill_hidden),
-                onLabel = stringResource(R.string.settings_home_search_pill_visible)
-            ) { on ->
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .clip(AlisioTokens.RowShape)
-                        .exampleHomeBackdrop(prefs.wallpaperDim)
-                        .padding(horizontal = 8.dp, vertical = 10.dp)
-                ) {
-                    if (on) {
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(16.dp)
-                                .mattePlate(AlisioTokens.PillShape, AlisioTokens.Plate)
-                        )
-                    }
-                }
             }
         }
         SettingAnchor("search.recents") {
@@ -176,21 +141,6 @@ internal fun SearchPage(
             enabled = prefs.searchRecents.showsApps,
             onClick = { settings.toggleRecentsSkipDock() }
         )
-    }
-
-    SettingsGroup(stringResource(R.string.settings_section_keyboard), id = "search.keyboard") {
-        SettingAnchor("search.keyboard_open") {
-            SubLabel(stringResource(R.string.settings_search_keyboard), first = true)
-            KeyboardChoices(prefs.searchKeyboardOnOpen) { show ->
-                if (show != prefs.searchKeyboardOnOpen) settings.toggleSearchKeyboardOnOpen()
-            }
-        }
-        SettingAnchor("search.keyboard_scroll") {
-            SubLabel(stringResource(R.string.settings_search_keyboard_scroll))
-            ScrollKeyboardChoices(prefs.searchHideKeyboardOnScroll) { hide ->
-                if (hide != prefs.searchHideKeyboardOnScroll) settings.toggleSearchHideKeyboardOnScroll()
-            }
-        }
     }
 
     // A dónde sale la barra cuando lo escrito no es de Alisio.
@@ -229,24 +179,6 @@ internal fun SearchPage(
         }
     }
 
-    SettingsGroup(stringResource(R.string.settings_section_people), id = "search.people") {
-        // Va primero porque la opción de debajo depende de ella.
-        if (!access.contacts) RequirementRow(R.string.settings_needs_contacts, access.onContacts)
-        SettingAnchor("search.contact_photos") {
-            SubLabel(stringResource(R.string.settings_contact_photos), first = access.contacts)
-            ContactPhotoChoices(
-                photos = prefs.contactPhotos,
-                enabled = access.contacts,
-                contacts = contacts,
-                onToggle = { settings.toggleContactPhotos() }
-            )
-        }
-    }
-
-    SettingsGroup(stringResource(R.string.settings_group_apps), id = "search.apps") {
-        AppOptionsOption(context)
-    }
-
     SettingsGroup(stringResource(R.string.settings_section_commands), id = "search.commands") {
         SettingAnchor("search.dial") { DialOption(context) }
         SettingAnchor("search.phone_commands") { PhoneCommandsOption(context) }
@@ -268,18 +200,47 @@ internal fun SearchPage(
         ClipboardPreview(prefs.clipboardActions)
         // Encendido, el aviso del sistema, que es por lo que se apagaría; el secundario sigue diciendo para qué es.
         if (prefs.clipboardActions) Note(stringResource(R.string.settings_clipboard_on))
-        InlineGeminiToggle(
-            toggleTitle = R.string.settings_gemini_commands,
-            toggleHint = R.string.settings_gemini_commands_hint,
-            linkTitle = R.string.settings_gemini_link_bar,
+        GeminiLink(
+            title = R.string.settings_gemini_link_bar,
             section = GeminiSection.BAR,
-            feature = GeminiFeature.COMMANDS,
-            on = prefs.geminiCommands,
-            onToggle = settings::toggleGeminiCommands,
+            features = listOf(GeminiFeature.COMMANDS),
             prefs = prefs,
             gemini = gemini,
-            onOpenGemini = onOpenGemini
+            onOpen = onOpenGemini
         )
+    }
+
+    SettingsGroup(stringResource(R.string.settings_group_apps), id = "search.apps") {
+        AppOptionsOption(context)
+    }
+
+    SettingsGroup(stringResource(R.string.settings_section_people), id = "search.people") {
+        // Va primero porque la opción de debajo depende de ella.
+        if (!access.contacts) RequirementRow(R.string.settings_needs_contacts, access.onContacts)
+        SettingAnchor("search.contact_photos") {
+            SubLabel(stringResource(R.string.settings_contact_photos), first = access.contacts)
+            ContactPhotoChoices(
+                photos = prefs.contactPhotos,
+                enabled = access.contacts,
+                contacts = contacts,
+                onToggle = { settings.toggleContactPhotos() }
+            )
+        }
+    }
+
+    SettingsGroup(stringResource(R.string.settings_section_keyboard), id = "search.keyboard") {
+        SettingAnchor("search.keyboard_open") {
+            SubLabel(stringResource(R.string.settings_search_keyboard), first = true)
+            KeyboardChoices(prefs.searchKeyboardOnOpen) { show ->
+                if (show != prefs.searchKeyboardOnOpen) settings.toggleSearchKeyboardOnOpen()
+            }
+        }
+        SettingAnchor("search.keyboard_scroll") {
+            SubLabel(stringResource(R.string.settings_search_keyboard_scroll))
+            ScrollKeyboardChoices(prefs.searchHideKeyboardOnScroll) { hide ->
+                if (hide != prefs.searchHideKeyboardOnScroll) settings.toggleSearchHideKeyboardOnScroll()
+            }
+        }
     }
 
     when (picking) {
@@ -356,11 +317,11 @@ private const val MINI_RESULT_ALPHA = 0.35f
 // La fila de respaldo en miniatura: gris para que no se confunda con un resultado ni con las salidas.
 private val MiniFallbackColor = AlisioTokens.TextTertiary.copy(alpha = 0.4f)
 
-/** Los casos que dibujan las teselas de [OutputsChoices], con el rótulo que llevan encima. */
-private enum class MiniCase(val blank: Boolean, val fallback: Boolean, val mark: String) {
-    EMPTY(blank = true, fallback = false, mark = "∅"),
-    FOUND(blank = false, fallback = false, mark = "a"),
-    NOT_FOUND(blank = false, fallback = true, mark = "?")
+/** Los casos que dibujan las teselas de [OutputsChoices], con el icono que llevan encima. */
+private enum class MiniCase(val blank: Boolean, val fallback: Boolean, val icon: Int) {
+    EMPTY(blank = true, fallback = false, icon = R.drawable.ic_search),
+    FOUND(blank = false, fallback = false, icon = R.drawable.ic_apps),
+    NOT_FOUND(blank = false, fallback = true, icon = R.drawable.ic_help)
 }
 
 // Las salidas en el orden en que salen: el asistente, la web, Maps y Play Store.
@@ -420,11 +381,11 @@ private fun MiniBar(case: MiniCase, shown: List<Boolean>, modifier: Modifier = M
         modifier.height(OutputsPreviewHeight),
         verticalArrangement = Arrangement.spacedBy(MiniGap, Alignment.Bottom)
     ) {
-        Text(
-            text = case.mark,
-            style = MaterialTheme.typography.labelSmall,
-            color = AlisioTokens.TextSecondary,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
+        Icon(
+            painter = painterResource(case.icon),
+            contentDescription = null,
+            tint = AlisioTokens.TextSecondary,
+            modifier = Modifier.align(Alignment.CenterHorizontally).size(10.dp)
         )
         Spacer(Modifier.weight(1f))
         if (typed) {
@@ -836,52 +797,26 @@ private fun AppOptionsOption(context: SettingsContext) {
 @Composable
 private fun DialOption(context: SettingsContext) {
     val dial = context.prefs.searchDial
+    val number = stringResource(R.string.settings_search_dial_sample)
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_search_dial)),
         leadingIcon = R.drawable.ic_channel_call,
-        subtitle = stringResource(R.string.settings_search_dial_hint),
+        subtitle = "${stringResource(R.string.settings_search_dial_hint)} · «$number»",
         subtitleLines = Int.MAX_VALUE,
         checked = dial,
         onClick = { context.settings.toggleSearchDial() }
     )
-    val number = stringResource(R.string.settings_search_dial_sample)
-    SettingsExample(description = stringResource(R.string.settings_search_dial_preview, number)) {
-        EnterOutcomeExample(on = dial, query = number) {
-            ItemRow(
-                title = AnnotatedString(stringResource(R.string.search_clip_phone, number)),
-                leadingIcon = R.drawable.ic_channel_call,
-                enterTarget = true,
-                onClick = {}
-            )
-        }
-    }
 }
 
 /**
- * El ejemplo de lo que la barra ofrece al copiar algo. Encendido ([on]), tres filas tal como salen en
- * ella (un enlace, un envío y un teléfono); apagado, la barra vacía con lo copiado tachado encima.
+ * El ejemplo protagonista de lo que la barra ofrece al copiar algo. Encendido ([on]), tres filas
+ * reales; apagado, la barra vacía sin tachar el texto.
  */
 @Composable
 private fun ClipboardPreview(on: Boolean) {
     SettingsExample(description = stringResource(R.string.settings_clipboard_preview_label)) {
         if (!on) {
-            Row(
-                Modifier.padding(horizontal = ExampleInset, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_paste),
-                    contentDescription = null,
-                    tint = AlisioTokens.TextSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = stringResource(R.string.settings_clipboard),
-                    style = MaterialTheme.typography.bodyMedium.copy(textDecoration = TextDecoration.LineThrough),
-                    color = AlisioTokens.TextSecondary
-                )
-            }
+            Note(stringResource(R.string.settings_clipboard_hint))
             SearchPill(
                 hint = stringResource(R.string.search_hint_plain),
                 onClick = {},

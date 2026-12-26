@@ -70,4 +70,39 @@ class TraceBandTest {
         assertEquals(100f, band.anchorY)
         assertEquals(3, band.letterAt(100f))
     }
+
+    @Test
+    fun `respeta el limite de alcance del pulgar cuando las letras caben`() {
+        val band =
+            TraceBand(
+                count = 20,
+                anchor = 10,
+                anchorY = 1200f,
+                minTop = 100f,
+                maxBottom = 1700f,
+                maxPitch = 80f,
+                reachTop = 700f,
+                minReachPitch = 40f
+            )
+        // 10 letras arriba en 500 px dan 50 px (>= 40 px): no suben hasta minTop.
+        assertEquals(700f, band.centerOf(0), 0.01f)
+        assertEquals(50f, band.pitchAbove, 0.01f)
+    }
+
+    @Test
+    fun `se expande hasta minTop si en alcance quedan demasiado juntas`() {
+        val band =
+            TraceBand(
+                count = 20,
+                anchor = 15,
+                anchorY = 1200f,
+                minTop = 100f,
+                maxBottom = 1700f,
+                maxPitch = 80f,
+                reachTop = 900f,
+                minReachPitch = 40f
+            )
+        // 15 letras arriba en 300 px dan 20 px (< 40 px): usa minTop.
+        assertEquals(100f, band.centerOf(0), 0.01f)
+    }
 }

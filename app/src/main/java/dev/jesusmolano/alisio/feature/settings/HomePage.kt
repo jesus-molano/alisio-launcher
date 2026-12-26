@@ -3,9 +3,6 @@ package dev.jesusmolano.alisio.feature.settings
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,17 +26,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
@@ -55,11 +46,7 @@ import dev.jesusmolano.alisio.core.trace.TraceRail
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.toSections
-import dev.jesusmolano.alisio.data.media.NowPlaying
-import dev.jesusmolano.alisio.feature.home.DockSlot
-import dev.jesusmolano.alisio.feature.home.DockSlotIcon
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
-import dev.jesusmolano.alisio.feature.home.PlayerBar
 import dev.jesusmolano.alisio.feature.home.TraceRailSample
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPickerSheet
@@ -124,7 +111,11 @@ internal fun HomePage(
     val askInMusic = missingNotifications && !askInGlance
 
     SettingsGroup(stringResource(R.string.settings_clock), first = true, id = "home.clock") {
-        ClockChoices(context)
+        ClockStyleChoices(context)
+    }
+
+    SettingsGroup(stringResource(R.string.settings_clock_behavior), id = "home.clock_behavior") {
+        ClockBehaviorChoices(context)
     }
 
     SettingsGroup(stringResource(R.string.settings_date_style), id = "home.date") {
@@ -138,118 +129,37 @@ internal fun HomePage(
     }
 
     SettingsGroup(stringResource(R.string.settings_section_notes), id = "home.notes") {
-        // Las notas salen bajo la línea de piezas, que queda fuera de la miniatura plegada: cualquier
-        // toque en sus filas la despliega un momento.
-        Column(Modifier.onAnyTap { context.revealPreview() }) {
-            SettingAnchor("home.home_notes") { NotesOption(context) }
-            SettingAnchor("home.note_actions") { NoteActionsOption(context) }
-            SettingAnchor("home.note_strike") { NoteStrikeOption(context) }
-        }
-        InlineGeminiToggle(
-            toggleTitle = R.string.settings_note_actions_gemini,
-            toggleHint = R.string.settings_note_actions_gemini_hint,
-            linkTitle = R.string.settings_gemini_link_notes,
+        SettingAnchor("home.home_notes") { NotesOption(context) }
+        SettingAnchor("home.note_actions") { NoteActionsOption(context) }
+        SettingAnchor("home.note_strike") { NoteStrikeOption(context) }
+        GeminiLink(
+            title = R.string.settings_gemini_link_notes,
             section = GeminiSection.NOTES,
-            feature = GeminiFeature.NOTES,
-            on = prefs.noteActionsGemini,
-            met = prefs.homeNotes && prefs.noteActions,
-            onToggle = context.settings::toggleNoteActionsGemini,
+            features = listOf(GeminiFeature.NOTES),
             prefs = prefs,
             gemini = gemini,
-            onOpenGemini = onOpenGemini
+            onOpen = onOpenGemini
         )
     }
 
     SettingsGroup(stringResource(R.string.settings_music), id = "home.music") {
         if (askInMusic) RequirementRow(R.string.settings_needs_notifications, access.onNotifications)
-        SettingAnchor("home.player") {
-            SubLabel(stringResource(R.string.settings_player))
-            PlayerChoices(context, musicApp)
-        }
+        DependentSwitch(
+            title = R.string.settings_player,
+            icon = R.drawable.ic_play,
+            on = prefs.playerEnabled,
+            met = access.notifications,
+            onToggle = {
+                context.settings.togglePlayer()
+                context.revealPreview(PreviewAnchor.BOTTOM)
+            },
+            subtitle =
+                stringResource(
+                    if (prefs.playerEnabled) R.string.settings_player_on else R.string.settings_player_off
+                ),
+            modifier = Modifier.settingAnchor("home.player")
+        )
         SettingAnchor("home.music_app") { MusicAppOption(context, musicApp, home::musicPackages) }
-    }
-}
-
-/**
- * Con reproductor o sin él: dos teselas con el pie del Inicio a escala (el reproductor de muestra con
- * la app de música y tres iconos del dock). Elegir despliega la miniatura por abajo, donde sale.
- *
- * @param musicApp la app de música que se usa ahora: su icono y su nombre van en el reproductor.
- */
-@Composable
-private fun PlayerChoices(context: SettingsContext, musicApp: AppEntry?) {
-    val sampleTitle = stringResource(R.string.settings_preview_track)
-    val sampleArtist = stringResource(R.string.settings_preview_artist)
-    val player =
-        remember(musicApp, sampleTitle, sampleArtist) {
-            NowPlaying(
-                packageName = "",
-                appLabel = musicApp?.label ?: sampleArtist,
-                title = sampleTitle,
-                artist = null,
-                art = null,
-                playing = true,
-                canSkip = true
-            )
-        }
-    val dock = context.dock.take(FOOT_SAMPLE_ICONS)
-    SwitchChoices(
-        checked = context.prefs.playerEnabled,
-        onCheckedChange = {
-            context.settings.togglePlayer()
-            context.revealPreview(PreviewAnchor.BOTTOM)
-        },
-        offLabel = stringResource(R.string.settings_player_off),
-        onLabel = stringResource(R.string.settings_player_on),
-        enabled = context.access.notifications,
-        previewHeight = FootSampleHeight
-    ) { on ->
-        Box(
-            Modifier
-                .matchParentSize()
-                .clip(AlisioTokens.RowShape)
-                .exampleHomeBackdrop(context.prefs.wallpaperDim)
-        ) {
-            // El pie a la mitad, como la miniatura: a escala 1 el reproductor no cabe en media fila.
-            val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density * FOOT_SCALE, density.fontScale)) {
-                Column(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (on) {
-                        PlayerBar(
-                            player = player,
-                            appIcon = musicApp?.icon,
-                            onOpen = {},
-                            onToggle = {},
-                            onNext = {},
-                            onHide = {},
-                            modifier = Modifier.padding(horizontal = 8.dp)
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        repeat(FOOT_SAMPLE_ICONS) { position ->
-                            DockSlotIcon(dock.getOrElse(position) { DockSlot.Empty }, AlisioTokens.DockIconSize)
-                        }
-                    }
-                }
-            }
-            // Encima del pie: sus botones son de muestra y el toque es para la tesela.
-            Spacer(Modifier.matchParentSize().exampleShield())
-        }
-    }
-}
-
-/**
- * Llama a [onTap] con cada toque dentro, sin quitárselo a lo de dentro: escucha en la pasada inicial y
- * no consume nada. Un arrastre (desplazar la página) no cuenta.
- */
-private fun Modifier.onAnyTap(onTap: () -> Unit): Modifier = pointerInput(Unit) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
-        if ((up.position - down.position).getDistance() < viewConfiguration.touchSlop) onTap()
     }
 }
 

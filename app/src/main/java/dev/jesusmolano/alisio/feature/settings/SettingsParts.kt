@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -67,10 +66,23 @@ private val AppTileWidth = AlisioTokens.DockIconSize + 20.dp
 // Con esto el primer icono de una rejilla cae en el filo, como el primer dibujo de una fila.
 private val AppGridInset = AlisioTokens.Edge - AlisioTokens.Outset - (AppTileWidth - AlisioTokens.DockIconSize) / 2
 
+/** Bloque tonal de Ajustes: agrupa filas y opciones sobre [AlisioTokens.Background]. */
+@Composable
+internal fun SettingsBlock(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(AlisioTokens.CardShape)
+            .background(AlisioTokens.Surface, AlisioTokens.CardShape)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        content = content
+    )
+}
+
 /**
  * Un grupo de una página de ajustes (docs/DISENO.md §4.2): su etiqueta, con el aire de los ajustes
- * ([AlisioTokens.SettingsGroupGap]), y lo que lleva. Cada grupo es de una sola cosa y lo más usado
- * va arriba. Sin título solo deja el aire: un grupo de una sola fila no lleva etiqueta.
+ * ([AlisioTokens.SettingsGroupGap]), y lo que lleva dentro de un bloque tonal [SettingsBlock]. Cada
+ * grupo es de una sola cosa y lo más usado va arriba. Sin título solo deja el aire.
  *
  * @param first el primero de la página, pegado a la cabecera.
  * @param id su id en el registro (`core/settings/SettingOption.kt`): el buscador y los enlaces pueden
@@ -88,12 +100,14 @@ internal fun SettingsGroup(
         !first -> Spacer(Modifier.height(AlisioTokens.SettingsGroupGap))
     }
     if (id == null) {
-        content()
+        SettingsBlock { content() }
     } else {
-        // La etiqueta queda fuera del sitio de llegada: el resalte cubre solo las filas.
+        // La etiqueta queda fuera del sitio de llegada: el resalte cubre solo las filas del bloque.
         SettingAnchor(id) {
-            SettingDependencyNote(id)
-            content()
+            SettingsBlock {
+                SettingDependencyNote(id)
+                content()
+            }
         }
     }
 }
@@ -214,7 +228,7 @@ internal fun SettingsExample(
             .clearAndSetSemantics { contentDescription = spoken }
     ) {
         Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-            val label = MaterialTheme.typography.labelSmall
+            val label = MaterialTheme.typography.labelMedium
             Text(
                 text = stringResource(R.string.settings_example),
                 // Sobre el fondo de muestra el gris no se leería: va en claro con la sombra del Inicio.
@@ -279,39 +293,6 @@ internal fun GeminiLink(
         onClickLabel = stringResource(R.string.settings_gemini_link_open),
         onClick = { onOpen(section) }
     )
-}
-
-/**
- * Interruptor directo de una función de Gemini dentro de la página a la que pertenece cuando el modelo
- * está listo; si Gemini está apagado o falta descargar el modelo, ofrece el enlace a Gemini.
- */
-@Composable
-internal fun InlineGeminiToggle(
-    @StringRes toggleTitle: Int,
-    @StringRes toggleHint: Int,
-    @StringRes linkTitle: Int,
-    section: GeminiSection,
-    feature: GeminiFeature,
-    on: Boolean,
-    met: Boolean = true,
-    onToggle: () -> Unit,
-    prefs: Prefs,
-    gemini: GeminiNano,
-    onOpenGemini: (GeminiSection) -> Unit
-) {
-    val status by gemini.status.collectAsStateWithLifecycle()
-    if (prefs.geminiAnswers && status.availability == NanoAvailability.AVAILABLE) {
-        DependentSwitch(
-            title = toggleTitle,
-            icon = R.drawable.ic_auto_awesome,
-            on = on,
-            met = met,
-            onToggle = onToggle,
-            subtitle = stringResource(toggleHint)
-        )
-    } else {
-        GeminiLink(linkTitle, section, listOf(feature), prefs, gemini, onOpenGemini)
-    }
 }
 
 /**

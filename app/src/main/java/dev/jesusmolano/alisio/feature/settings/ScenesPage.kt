@@ -3,7 +3,6 @@ package dev.jesusmolano.alisio.feature.settings
 import android.text.format.DateFormat
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -42,13 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -64,7 +59,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -266,128 +260,145 @@ internal fun ScenesPage(
         }
     }
 
-    // Las opciones de cada escena salen con ella encendida o con su tesela elegida: si no, la
-    // miniatura enseñaría (el dock del coche, el tono de la noche) algo que no se puede cambiar.
-    SettingsGroup(stringResource(R.string.settings_scene_car), id = "scenes.car") {
-        var choosingCar by remember { mutableStateOf(false) }
-        // Encendida sin coche y sin el permiso: se pide el permiso y, al concederlo, se abre la hoja.
-        var chooseAfterGrant by remember { mutableStateOf(false) }
-        // El permiso puede llegar más tarde desde otra fila (Auriculares): con la escena ya apagada,
-        // la hoja no debe abrirse sola.
-        LaunchedEffect(context.access.bluetooth) {
-            if (chooseAfterGrant && context.access.bluetooth) {
-                chooseAfterGrant = false
-                if (context.prefs.sceneCar && context.prefs.carDevice == null) choosingCar = true
-            }
-        }
-        ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_scene_car_on)),
-            leadingIcon = R.drawable.ic_car,
-            subtitle = sceneHint(SceneKind.CAR, active, R.string.settings_scene_car_hint),
-            subtitleLines = Int.MAX_VALUE,
-            checked = prefs.sceneCar,
-            onClick = {
-                // Al encenderla, la miniatura la enseña: se ve lo que se acaba de pedir.
-                if (!prefs.sceneCar) {
-                    onPreview(SceneKind.CAR)
-                    // Sin coche elegido la escena no se activaría nunca (`carScene`): se elige ya.
-                    if (prefs.carDevice == null) {
-                        if (context.access.bluetooth) {
-                            choosingCar = true
-                        } else {
-                            chooseAfterGrant = true
-                            context.access.onBluetooth()
-                        }
-                    }
-                } else {
+    // Las teselas de arriba actúan como selector de escena; con «Normal» salen las tres.
+    if (preview == null || preview == SceneKind.CAR) {
+        SettingsGroup(stringResource(R.string.settings_scene_car), id = "scenes.car") {
+            var choosingCar by remember { mutableStateOf(false) }
+            // Encendida sin coche y sin el permiso: se pide el permiso y, al concederlo, se abre la hoja.
+            var chooseAfterGrant by remember { mutableStateOf(false) }
+            // El permiso puede llegar más tarde desde otra fila (Auriculares): con la escena ya apagada,
+            // la hoja no debe abrirse sola.
+            LaunchedEffect(context.access.bluetooth) {
+                if (chooseAfterGrant && context.access.bluetooth) {
                     chooseAfterGrant = false
+                    if (context.prefs.sceneCar && context.prefs.carDevice == null) choosingCar = true
                 }
-                settings.toggleSceneCar()
             }
-        )
-        if (prefs.sceneCar || preview == SceneKind.CAR) {
-            SettingAnchor("scenes.car_device") { CarDeviceRow(context, home, choosingCar) { choosingCar = it } }
-            SettingAnchor("scenes.car_apps") { CarApps(context, home) }
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.settings_scene_car_on)),
+                leadingIcon = R.drawable.ic_car,
+                subtitle = sceneHint(SceneKind.CAR, active, R.string.settings_scene_car_hint),
+                subtitleLines = Int.MAX_VALUE,
+                checked = prefs.sceneCar,
+                onClick = {
+                    // Al encenderla, la miniatura la enseña: se ve lo que se acaba de pedir.
+                    if (!prefs.sceneCar) {
+                        onPreview(SceneKind.CAR)
+                        // Sin coche elegido la escena no se activaría nunca (`carScene`): se elige ya.
+                        if (prefs.carDevice == null) {
+                            if (context.access.bluetooth) {
+                                choosingCar = true
+                            } else {
+                                chooseAfterGrant = true
+                                context.access.onBluetooth()
+                            }
+                        }
+                    } else {
+                        chooseAfterGrant = false
+                    }
+                    settings.toggleSceneCar()
+                }
+            )
+            if (prefs.sceneCar || preview == SceneKind.CAR) {
+                SettingAnchor("scenes.car_device") { CarDeviceRow(context, home, choosingCar) { choosingCar = it } }
+                SettingAnchor("scenes.car_apps") { CarApps(context, home) }
+            }
         }
     }
 
-    SettingsGroup(stringResource(R.string.settings_scene_night), id = "scenes.night") {
-        ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_scene_night_on)),
-            leadingIcon = R.drawable.ic_weather_clear_night,
-            subtitle =
-                sceneHint(
-                    SceneKind.NIGHT,
-                    active,
-                    stringResource(R.string.settings_scene_night_hint, nightEffectsText(prefs))
-                ),
-            subtitleLines = Int.MAX_VALUE,
-            checked = prefs.sceneNight,
-            onClick = {
-                if (!prefs.sceneNight) onPreview(SceneKind.NIGHT)
-                settings.toggleSceneNight()
+    if (preview == null || preview == SceneKind.NIGHT) {
+        val showNight = { onPreview(SceneKind.NIGHT) }
+        val nightExpanded = prefs.sceneNight || preview == SceneKind.NIGHT
+        SettingsGroup(stringResource(R.string.settings_scene_night), id = "scenes.night") {
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.settings_scene_night_on)),
+                leadingIcon = R.drawable.ic_weather_clear_night,
+                subtitle =
+                    sceneHint(
+                        SceneKind.NIGHT,
+                        active,
+                        stringResource(R.string.settings_scene_night_hint, nightEffectsText(prefs))
+                    ),
+                subtitleLines = Int.MAX_VALUE,
+                checked = prefs.sceneNight,
+                onClick = {
+                    if (!prefs.sceneNight) onPreview(SceneKind.NIGHT)
+                    settings.toggleSceneNight()
+                }
+            )
+            if (nightExpanded) {
+                SettingAnchor("scenes.night_hours") {
+                    SubLabel(stringResource(R.string.settings_night_hours))
+                    NightHours(context)
+                }
             }
-        )
-        if (prefs.sceneNight || preview == SceneKind.NIGHT) {
-            // Cada opción del aspecto de noche pasa la miniatura a la Noche: el cambio se ve en ella.
-            val showNight = { onPreview(SceneKind.NIGHT) }
-            SettingAnchor("scenes.night_hours") {
-                SubLabel(stringResource(R.string.settings_night_hours))
-                NightHours(context)
-            }
-            SettingAnchor("scenes.night_icons") { NightIconChoices(context, showNight) }
-            NightToneLink(context)
-            SettingAnchor("scenes.night_soft_accent") {
-                // Las dos teselas pintan lo que lleva el acento (botón, letra del índice y arco de
-                // progreso) con el tono de noche tal cual y apagado (`calmAccent`), como la miniatura
-                // con la escena Noche.
-                val night = nightAccentColor(prefs.nightAccent, prefs.customNightAccent)
-                val soft = Color(calmAccent(night.toArgb(), AlisioTokens.OnAccent.toArgb()))
-                SubLabel(stringResource(R.string.settings_night_soft_accent))
-                SwitchChoices(
+        }
+        if (nightExpanded) {
+            SettingsGroup(stringResource(R.string.settings_night_group_look), id = "scenes.night_look") {
+                SettingAnchor("scenes.night_icons") { NightIconChoices(context, showNight) }
+                NightToneLink(context)
+                ItemRow(
+                    title = AnnotatedString(stringResource(R.string.settings_night_soft_accent)),
+                    leadingIcon = R.drawable.ic_palette,
+                    subtitle =
+                        stringResource(
+                            if (prefs.nightSoftAccent) {
+                                R.string.settings_night_accent_soft
+                            } else {
+                                R.string.settings_night_accent_vivid
+                            }
+                        ),
                     checked = prefs.nightSoftAccent,
-                    onCheckedChange = {
+                    onClick = {
                         showNight()
                         settings.toggleNightSoftAccent()
                     },
-                    offLabel = stringResource(R.string.settings_night_accent_vivid),
-                    onLabel = stringResource(R.string.settings_night_accent_soft)
-                ) { on -> AccentSample(if (on) soft else night) }
-            }
-            SettingAnchor("scenes.night_dim") { NightDimSlider(context, showNight) }
-            SettingAnchor("scenes.night_hide_dots") {
-                ItemRow(
-                    title = AnnotatedString(stringResource(R.string.settings_night_hide_dots)),
-                    subtitle = stringResource(R.string.settings_night_hide_dots_hint),
-                    checked = prefs.nightHideDots,
-                    onClick = {
-                        showNight()
-                        settings.toggleNightHideDots()
-                    }
+                    modifier = Modifier.settingAnchor("scenes.night_soft_accent")
                 )
-                // Sin puntos en el Inicio no hay nada que ocultar, y la miniatura no cambia.
-                if (!prefs.unreadDots) Note(stringResource(R.string.settings_night_hide_dots_needs_dots))
+                SettingAnchor("scenes.night_dim") { NightDimSlider(context, showNight) }
+                SettingAnchor("scenes.night_hide_dots") {
+                    ItemRow(
+                        title = AnnotatedString(stringResource(R.string.settings_night_hide_dots)),
+                        leadingIcon = R.drawable.ic_notifications,
+                        subtitle = stringResource(R.string.settings_night_hide_dots_hint),
+                        subtitleLines = Int.MAX_VALUE,
+                        checked = prefs.nightHideDots,
+                        onClick = {
+                            showNight()
+                            settings.toggleNightHideDots()
+                        }
+                    )
+                    // Sin puntos en el Inicio no hay nada que ocultar, y la miniatura no cambia.
+                    if (!prefs.unreadDots) Note(stringResource(R.string.settings_night_hide_dots_needs_dots))
+                }
             }
-            SettingAnchor("scenes.night_hidden") { NightIslands(context, zones) }
-            NightUseful(context, home, showNight)
+            SettingsGroup(stringResource(R.string.settings_night_group_dock), id = "scenes.night_dock_islands") {
+                SettingAnchor("scenes.night_hidden") { NightIslands(context, zones) }
+                NightDockSection(context, home, showNight)
+            }
+            SettingsGroup(stringResource(R.string.settings_night_group_alerts), id = "scenes.night_alerts") {
+                NightAlertsSection(context, home, showNight)
+            }
         }
     }
 
-    SettingsGroup(stringResource(R.string.settings_scene_headphones), id = "scenes.headphones") {
-        ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_scene_headphones_on)),
-            leadingIcon = R.drawable.ic_headphones,
-            subtitle = sceneHint(SceneKind.HEADPHONES, active, R.string.settings_scene_headphones_hint),
-            subtitleLines = Int.MAX_VALUE,
-            checked = prefs.sceneHeadphones,
-            onClick = {
-                if (!prefs.sceneHeadphones) onPreview(SceneKind.HEADPHONES)
-                settings.toggleSceneHeadphones()
+    if (preview == null || preview == SceneKind.HEADPHONES) {
+        SettingsGroup(stringResource(R.string.settings_scene_headphones), id = "scenes.headphones") {
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.settings_scene_headphones_on)),
+                leadingIcon = R.drawable.ic_headphones,
+                subtitle = sceneHint(SceneKind.HEADPHONES, active, R.string.settings_scene_headphones_hint),
+                subtitleLines = Int.MAX_VALUE,
+                checked = prefs.sceneHeadphones,
+                onClick = {
+                    if (!prefs.sceneHeadphones) onPreview(SceneKind.HEADPHONES)
+                    settings.toggleSceneHeadphones()
+                }
+            )
+            // Sin el permiso no se sabe qué hay conectado: la escena encendida no haría nada.
+            if (prefs.sceneHeadphones && !context.access.bluetooth) {
+                RequirementRow(R.string.settings_needs_bluetooth, context.access.onBluetooth)
             }
-        )
-        // Sin el permiso no se sabe qué hay conectado: la escena encendida no haría nada.
-        if (prefs.sceneHeadphones && !context.access.bluetooth) {
-            RequirementRow(R.string.settings_needs_bluetooth, context.access.onBluetooth)
         }
     }
 }
@@ -416,49 +427,6 @@ private fun NightToneLink(context: SettingsContext) {
 
 // La muestra del tono de la noche junto al enlace, del tamaño de un dibujo de fila.
 private val NightToneSwatch = 24.dp
-
-private val AccentArcSize = 28.dp
-private val AccentArcStroke = 4.dp
-private const val ACCENT_ARC_SWEEP = 250f
-
-/**
- * Lo que lleva el acento en el Inicio, en pequeño y pintado con [accent]: el botón principal, una
- * letra del índice de Resto y el arco de progreso. Las piezas son de muestra: con un solo color
- * se comparan mejor que una muestra redonda.
- */
-@Composable
-private fun AccentSample(accent: Color) {
-    val track = AlisioTokens.Handle
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            text = stringResource(R.string.settings_open),
-            style = MaterialTheme.typography.labelMedium,
-            color = AlisioTokens.OnAccent,
-            maxLines = 1,
-            modifier = Modifier.background(accent, AlisioTokens.PillShape).padding(horizontal = 10.dp, vertical = 4.dp)
-        )
-        Text(
-            text = stringResource(R.string.settings_night_accent_letter),
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            color = accent
-        )
-        Canvas(Modifier.size(AccentArcSize)) {
-            val stroke = AccentArcStroke.toPx()
-            val inset = stroke / 2f
-            val arc = Size(size.width - stroke, size.height - stroke)
-            drawArc(track, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
-            drawArc(
-                accent,
-                -90f,
-                ACCENT_ARC_SWEEP,
-                false,
-                Offset(inset, inset),
-                arc,
-                style = Stroke(stroke, cap = StrokeCap.Round)
-            )
-        }
-    }
-}
 
 // Las horas de un toque: las noches de verdad suelen empezar y acabar por aquí. Otra hora, con
 // minutos, se elige en el reloj de «Otra…».
@@ -724,47 +692,36 @@ private const val NIGHT_DOCK_SAMPLE = 4
 private val NightDockIcon = 30.dp
 private val NightDockGap = 4.dp
 
-/**
- * Lo útil de la noche, todo apagado de serie: su propio dock, la placa de Ahora con la alarma y la
- * batería, solo mensajes de favoritas y «No molestar». Cada interruptor pasa la miniatura a la Noche
- * ([showNight]) y, si toca a una placa de Ahora, la pone en ella (`SettingsContext.hint`): así se ve lo elegido.
- */
+/** Dock propio de la escena Noche. */
 @Composable
-private fun NightUseful(context: SettingsContext, home: HomeViewModel, showNight: () -> Unit) {
+private fun NightDockSection(context: SettingsContext, home: HomeViewModel, showNight: () -> Unit) {
+    val prefs = context.prefs
+    val settings = context.settings
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_night_dock)),
+        leadingIcon = R.drawable.ic_dock,
+        subtitle = stringResource(R.string.settings_night_dock_hint),
+        subtitleLines = Int.MAX_VALUE,
+        checked = prefs.nightDock,
+        onClick = {
+            showNight()
+            settings.toggleNightDock()
+        },
+        modifier = Modifier.settingAnchor("scenes.night_dock")
+    )
+    if (prefs.nightDock) SettingAnchor("scenes.night_apps") { NightApps(context, home, showNight) }
+}
+
+/** Avisos de la escena Noche: alarma, batería, mensajes de favoritas y «No molestar». */
+@Composable
+private fun NightAlertsSection(context: SettingsContext, home: HomeViewModel, showNight: () -> Unit) {
     val prefs = context.prefs
     val settings = context.settings
     val access = context.access
-    SettingAnchor("scenes.night_dock") {
-        // Los iconos reales de cada dock, con el filtro de noche elegido: así se ven de noche.
-        val nightDock by home.nightDock.collectAsStateWithLifecycle()
-        val suggested by home.nightSuggestions.collectAsStateWithLifecycle()
-        val usual = remember(context.dock) { context.dock.dockApps() }
-        SubLabel(stringResource(R.string.settings_night_dock))
-        SwitchChoices(
-            checked = prefs.nightDock,
-            onCheckedChange = {
-                showNight()
-                settings.toggleNightDock()
-            },
-            offLabel = stringResource(R.string.settings_night_dock_usual),
-            onLabel = stringResource(R.string.settings_night_dock_night),
-            backdrop = Modifier.exampleHomeBackdrop(prefs.wallpaperDim)
-        ) { on ->
-            val apps = if (on) nightDock.ifEmpty { suggested } else usual
-            CompositionLocalProvider(LocalCalm provides NightLook(icons = prefs.nightIcons)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(NightDockGap)) {
-                    apps.take(NIGHT_DOCK_SAMPLE).forEach { AppIcon(it.icon, NightDockIcon) }
-                    // Sin nada elegido ni propuesto, el dock de noche aún está por hacer.
-                    if (apps.isEmpty()) VectorTileIcon(R.drawable.ic_add, size = NightDockIcon)
-                }
-            }
-        }
-        Note(stringResource(R.string.settings_night_dock_hint))
-    }
-    if (prefs.nightDock) SettingAnchor("scenes.night_apps") { NightApps(context, home, showNight) }
     SettingAnchor("scenes.night_alarm") {
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_night_alarm)),
+            leadingIcon = R.drawable.ic_alarm,
             subtitle = stringResource(R.string.settings_night_alarm_hint),
             subtitleLines = Int.MAX_VALUE,
             checked = prefs.nightAlarm,
@@ -778,6 +735,7 @@ private fun NightUseful(context: SettingsContext, home: HomeViewModel, showNight
     SettingAnchor("scenes.night_charge") {
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_night_charge)),
+            leadingIcon = R.drawable.ic_battery_charging,
             subtitle = stringResource(R.string.settings_night_charge_hint, NIGHT_CHARGE_BELOW),
             subtitleLines = Int.MAX_VALUE,
             checked = prefs.nightCharge,
@@ -791,6 +749,7 @@ private fun NightUseful(context: SettingsContext, home: HomeViewModel, showNight
     SettingAnchor("scenes.night_favorite_messages") {
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_night_favorite_messages)),
+            leadingIcon = R.drawable.ic_channel_chat,
             subtitle = stringResource(R.string.settings_night_favorite_messages_hint),
             subtitleLines = Int.MAX_VALUE,
             checked = prefs.nightFavoriteMessages,
@@ -818,6 +777,7 @@ private fun NightUseful(context: SettingsContext, home: HomeViewModel, showNight
     SettingAnchor("scenes.night_dnd") {
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_night_dnd)),
+            leadingIcon = R.drawable.ic_do_not_disturb,
             subtitle = stringResource(R.string.settings_night_dnd_hint),
             subtitleLines = Int.MAX_VALUE,
             checked = prefs.nightDnd,

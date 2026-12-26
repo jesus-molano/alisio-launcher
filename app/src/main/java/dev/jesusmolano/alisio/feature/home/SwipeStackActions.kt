@@ -14,7 +14,7 @@ import dev.jesusmolano.alisio.ui.components.LocalUndo
 /** Acciones para crear, editar y quitar la pila propia del gesto de deslizar de un hueco o app del dock. */
 class SwipeStackActions(
     val defaultName: String,
-    val onCreate: () -> Unit,
+    val onCreate: () -> (() -> Unit),
     val onRename: (String) -> Unit,
     val onSetIcon: (StackIcon, String) -> Unit,
     val onPickImage: () -> Unit,

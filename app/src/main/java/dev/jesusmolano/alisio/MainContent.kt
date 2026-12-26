@@ -280,7 +280,13 @@ internal fun MainActivity.MainContent() {
                                 onAppMenu = { menuRequest = AppMenuRequest(it.key.toString()) },
                                 onMoveApp = { menuRequest = AppMenuRequest(it.key.toString(), toZone = true) },
                                 hiddenIslands = if (calm) nightHidden(prefs) else emptySet(),
-                                unread = zonesUnread
+                                unread = zonesUnread,
+                                onOpenSearch = {
+                                    layers.zonesOpen = false
+                                    layers.searchStartVoice = false
+                                    layers.searchSession++
+                                    layers.searchOpen = true
+                                }
                             )
                         }
                     }
