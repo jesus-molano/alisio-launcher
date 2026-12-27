@@ -1,9 +1,15 @@
 package dev.jesusmolano.alisio.feature.appmenu
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -60,12 +66,15 @@ import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.TitleTextField
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.selectedTile
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalIconShape
+import kotlinx.coroutines.delay
 
 private val GridCell = 64.dp
 private val GridIconSize = 48.dp
 private val NamePreviewHeight = 104.dp
+private const val STEP_FOCUS_DELAY_MILLIS = 180L
 
 /**
  * Lo que hace falta para cambiar cómo se ve una app: de dónde salen los iconos que se ofrecen y qué
@@ -156,8 +165,14 @@ internal fun HideRow(app: AppEntry, onHide: (Boolean) -> Unit) {
  * El icono de una app en su propia hoja: lo abre Ajustes → Aspecto, que no pasa por el Interior.
  */
 @Composable
-fun AppIconSheet(app: AppEntry, look: AppLook, onDismiss: () -> Unit) {
-    AlisioSheet(onDismiss = onDismiss) {
+fun AppIconSheet(
+    app: AppEntry,
+    look: AppLook,
+    onDismiss: () -> Unit,
+    visible: Boolean = true,
+    onHidden: () -> Unit = {}
+) {
+    AlisioSheet(onDismiss = onDismiss, visible = visible, onHidden = onHidden) {
         IconStep(app, look, onDone = onDismiss, onBack = null)
     }
 }
@@ -208,14 +223,20 @@ internal fun ColumnScope.IconStep(app: AppEntry, look: AppLook, onDone: () -> Un
             }
         }
     }
-    if (packs.isEmpty()) {
-        Note(
-            stringResource(R.string.icon_no_packs),
-            Modifier.padding(horizontal = AlisioTokens.Outset, vertical = 12.dp)
-        )
-        Spacer(Modifier.height(16.dp))
-        return
+    AnimatedVisibility(
+        visible = packs.isEmpty(),
+        enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
+        exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.standard())
+    ) {
+        Column {
+            Note(
+                stringResource(R.string.icon_no_packs),
+                Modifier.padding(horizontal = AlisioTokens.Outset, vertical = 12.dp)
+            )
+            Spacer(Modifier.height(16.dp))
+        }
     }
+    if (packs.isEmpty()) return
     SectionLabel(stringResource(R.string.icon_any), Modifier.padding(horizontal = AlisioTokens.Outset))
     // Con un solo paquete no hay nada que elegir: sus dibujos salen directamente.
     if (packs.size > 1) {
@@ -292,9 +313,12 @@ internal fun ColumnScope.NameStep(app: AppEntry, look: AppLook, onDone: () -> Un
         onDone()
     }
 
-    // Se entra a este paso para escribir: el teclado sale ya, sin otro toque en el campo.
+    // El foco espera a que termine el cambio de paso de la hoja para no solapar el teclado con la subida.
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) {
+        delay(STEP_FOCUS_DELAY_MILLIS)
+        focus.requestFocus()
+    }
 
     SheetTitle(stringResource(R.string.name_title), onBack = onBack)
     TitleTextField(

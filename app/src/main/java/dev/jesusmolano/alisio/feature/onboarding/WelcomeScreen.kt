@@ -3,6 +3,11 @@ package dev.jesusmolano.alisio.feature.onboarding
 import android.os.Process
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -38,6 +44,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -66,6 +73,7 @@ import dev.jesusmolano.alisio.feature.home.scaled
 import dev.jesusmolano.alisio.feature.settings.AccessItem
 import dev.jesusmolano.alisio.feature.settings.KNOWN_ASSISTANTS
 import dev.jesusmolano.alisio.feature.settings.PermissionRow
+import dev.jesusmolano.alisio.feature.settings.SettingReveal
 import dev.jesusmolano.alisio.feature.settings.SettingsAccess
 import dev.jesusmolano.alisio.feature.settings.accentColorOf
 import dev.jesusmolano.alisio.feature.settings.accentName
@@ -82,9 +90,13 @@ import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.formatClockParts
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.rememberWallpaperAccent
+import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.components.stableSystemBars
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 import dev.jesusmolano.alisio.ui.theme.nightAccentColor
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 
 /** Los 4 pasos esenciales de la bienvenida: estilo en vivo, apps clave, permisos y fijar Inicio. */
@@ -119,10 +131,12 @@ fun WelcomeScreen(
                 .distinctBy { it.component.packageName }
         }
     fun next() {
-        if (pager.currentPage < steps.lastIndex) scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
+        if (pager.currentPage < steps.lastIndex) {
+            scope.launch { pager.animateScrollToPage(pager.currentPage + 1, animationSpec = AlisioMotion.screen()) }
+        }
     }
     BackHandler(enabled = pager.currentPage > 0) {
-        scope.launch { pager.animateScrollToPage(pager.currentPage - 1) }
+        scope.launch { pager.animateScrollToPage(pager.currentPage - 1, animationSpec = AlisioMotion.screen()) }
     }
     WelcomeBackground(accent, modifier.fillMaxSize()) {
         Column(
@@ -142,13 +156,26 @@ fun WelcomeScreen(
                     color = AlisioTokens.TextSecondary,
                     modifier = Modifier.weight(1f)
                 )
-                if (step != WelcomeStep.HOME) {
-                    TextAction(
-                        stringResource(R.string.welcome_skip),
-                        onClick = { scope.launch { pager.animateScrollToPage(WelcomeStep.HOME.ordinal) } },
-                        plain = true
-                    )
-                }
+                val showSkip = step != WelcomeStep.HOME
+                val skipAlpha by animateFloatAsState(
+                    targetValue = if (showSkip) 1f else 0f,
+                    animationSpec = if (LocalAnimationsOn.current) AlisioMotion.fast() else snap(),
+                    label = "welcome-skip"
+                )
+                TextAction(
+                    stringResource(R.string.welcome_skip),
+                    onClick = {
+                        scope.launch {
+                            pager.animateScrollToPage(WelcomeStep.HOME.ordinal, animationSpec = AlisioMotion.screen())
+                        }
+                    },
+                    plain = true,
+                    enabled = showSkip,
+                    modifier =
+                        Modifier
+                            .graphicsLayer { alpha = skipAlpha }
+                            .then(if (showSkip) Modifier else Modifier.clearAndSetSemantics {})
+                )
             }
             HorizontalPager(
                 pager,
@@ -162,39 +189,49 @@ fun WelcomeScreen(
                     apps = visibleApps,
                     musicPackages = musicPackages,
                     onWallpaper = onWallpaper,
-                    onGoTo = { target -> scope.launch { pager.animateScrollToPage(target.ordinal) } }
+                    onGoTo = { target ->
+                        scope.launch {
+                            pager.animateScrollToPage(target.ordinal, animationSpec = AlisioMotion.screen())
+                        }
+                    }
                 )
             }
             Spacer(Modifier.height(12.dp))
-            Dots(steps.size, pager.currentPage, accent)
+            Dots(steps.size, pager.currentPage, pager.currentPageOffsetFraction, accent)
             Spacer(Modifier.height(16.dp))
             Column(Modifier.padding(horizontal = AlisioTokens.Edge)) {
-                when (step) {
-                    WelcomeStep.HOME -> {
-                        PrimaryButton(
-                            text =
-                                stringResource(
-                                    if (access.homeRole) R.string.welcome_home_ready else R.string.welcome_make_home
-                                ),
-                            onClick = { onFinish(!access.homeRole) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (!access.homeRole) {
-                            TextAction(
-                                stringResource(R.string.welcome_later),
-                                onClick = { onFinish(false) },
-                                modifier = Modifier.fillMaxWidth()
+                val primaryLabel =
+                    when (step) {
+                        WelcomeStep.HOME ->
+                            stringResource(
+                                if (access.homeRole) R.string.welcome_home_ready else R.string.welcome_make_home
                             )
-                        }
-                    }
 
-                    else ->
-                        PrimaryButton(
-                            text = stringResource(R.string.welcome_next),
-                            onClick = ::next,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                }
+                        else -> stringResource(R.string.welcome_next)
+                    }
+                PrimaryButton(
+                    text = primaryLabel,
+                    onClick = {
+                        if (step == WelcomeStep.HOME) onFinish(!access.homeRole) else next()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                val showLater = step == WelcomeStep.HOME && !access.homeRole
+                val laterAlpha by animateFloatAsState(
+                    targetValue = if (showLater) 1f else 0f,
+                    animationSpec = if (LocalAnimationsOn.current) AlisioMotion.fast() else snap(),
+                    label = "welcome-later"
+                )
+                TextAction(
+                    stringResource(R.string.welcome_later),
+                    onClick = { onFinish(false) },
+                    enabled = showLater,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { alpha = laterAlpha }
+                            .then(if (showLater) Modifier else Modifier.clearAndSetSemantics {})
+                )
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -496,16 +533,21 @@ private fun WelcomeAccent(label: String, spokenName: String, chosen: Boolean, fi
             Modifier
                 .size(AlisioTokens.MinTouch)
                 .clip(CircleShape)
-                .then(if (chosen) Modifier.border(2.dp, AlisioTokens.Accent, CircleShape) else Modifier)
+                .selectedTile(chosen, CircleShape)
                 .padding(6.dp)
                 .clip(CircleShape)
                 .background(fill)
         )
         Spacer(Modifier.height(4.dp))
+        val textColor by animateColorAsState(
+            targetValue = if (chosen) AlisioTokens.Text else AlisioTokens.TextSecondary,
+            animationSpec = if (LocalAnimationsOn.current) AlisioMotion.fast<Color>() else snap(),
+            label = "welcome-accent-label"
+        )
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = if (chosen) AlisioTokens.Text else AlisioTokens.TextSecondary,
+            color = textColor,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -564,26 +606,30 @@ private fun AccessRows(prefs: Prefs, settings: AlisioSettings, access: SettingsA
                 if (!on && missing) row.onAsk()
             }
         )
-        if (on && missing) {
+        SettingReveal(visible = on && missing) {
             PermissionRow(row.permissionRow, row.onAsk)
         }
     }
     AccessItem(access, Access.BLUETOOTH, why = stringResource(R.string.welcome_access_bluetooth_why))
 }
 
-/** El punto de cada paso; el actual, más ancho y del acento. */
+/** El punto de cada paso; se interpola con el desplazamiento continuo del carrusel. */
 @Composable
-private fun Dots(count: Int, current: Int, accent: Color) {
+private fun Dots(count: Int, current: Int, pageOffset: Float, accent: Color) {
+    val activePos = current + pageOffset
     Row(
         Modifier.fillMaxWidth().clearAndSetSemantics {},
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
     ) {
         repeat(count) { i ->
+            val closeness = (1f - abs(activePos - i)).coerceIn(0f, 1f)
+            val width = 6.dp + 14.dp * closeness
+            val color = androidx.compose.ui.graphics.lerp(AlisioTokens.TextSecondary, accent, closeness)
             Box(
                 Modifier
-                    .size(width = if (i == current) 20.dp else 6.dp, height = 6.dp)
+                    .size(width = width, height = 6.dp)
                     .clip(CircleShape)
-                    .background(if (i == current) accent else AlisioTokens.TextSecondary)
+                    .background(color)
             )
         }
     }

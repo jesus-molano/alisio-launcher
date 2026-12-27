@@ -9,6 +9,8 @@
     <string name="trace_hint_cancel">Release to cancel</string>
     <string name="trace_hint_options">Release for options</string>
     <string name="trace_hint_hold">Hold for options · release to open</string>
+    <string name="trace_hint_pinned">Tap to open</string>
+    <string name="trace_hint_pinned_hold">Tap to open · hold for options</string>
     <string name="trace_more_apps">+%1$d more</string>
     <string name="trace_close">Close</string>
     <plurals name="trace_pinned_label">

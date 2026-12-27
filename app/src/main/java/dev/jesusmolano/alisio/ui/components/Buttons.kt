@@ -2,6 +2,10 @@ package dev.jesusmolano.alisio.ui.components
 
 import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
@@ -24,12 +28,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalView
@@ -44,7 +50,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 
 private val PrimaryHeight = 56.dp
 private val ChipHeight = 40.dp
@@ -68,10 +76,15 @@ fun PrimaryButton(
     @DrawableRes trailingIcon: Int? = null
 ) {
     val shape = AlisioTokens.PillShape
+    val alpha by animateFloatAsState(
+        targetValue = if (enabled) 1f else AlisioTokens.DISABLED_ALPHA,
+        animationSpec = if (LocalAnimationsOn.current) AlisioMotion.fast() else snap(),
+        label = "primary-button-alpha"
+    )
     Row(
         modifier
             .heightIn(min = PrimaryHeight)
-            .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
+            .graphicsLayer { this.alpha = alpha }
             .clip(shape)
             .background(AlisioTokens.Accent, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -90,13 +103,19 @@ fun PrimaryButton(
                 ButtonIcon(icon, AlisioTokens.OnAccent)
                 Spacer(Modifier.width(AlisioTokens.InlineGap))
             }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                color = AlisioTokens.OnAccent,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f, fill = false)
-            )
+            AnimatedContent(
+                targetState = text,
+                transitionSpec = { AlisioMotion.fastChange() },
+                modifier = Modifier.weight(1f, fill = false),
+                label = "primary-button-text"
+            ) { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AlisioTokens.OnAccent,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
         if (trailingIcon != null) ButtonIcon(trailingIcon, AlisioTokens.OnAccent)
     }
@@ -116,10 +135,15 @@ fun TonalButton(
     enabled: Boolean = true
 ) {
     val shape = AlisioTokens.PillShape
+    val alpha by animateFloatAsState(
+        targetValue = if (enabled) 1f else AlisioTokens.DISABLED_ALPHA,
+        animationSpec = if (LocalAnimationsOn.current) AlisioMotion.fast() else snap(),
+        label = "tonal-button-alpha"
+    )
     Row(
         modifier
             .heightIn(min = AlisioTokens.MinTouch)
-            .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
+            .graphicsLayer { this.alpha = alpha }
             .clip(shape)
             .background(AlisioTokens.Fill, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -156,10 +180,15 @@ fun TextAction(
     plain: Boolean = false,
     enabled: Boolean = true
 ) {
+    val alpha by animateFloatAsState(
+        targetValue = if (enabled) 1f else AlisioTokens.DISABLED_ALPHA,
+        animationSpec = if (LocalAnimationsOn.current) AlisioMotion.fast() else snap(),
+        label = "text-action-alpha"
+    )
     Box(
         modifier
             .heightIn(min = AlisioTokens.MinTouch)
-            .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
+            .graphicsLayer { this.alpha = alpha }
             .clip(AlisioTokens.PillShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = AlisioTokens.Outset, vertical = AlisioTokens.ControlPadding),
@@ -319,10 +348,28 @@ fun Chip(
             }
         }
     val described = contentDescription?.let { d -> Modifier.semantics { this.contentDescription = d } } ?: Modifier
+    val specColor = if (LocalAnimationsOn.current) AlisioMotion.fast<Color>() else snap()
+    val specFloat = if (LocalAnimationsOn.current) AlisioMotion.fast<Float>() else snap()
+    val alpha by animateFloatAsState(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA, specFloat, label = "chip-alpha")
+    val container by animateColorAsState(
+        if (selected == true) AlisioTokens.AccentSoft else AlisioTokens.Fill,
+        specColor,
+        label = "chip-bg"
+    )
+    val contentColor by animateColorAsState(
+        if (selected == true) AlisioTokens.Accent else AlisioTokens.Text,
+        specColor,
+        label = "chip-fg"
+    )
+    val iconColor by animateColorAsState(
+        if (selected == true) AlisioTokens.Accent else AlisioTokens.TextSecondary,
+        specColor,
+        label = "chip-icon"
+    )
     Box(
         modifier
             .heightIn(min = AlisioTokens.MinTouch)
-            .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
+            .graphicsLayer { this.alpha = alpha }
             .then(press)
             .then(described),
         contentAlignment = Alignment.Center
@@ -334,7 +381,7 @@ fun Chip(
                 .then(if (contentDescription != null) Modifier.clearAndSetSemantics {} else Modifier)
                 .heightIn(min = ChipHeight)
                 .clip(shape)
-                .background(if (selected == true) AlisioTokens.AccentSoft else AlisioTokens.Fill, shape)
+                .background(container, shape)
                 .indication(interactions, ripple())
                 .padding(
                     start = if (busy || icon != null ||
@@ -368,14 +415,14 @@ fun Chip(
                 }
 
                 icon != null -> {
-                    ButtonIcon(icon, if (selected == true) AlisioTokens.Accent else AlisioTokens.TextSecondary)
+                    ButtonIcon(icon, iconColor)
                     Spacer(Modifier.width(AlisioTokens.InlineGap))
                 }
             }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (selected == true) AlisioTokens.Accent else AlisioTokens.Text,
+                color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

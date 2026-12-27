@@ -1,6 +1,7 @@
 package dev.jesusmolano.alisio.feature.home
 
 import android.graphics.Bitmap
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -25,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +46,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -95,7 +98,8 @@ internal fun PlayerBar(
     onNext: () -> Unit,
     onHide: () -> Unit,
     modifier: Modifier = Modifier,
-    onAudioOutput: (() -> Unit)? = null
+    onAudioOutput: (() -> Unit)? = null,
+    visible: Boolean = true
 ) {
     val shape = AlisioTokens.CardShape
     val hideLabel = stringResource(R.string.player_hide)
@@ -105,12 +109,25 @@ internal fun PlayerBar(
     var slideJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val hide by rememberUpdatedState(onHide)
+    // Al pulsar «Deshacer» mientras salía hacia el borde, la placa vuelve desde ahí.
+    LaunchedEffect(visible) {
+        if (visible && slidePx != 0f) {
+            slideJob?.cancel()
+            animate(slidePx, 0f, animationSpec = AlisioMotion.follow()) { v, _ -> slidePx = v }
+        }
+    }
     val compact = LocalHomePlate.current.compact
     val vertical = if (compact) AlisioTokens.TightGap else AlisioTokens.ControlPadding
     val coverWidth = if (compact) CompactCoverSize else CoverSize
     val minHeight = if (compact) AlisioTokens.PlateMinHeightCompact else PlayerMinHeight
     val density = LocalDensity.current
     val config = LocalViewConfiguration.current
+    val exitDistancePx = LocalWindowInfo.current.containerSize.width.toFloat().coerceAtLeast(
+        with(density) {
+            HideDrag.toPx() *
+                3f
+        }
+    )
     val hasProgress = player.durationMillis != null && player.durationMillis > 0L && player.positionMillis >= 0L
     val ticker = rememberTicker(PROGRESS_TICK_MS, active = player.playing && hasProgress)
     val progress =
@@ -157,6 +174,7 @@ internal fun PlayerBar(
                         }
                         var offset = slidePx
                         var finished = false
+                        var dismissing = false
                         try {
                             // `horizontalDrag` da `false` si el gesto se cancela: entonces no se aparta.
                             finished =
@@ -165,17 +183,25 @@ internal fun PlayerBar(
                                     slidePx = offset
                                     change.consume()
                                 }
+                            val cancelled = SystemCancel.at >= down.uptimeMillis
+                            dismissing = finished && !cancelled && abs(offset) >= hideAt
                         } finally {
                             slideJob?.cancel()
                             slideJob =
                                 scope.launch {
-                                    animate(slidePx, 0f, animationSpec = AlisioMotion.follow()) { v, _ ->
-                                        slidePx = v
+                                    if (dismissing) {
+                                        val edge = if (offset >= 0f) exitDistancePx else -exitDistancePx
+                                        animate(slidePx, edge, animationSpec = AlisioMotion.exit()) { v, _ ->
+                                            slidePx = v
+                                        }
+                                        hide()
+                                    } else {
+                                        animate(slidePx, 0f, animationSpec = AlisioMotion.follow()) { v, _ ->
+                                            slidePx = v
+                                        }
                                     }
                                 }
                         }
-                        val cancelled = SystemCancel.at >= down.uptimeMillis
-                        if (finished && !cancelled && abs(offset) >= hideAt) hide()
                     }
                 }
                 .graphicsLayer {
@@ -234,13 +260,19 @@ internal fun PlayerBar(
                 } else {
                     Column(Modifier.weight(1f)) { PlayerText(player.title, subtitle, Modifier) }
                 }
-                RoundIconButton(
-                    icon = if (player.playing) R.drawable.ic_pause else R.drawable.ic_play,
-                    description = stringResource(if (player.playing) R.string.player_pause else R.string.player_play),
-                    tint = AlisioTokens.Text,
-                    onClick = onToggle,
-                    iconSize = PlayerIconSize
-                )
+                Crossfade(
+                    targetState = player.playing,
+                    animationSpec = AlisioMotion.fast(),
+                    label = "player-toggle"
+                ) { playing ->
+                    RoundIconButton(
+                        icon = if (playing) R.drawable.ic_pause else R.drawable.ic_play,
+                        description = stringResource(if (playing) R.string.player_pause else R.string.player_play),
+                        tint = AlisioTokens.Text,
+                        onClick = onToggle,
+                        iconSize = PlayerIconSize
+                    )
+                }
                 if (player.canSkip) {
                     RoundIconButton(
                         icon = R.drawable.ic_skip_next,
@@ -279,55 +311,82 @@ internal fun PlayerBar(
 /** El título y la línea de la app, en columna o en fila según quien llama; [modifier] va en los dos. */
 @Composable
 private fun PlayerText(title: String, subtitle: String, modifier: Modifier = Modifier) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium,
-        color = AlisioTokens.Text,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-    )
-    Text(
-        text = subtitle,
-        style = MaterialTheme.typography.bodyMedium,
-        color = LocalHomePlate.current.secondary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-    )
+    Crossfade(targetState = title, animationSpec = AlisioMotion.fast(), modifier = modifier, label = "player-title") {
+        Text(
+            text = it,
+            style = MaterialTheme.typography.titleMedium,
+            color = AlisioTokens.Text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+    Crossfade(
+        targetState = subtitle,
+        animationSpec = AlisioMotion.fast(),
+        modifier = modifier,
+        label = "player-subtitle"
+    ) {
+        Text(
+            text = it,
+            style = MaterialTheme.typography.bodyMedium,
+            color = LocalHomePlate.current.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+private sealed interface CoverArt {
+    data class Art(val bitmap: Bitmap) : CoverArt
+
+    data class Icon(val bitmap: Bitmap) : CoverArt
+
+    data object None : CoverArt
 }
 
 @Composable
 private fun Cover(art: Bitmap?, appIcon: Bitmap?, width: androidx.compose.ui.unit.Dp) {
-    when {
-        art != null ->
-            // Box del ancho fijo para que el alto intrínseco del bitmap no estire la fila.
-            Box(Modifier.width(width).fillMaxHeight()) {
-                Image(
-                    bitmap = remember(art) { art.asImageBitmap() },
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize()
-                )
-            }
+    val cover =
+        when {
+            art != null -> CoverArt.Art(art)
+            appIcon != null -> CoverArt.Icon(appIcon)
+            else -> CoverArt.None
+        }
+    Crossfade(
+        targetState = cover,
+        animationSpec = AlisioMotion.fast(),
+        modifier = Modifier.width(width).fillMaxHeight(),
+        label = "player-cover"
+    ) { current ->
+        when (current) {
+            is CoverArt.Art ->
+                Box(Modifier.width(width).fillMaxHeight()) {
+                    Image(
+                        bitmap = remember(current.bitmap) { current.bitmap.asImageBitmap() },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
 
-        appIcon != null ->
-            Box(
-                Modifier.width(width).fillMaxHeight().background(AlisioTokens.Fill),
-                contentAlignment = Alignment.Center
-            ) { AppIcon(appIcon, AlisioTokens.IconSlot) }
+            is CoverArt.Icon ->
+                Box(
+                    Modifier.width(width).fillMaxHeight().background(AlisioTokens.Fill),
+                    contentAlignment = Alignment.Center
+                ) { AppIcon(current.bitmap, AlisioTokens.IconSlot) }
 
-        else ->
-            Box(
-                Modifier.width(width).fillMaxHeight().background(AlisioTokens.Fill),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_music_note),
-                    contentDescription = null,
-                    tint = LocalHomePlate.current.secondary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            CoverArt.None ->
+                Box(
+                    Modifier.width(width).fillMaxHeight().background(AlisioTokens.Fill),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_music_note),
+                        contentDescription = null,
+                        tint = LocalHomePlate.current.secondary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+        }
     }
 }

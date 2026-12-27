@@ -90,7 +90,7 @@ internal fun GeminiPage(context: SettingsContext, gemini: GeminiNano) {
     }
 
     GeminiGroup(GeminiSection.NOTES, R.string.settings_gemini_section_notes) {
-        if (!(prefs.homeNotes && prefs.noteActions)) {
+        SettingReveal(visible = !(prefs.homeNotes && prefs.noteActions)) {
             RequirementRow(
                 R.string.settings_gemini_needs_note_actions,
                 { openFocus("home.note_actions") },
@@ -185,7 +185,7 @@ private fun GeminiGroup(section: GeminiSection, title: Int?, first: Boolean = fa
 private fun NowGeminiBlocks(context: SettingsContext, openFocus: (String) -> Unit) {
     val prefs = context.prefs
     val settings = context.settings
-    if (!prefs.dayBrief) {
+    SettingReveal(visible = !prefs.dayBrief) {
         RequirementRow(R.string.settings_gemini_needs_day_brief, { openFocus("now.your_day") }, R.string.settings_open)
     }
     DependentSwitch(
@@ -199,7 +199,7 @@ private fun NowGeminiBlocks(context: SettingsContext, openFocus: (String) -> Uni
     )
     DayBriefExample(context)
     Note(stringResource(R.string.settings_day_brief_gemini_note))
-    if (!prefs.todayMusic) {
+    SettingReveal(visible = !prefs.todayMusic) {
         RequirementRow(R.string.settings_gemini_needs_today_music, { openFocus("today.music") }, R.string.settings_open)
     }
     DependentSwitch(

@@ -2,6 +2,8 @@ package dev.jesusmolano.alisio.feature.search
 
 import android.graphics.Bitmap
 import android.text.format.DateFormat
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,6 +42,7 @@ import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.GeminiMark
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import java.util.Date
 
@@ -94,123 +97,145 @@ internal fun GeminiIntentRow(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val action = (reply as? IntentReply.Done)?.action
-    val needsContacts =
-        !handlers.contactsGranted && (action is IntentAction.Call || action is IntentAction.Message)
-    when {
-        action is IntentAction.Agenda ->
-            Understood(modifier) {
-                AgendaRow(action.quick, enter = false, onClick = { handlers.onAgenda(action.quick) })
-            }
-
-        needsContacts ->
-            // Sin permiso la agenda está vacía: no es que no haya nadie con ese nombre.
-            ItemRow(
-                title = AnnotatedString(stringResource(R.string.search_gemini_contacts)),
-                leadingIcon = R.drawable.ic_contacts,
-                subtitle = stringResource(R.string.people_allow_hint),
-                subtitleLines = 2,
-                onClickLabel = stringResource(R.string.settings_allow),
-                modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                onClick = handlers.onAskContacts
-            )
-
-        action is IntentAction.Call && action.people.isNotEmpty() ->
-            Understood(modifier) {
-                action.people.forEach { person ->
-                    val channel = handlers.callChannel(person, action.channel) ?: return@forEach
-                    // Sin teléfono, callChannel da su chat de WhatsApp: la fila dice que escribe, no que llama.
-                    val title =
-                        when (channel) {
-                            Channel.CALL -> R.string.search_gemini_call
-                            Channel.WHATSAPP_CHAT -> R.string.search_gemini_whatsapp
-                            else -> R.string.search_gemini_call_whatsapp
-                        }
-                    PersonIntentRow(
-                        person = person,
-                        photos = handlers.photos,
-                        title = stringResource(title, person.name),
-                        subtitle = person.phone.takeIf { channel == Channel.CALL },
-                        clickLabel =
-                            stringResource(
-                                if (channel ==
-                                    Channel.WHATSAPP_CHAT
-                                ) {
-                                    R.string.search_do_write
-                                } else {
-                                    R.string.search_do_call
-                                }
-                            ),
-                        onClick = { handlers.onContact(person, channel, null) }
-                    )
+    AnimatedContent(
+        targetState = reply,
+        contentKey = { it::class },
+        transitionSpec = {
+            AlisioMotion.contentChange() using SizeTransform(clip = false) { _, _ -> AlisioMotion.standard() }
+        },
+        modifier = modifier,
+        label = "gemini-intent"
+    ) { shown ->
+        val action = (shown as? IntentReply.Done)?.action
+        val needsContacts =
+            !handlers.contactsGranted && (action is IntentAction.Call || action is IntentAction.Message)
+        when {
+            action is IntentAction.Agenda ->
+                Understood(Modifier) {
+                    AgendaRow(action.quick, enter = false, onClick = { handlers.onAgenda(action.quick) })
                 }
-            }
 
-        action is IntentAction.Message && action.people.isNotEmpty() ->
-            Understood(modifier) {
-                action.people.forEach { person ->
-                    val channel = handlers.messageChannel(person, action.channel) ?: return@forEach
-                    val text = action.text.ifBlank { null }
-                    val title = if (channel ==
-                        Channel.SMS
-                    ) {
-                        R.string.search_gemini_sms
-                    } else {
-                        R.string.search_gemini_whatsapp
-                    }
-                    PersonIntentRow(
-                        person = person,
-                        photos = handlers.photos,
-                        title = stringResource(title, person.name),
-                        // El texto entre comillas; si WhatsApp no lo va a llevar, se dice antes del toque.
-                        subtitle =
-                            text?.let {
-                                if (person.carriesText(channel)) {
-                                    stringResource(R.string.search_gemini_message_text, it)
-                                } else {
-                                    stringResource(R.string.search_gemini_message_text_dropped, it)
-                                }
-                            },
-                        clickLabel = stringResource(R.string.search_do_write),
-                        onClick = { handlers.onContact(person, channel, text) }
-                    )
-                }
-            }
+            needsContacts ->
+                // Sin permiso la agenda está vacía: no es que no haya nadie con ese nombre.
+                ItemRow(
+                    title = AnnotatedString(stringResource(R.string.search_gemini_contacts)),
+                    leadingIcon = R.drawable.ic_contacts,
+                    subtitle = stringResource(R.string.people_allow_hint),
+                    subtitleLines = 2,
+                    onClickLabel = stringResource(R.string.settings_allow),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    onClick = handlers.onAskContacts
+                )
 
-        action is IntentAction.OpenApp && action.apps.isNotEmpty() ->
-            Understood(modifier) {
-                action.apps.forEach { app ->
-                    ItemRow(
-                        title = AnnotatedString(stringResource(R.string.search_gemini_open_app, app.label)),
-                        icon = app.icon,
-                        onClickLabel = stringResource(R.string.search_do_open),
-                        onClick = { handlers.onOpenApp(app) }
-                    )
-                }
-            }
-
-        else ->
-            GeminiCard(reply.query, modifier) {
-                when (reply) {
-                    is IntentReply.Loading -> GeminiThinking()
-
-                    is IntentReply.Done -> {
-                        Text(
-                            when (action) {
-                                is IntentAction.Call -> stringResource(R.string.search_gemini_no_person, action.name)
-                                is IntentAction.Message -> stringResource(R.string.search_gemini_no_person, action.name)
-                                is IntentAction.OpenApp -> stringResource(R.string.search_gemini_no_app, action.name)
-                                else -> stringResource(R.string.search_gemini_not_understood)
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = AlisioTokens.Text
+            action is IntentAction.Call && action.people.isNotEmpty() ->
+                Understood(Modifier) {
+                    action.people.forEach { person ->
+                        val channel = handlers.callChannel(person, action.channel) ?: return@forEach
+                        // Sin teléfono, callChannel da su chat de WhatsApp: la fila dice que escribe, no que llama.
+                        val title =
+                            when (channel) {
+                                Channel.CALL -> R.string.search_gemini_call
+                                Channel.WHATSAPP_CHAT -> R.string.search_gemini_whatsapp
+                                else -> R.string.search_gemini_call_whatsapp
+                            }
+                        PersonIntentRow(
+                            person = person,
+                            photos = handlers.photos,
+                            title = stringResource(title, person.name),
+                            subtitle = person.phone.takeIf { channel == Channel.CALL },
+                            clickLabel =
+                                stringResource(
+                                    if (channel ==
+                                        Channel.WHATSAPP_CHAT
+                                    ) {
+                                        R.string.search_do_write
+                                    } else {
+                                        R.string.search_do_call
+                                    }
+                                ),
+                            onClick = { handlers.onContact(person, channel, null) }
                         )
-                        Spacer(Modifier.size(AlisioTokens.TightGap))
                     }
-
-                    is IntentReply.Failed -> GeminiFailure(reply.reason, onRetry)
                 }
-            }
+
+            action is IntentAction.Message && action.people.isNotEmpty() ->
+                Understood(Modifier) {
+                    action.people.forEach { person ->
+                        val channel = handlers.messageChannel(person, action.channel) ?: return@forEach
+                        val text = action.text.ifBlank { null }
+                        val title = if (channel ==
+                            Channel.SMS
+                        ) {
+                            R.string.search_gemini_sms
+                        } else {
+                            R.string.search_gemini_whatsapp
+                        }
+                        PersonIntentRow(
+                            person = person,
+                            photos = handlers.photos,
+                            title = stringResource(title, person.name),
+                            // El texto entre comillas; si WhatsApp no lo va a llevar, se dice antes del toque.
+                            subtitle =
+                                text?.let {
+                                    if (person.carriesText(channel)) {
+                                        stringResource(R.string.search_gemini_message_text, it)
+                                    } else {
+                                        stringResource(R.string.search_gemini_message_text_dropped, it)
+                                    }
+                                },
+                            clickLabel = stringResource(R.string.search_do_write),
+                            onClick = { handlers.onContact(person, channel, text) }
+                        )
+                    }
+                }
+
+            action is IntentAction.OpenApp && action.apps.isNotEmpty() ->
+                Understood(Modifier) {
+                    action.apps.forEach { app ->
+                        ItemRow(
+                            title = AnnotatedString(stringResource(R.string.search_gemini_open_app, app.label)),
+                            icon = app.icon,
+                            onClickLabel = stringResource(R.string.search_do_open),
+                            onClick = { handlers.onOpenApp(app) }
+                        )
+                    }
+                }
+
+            else ->
+                GeminiCard(shown.query, Modifier) {
+                    when (shown) {
+                        is IntentReply.Loading -> GeminiThinking()
+
+                        is IntentReply.Done -> {
+                            Text(
+                                when (action) {
+                                    is IntentAction.Call -> stringResource(
+                                        R.string.search_gemini_no_person,
+                                        action.name
+                                    )
+
+                                    is IntentAction.Message -> stringResource(
+                                        R.string.search_gemini_no_person,
+                                        action.name
+                                    )
+
+                                    is IntentAction.OpenApp -> stringResource(
+                                        R.string.search_gemini_no_app,
+                                        action.name
+                                    )
+
+                                    else -> stringResource(R.string.search_gemini_not_understood)
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = AlisioTokens.Text
+                            )
+                            Spacer(Modifier.size(AlisioTokens.TightGap))
+                        }
+
+                        is IntentReply.Failed -> GeminiFailure(shown.reason, onRetry)
+                    }
+                }
+        }
     }
 }
 

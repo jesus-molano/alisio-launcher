@@ -1,13 +1,18 @@
 package dev.jesusmolano.alisio.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -20,10 +25,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -152,14 +162,25 @@ val LocalUndo = staticCompositionLocalOf<UndoState> { error("Falta un UndoState:
  */
 @Composable
 fun UndoBar(state: UndoState, modifier: Modifier = Modifier) {
-    SnackbarHost(state.host, modifier) { data ->
+    val rise = with(LocalDensity.current) { AlisioMotion.enterRise.roundToPx() }
+    AnimatedContent(
+        targetState = state.host.currentSnackbarData,
+        transitionSpec = {
+            (fadeIn(AlisioMotion.standard()) + slideInVertically(AlisioMotion.move()) { rise }) togetherWith
+                fadeOut(AlisioMotion.exit())
+        },
+        modifier = modifier,
+        label = "undo-bar"
+    ) { data: SnackbarData? ->
+        if (data == null) return@AnimatedContent
         Row(
             Modifier
                 .padding(horizontal = AlisioTokens.Outset)
                 .fillMaxWidth()
                 .heightIn(min = UndoBarHeight)
                 .background(AlisioTokens.Surface, AlisioTokens.PillShape)
-                .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(

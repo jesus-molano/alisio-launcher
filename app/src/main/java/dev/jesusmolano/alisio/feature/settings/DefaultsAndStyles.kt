@@ -58,7 +58,7 @@ import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.STACKED_CLOCK_SCALE
 import dev.jesusmolano.alisio.feature.home.STACKED_LINE_HEIGHT_RATIO
 import dev.jesusmolano.alisio.feature.home.dockApps
-import dev.jesusmolano.alisio.ui.components.AlisioSheet
+import dev.jesusmolano.alisio.ui.components.AlisioSheetHost
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ItemRow
@@ -116,18 +116,21 @@ internal fun DefaultsAction(page: SettingsDestination, settings: AlisioSettings)
         onClick = { confirming = true },
         enabled = changes > 0
     )
-    val shown = defaults
-    if (confirming && shown != null) {
-        DefaultsSheet(page, shown, settings, scope) { confirming = false }
+    AlisioSheetHost(
+        value = defaults.takeIf { confirming },
+        onDismiss = { confirming = false },
+        expanded = { false }
+    ) { shown ->
+        DefaultsContent(page, shown, settings, scope) { confirming = false }
     }
 }
 
 /**
- * La hoja que confirma «De serie»: qué cambia y, si se ve, el aspecto de antes y de después. Las
+ * Contenido que confirma «De serie»: qué cambia y, si se ve, el aspecto de antes y de después. Las
  * listas personales y lo de Room no se tocan (`PERSONAL_PREFS_KEYS`), y la hoja lo dice.
  */
 @Composable
-private fun DefaultsSheet(
+private fun DefaultsContent(
     page: SettingsDestination,
     defaults: PageDefaults,
     settings: AlisioSettings,
@@ -139,44 +142,42 @@ private fun DefaultsSheet(
     val message = stringResource(R.string.undo_defaults, pageTitle)
     val separator = stringResource(R.string.list_separator)
     val titles = defaults.changed.mapNotNull { SETTING_OPTION_TITLES[it] }.map { stringResource(it) }
-    AlisioSheet(onDismiss = onDismiss, expanded = false) {
-        SheetTitle(stringResource(R.string.settings_defaults_title))
-        Column(
-            Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = AlisioTokens.Outset)
-        ) {
-            Note(stringResource(R.string.settings_defaults_note))
-            // Antes y después solo cuando la muestra cambia: en Ahora o en Búsqueda serían iguales.
-            if (LookSample.of(defaults.before) != LookSample.of(defaults.after)) {
-                Spacer(Modifier.height(AlisioTokens.LabelGap))
-                ChoiceRow(2) { tile ->
-                    listOf(
-                        R.string.settings_defaults_before to defaults.before,
-                        R.string.settings_defaults_after to defaults.after
-                    ).forEach { (label, look) -> StyleCompare(stringResource(label), look, tile) }
-                }
+    SheetTitle(stringResource(R.string.settings_defaults_title))
+    Column(
+        Modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = AlisioTokens.Outset)
+    ) {
+        Note(stringResource(R.string.settings_defaults_note))
+        // Antes y después solo cuando la muestra cambia: en Ahora o en Búsqueda serían iguales.
+        if (LookSample.of(defaults.before) != LookSample.of(defaults.after)) {
+            Spacer(Modifier.height(AlisioTokens.LabelGap))
+            ChoiceRow(2) { tile ->
+                listOf(
+                    R.string.settings_defaults_before to defaults.before,
+                    R.string.settings_defaults_after to defaults.after
+                ).forEach { (label, look) -> StyleCompare(stringResource(label), look, tile) }
             }
-            SubLabel(pluralStringResource(R.plurals.settings_defaults_changes, titles.size, titles.size))
-            Note(titles.joinToString(separator))
-            Spacer(Modifier.height(AlisioTokens.GroupGap))
-            PrimaryButton(
-                text = stringResource(R.string.settings_defaults_confirm),
-                icon = R.drawable.ic_restart,
-                onClick = {
-                    scope.launch {
-                        val before = settings.resetPage(page)
-                        onDismiss()
-                        if (before != null) {
-                            val keys = defaultsKeys(page)
-                            undo.show(message) { settings.restoreKeys(keys, before) }
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Outset)
-            )
-            Spacer(Modifier.height(16.dp))
         }
+        SubLabel(pluralStringResource(R.plurals.settings_defaults_changes, titles.size, titles.size))
+        Note(titles.joinToString(separator))
+        Spacer(Modifier.height(AlisioTokens.GroupGap))
+        PrimaryButton(
+            text = stringResource(R.string.settings_defaults_confirm),
+            icon = R.drawable.ic_restart,
+            onClick = {
+                scope.launch {
+                    val before = settings.resetPage(page)
+                    onDismiss()
+                    if (before != null) {
+                        val keys = defaultsKeys(page)
+                        undo.show(message) { settings.restoreKeys(keys, before) }
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Outset)
+        )
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -268,22 +269,29 @@ internal fun MyStyles(context: SettingsContext, home: HomeViewModel) {
         onClick = { naming = true },
         modifier = Modifier.settingAnchor("look.save_style")
     )
-    if (naming) {
-        val suggested =
-            nextStyleName(context.prefs.savedStyles) { resources.getString(R.string.settings_style_new_name, it) }
-        SaveStyleSheet(
-            suggested = suggested,
+    val suggested =
+        nextStyleName(context.prefs.savedStyles) { resources.getString(R.string.settings_style_new_name, it) }
+    AlisioSheetHost(
+        value = if (naming) suggested else null,
+        onDismiss = { naming = false },
+        expanded = { false }
+    ) { targetSuggested ->
+        SaveStyleContent(
+            suggested = targetSuggested,
             onSave = { typed ->
-                val name = styleName(typed).ifEmpty { suggested }
+                val name = styleName(typed).ifEmpty { targetSuggested }
                 settings.saveStyle(name)
                 naming = false
                 undo.inform(resources.getString(R.string.settings_style_saved, name))
-            },
-            onDismiss = { naming = false }
+            }
         )
     }
-    editing?.let { style ->
-        EditStyleSheet(
+    AlisioSheetHost(
+        value = editing,
+        onDismiss = { editing = null },
+        expanded = { false }
+    ) { style ->
+        EditStyleContent(
             style = style,
             onRename = { settings.renameStyle(style.id, it) },
             onDelete = {
@@ -291,33 +299,30 @@ internal fun MyStyles(context: SettingsContext, home: HomeViewModel) {
                 settings.deleteStyle(style.id)
                 editing = null
                 undo.show(resources.getString(R.string.undo_style_deleted, style.name)) { settings.setStyles(before) }
-            },
-            onDismiss = { editing = null }
+            }
         )
     }
 }
 
 /** Pide el nombre del estilo nuevo; en blanco vale [suggested]. */
 @Composable
-private fun SaveStyleSheet(suggested: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+private fun SaveStyleContent(suggested: String, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
-    AlisioSheet(onDismiss = onDismiss, expanded = false) {
-        SheetTitle(stringResource(R.string.settings_save_style))
-        TitleTextField(
-            value = name,
-            onValueChange = { name = it },
-            placeholder = suggested,
-            onEnter = { onSave(name) }
-        )
-        Note(stringResource(R.string.settings_save_style_hint), Modifier.padding(horizontal = AlisioTokens.Outset))
-        Spacer(Modifier.height(AlisioTokens.GroupGap))
-        PrimaryButton(
-            text = stringResource(R.string.settings_style_save),
-            onClick = { onSave(name) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Edge)
-        )
-        Spacer(Modifier.height(16.dp))
-    }
+    SheetTitle(stringResource(R.string.settings_save_style))
+    TitleTextField(
+        value = name,
+        onValueChange = { name = it },
+        placeholder = suggested,
+        onEnter = { onSave(name) }
+    )
+    Note(stringResource(R.string.settings_save_style_hint), Modifier.padding(horizontal = AlisioTokens.Outset))
+    Spacer(Modifier.height(AlisioTokens.GroupGap))
+    PrimaryButton(
+        text = stringResource(R.string.settings_style_save),
+        onClick = { onSave(name) },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Edge)
+    )
+    Spacer(Modifier.height(16.dp))
 }
 
 /**
@@ -325,29 +330,31 @@ private fun SaveStyleSheet(suggested: String, onSave: (String) -> Unit, onDismis
  * estilo», que se puede deshacer.
  */
 @Composable
-private fun EditStyleSheet(style: SavedStyle, onRename: (String) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+private fun EditStyleContent(style: SavedStyle, onRename: (String) -> Unit, onDelete: () -> Unit) {
     var name by remember(style.id) { mutableStateOf(style.name) }
-    // Un nombre en blanco no se guarda: el estilo se queda con el que tenía.
-    val close = {
-        if (styleName(name).isNotEmpty() && name != style.name) onRename(name)
-        onDismiss()
+    var deleted by remember(style.id) { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(style.id) {
+        onDispose {
+            if (!deleted && styleName(name).isNotEmpty() && name != style.name) onRename(name)
+        }
     }
-    AlisioSheet(onDismiss = close, expanded = false) {
-        val focusManager = LocalFocusManager.current
-        TitleTextField(
-            value = name,
-            onValueChange = { name = it },
-            placeholder = stringResource(R.string.settings_style_name_hint),
-            onEnter = { focusManager.clearFocus() }
-        )
-        ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_style_delete)),
-            leadingIcon = R.drawable.ic_delete,
-            secondary = true,
-            onClick = onDelete
-        )
-        Spacer(Modifier.height(16.dp))
-    }
+    val focusManager = LocalFocusManager.current
+    TitleTextField(
+        value = name,
+        onValueChange = { name = it },
+        placeholder = stringResource(R.string.settings_style_name_hint),
+        onEnter = { focusManager.clearFocus() }
+    )
+    ItemRow(
+        title = AnnotatedString(stringResource(R.string.settings_style_delete)),
+        leadingIcon = R.drawable.ic_delete,
+        secondary = true,
+        onClick = {
+            deleted = true
+            onDelete()
+        }
+    )
+    Spacer(Modifier.height(16.dp))
 }
 
 /**

@@ -287,9 +287,11 @@ internal fun NowWhySheet(
     onHide: () -> Unit,
     onForget: (() -> Unit)?,
     onDismiss: () -> Unit,
-    onSilence: (() -> Unit)? = null
+    onSilence: (() -> Unit)? = null,
+    visible: Boolean = true,
+    onHidden: () -> Unit = {}
 ) {
-    AlisioSheet(onDismiss = onDismiss, expanded = false) {
+    AlisioSheet(onDismiss = onDismiss, expanded = false, visible = visible, onHidden = onHidden) {
         SheetTitle(title)
         // Las filas llevan su margen, como en las demás hojas: así su contenido cae en el filo.
         Column(Modifier.padding(horizontal = AlisioTokens.Outset)) {

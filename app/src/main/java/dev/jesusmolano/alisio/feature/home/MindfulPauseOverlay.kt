@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio.feature.home
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +39,9 @@ import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.ProgressOutline
 import dev.jesusmolano.alisio.ui.components.TextAction
+import dev.jesusmolano.alisio.ui.components.blockInput
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 private const val SECOND_MILLIS = 1_000L
@@ -51,13 +54,14 @@ private val PauseRingSize = 84.dp
  * «No abrir» como acción principal.
  */
 @Composable
-internal fun MindfulPauseOverlay(request: PauseRequest) {
+internal fun MindfulPauseOverlay(request: PauseRequest, exiting: Boolean = false) {
     val totalMillis = MINDFUL_PAUSE_SECONDS * SECOND_MILLIS
     var remaining by remember(request.id) { mutableIntStateOf(MINDFUL_PAUSE_SECONDS) }
     var fraction by remember(request.id) { mutableFloatStateOf(1f) }
     val view = LocalView.current
 
-    LaunchedEffect(request.id) {
+    LaunchedEffect(request.id, exiting) {
+        if (exiting) return@LaunchedEffect
         val start = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
@@ -88,7 +92,7 @@ internal fun MindfulPauseOverlay(request: PauseRequest) {
         Modifier
             .fillMaxSize()
             .background(AlisioTokens.Background)
-            .pointerInput(Unit) {}
+            .then(if (exiting) Modifier.blockInput() else Modifier.pointerInput(Unit) {})
             .systemBarsPadding()
             .padding(horizontal = AlisioTokens.Edge)
     ) {
@@ -120,11 +124,17 @@ internal fun MindfulPauseOverlay(request: PauseRequest) {
             )
             Spacer(Modifier.height(8.dp))
             // Reserva la línea de uso para que nada salte si el dato llega tras el primer fotograma.
-            Text(
-                text = stats.ifEmpty { stringResource(R.string.pause_title_wait) },
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                color = AlisioTokens.TextSecondary
-            )
+            Crossfade(
+                targetState = stats.ifEmpty { stringResource(R.string.pause_title_wait) },
+                animationSpec = AlisioMotion.fast(),
+                label = "pause-stats"
+            ) { line ->
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = AlisioTokens.TextSecondary
+                )
+            }
             Spacer(Modifier.height(36.dp))
             TextAction(
                 text = stringResource(R.string.pause_continue, request.app.label),

@@ -145,7 +145,7 @@ internal fun AccentChoices(context: SettingsContext) {
             modifier = tile
         ) { CustomSwatch(custom) }
     }
-    if (origin == AccentOrigin.WALLPAPER && !editing) {
+    SettingReveal(visible = origin == AccentOrigin.WALLPAPER && !editing) {
         // Sin colores del sistema y sin permiso para leer la imagen, el fondo no es gris: está oculto.
         val hidden = wallpaperColors.isEmpty() && !canReadWallpaperImage()
         Note(
@@ -156,7 +156,7 @@ internal fun AccentChoices(context: SettingsContext) {
             },
             Modifier.padding(top = AlisioTokens.LabelGap)
         )
-        if (hidden) {
+        SettingReveal(visible = hidden) {
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.accent_wallpaper_read)),
                 leadingIcon = R.drawable.ic_wallpaper,
@@ -169,7 +169,7 @@ internal fun AccentChoices(context: SettingsContext) {
             )
         }
     }
-    if (origin == AccentOrigin.PALETTE && !editing) {
+    SettingReveal(visible = origin == AccentOrigin.PALETTE && !editing) {
         Spacer(Modifier.height(AlisioTokens.LabelGap))
         // El círculo va centrado en su toque de 48 dp: el margen deja el primero en el filo.
         Row(Modifier.padding(horizontal = AlisioTokens.Outset - (AlisioTokens.MinTouch - AccentSwatchSize) / 2)) {
@@ -190,7 +190,7 @@ internal fun AccentChoices(context: SettingsContext) {
     Spacer(Modifier.height(AlisioTokens.LabelGap))
     val current = AlisioTokens.Accent.toArgb()
     AccentSample(current, contrastRatio(current, AlisioTokens.OnAccent.toArgb()))
-    if (editing) {
+    SettingReveal(visible = editing) {
         val start = custom ?: AlisioTokens.Accent.toArgb()
         SettingAnchor("look.custom_accent") {
             CustomAccentEditor(

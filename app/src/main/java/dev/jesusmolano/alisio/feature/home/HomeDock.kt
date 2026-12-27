@@ -378,7 +378,9 @@ internal fun DockItem(
         if (peekTarget != null) {
             AnimatedVisibility(
                 visible = swipeArmed,
-                enter = fadeIn(AlisioMotion.fast()) + slideInVertically(AlisioMotion.fast()) { it / 2 },
+                enter = fadeIn(AlisioMotion.fast()) + slideInVertically(AlisioMotion.fast()) {
+                    with(density) { AlisioMotion.Rise.roundToPx() }
+                },
                 exit = fadeOut(AlisioMotion.exit()),
                 modifier = Modifier.offset(y = -SwipePeekOffset)
             ) {

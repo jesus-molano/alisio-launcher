@@ -6,6 +6,9 @@ import android.os.Process
 import android.provider.AlarmClock
 import android.text.format.DateFormat
 import android.util.Log
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -18,7 +21,10 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -49,7 +55,9 @@ import dev.jesusmolano.alisio.ui.components.clockAutoSize
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.formatClockParts
 import dev.jesusmolano.alisio.ui.components.rememberNow
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -121,7 +129,16 @@ internal fun ClockAndDate(
             onEditNote,
             onAddNote
         )
-        if (scene != null) SceneBadge(scene, onScene, Modifier.align(Alignment.TopEnd))
+        var heldScene by remember { mutableStateOf(scene) }
+        if (scene != null) heldScene = scene
+        AnimatedVisibility(
+            visible = scene != null,
+            enter = fadeIn(AlisioMotion.standard()),
+            exit = fadeOut(AlisioMotion.exit()),
+            modifier = Modifier.align(Alignment.TopEnd)
+        ) {
+            heldScene?.let { shownScene -> SceneBadge(shownScene, onScene) }
+        }
     }
 }
 
@@ -237,7 +254,8 @@ private fun ClockDateColumn(
             GlanceLine(
                 pieces,
                 Modifier.padding(top = if (date == null) 4.dp else 0.dp, bottom = 4.dp),
-                centered = centered
+                centered = centered,
+                animate = LocalAnimationsOn.current
             )
         }
         // Las notas siguen a la línea, con su misma letra: son lo que el dueño se ha dejado dicho.

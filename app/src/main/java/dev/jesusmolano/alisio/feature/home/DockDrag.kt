@@ -276,8 +276,21 @@ internal class DockDragState(private val scope: CoroutineScope) {
         reset()
     }
 
-    /** Room no trae lo esperado (otra escritura, un fallo): el dock queda como diga Room. */
-    fun giveUp() = reset()
+    /** Room no trae lo esperado (otra escritura, un fallo): vuelve con muelle a su sitio antes de limpiar. */
+    fun giveUp() {
+        if (!animated || from == NONE) {
+            reset()
+            return
+        }
+        lifted = false
+        for (index in 0 until count) slide(index, 0f)
+        slideLift()
+        val running = jobs.filterNotNull()
+        scope.launch {
+            running.forEach { it.join() }
+            reset()
+        }
+    }
 
     /**
      * Cuánto se dibuja desplazado el hueco que ahora está en [index]. Con [settled] la fila ya

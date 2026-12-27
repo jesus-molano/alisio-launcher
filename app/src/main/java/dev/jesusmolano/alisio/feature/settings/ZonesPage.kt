@@ -1,15 +1,20 @@
 package dev.jesusmolano.alisio.feature.settings
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.animateBounds
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -32,13 +37,17 @@ import dev.jesusmolano.alisio.feature.zones.ZoneEdit
 import dev.jesusmolano.alisio.feature.zones.ZoneEditSheet
 import dev.jesusmolano.alisio.feature.zones.zoneKindNames
 import dev.jesusmolano.alisio.feature.zones.zoneName
-import dev.jesusmolano.alisio.ui.components.AppPickerSheet
+import dev.jesusmolano.alisio.ui.components.AlisioSheetHost
+import dev.jesusmolano.alisio.ui.components.AppPicker
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.Note
+import dev.jesusmolano.alisio.ui.components.RetainedSheet
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
+import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.rememberNow
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 /**
@@ -113,44 +122,56 @@ internal fun ZonesPage(
         SettingAnchor("zones.paused_apps") { PausedAppsOption(context, home) }
     }
 
-    editing?.let { edit ->
-        ZoneEditSheet(edit = edit, viewModel = zones.editor, onDismiss = { editing = null })
+    RetainedSheet(value = editing) { edit, visible, onHidden ->
+        ZoneEditSheet(edit = edit, viewModel = zones.editor, onDismiss = {
+            editing = null
+        }, visible = visible, onHidden = onHidden)
     }
 }
 
 /** Una fila por isla propia, que abre su hoja, y la fila que crea otra. */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun Islands(zones: ZoneSettings, onEdit: (ZoneEdit) -> Unit) {
     val editLabel = stringResource(R.string.settings_island_edit)
-    zones.islands.forEachIndexed { index, island ->
-        val name = island.name.orEmpty()
-        val custom = island.id as? ZoneId.Custom
-        ItemRow(
-            title = AnnotatedString(name),
-            // Su primera app la hace reconocible; vacía, el dibujo de Zonas.
-            icon = island.apps.firstOrNull()?.icon,
-            leadingIcon = R.drawable.ic_zones,
-            subtitle = pluralStringResource(R.plurals.zone_apps, island.apps.size, island.apps.size),
-            onClickLabel = editLabel,
-            onClick = { custom?.let { onEdit(ZoneEdit.Existing(it.id, name)) } },
-            actions = {
-                // Subir de puesto, como las piezas de Ahora: la lista misma es la vista previa del orden.
-                if (index > 0 && custom != null) {
-                    RoundIconButton(
-                        R.drawable.ic_arrow_upward,
-                        stringResource(R.string.settings_glance_raise, name),
-                        AlisioTokens.TextSecondary,
-                        onClick = { zones.editor.raiseZone(custom.id) }
+    LookaheadScope {
+        Column {
+            zones.islands.forEachIndexed { index, island ->
+                val name = island.name.orEmpty()
+                val custom = island.id as? ZoneId.Custom
+                key(island.id.encode()) {
+                    ItemRow(
+                        title = AnnotatedString(name),
+                        // Su primera app la hace reconocible; vacía, el dibujo de Zonas.
+                        icon = island.apps.firstOrNull()?.icon,
+                        leadingIcon = R.drawable.ic_zones,
+                        subtitle = pluralStringResource(R.plurals.zone_apps, island.apps.size, island.apps.size),
+                        onClickLabel = editLabel,
+                        onClick = { custom?.let { onEdit(ZoneEdit.Existing(it.id, name)) } },
+                        modifier = Modifier.animateBounds(this@LookaheadScope, boundsTransform = { _, _ ->
+                            AlisioMotion.follow()
+                        }),
+                        actions = {
+                            // Subir de puesto, como las piezas de Ahora: la lista misma es la vista previa del orden.
+                            if (index > 0 && custom != null) {
+                                RoundIconButton(
+                                    R.drawable.ic_arrow_upward,
+                                    stringResource(R.string.settings_glance_raise, name),
+                                    AlisioTokens.TextSecondary,
+                                    onClick = { zones.editor.raiseZone(custom.id) }
+                                )
+                            }
+                            Icon(
+                                painter = painterResource(R.drawable.ic_edit),
+                                contentDescription = null,
+                                tint = AlisioTokens.TextSecondary,
+                                modifier = Modifier.padding(start = 12.dp, end = 4.dp).size(20.dp)
+                            )
+                        }
                     )
                 }
-                Icon(
-                    painter = painterResource(R.drawable.ic_edit),
-                    contentDescription = null,
-                    tint = AlisioTokens.TextSecondary,
-                    modifier = Modifier.padding(start = 12.dp, end = 4.dp).size(20.dp)
-                )
             }
-        )
+        }
     }
     ItemRow(
         title = AnnotatedString(stringResource(R.string.zone_new)),
@@ -202,17 +223,20 @@ private fun HiddenApps(context: SettingsContext, home: HomeViewModel) {
         subtitleLines = 2,
         onClick = { picking = true }
     )
-    if (picking) {
+    AlisioSheetHost(
+        value = if (picking) Unit else null,
+        onDismiss = { picking = false },
+        header = { SheetTitle(stringResource(R.string.settings_hidden_apps)) }
+    ) {
         // Cada toque oculta o vuelve a enseñar, sin cerrar: la marca dice cómo queda cada una.
-        AppPickerSheet(
-            title = stringResource(R.string.settings_hidden_apps),
+        AppPicker(
             items = context.apps,
             key = { it.key.toString() },
             label = { it.label },
             icon = { it.icon },
             chosen = { it.hidden },
             onPick = { if (it.hidden) home.unhideApp(it) {} else home.setAppHidden(it, true) },
-            onDismiss = { picking = false },
+            modifier = Modifier.weight(1f),
             multiple = true
         )
     }
@@ -240,7 +264,7 @@ private fun HiddenLockOption(context: SettingsContext, home: HomeViewModel) {
                 if (available) R.string.settings_hidden_lock_hint else R.string.settings_hidden_lock_unavailable
             )
     )
-    if (available) {
+    SettingReveal(visible = available) {
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_hidden_lock_try)),
             leadingIcon = R.drawable.ic_play,
@@ -269,10 +293,13 @@ private fun LockedAppsOption(context: SettingsContext, home: HomeViewModel) {
         subtitleLines = Int.MAX_VALUE,
         onClick = { picking = true }
     )
-    if (picking) {
-        val visible = remember(context.apps) { context.apps.filterNot { it.hidden } }
-        AppPickerSheet(
-            title = stringResource(R.string.zones_locked_apps),
+    val visible = remember(context.apps) { context.apps.filterNot { it.hidden } }
+    AlisioSheetHost(
+        value = if (picking) Unit else null,
+        onDismiss = { picking = false },
+        header = { SheetTitle(stringResource(R.string.zones_locked_apps)) }
+    ) {
+        AppPicker(
             items = visible,
             key = { it.key.toString() },
             label = { it.label },
@@ -282,7 +309,7 @@ private fun LockedAppsOption(context: SettingsContext, home: HomeViewModel) {
                 val isLocked = encodeLockTarget(home.lockTarget(app)) in locked
                 home.setAppLocked(app, !isLocked)
             },
-            onDismiss = { picking = false },
+            modifier = Modifier.weight(1f),
             multiple = true
         )
     }
@@ -307,17 +334,20 @@ private fun PausedAppsOption(context: SettingsContext, home: HomeViewModel) {
         subtitleLines = Int.MAX_VALUE,
         onClick = { picking = true }
     )
-    if (picking) {
-        val visible = remember(context.apps) { context.apps.filterNot { it.hidden } }
-        AppPickerSheet(
-            title = stringResource(R.string.zones_paused_apps),
+    val visible = remember(context.apps) { context.apps.filterNot { it.hidden } }
+    AlisioSheetHost(
+        value = if (picking) Unit else null,
+        onDismiss = { picking = false },
+        header = { SheetTitle(stringResource(R.string.zones_paused_apps)) }
+    ) {
+        AppPicker(
             items = visible,
             key = { it.key.toString() },
             label = { it.label },
             icon = { it.icon },
             chosen = { it.key.toString() in paused },
             onPick = { app -> home.setAppPaused(app, app.key.toString() !in paused) },
-            onDismiss = { picking = false },
+            modifier = Modifier.weight(1f),
             multiple = true
         )
     }

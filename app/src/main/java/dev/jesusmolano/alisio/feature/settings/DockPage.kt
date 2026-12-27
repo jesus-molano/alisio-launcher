@@ -37,6 +37,7 @@ import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.Note
+import dev.jesusmolano.alisio.ui.components.RetainedSheet
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
@@ -94,9 +95,10 @@ internal fun DockPage(context: SettingsContext, home: HomeViewModel) {
             },
             modifier = Modifier.settingAnchor("dock.home_pill")
         )
-        if (noDock) {
+        SettingReveal(visible = noDock) {
             Note(stringResource(R.string.settings_dock_off_note))
-        } else {
+        }
+        SettingReveal(visible = !noDock) {
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.settings_dock_plate)),
                 leadingIcon = R.drawable.ic_dock,
@@ -113,56 +115,62 @@ internal fun DockPage(context: SettingsContext, home: HomeViewModel) {
             Note(stringResource(R.string.settings_dock_move_note))
         }
     }
-    if (noDock) return
+    SettingReveal(visible = !noDock) {
+        SettingsGroup(stringResource(R.string.settings_dock_group_names), id = "dock.labels") {
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.settings_dock_group_names)),
+                leadingIcon = R.drawable.ic_text_fields,
+                subtitle =
+                    stringResource(if (prefs.dockLabels) R.string.settings_labels_on else R.string.settings_labels_off),
+                checked = prefs.dockLabels,
+                onClick = { settings.setDockLabels(!prefs.dockLabels) },
+                modifier = Modifier.settingAnchor("dock.label_choice")
+            )
+        }
 
-    SettingsGroup(stringResource(R.string.settings_dock_group_names), id = "dock.labels") {
-        ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_dock_group_names)),
-            leadingIcon = R.drawable.ic_text_fields,
-            subtitle =
-                stringResource(if (prefs.dockLabels) R.string.settings_labels_on else R.string.settings_labels_off),
-            checked = prefs.dockLabels,
-            onClick = { settings.setDockLabels(!prefs.dockLabels) },
-            modifier = Modifier.settingAnchor("dock.label_choice")
-        )
-    }
-
-    SettingsGroup(stringResource(R.string.settings_dock_group_dots), id = "dock.dots") {
-        if (!access.notifications) RequirementRow(R.string.settings_needs_notifications, access.onNotifications)
-        DependentSwitch(
-            title = R.string.settings_unread,
-            icon = R.drawable.ic_notifications,
-            on = prefs.unreadDots,
-            met = access.notifications,
-            onToggle = { settings.toggleUnreadDots() },
-            subtitle =
-                stringResource(if (prefs.unreadDots) R.string.settings_unread_on else R.string.settings_unread_off),
-            modifier = Modifier.settingAnchor("dock.unread_dots")
-        )
-        if (prefs.unreadDots && access.notifications) {
-            SettingAnchor("dock.unread_style") { UnreadStyleChoices(context) }
-            SettingAnchor("dock.unread_muted") {
-                UnreadApps(
-                    context.dock.dockApps(),
-                    prefs.unreadMuted,
-                    SAMPLE_UNREAD_COUNT.takeIf { prefs.unreadStyle == UnreadStyle.COUNT },
-                    settings::toggleUnreadFor
-                )
+        SettingsGroup(stringResource(R.string.settings_dock_group_dots), id = "dock.dots") {
+            SettingReveal(visible = !access.notifications) {
+                RequirementRow(R.string.settings_needs_notifications, access.onNotifications)
+            }
+            DependentSwitch(
+                title = R.string.settings_unread,
+                icon = R.drawable.ic_notifications,
+                on = prefs.unreadDots,
+                met = access.notifications,
+                onToggle = { settings.toggleUnreadDots() },
+                subtitle =
+                    stringResource(if (prefs.unreadDots) R.string.settings_unread_on else R.string.settings_unread_off),
+                modifier = Modifier.settingAnchor("dock.unread_dots")
+            )
+            SettingReveal(visible = prefs.unreadDots && access.notifications) {
+                SettingAnchor("dock.unread_style") { UnreadStyleChoices(context) }
+                SettingAnchor("dock.unread_muted") {
+                    UnreadApps(
+                        context.dock.dockApps(),
+                        prefs.unreadMuted,
+                        SAMPLE_UNREAD_COUNT.takeIf { prefs.unreadStyle == UnreadStyle.COUNT },
+                        settings::toggleUnreadFor
+                    )
+                }
             }
         }
-    }
 
-    SettingsGroup(stringResource(R.string.settings_dock_group_swipe), id = "dock.swipe") {
-        ItemRow(
-            title = AnnotatedString(stringResource(R.string.settings_dock_gestures)),
-            leadingIcon = R.drawable.ic_swipe_up,
-            subtitle =
-                stringResource(if (prefs.dockGestures) R.string.settings_summary_on else R.string.settings_summary_off),
-            checked = prefs.dockGestures,
-            onClick = { settings.toggleDockGestures() },
-            modifier = Modifier.settingAnchor("dock.gestures")
-        )
-        if (prefs.dockGestures) SettingAnchor("dock.swipe_targets") { SwipeTargets(context, home) }
+        SettingsGroup(stringResource(R.string.settings_dock_group_swipe), id = "dock.swipe") {
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.settings_dock_gestures)),
+                leadingIcon = R.drawable.ic_swipe_up,
+                subtitle =
+                    stringResource(
+                        if (prefs.dockGestures) R.string.settings_summary_on else R.string.settings_summary_off
+                    ),
+                checked = prefs.dockGestures,
+                onClick = { settings.toggleDockGestures() },
+                modifier = Modifier.settingAnchor("dock.gestures")
+            )
+            SettingReveal(visible = prefs.dockGestures) {
+                SettingAnchor("dock.swipe_targets") { SwipeTargets(context, home) }
+            }
+        }
     }
 }
 
@@ -276,12 +284,9 @@ private fun SwipeTargets(context: SettingsContext, home: HomeViewModel) {
         }
     }
 
-    pickingOwner?.let { owner ->
-        val item = items.firstOrNull { it.owner == owner }
-        if (item == null) {
-            pickingOwner = null
-            return@let
-        }
+    RetainedSheet(
+        value = pickingOwner?.let { owner -> items.firstOrNull { it.owner == owner } }
+    ) { item, visible, onHidden ->
         val swipeStack = rememberSwipeStackActions(item.owner, home)
         SwipeTargetSheet(
             ownApp = item.app,
@@ -295,7 +300,9 @@ private fun SwipeTargets(context: SettingsContext, home: HomeViewModel) {
                 val restore = home.setSwipeTarget(item.owner, target)
                 if (replacingStack) undo.show(resources.getString(R.string.undo_stack_removed), restore)
             },
-            onDismiss = { pickingOwner = null }
+            onDismiss = { pickingOwner = null },
+            visible = visible,
+            onHidden = onHidden
         )
     }
 }

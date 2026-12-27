@@ -72,13 +72,16 @@ import dev.jesusmolano.alisio.feature.home.SAMPLE_UNREAD_COUNT
 import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.feature.home.rememberAppLook
 import dev.jesusmolano.alisio.feature.search.searchPlayStore
+import dev.jesusmolano.alisio.ui.components.AlisioSheetHost
 import dev.jesusmolano.alisio.ui.components.AppIcon
-import dev.jesusmolano.alisio.ui.components.AppPickerSheet
+import dev.jesusmolano.alisio.ui.components.AppPicker
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
+import dev.jesusmolano.alisio.ui.components.RetainedSheet
+import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.formatClock
@@ -367,6 +370,7 @@ private fun DockSlot.name(): String = when (this) {
 private fun AppIconChoices(context: SettingsContext, home: HomeViewModel) {
     val look = rememberAppLook(home)
     var picking by remember { mutableStateOf(false) }
+    var pendingEdit by remember { mutableStateOf<AppKey?>(null) }
     // Por clave: la hoja sigue a la app aunque cambie su icono (y con él, su entrada) mientras está abierta.
     var editing by remember { mutableStateOf<AppKey?>(null) }
     context.apps.filter { it.customIcon != null }.forEach { app ->
@@ -386,28 +390,34 @@ private fun AppIconChoices(context: SettingsContext, home: HomeViewModel) {
         leadingIcon = R.drawable.ic_image,
         onClick = { picking = true }
     )
-    if (picking) {
-        AppPickerSheet(
-            title = stringResource(R.string.settings_app_icon_pick),
+    AlisioSheetHost(
+        value = if (picking) Unit else null,
+        onDismiss = { picking = false },
+        header = { SheetTitle(stringResource(R.string.settings_app_icon_pick)) },
+        onHidden = {
+            pendingEdit?.let {
+                editing = it
+                pendingEdit = null
+            }
+        }
+    ) {
+        AppPicker(
             items = context.apps,
             key = { it.key.toString() },
             label = { it.label },
             icon = { it.icon },
             chosen = { false },
             onPick = {
+                pendingEdit = it.key
                 picking = false
-                editing = it.key
             },
-            onDismiss = { picking = false }
+            modifier = Modifier.weight(1f)
         )
     }
-    editing?.let { key ->
-        val app = context.apps.firstOrNull { it.key == key }
-        if (app == null) {
-            editing = null
-        } else {
-            AppIconSheet(app, look, onDismiss = { editing = null })
-        }
+    RetainedSheet(
+        value = editing?.let { key -> context.apps.firstOrNull { it.key == key } }
+    ) { app, visible, onHidden ->
+        AppIconSheet(app, look, onDismiss = { editing = null }, visible = visible, onHidden = onHidden)
     }
 }
 
@@ -786,15 +796,19 @@ private fun IconStyleChoices(context: SettingsContext, home: HomeViewModel) {
             }
         }
     }
-    if (packMissing) Note(stringResource(R.string.icons_pack_missing))
-    if (effective == IconStyle.Monochrome) {
+    SettingReveal(visible = packMissing) { Note(stringResource(R.string.icons_pack_missing)) }
+    SettingReveal(visible = effective == IconStyle.Monochrome) {
         SettingAnchor("icons.mono_tint") { MonoTintChoices(sample, candidates, context, home) }
     }
-    if (effective is IconStyle.Pack) {
-        SettingAnchor("icons.pack_fallback") { PackFallbackChoices(effective, context, home) }
+    var heldPack by remember { mutableStateOf(effective as? IconStyle.Pack) }
+    if (effective is IconStyle.Pack) heldPack = effective
+    SettingReveal(visible = effective is IconStyle.Pack) {
+        heldPack?.let { pack ->
+            SettingAnchor("icons.pack_fallback") { PackFallbackChoices(pack, context, home) }
+        }
     }
     // Sin ningún paquete, nada diría que Alisio los admite.
-    if (packs?.isEmpty() == true) {
+    SettingReveal(visible = packs?.isEmpty() == true) {
         ItemRow(
             title = AnnotatedString(stringResource(R.string.icons_get_packs)),
             leadingIcon = R.drawable.ic_download,

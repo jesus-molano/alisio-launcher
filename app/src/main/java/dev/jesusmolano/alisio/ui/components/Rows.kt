@@ -2,6 +2,9 @@ package dev.jesusmolano.alisio.ui.components
 
 import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,6 +28,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -48,7 +53,9 @@ import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.scene.NightIcons
 import dev.jesusmolano.alisio.core.scene.nightIconMatrix
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 import dev.jesusmolano.alisio.ui.theme.LocalCalm
 
 // Relleno interior de una fila: con el margen exterior `Outset`, su contenido empieza en el filo.
@@ -252,13 +259,27 @@ fun ItemRow(
                     onClick = onClick
                 )
         }
+    val fastFloat = if (LocalAnimationsOn.current) AlisioMotion.fast<Float>() else snap()
+    val fastColor = if (LocalAnimationsOn.current) AlisioMotion.fast<Color>() else snap()
+    val rowBg by animateColorAsState(
+        if (enterTarget) AlisioTokens.AccentSoft else Color.Transparent,
+        fastColor,
+        label = "row-enter-bg"
+    )
+    val rowAlpha by animateFloatAsState(
+        if (enabled) 1f else AlisioTokens.DISABLED_ALPHA,
+        fastFloat,
+        label = "row-alpha"
+    )
+    val tickAlpha by animateFloatAsState(if (enterTarget) 1f else 0f, fastFloat, label = "row-tick")
+    val checkAlpha by animateFloatAsState(if (selected == true) 1f else 0f, fastFloat, label = "row-check")
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
                 .heightIn(min = AlisioTokens.RowMinHeight)
                 .clip(shape)
-                .then(if (enterTarget) Modifier.background(AlisioTokens.AccentSoft, shape) else Modifier)
+                .background(rowBg, shape)
                 .then(interaction)
                 .then(
                     if (stateDescription != null) {
@@ -267,14 +288,15 @@ fun ItemRow(
                         Modifier
                     }
                 )
-                .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
+                .graphicsLayer { alpha = rowAlpha }
     ) {
-        if (enterTarget) {
+        if (tickAlpha > 0f) {
             ReadingTick(
                 modifier =
                     Modifier
                         .align(Alignment.CenterStart)
-                        .padding(start = ReadingTickInset),
+                        .padding(start = ReadingTickInset)
+                        .graphicsLayer { alpha = tickAlpha },
                 height = EnterTickHeight
             )
         }
@@ -282,8 +304,8 @@ fun ItemRow(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = if (enterTarget) AlisioTokens.RowMinHeight + 6.dp else AlisioTokens.RowMinHeight)
-                    .padding(horizontal = RowInset, vertical = if (enterTarget) 10.dp else 6.dp),
+                    .heightIn(min = AlisioTokens.RowMinHeight)
+                    .padding(horizontal = RowInset, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (leading != null || avatarName != null || icon != null || leadingIcon != null) {
@@ -345,7 +367,7 @@ fun ItemRow(
                     Switch(checked = checked, onCheckedChange = null, colors = switchColors())
                 }
 
-                selected == true -> TrailingMark(R.drawable.ic_check)
+                selected != null -> TrailingMark(R.drawable.ic_check, Modifier.graphicsLayer { alpha = checkAlpha })
 
                 // Sin nombre para TalkBack: lo que hará la fila lo dice [onClickLabel].
                 enterTarget -> TrailingMark(R.drawable.ic_keyboard_return)
@@ -361,13 +383,13 @@ fun ItemRow(
 
 /** La marca de acento al final de una fila: lo elegido o lo que hace Enter. */
 @Composable
-private fun TrailingMark(@DrawableRes icon: Int) {
+private fun TrailingMark(@DrawableRes icon: Int, modifier: Modifier = Modifier) {
     Spacer(Modifier.width(12.dp))
     Icon(
         painter = painterResource(icon),
         contentDescription = null,
         tint = AlisioTokens.Accent,
-        modifier = Modifier.size(TrailingMarkSize)
+        modifier = modifier.size(TrailingMarkSize)
     )
     Spacer(Modifier.width(AlisioTokens.TightGap))
 }

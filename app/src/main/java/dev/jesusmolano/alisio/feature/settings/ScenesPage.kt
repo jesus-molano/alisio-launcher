@@ -3,6 +3,9 @@ package dev.jesusmolano.alisio.feature.settings
 import android.text.format.DateFormat
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.animateBounds
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -36,6 +39,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +51,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -91,9 +96,9 @@ import dev.jesusmolano.alisio.feature.home.minuteText
 import dev.jesusmolano.alisio.feature.home.nightEffectsText
 import dev.jesusmolano.alisio.feature.home.playerFirst
 import dev.jesusmolano.alisio.feature.zones.zoneName
-import dev.jesusmolano.alisio.ui.components.AlisioSheet
+import dev.jesusmolano.alisio.ui.components.AlisioSheetHost
 import dev.jesusmolano.alisio.ui.components.AppIcon
-import dev.jesusmolano.alisio.ui.components.AppPickerSheet
+import dev.jesusmolano.alisio.ui.components.AppPicker
 import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ColorSlider
@@ -106,11 +111,14 @@ import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.GraphiteSurfaces
+import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 import dev.jesusmolano.alisio.ui.theme.LocalCalm
 import dev.jesusmolano.alisio.ui.theme.nightAccentColor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 // El pie en pequeño de cada tesela de escena: tres iconos del dock y las placas de Ahora y del reproductor.
 private const val FOOT_APPS = 3
@@ -261,7 +269,7 @@ internal fun ScenesPage(
     }
 
     // Las teselas de arriba actúan como selector de escena; con «Normal» salen las tres.
-    if (preview == null || preview == SceneKind.CAR) {
+    SettingReveal(visible = preview == null || preview == SceneKind.CAR) {
         SettingsGroup(stringResource(R.string.settings_scene_car), id = "scenes.car") {
             var choosingCar by remember { mutableStateOf(false) }
             // Encendida sin coche y sin el permiso: se pide el permiso y, al concederlo, se abre la hoja.
@@ -299,14 +307,14 @@ internal fun ScenesPage(
                     settings.toggleSceneCar()
                 }
             )
-            if (prefs.sceneCar || preview == SceneKind.CAR) {
+            SettingReveal(visible = prefs.sceneCar || preview == SceneKind.CAR) {
                 SettingAnchor("scenes.car_device") { CarDeviceRow(context, home, choosingCar) { choosingCar = it } }
                 SettingAnchor("scenes.car_apps") { CarApps(context, home) }
             }
         }
     }
 
-    if (preview == null || preview == SceneKind.NIGHT) {
+    SettingReveal(visible = preview == null || preview == SceneKind.NIGHT) {
         val showNight = { onPreview(SceneKind.NIGHT) }
         val nightExpanded = prefs.sceneNight || preview == SceneKind.NIGHT
         SettingsGroup(stringResource(R.string.settings_scene_night), id = "scenes.night") {
@@ -326,14 +334,14 @@ internal fun ScenesPage(
                     settings.toggleSceneNight()
                 }
             )
-            if (nightExpanded) {
+            SettingReveal(visible = nightExpanded) {
                 SettingAnchor("scenes.night_hours") {
                     SubLabel(stringResource(R.string.settings_night_hours))
                     NightHours(context)
                 }
             }
         }
-        if (nightExpanded) {
+        SettingReveal(visible = nightExpanded) {
             SettingsGroup(stringResource(R.string.settings_night_group_look), id = "scenes.night_look") {
                 SettingAnchor("scenes.night_icons") { NightIconChoices(context, showNight) }
                 NightToneLink(context)
@@ -369,7 +377,9 @@ internal fun ScenesPage(
                         }
                     )
                     // Sin puntos en el Inicio no hay nada que ocultar, y la miniatura no cambia.
-                    if (!prefs.unreadDots) Note(stringResource(R.string.settings_night_hide_dots_needs_dots))
+                    SettingReveal(visible = !prefs.unreadDots) {
+                        Note(stringResource(R.string.settings_night_hide_dots_needs_dots))
+                    }
                 }
             }
             SettingsGroup(stringResource(R.string.settings_night_group_dock), id = "scenes.night_dock_islands") {
@@ -382,7 +392,7 @@ internal fun ScenesPage(
         }
     }
 
-    if (preview == null || preview == SceneKind.HEADPHONES) {
+    SettingReveal(visible = preview == null || preview == SceneKind.HEADPHONES) {
         SettingsGroup(stringResource(R.string.settings_scene_headphones), id = "scenes.headphones") {
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.settings_scene_headphones_on)),
@@ -396,7 +406,7 @@ internal fun ScenesPage(
                 }
             )
             // Sin el permiso no se sabe qué hay conectado: la escena encendida no haría nada.
-            if (prefs.sceneHeadphones && !context.access.bluetooth) {
+            SettingReveal(visible = prefs.sceneHeadphones && !context.access.bluetooth) {
                 RequirementRow(R.string.settings_needs_bluetooth, context.access.onBluetooth)
             }
         }
@@ -478,16 +488,18 @@ private fun NightHourRow(@StringRes label: Int, hours: List<Int>, chosen: Int, p
             modifier = Modifier.padding(end = 8.dp)
         )
     }
-    if (picking) {
-        NightTimeSheet(
-            title = stringResource(label),
+    AlisioSheetHost(
+        value = if (picking) Unit else null,
+        onDismiss = { picking = false },
+        header = { SheetTitle(stringResource(label)) }
+    ) {
+        NightTimeContent(
             initial = chosen,
             format = prefs.clockFormat,
             onPick = {
                 onPick(it)
                 picking = false
-            },
-            onDismiss = { picking = false }
+            }
         )
     }
 }
@@ -498,13 +510,7 @@ private fun NightHourRow(@StringRes label: Int, hours: List<Int>, chosen: Int, p
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NightTimeSheet(
-    title: String,
-    initial: Int,
-    format: ClockFormat,
-    onPick: (Int) -> Unit,
-    onDismiss: () -> Unit
-) {
+private fun NightTimeContent(initial: Int, format: ClockFormat, onPick: (Int) -> Unit) {
     val context = LocalContext.current
     val is24 =
         when (format) {
@@ -513,38 +519,35 @@ private fun NightTimeSheet(
             ClockFormat.SYSTEM -> DateFormat.is24HourFormat(context)
         }
     val state = rememberTimePickerState(initialHour = initial / 60, initialMinute = initial % 60, is24Hour = is24)
-    AlisioSheet(onDismiss = onDismiss) {
-        SheetTitle(title)
-        Box(Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Edge), contentAlignment = Alignment.Center) {
-            TimePicker(
-                state = state,
-                colors =
-                    TimePickerDefaults.colors(
-                        clockDialColor = AlisioTokens.Fill,
-                        clockDialSelectedContentColor = AlisioTokens.OnAccent,
-                        clockDialUnselectedContentColor = AlisioTokens.Text,
-                        selectorColor = AlisioTokens.Accent,
-                        containerColor = AlisioTokens.Surface,
-                        periodSelectorBorderColor = AlisioTokens.Fill,
-                        periodSelectorSelectedContainerColor = AlisioTokens.AccentSoft,
-                        periodSelectorUnselectedContainerColor = AlisioTokens.Surface,
-                        periodSelectorSelectedContentColor = AlisioTokens.Text,
-                        periodSelectorUnselectedContentColor = AlisioTokens.TextSecondary,
-                        timeSelectorSelectedContainerColor = AlisioTokens.AccentSoft,
-                        timeSelectorUnselectedContainerColor = AlisioTokens.Fill,
-                        timeSelectorSelectedContentColor = AlisioTokens.Text,
-                        timeSelectorUnselectedContentColor = AlisioTokens.TextSecondary
-                    )
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        PrimaryButton(
-            text = stringResource(R.string.settings_night_save),
-            onClick = { onPick(state.hour * 60 + state.minute) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Outset)
+    Box(Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Edge), contentAlignment = Alignment.Center) {
+        TimePicker(
+            state = state,
+            colors =
+                TimePickerDefaults.colors(
+                    clockDialColor = AlisioTokens.Fill,
+                    clockDialSelectedContentColor = AlisioTokens.OnAccent,
+                    clockDialUnselectedContentColor = AlisioTokens.Text,
+                    selectorColor = AlisioTokens.Accent,
+                    containerColor = AlisioTokens.Surface,
+                    periodSelectorBorderColor = AlisioTokens.Fill,
+                    periodSelectorSelectedContainerColor = AlisioTokens.AccentSoft,
+                    periodSelectorUnselectedContainerColor = AlisioTokens.Surface,
+                    periodSelectorSelectedContentColor = AlisioTokens.Text,
+                    periodSelectorUnselectedContentColor = AlisioTokens.TextSecondary,
+                    timeSelectorSelectedContainerColor = AlisioTokens.AccentSoft,
+                    timeSelectorUnselectedContainerColor = AlisioTokens.Fill,
+                    timeSelectorSelectedContentColor = AlisioTokens.Text,
+                    timeSelectorUnselectedContentColor = AlisioTokens.TextSecondary
+                )
         )
-        Spacer(Modifier.height(24.dp))
     }
+    Spacer(Modifier.height(16.dp))
+    PrimaryButton(
+        text = stringResource(R.string.settings_night_save),
+        onClick = { onPick(state.hour * 60 + state.minute) },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Outset)
+    )
+    Spacer(Modifier.height(24.dp))
 }
 
 private val NightLabelWidth = 64.dp
@@ -709,7 +712,9 @@ private fun NightDockSection(context: SettingsContext, home: HomeViewModel, show
         },
         modifier = Modifier.settingAnchor("scenes.night_dock")
     )
-    if (prefs.nightDock) SettingAnchor("scenes.night_apps") { NightApps(context, home, showNight) }
+    SettingReveal(visible = prefs.nightDock) {
+        SettingAnchor("scenes.night_apps") { NightApps(context, home, showNight) }
+    }
 }
 
 /** Avisos de la escena Noche: alarma, batería, mensajes de favoritas y «No molestar». */
@@ -760,7 +765,7 @@ private fun NightAlertsSection(context: SettingsContext, home: HomeViewModel, sh
             }
         )
         // Las favoritas se reconocen por su nombre en la agenda: sin ella no sale ningún mensaje.
-        if (prefs.nightFavoriteMessages && !access.contacts) {
+        SettingReveal(visible = prefs.nightFavoriteMessages && !access.contacts) {
             RequirementRow(R.string.settings_needs_contacts, access.onContacts)
         }
     }
@@ -787,7 +792,7 @@ private fun NightAlertsSection(context: SettingsContext, home: HomeViewModel, sh
                 settings.toggleNightDnd()
             }
         )
-        if (prefs.nightDnd && !access.doNotDisturb) {
+        SettingReveal(visible = prefs.nightDnd && !access.doNotDisturb) {
             RequirementRow(R.string.settings_night_dnd_needs, access.onDoNotDisturb)
         }
     }
@@ -865,25 +870,27 @@ private fun CarDeviceRow(
             },
         onClick = { if (access.bluetooth) onChoosing(true) else access.onBluetooth() }
     )
-    if (choosing) {
-        AlisioSheet(onDismiss = { onChoosing(false) }, expanded = false) {
-            SheetTitle(stringResource(R.string.settings_car_device))
-            Column(Modifier.padding(horizontal = AlisioTokens.Outset)) {
-                if (paired.isEmpty()) Note(stringResource(R.string.settings_car_devices_empty))
-                paired.forEach { device ->
-                    ItemRow(
-                        title = AnnotatedString(device.name),
-                        leadingIcon = R.drawable.ic_bluetooth,
-                        selected = device.address == prefs.carDevice,
-                        onClick = {
-                            context.settings.setCarDevice(device.address, device.name)
-                            onChoosing(false)
-                        }
-                    )
-                }
+    AlisioSheetHost(
+        value = if (choosing) Unit else null,
+        onDismiss = { onChoosing(false) },
+        expanded = { false },
+        header = { SheetTitle(stringResource(R.string.settings_car_device)) }
+    ) {
+        Column(Modifier.padding(horizontal = AlisioTokens.Outset)) {
+            if (paired.isEmpty()) Note(stringResource(R.string.settings_car_devices_empty))
+            paired.forEach { device ->
+                ItemRow(
+                    title = AnnotatedString(device.name),
+                    leadingIcon = R.drawable.ic_bluetooth,
+                    selected = device.address == prefs.carDevice,
+                    onClick = {
+                        context.settings.setCarDevice(device.address, device.name)
+                        onChoosing(false)
+                    }
+                )
             }
-            Spacer(Modifier.height(16.dp))
         }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -981,6 +988,7 @@ private fun SceneApps(
     // El gesto vive mientras viva la tesela: lee lo guardado y el guardar de ahora, no los del primer toque.
     val currentSaved by rememberUpdatedState(saved)
     val currentOnReorder by rememberUpdatedState(onReorder)
+    val scope = rememberCoroutineScope()
     var dragging by remember { mutableStateOf<String?>(null) }
     var offset by remember { mutableFloatStateOf(0f) }
     // Ancho real de una tesela: el arrastre cuenta en teselas, también con la letra del sistema grande.
@@ -1001,111 +1009,146 @@ private fun SceneApps(
     SubLabel(stringResource(texts.title))
     Note(pluralStringResource(texts.hint, max, max))
     // Sobre el fondo de muestra del Inicio, donde vive el dock: se ve como quedará.
-    AppGrid(
-        Modifier
-            .padding(top = 8.dp)
-            .padding(horizontal = AlisioTokens.Outset)
-            .clip(AlisioTokens.CardShape)
-            .exampleHomeBackdrop(context.prefs.wallpaperDim)
-            .padding(vertical = 4.dp)
-    ) {
-        chosen.forEach { app ->
-            val appKey = app.key.toString()
-            key(appKey) {
-                val isDragging = dragging == appKey
-                // El desplazamiento va fuera de la tesela: dentro, su recorte cortaría el icono al moverlo.
-                Box(
-                    Modifier
-                        .onSizeChanged { tileWidthPx = it.width.toFloat() }
-                        .zIndex(if (isDragging) 1f else 0f)
-                        .graphicsLayer { translationX = if (isDragging) offset else 0f }
-                ) {
-                    AppTile(
-                        label = app.label,
-                        description = stringResource(texts.remove, app.label),
-                        interaction =
-                            Modifier
-                                .semantics {
-                                    // Con una sola app no hay orden que cambiar.
-                                    if (order.size > 1) {
-                                        customActions =
-                                            listOf(
-                                                CustomAccessibilityAction(moveLeft) {
-                                                    move(appKey, -direction).also { if (it) onReorder(order) }
-                                                },
-                                                CustomAccessibilityAction(moveRight) {
-                                                    move(appKey, direction).also { if (it) onReorder(order) }
-                                                }
-                                            )
-                                    }
-                                }
-                                // El clic va por fuera del arrastre: el arrastre ve antes el soltar y lo
-                                // consume al acabar, así que mantener y soltar sin mover no quita la app.
-                                .clickable(role = Role.Button) { onToggle(appKey) }
-                                // Con `saved` en las claves: cada guardado crea un `order` nuevo
-                                // (remember(saved)) y el gesto debe escribir en ese, no en el primero.
-                                .pointerInput(appKey, saved) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = {
-                                            AlisioHaptics.dragStart(view)
-                                            dragging = appKey
-                                            offset = 0f
-                                        },
-                                        onDrag = { change, amount ->
-                                            change.consume()
-                                            offset += amount.x
-                                            // Al pasar de media tesela, la app cambia de puesto y el
-                                            // arrastre sigue desde ahí.
-                                            val step =
-                                                when {
-                                                    tileWidthPx <= 0f -> 0
-                                                    offset > tileWidthPx / 2 -> 1
-                                                    offset < -tileWidthPx / 2 -> -1
-                                                    else -> 0
-                                                }
-                                            if (step != 0 && move(appKey, step * direction)) {
-                                                offset -= step * tileWidthPx
-                                                AlisioHaptics.step(view)
-                                            }
-                                        },
-                                        onDragEnd = {
-                                            dragging = null
-                                            offset = 0f
-                                            // Sin cambio de puesto no hay nada que guardar.
-                                            if (order != currentSaved) currentOnReorder(order)
-                                        },
-                                        onDragCancel = {
-                                            dragging = null
-                                            offset = 0f
-                                            order = currentSaved
-                                        }
+    @OptIn(ExperimentalSharedTransitionApi::class)
+    LookaheadScope {
+        AppGrid(
+            Modifier
+                .padding(top = 8.dp)
+                .padding(horizontal = AlisioTokens.Outset)
+                .clip(AlisioTokens.CardShape)
+                .exampleHomeBackdrop(context.prefs.wallpaperDim)
+                .padding(vertical = 4.dp)
+        ) {
+            chosen.forEach { app ->
+                val appKey = app.key.toString()
+                key(appKey) {
+                    val isDragging = dragging == appKey
+                    val animate = LocalAnimationsOn.current
+                    // El desplazamiento va fuera de la tesela: dentro, su recorte cortaría el icono al moverlo.
+                    Box(
+                        Modifier
+                            .then(
+                                if (!isDragging && animate) {
+                                    Modifier.animateBounds(
+                                        this@LookaheadScope,
+                                        boundsTransform = { _, _ -> AlisioMotion.follow() }
                                     )
-                                },
-                        onWallpaper = true
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .onSizeChanged { tileWidthPx = it.width.toFloat() }
+                            .zIndex(if (isDragging) 1f else 0f)
+                            .graphicsLayer { translationX = if (isDragging) offset else 0f }
                     ) {
-                        Box(Modifier.size(AlisioTokens.DockIconSize)) {
-                            AppIcon(app.icon, AlisioTokens.DockIconSize)
-                            RemoveBadge(Modifier.align(Alignment.TopEnd))
+                        AppTile(
+                            label = app.label,
+                            description = stringResource(texts.remove, app.label),
+                            interaction =
+                                Modifier
+                                    .semantics {
+                                        // Con una sola app no hay orden que cambiar.
+                                        if (order.size > 1) {
+                                            customActions =
+                                                listOf(
+                                                    CustomAccessibilityAction(moveLeft) {
+                                                        move(appKey, -direction).also { if (it) onReorder(order) }
+                                                    },
+                                                    CustomAccessibilityAction(moveRight) {
+                                                        move(appKey, direction).also { if (it) onReorder(order) }
+                                                    }
+                                                )
+                                        }
+                                    }
+                                    // El clic va por fuera del arrastre: el arrastre ve antes el soltar y lo
+                                    // consume al acabar, así que mantener y soltar sin mover no quita la app.
+                                    .clickable(role = Role.Button) { onToggle(appKey) }
+                                    // Con `saved` en las claves: cada guardado crea un `order` nuevo
+                                    // (remember(saved)) y el gesto debe escribir en ese, no en el primero.
+                                    .pointerInput(appKey, saved) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = {
+                                                AlisioHaptics.dragStart(view)
+                                                dragging = appKey
+                                                offset = 0f
+                                            },
+                                            onDrag = { change, amount ->
+                                                change.consume()
+                                                offset += amount.x
+                                                // Al pasar de media tesela, la app cambia de puesto y el
+                                                // arrastre sigue desde ahí.
+                                                val step =
+                                                    when {
+                                                        tileWidthPx <= 0f -> 0
+                                                        offset > tileWidthPx / 2 -> 1
+                                                        offset < -tileWidthPx / 2 -> -1
+                                                        else -> 0
+                                                    }
+                                                if (step != 0 && move(appKey, step * direction)) {
+                                                    offset -= step * tileWidthPx
+                                                    AlisioHaptics.step(view)
+                                                }
+                                            },
+                                            onDragEnd = {
+                                                val settledOrder = order
+                                                scope.launch {
+                                                    animate(offset, 0f, animationSpec = AlisioMotion.follow()) { v, _ ->
+                                                        if (dragging == appKey) offset = v
+                                                    }
+                                                    if (dragging == appKey) {
+                                                        dragging = null
+                                                        offset = 0f
+                                                    }
+                                                }
+                                                // Sin cambio de puesto no hay nada que guardar.
+                                                if (settledOrder != currentSaved) currentOnReorder(settledOrder)
+                                            },
+                                            onDragCancel = {
+                                                order = currentSaved
+                                                scope.launch {
+                                                    animate(offset, 0f, animationSpec = AlisioMotion.follow()) { v, _ ->
+                                                        if (dragging == appKey) offset = v
+                                                    }
+                                                    if (dragging == appKey) {
+                                                        dragging = null
+                                                        offset = 0f
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    },
+                            onWallpaper = true
+                        ) {
+                            Box(Modifier.size(AlisioTokens.DockIconSize)) {
+                                AppIcon(app.icon, AlisioTokens.DockIconSize)
+                                RemoveBadge(Modifier.align(Alignment.TopEnd))
+                            }
                         }
                     }
                 }
             }
-        }
-        if (chosen.size < max) {
-            AppTile(
-                label = stringResource(R.string.settings_car_apps_add),
-                description = stringResource(texts.title),
-                interaction = Modifier.clickable(role = Role.Button) { picking = true },
-                onWallpaper = true
-            ) { VectorTileIcon(R.drawable.ic_add) }
+            if (chosen.size < max) {
+                AppTile(
+                    label = stringResource(R.string.settings_car_apps_add),
+                    description = stringResource(texts.title),
+                    interaction = Modifier.clickable(role = Role.Button) { picking = true },
+                    onWallpaper = true
+                ) { VectorTileIcon(R.drawable.ic_add) }
+            }
         }
     }
 
-    if (picking) {
-        val candidates =
-            remember(context.apps) { context.apps.filterNot { it.hidden }.sortedByDescending(first) }
-        AppPickerSheet(
-            title = stringResource(texts.title),
+    val candidates =
+        remember(context.apps) { context.apps.filterNot { it.hidden }.sortedByDescending(first) }
+    AlisioSheetHost(
+        value = if (picking) Unit else null,
+        onDismiss = {
+            picking = false
+            limitNotice = null
+        },
+        header = { SheetTitle(stringResource(texts.title)) }
+    ) {
+        AppPicker(
             items = candidates,
             key = { it.key.toString() },
             label = { it.label },
@@ -1119,10 +1162,7 @@ private fun SceneApps(
                     limitNotice = full
                 }
             },
-            onDismiss = {
-                picking = false
-                limitNotice = null
-            },
+            modifier = Modifier.weight(1f),
             multiple = true,
             pinned = limitNotice?.let { msg -> { Note(msg) } }
         )

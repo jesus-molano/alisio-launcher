@@ -119,4 +119,39 @@ class TraceGridTest {
         assertNull(grid.indexAt(850f, 900f))
         assertNull(grid(count = 0).indexAt(850f, 500f))
     }
+
+    @Test
+    fun `sin desbordamiento la geometria completa coincide exactamente con la continua`() {
+        listOf(1, 3, 4, 7, 10).forEach { count ->
+            val grid = grid(count = count)
+            assertEquals(count, grid.totalCount)
+            assertEquals(grid.rows, grid.totalRows)
+            assertEquals(grid.rows * 100f, grid.fullContentHeight)
+            for (index in 0 until count) {
+                assertEquals(grid.column(index), grid.totalColumn(index))
+                assertEquals(grid.cellLeft(index), grid.totalCellLeft(index))
+                assertEquals(grid.cellTop(index), grid.totalCellTop(index))
+            }
+        }
+    }
+
+    @Test
+    fun `con desbordamiento las filas visibles coinciden y la ultima fila se pega al indice`() {
+        val grid = grid(count = 10, maxRows = 2)
+        // 4 columnas x 2 filas visibles = 8 mostradas; en total 3 filas (la última tiene 2 apps).
+        assertEquals(8, grid.shown)
+        assertEquals(2, grid.overflow)
+        assertEquals(4, grid.columns)
+        assertEquals(3, grid.totalRows)
+        assertEquals(300f, grid.fullContentHeight)
+        for (index in 0 until grid.shown) {
+            assertEquals(grid.cellLeft(index), grid.totalCellLeft(index))
+            assertEquals(grid.cellTop(index), grid.totalCellTop(index))
+        }
+        // Las 2 apps restantes (8 y 9) quedan en la fila 2 pegadas a la derecha (columnas 2 y 3).
+        assertEquals(grid.left + 200f, grid.totalCellLeft(8))
+        assertEquals(grid.left + 300f, grid.totalCellLeft(9))
+        assertEquals(grid.top + 200f, grid.totalCellTop(8))
+        assertEquals(grid.top + 200f, grid.totalCellTop(9))
+    }
 }

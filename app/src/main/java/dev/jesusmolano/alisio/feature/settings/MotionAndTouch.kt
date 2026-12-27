@@ -66,7 +66,7 @@ private val CurveHeight = 36.dp
 private val CurveStroke = 2.dp
 private val GhostStroke = 1.dp
 
-// La curva enseña este tramo de tiempo: el tween de Sereno (320 ms) y el muelle de Expresivo caben.
+// La curva enseña este tramo de tiempo: el tween de Sereno (260 ms) y el muelle de Expresivo caben.
 private const val CURVE_WINDOW_NANOS = 600_000_000L
 private const val CURVE_SAMPLES = 48
 

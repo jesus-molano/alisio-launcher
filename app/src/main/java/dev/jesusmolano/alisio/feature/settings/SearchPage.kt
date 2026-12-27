@@ -216,7 +216,9 @@ internal fun SearchPage(
 
     SettingsGroup(stringResource(R.string.settings_section_people), id = "search.people") {
         // Va primero porque la opción de debajo depende de ella.
-        if (!access.contacts) RequirementRow(R.string.settings_needs_contacts, access.onContacts)
+        SettingReveal(visible = !access.contacts) {
+            RequirementRow(R.string.settings_needs_contacts, access.onContacts)
+        }
         SettingAnchor("search.contact_photos") {
             SubLabel(stringResource(R.string.settings_contact_photos), first = access.contacts)
             ContactPhotoChoices(
