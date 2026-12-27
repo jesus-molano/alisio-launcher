@@ -6,8 +6,13 @@ import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -111,12 +116,16 @@ import dev.jesusmolano.alisio.feature.people.openContact
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
 import dev.jesusmolano.alisio.feature.people.shareContact
 import dev.jesusmolano.alisio.feature.settings.icon
+import dev.jesusmolano.alisio.ui.components.BackFollowLayer
+import dev.jesusmolano.alisio.ui.components.FollowingBackHandler
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.PillTextField
+import dev.jesusmolano.alisio.ui.components.RetainedSheet
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.followProgress
 import dev.jesusmolano.alisio.ui.components.formatClock
+import dev.jesusmolano.alisio.ui.components.rememberBackFollow
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.rememberVoiceDictation
 import dev.jesusmolano.alisio.ui.components.stableSystemBars
@@ -133,6 +142,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 // Una búsqueda que tarda un fotograma o más se apunta en logcat (TouchTrace).
 private const val SLOW_SEARCH_MILLIS = 16L
+
+private object SearchCardLayer
 
 // Lo que tarda en empezar a salir el teclado cuando la petición ha llegado (docs/IDEAS.md §3.1).
 private const val IME_RETRY_MILLIS = 150L
@@ -376,7 +387,8 @@ fun SearchScreen(
     val cardChannels = selected?.let(::channelsOf).orEmpty()
     val card = selected?.takeIf { cardChannels.isNotEmpty() }
 
-    BackHandler(enabled = selected != null) { selectedKey = null }
+    val cardBack = rememberBackFollow()
+    FollowingBackHandler(cardBack, enabled = card != null, layer = { SearchCardLayer }) { selectedKey = null }
 
     // La persona de Recientes cuyo menú está abierto (al mantenerla pulsada).
     var recentMenu by remember { mutableStateOf<Person?>(null) }
@@ -423,8 +435,13 @@ fun SearchScreen(
                     ?.let { withContext(Dispatchers.Default) { detectClip(it) } }
         }
     }
-    LaunchedEffect(state.query, source, whatsappWithoutRows, quickOptions, rates, clip) {
+    LaunchedEffect(state.query, source, whatsappWithoutRows, quickOptions, rates) {
         listState.scrollToItem(0)
+    }
+    LaunchedEffect(clip) {
+        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+            listState.scrollToItem(0)
+        }
     }
     val animationsOn = LocalAnimationsOn.current
     // La orden entendida llega sin tocar nada: la lista vuelve a ella, junto a la barra.
@@ -847,140 +864,161 @@ fun SearchScreen(
             .windowInsetsPadding(stableSystemBars())
             .imePadding()
     ) {
-        if (card != null) {
-            // Con muchos canales y la letra grande la tarjeta puede no caber sobre el teclado.
-            Box(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState(), reverseScrolling = true),
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                val learned =
-                    state.channel == null && viewModel.mainChannel(card, cardChannels.toSet(), source)?.learned == true
-                PersonCard(
-                    name = card.name,
-                    channels = cardChannels,
-                    learned = learned,
-                    onForget = {
-                        val restore = viewModel.forgetChannel(card)
-                        undo.show(resources.getString(R.string.undo_channel_forgotten, card.name), restore)
-                    },
-                    onContact = { contact(card, it) },
-                    onBack = { selectedKey = null },
-                    onOpenContact = { finish(context.openContact(card), card.name) },
-                    photo = rememberContactPhoto(card, photos),
-                    phone = card.phone,
-                    whatsappIcon = whatsappIcon,
-                    favorite = isFavorite(card),
-                    onToggleFavorite = { toggleFavorite(card) },
-                    onCopyNumber = if (card.phone != null) ({ copyNumber(card) }) else null,
-                    onShare = { sharePerson(card) }
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                state = listState,
-                reverseLayout = true,
-                // Arriba, aire bajo la barra de estado: la última fila no se corta en seco contra ella.
-                contentPadding =
-                    PaddingValues(start = AlisioTokens.Outset, end = AlisioTokens.Outset, top = 16.dp, bottom = 8.dp)
-            ) {
-                // Con reverseLayout el primer elemento es el más cercano a la barra.
-                if (state.query.isBlank()) {
-                    clipboardItems(
-                        clip = clip,
-                        assistant = assistant,
-                        assistantIcon = assistantIcon,
-                        whatsappDigits = clipWhatsapp,
-                        whatsappIcon = whatsappIcon,
-                        onOpen = ::runClip,
-                        onWhatsapp = ::runClipWhatsapp
-                    )
-                    recents(
-                        state,
-                        prefs.searchRecents,
-                        photos,
-                        onOpen = ::open,
-                        onAppMenu = onRecentAppMenu,
-                        onPersonMenu = { recentMenu = it },
-                        appOptions = prefs.searchAppOptions,
-                        lockedApps = lockedApps
-                    ) { person ->
-                        PersonActions(person, ::channelsOf, whatsappIcon, ::contact)
+        val rise = with(LocalDensity.current) { AlisioMotion.enterRise.roundToPx() }
+        AnimatedContent(
+            targetState = card,
+            contentKey = { it?.lookupKey },
+            transitionSpec = { AlisioMotion.pageChange(rise) },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            label = "search-body"
+        ) { shownCard ->
+            if (shownCard != null) {
+                val shownChannels = remember(shownCard, source, whatsappWithoutRows) { channelsOf(shownCard) }
+                // Con muchos canales y la letra grande la tarjeta puede no caber sobre el teclado.
+                BackFollowLayer(cardBack, SearchCardLayer) {
+                    Box(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState(), reverseScrolling = true),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        val learned =
+                            state.channel == null &&
+                                viewModel.mainChannel(shownCard, shownChannels.toSet(), source)?.learned == true
+                        PersonCard(
+                            name = shownCard.name,
+                            channels = shownChannels,
+                            learned = learned,
+                            onForget = {
+                                val restore = viewModel.forgetChannel(shownCard)
+                                undo.show(resources.getString(R.string.undo_channel_forgotten, shownCard.name), restore)
+                            },
+                            onContact = { contact(shownCard, it) },
+                            onBack = { selectedKey = null },
+                            onOpenContact = { finish(context.openContact(shownCard), shownCard.name) },
+                            photo = rememberContactPhoto(shownCard, photos),
+                            phone = shownCard.phone,
+                            whatsappIcon = whatsappIcon,
+                            favorite = isFavorite(shownCard),
+                            onToggleFavorite = { toggleFavorite(shownCard) },
+                            onCopyNumber = if (shownCard.phone != null) ({ copyNumber(shownCard) }) else null,
+                            onShare = { sharePerson(shownCard) }
+                        )
                     }
-                    if (!contactsGranted) {
-                        item(key = "allow-contacts") {
-                            ItemRow(
-                                title = AnnotatedString(stringResource(R.string.people_allow)),
-                                leadingIcon = R.drawable.ic_contacts,
-                                subtitle = stringResource(R.string.people_allow_hint),
-                                subtitleLines = 2,
-                                onClick = onAskContacts
-                            )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    reverseLayout = true,
+                    // Arriba, aire bajo la barra de estado: la última fila no se corta en seco contra ella.
+                    contentPadding =
+                        PaddingValues(
+                            start = AlisioTokens.Outset,
+                            end = AlisioTokens.Outset,
+                            top = 16.dp,
+                            bottom = 8.dp
+                        )
+                ) {
+                    // Con reverseLayout el primer elemento es el más cercano a la barra.
+                    if (state.query.isBlank()) {
+                        clipboardItems(
+                            clip = clip,
+                            assistant = assistant,
+                            assistantIcon = assistantIcon,
+                            whatsappDigits = clipWhatsapp,
+                            whatsappIcon = whatsappIcon,
+                            onOpen = ::runClip,
+                            onWhatsapp = ::runClipWhatsapp
+                        )
+                        recents(
+                            state,
+                            prefs.searchRecents,
+                            photos,
+                            onOpen = ::open,
+                            onAppMenu = onRecentAppMenu,
+                            onPersonMenu = { recentMenu = it },
+                            appOptions = prefs.searchAppOptions,
+                            lockedApps = lockedApps
+                        ) { person ->
+                            PersonActions(person, ::channelsOf, whatsappIcon, ::contact)
                         }
-                    }
-                } else {
-                    results(
-                        state,
-                        photos,
-                        assistant,
-                        assistantIcon,
-                        onOpen = ::open,
-                        onAppMenu = onAppMenu,
-                        onCopy = ::copyCalculation,
-                        onQuick = ::runQuick,
-                        onMusicIn = ::searchMusicIn,
-                        onFallback = ::fallback,
-                        hiddenLock = prefs.hiddenLock,
-                        lockedApps = lockedApps,
-                        gemini =
-                            if (geminiOn && prefs.geminiCommands) {
-                                val question = state.query.trim()
-                                val commandOffered =
-                                    state.quick == null && state.calculation == null &&
-                                        looksLikeCommand(question, LocalDate.now())
-                                GeminiSlot(
-                                    icon = geminiIcon,
-                                    intent = geminiIntent?.takeIf { it.query == question },
-                                    intentOffered = commandOffered,
-                                    onUnderstand = { viewModel.understand(question) },
-                                    intentHandlers =
-                                        IntentHandlers(
-                                            contactsGranted = contactsGranted,
-                                            photos = photos,
-                                            callChannel = ::callChannel,
-                                            messageChannel = ::messageChannel,
-                                            onAgenda = { runAgenda(it, fromGemini = true) },
-                                            // Lo que sale de Nano nunca marca solo: la llamada abre el
-                                            // marcador (direct = false) y el mensaje queda sin enviar.
-                                            onContact = { person, channel, text ->
-                                                contact(person, channel, direct = false, text = text)
-                                            },
-                                            onOpenApp = { open(Target.App(it)) },
-                                            onAskContacts = onAskContacts
+                        if (!contactsGranted) {
+                            item(key = "allow-contacts") {
+                                ItemRow(
+                                    title = AnnotatedString(stringResource(R.string.people_allow)),
+                                    leadingIcon = R.drawable.ic_contacts,
+                                    subtitle = stringResource(R.string.people_allow_hint),
+                                    subtitleLines = 2,
+                                    onClick = onAskContacts,
+                                    modifier =
+                                        Modifier.animateItem(
+                                            fadeInSpec = AlisioMotion.fast(),
+                                            placementSpec = AlisioMotion.standard(),
+                                            fadeOutSpec = AlisioMotion.exit()
                                         )
                                 )
-                            } else {
-                                null
-                            },
-                        appOptions = prefs.searchAppOptions,
-                        appShortcuts = prefs.searchAppShortcuts,
-                        shortcutsOf = { app -> indexShortcuts.ownedBy(app) },
-                        dial =
-                            DialHandlers(
-                                whatsappDigits = ::dialWhatsapp,
-                                whatsappIcon = whatsappIcon,
-                                onSms = { finish(context.messageNumber(it.number), it.text) },
-                                onWhatsapp = ::runClipWhatsapp,
-                                onAddContact = { finish(context.addContact(it.number), it.text) }
-                            )
-                    ) { person -> PersonActions(person, ::channelsOf, whatsappIcon, ::contact) }
+                            }
+                        }
+                    } else {
+                        results(
+                            state,
+                            photos,
+                            assistant,
+                            assistantIcon,
+                            onOpen = ::open,
+                            onAppMenu = onAppMenu,
+                            onCopy = ::copyCalculation,
+                            onQuick = ::runQuick,
+                            onMusicIn = ::searchMusicIn,
+                            onFallback = ::fallback,
+                            hiddenLock = prefs.hiddenLock,
+                            lockedApps = lockedApps,
+                            gemini =
+                                if (geminiOn && prefs.geminiCommands) {
+                                    val question = state.query.trim()
+                                    val commandOffered =
+                                        state.quick == null && state.calculation == null &&
+                                            looksLikeCommand(question, LocalDate.now())
+                                    GeminiSlot(
+                                        icon = geminiIcon,
+                                        intent = geminiIntent?.takeIf { it.query == question },
+                                        intentOffered = commandOffered,
+                                        onUnderstand = { viewModel.understand(question) },
+                                        intentHandlers =
+                                            IntentHandlers(
+                                                contactsGranted = contactsGranted,
+                                                photos = photos,
+                                                callChannel = ::callChannel,
+                                                messageChannel = ::messageChannel,
+                                                onAgenda = { runAgenda(it, fromGemini = true) },
+                                                // Lo que sale de Nano nunca marca solo: la llamada abre el
+                                                // marcador (direct = false) y el mensaje queda sin enviar.
+                                                onContact = { person, channel, text ->
+                                                    contact(person, channel, direct = false, text = text)
+                                                },
+                                                onOpenApp = { open(Target.App(it)) },
+                                                onAskContacts = onAskContacts
+                                            )
+                                    )
+                                } else {
+                                    null
+                                },
+                            appOptions = prefs.searchAppOptions,
+                            appShortcuts = prefs.searchAppShortcuts,
+                            shortcutsOf = { app -> indexShortcuts.ownedBy(app) },
+                            dial =
+                                DialHandlers(
+                                    whatsappDigits = ::dialWhatsapp,
+                                    whatsappIcon = whatsappIcon,
+                                    onSms = { finish(context.messageNumber(it.number), it.text) },
+                                    onWhatsapp = ::runClipWhatsapp,
+                                    onAddContact = { finish(context.addContact(it.number), it.text) }
+                                )
+                        ) { person -> PersonActions(person, ::channelsOf, whatsappIcon, ::contact) }
+                    }
                 }
             }
         }
-        recentMenu?.let { person ->
+        RetainedSheet(value = recentMenu) { person, visible, onHidden ->
             // La hoja se cierra antes de cada acción: abierta taparía la barra de deshacer.
             RecentPersonSheet(
                 person = person,
@@ -1013,7 +1051,9 @@ fun SearchScreen(
                         viewModel.removeRecent(person)
                     )
                 },
-                onDismiss = { recentMenu = null }
+                onDismiss = { recentMenu = null },
+                visible = visible,
+                onHidden = onHidden
             )
         }
         // Las salidas ([SearchOutputChips]). Ninguna repite la fila de respaldo, que ya manda allí lo
@@ -1025,12 +1065,19 @@ fun SearchScreen(
                 fallbackTarget = if (assistant != null) FallbackTarget.ASSISTANT else FallbackTarget.WEB,
                 fallbackShown = card == null && state.fallback
             )
-        if (card == null && outputs.any) {
+        var heldOutputs by remember { mutableStateOf(outputs) }
+        val showOutputs = card == null && outputs.any
+        if (showOutputs) heldOutputs = outputs
+        AnimatedVisibility(
+            visible = showOutputs,
+            enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
+            exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.exit())
+        ) {
             // Sin nada escrito el nombre corto basta: no hay texto que decir a dónde va. Con `query`, lo
             // que se ve en el campo, y no `state.query`, que llega una tecla tarde.
             val typed = query.trim().takeIf { it.isNotEmpty() }
             SearchOutputChips(
-                outputs = outputs,
+                outputs = if (showOutputs) outputs else heldOutputs,
                 typed = typed,
                 assistant = assistant,
                 assistantIcon = assistantIcon,

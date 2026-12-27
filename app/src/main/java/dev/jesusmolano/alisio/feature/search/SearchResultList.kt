@@ -1,6 +1,7 @@
 package dev.jesusmolano.alisio.feature.search
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -34,9 +35,20 @@ import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SectionLabel
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 private const val ROW_CHANNELS = 3
+
+private fun targetKey(target: Target): String = when (target) {
+    is Target.App -> "app:${target.app.key}"
+    is Target.Shortcut -> "shortcut:${target.shortcut.key}"
+    is Target.Setting -> target.setting.key
+    is Target.Contact -> "contact:${personKey(target.person.lookupKey)}"
+    is Target.AlisioSettings -> "alisio:${target.page.name}:${target.focus.orEmpty()}:${target.label}"
+    is Target.Zones -> "zones"
+    is Target.Today -> "today"
+}
 
 // Los accesos propios que caben bajo la mejor app sin apartar la fila de Enter de la barra.
 private const val BEST_APP_SHORTCUTS = 3
@@ -68,10 +80,28 @@ internal fun LazyListScope.recents(
             onLongClick = { onAppMenu(app) },
             onLongClickLabel = stringResource(R.string.dock_app_menu),
             actions = if (appOptions) ({ AppOptionsButton(app.label) { onAppMenu(app) } }) else null,
-            onClick = { onOpen(Target.App(app)) }
+            onClick = { onOpen(Target.App(app)) },
+            modifier =
+                Modifier.animateItem(
+                    fadeInSpec = AlisioMotion.fast(),
+                    placementSpec = AlisioMotion.standard(),
+                    fadeOutSpec = AlisioMotion.exit()
+                )
         )
     }
-    if (apps.isNotEmpty()) item { SectionLabel(stringResource(R.string.search_section_recents)) }
+    if (apps.isNotEmpty()) {
+        item(key = "recents-label") {
+            SectionLabel(
+                stringResource(R.string.search_section_recents),
+                modifier =
+                    Modifier.animateItem(
+                        fadeInSpec = AlisioMotion.fast(),
+                        placementSpec = AlisioMotion.standard(),
+                        fadeOutSpec = AlisioMotion.exit()
+                    )
+            )
+        }
+    }
     items(people.size, key = { personKey(people[it].lookupKey) }) { index ->
         val person = people[index]
         ItemRow(
@@ -81,10 +111,28 @@ internal fun LazyListScope.recents(
             actions = { personActions(person) },
             onLongClick = { onPersonMenu(person) },
             onLongClickLabel = stringResource(R.string.search_person_menu),
-            onClick = { onOpen(Target.Contact(person)) }
+            onClick = { onOpen(Target.Contact(person)) },
+            modifier =
+                Modifier.animateItem(
+                    fadeInSpec = AlisioMotion.fast(),
+                    placementSpec = AlisioMotion.standard(),
+                    fadeOutSpec = AlisioMotion.exit()
+                )
         )
     }
-    if (people.isNotEmpty()) item { SectionLabel(stringResource(R.string.search_section_people)) }
+    if (people.isNotEmpty()) {
+        item(key = "people-label") {
+            SectionLabel(
+                stringResource(R.string.search_section_people),
+                modifier =
+                    Modifier.animateItem(
+                        fadeInSpec = AlisioMotion.fast(),
+                        placementSpec = AlisioMotion.standard(),
+                        fadeOutSpec = AlisioMotion.exit()
+                    )
+            )
+        }
+    }
 }
 
 internal fun LazyListScope.results(
@@ -161,21 +209,30 @@ internal fun LazyListScope.results(
             )
         }
     }
-    // Encima del respaldo y sin Enter: lo que Gemini ha entendido o la oferta de pedirlo. Con
-    // resultados la oferta va arriba del todo (al final de la lista): no aparta la fila de Enter de la barra.
+    // Encima del respaldo y sin Enter: lo que Gemini ha entendido o la oferta de pedirlo comparten clave
+    // estable para transicionar con suavidad de oferta a respuesta.
     if (gemini != null) {
         val intent = gemini.intent
-        if (intent != null) {
-            item(key = "gemini-intent") {
-                GeminiIntentRow(
-                    reply = intent,
-                    handlers = gemini.intentHandlers,
-                    onRetry = gemini.onUnderstand
-                )
+        val showOffer = state.fallback && intent == null && gemini.intentOffered
+        if (intent != null || showOffer) {
+            item(key = "gemini-offers") {
+                AnimatedContent(
+                    targetState = intent,
+                    contentKey = { it != null },
+                    transitionSpec = { AlisioMotion.contentChange() },
+                    label = "gemini-offer-to-intent"
+                ) { shownIntent ->
+                    if (shownIntent != null) {
+                        GeminiIntentRow(
+                            reply = shownIntent,
+                            handlers = gemini.intentHandlers,
+                            onRetry = gemini.onUnderstand
+                        )
+                    } else if (showOffer) {
+                        GeminiUnderstandRow(gemini.icon, gemini.onUnderstand)
+                    }
+                }
             }
-        }
-        if (state.fallback && intent == null && gemini.intentOffered) {
-            item(key = "gemini-understand") { GeminiUnderstandRow(gemini.icon, gemini.onUnderstand) }
         }
     }
     // Encima del respaldo y sin Enter: lo escrito puede ser una pregunta, no una canción.
@@ -185,7 +242,7 @@ internal fun LazyListScope.results(
         }
     }
     state.sections.forEachIndexed { sectionIndex, (section, results) ->
-        items(results.size, key = { "${section.name}:$it" }) { index ->
+        items(results.size, key = { "${section.name}:${targetKey(results[it].target)}" }) { index ->
             val result = results[index]
             val best = result === state.best
             val target = result.target

@@ -6,12 +6,15 @@ import android.graphics.Bitmap
 import android.os.Process
 import android.provider.Settings
 import android.util.Log
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -71,7 +74,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -149,10 +151,10 @@ import dev.jesusmolano.alisio.data.db.HomeNote
 import dev.jesusmolano.alisio.data.home.SwipeTarget
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.appmenu.AppActions
-import dev.jesusmolano.alisio.feature.appmenu.AppMenuSheet
 import dev.jesusmolano.alisio.feature.appmenu.AppUsage
 import dev.jesusmolano.alisio.feature.appmenu.DockPlacement
 import dev.jesusmolano.alisio.feature.appmenu.SlotActions
+import dev.jesusmolano.alisio.feature.appmenu.rememberAppMenuSheetParts
 import dev.jesusmolano.alisio.feature.people.contact
 import dev.jesusmolano.alisio.feature.people.openContact
 import dev.jesusmolano.alisio.feature.search.appLabel
@@ -181,14 +183,18 @@ import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PillTextField
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
+import dev.jesusmolano.alisio.ui.components.RetainedSheet
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SectionLabel
+import dev.jesusmolano.alisio.ui.components.SheetHeaderContent
+import dev.jesusmolano.alisio.ui.components.SheetStepContent
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SymbolTileField
 import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.components.TitleTextField
 import dev.jesusmolano.alisio.ui.components.UnreadDot
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
+import dev.jesusmolano.alisio.ui.components.blockInput
 import dev.jesusmolano.alisio.ui.components.liveLookFor
 import dev.jesusmolano.alisio.ui.components.nightDim
 import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
@@ -197,6 +203,7 @@ import dev.jesusmolano.alisio.ui.components.wallpaperVeil
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 import dev.jesusmolano.alisio.ui.theme.LocalCalm
 import dev.jesusmolano.alisio.ui.theme.LocalHomeNightDim
 import java.time.ZoneId
@@ -208,6 +215,28 @@ import kotlinx.coroutines.withTimeoutOrNull
 // Lo que la hora, la fecha y su línea dejan libre a la derecha, además del filo: el ancho que toca
 // el índice de Trazo, centrado a 24 dp del borde.
 private val RailClearance = 28.dp
+
+/**
+ * Rutas que comparten un solo [AlisioSheet] en Inicio para que pasar de una pila a su editor o al
+ * Interior de una app no cierre ni vuelva a abrir la ventana ni parpadee el velo.
+ */
+private sealed interface HomeSheetRoute {
+    data class Stack(val position: Int) : HomeSheetRoute
+
+    data class SwipeStack(val owner: String) : HomeSheetRoute
+
+    data class EditSwipeStack(val owner: String) : HomeSheetRoute
+
+    data class AppMenu(val menu: MenuTarget) : HomeSheetRoute
+
+    data class Slot(val position: Int) : HomeSheetRoute
+}
+
+private sealed interface HomeNoteSheet {
+    data object New : HomeNoteSheet
+
+    data class Edit(val note: HomeNote) : HomeNoteSheet
+}
 
 /**
  * La app cuyo Interior se abre: [slot] es su hueco del dock, o `null` si no sale del dock (una pila,
@@ -427,13 +456,8 @@ fun HomeScreen(
         animationSpec = if (searchOpen || tracing) AlisioMotion.exit() else AlisioMotion.standard(),
         label = "home-content"
     )
-    // Posición del hueco que se está configurando, de la pila abierta y de las pilas propias de deslizar.
-    var editing by remember { mutableStateOf<Int?>(null) }
-    var openStack by remember { mutableStateOf<Int?>(null) }
-    var openSwipeStack by remember { mutableStateOf<String?>(null) }
-    var editingSwipeStack by remember { mutableStateOf<String?>(null) }
-    // La app cuyo Interior está abierto: una del dock o una de una pila.
-    var appMenu by remember { mutableStateOf<MenuTarget?>(null) }
+    // Hoja única para huecos, pilas y menú Interior: evita parpadeos del velo al saltar entre ellas.
+    var homeSheet by remember { mutableStateOf<HomeSheetRoute?>(null) }
     val dockSuggestions by viewModel.dockSuggestions.collectAsStateWithLifecycle()
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val nanoStatus by viewModel.nanoStatus.collectAsStateWithLifecycle()
@@ -445,33 +469,29 @@ fun HomeScreen(
     val liveLook = liveLookFor(prefs.iconStyle)
     // La persona favorita cuyos canales se enseñan, al mantener su cara.
     var channelsOf by remember { mutableStateOf<Person?>(null) }
-    var editingHomeNote by remember { mutableStateOf<HomeNote?>(null) }
-    var addingHomeNote by remember { mutableStateOf(false) }
+    var homeNoteSheet by remember { mutableStateOf<HomeNoteSheet?>(null) }
     var homeSize by remember { mutableStateOf(IntSize.Zero) }
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     LaunchedEffect(homePresses) {
-        editing = null
-        openStack = null
-        openSwipeStack = null
-        editingSwipeStack = null
-        appMenu = null
+        homeSheet = null
         channelsOf = null
-        editingHomeNote = null
-        addingHomeNote = false
+        homeNoteSheet = null
         sceneShown = false
     }
     // La barra pide el Interior de una app que no está en el dock: se abre aquí, donde ya están sus
     // datos y sus acciones, como el de una app de una pila.
     LaunchedEffect(menuRequest) {
         if (menuRequest != null) {
-            appMenu =
-                MenuTarget(
-                    menuRequest.key,
-                    slot = null,
-                    startAtZone = menuRequest.toZone,
-                    fromRecents = menuRequest.fromRecents
+            homeSheet =
+                HomeSheetRoute.AppMenu(
+                    MenuTarget(
+                        menuRequest.key,
+                        slot = null,
+                        startAtZone = menuRequest.toZone,
+                        fromRecents = menuRequest.fromRecents
+                    )
                 )
             onMenuRequestTaken()
         }
@@ -515,8 +535,16 @@ fun HomeScreen(
     fun launchSwipe(owner: String, target: SwipeTarget) {
         when (target) {
             is SwipeTarget.App -> if (!viewModel.launch(target.app)) appFailed(target.app)
+
             is SwipeTarget.Shortcut -> if (!viewModel.launch(target.shortcut)) appFailed(target.shortcut.app)
-            is SwipeTarget.Stack -> if (target.stack.isEmpty) editingSwipeStack = owner else openSwipeStack = owner
+
+            is SwipeTarget.Stack ->
+                homeSheet =
+                    if (target.stack.isEmpty) {
+                        HomeSheetRoute.EditSwipeStack(owner)
+                    } else {
+                        HomeSheetRoute.SwipeStack(owner)
+                    }
         }
     }
 
@@ -734,8 +762,8 @@ fun HomeScreen(
                 } else {
                     null
                 },
-            onEditNote = if (prefs.homeNotes) ({ editingHomeNote = it }) else null,
-            onAddNote = if (prefs.homeNotes) ({ addingHomeNote = true }) else null,
+            onEditNote = if (prefs.homeNotes) ({ homeNoteSheet = HomeNoteSheet.Edit(it) }) else null,
+            onAddNote = if (prefs.homeNotes) ({ homeNoteSheet = HomeNoteSheet.New }) else null,
             modifier =
                 Modifier
                     .align(Alignment.TopStart)
@@ -758,6 +786,7 @@ fun HomeScreen(
                     )
                     .graphicsLayer {
                         alpha = contentAlpha * feedback.homeAlpha()
+                        translationX = feedback.of(Candidate.TODAY) * AlisioMotion.Rise.toPx()
                         // La hora baja un poco con la persiana: soltar ya baja las notificaciones.
                         translationY = feedback.of(Candidate.NOTIFICATIONS) * AlisioMotion.Rise.toPx()
                     }
@@ -778,7 +807,10 @@ fun HomeScreen(
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
-                .graphicsLayer { alpha = contentAlpha * feedback.homeAlpha() }
+                .graphicsLayer {
+                    alpha = contentAlpha * feedback.homeAlpha()
+                    translationX = feedback.of(Candidate.TODAY) * AlisioMotion.Rise.toPx()
+                }
                 .onSizeChanged { footerHeight = with(density) { it.height.toDp() } }
                 .padding(bottom = bars.calculateBottomPadding() + 16.dp)
         ) {
@@ -802,68 +834,96 @@ fun HomeScreen(
             val nowBlock: @Composable ColumnScope.() -> Unit = {
                 val pending = message
                 // Lo que está en curso va antes que la sugerencia: es lo que importa en este momento.
-                val liveApp = live?.let { current ->
-                    apps.orEmpty().firstOrNull {
-                        it.component.packageName ==
-                            current.packageName
-                    }
-                }
-                val renderSlot: @Composable (NowSlot) -> Unit = { renderedSlot ->
-                    if (renderedSlot == NowSlot.LIVE && live != null) {
-                        val label = liveApp?.label ?: live.packageName
-                        // Con el candado, una app oculta no se delata aquí: ni su nombre ni su icono.
-                        val concealed = lock.conceals(viewModel.lockTarget(live.packageName, live.user))
-                        val shownLabel = if (concealed) concealedLabel else label
-                        val hideLive = {
-                            undo.show(resources.getString(R.string.undo_live_hidden), viewModel.hideLive(live))
-                        }
-                        NowEnter {
+                // Salida congelada con fundido (DISENO §6.1): bloquea toques y TalkBack mientras sale
+                // y no anima altura en Ahora.
+                var heldLive by remember { mutableStateOf(live) }
+                var heldPending by remember { mutableStateOf(pending) }
+                var heldRoute by remember { mutableStateOf(route) }
+                var heldNightShown by remember { mutableStateOf(nightShown) }
+                var heldClipShown by remember { mutableStateOf(clipShown) }
+                var heldBriefParts by remember { mutableStateOf(briefParts) }
+                var heldDayLater by remember { mutableStateOf(dayLater) }
+                var heldNow by remember { mutableStateOf(now) }
+                if (live != null) heldLive = live
+                if (pending != null) heldPending = pending
+                if (route != null) heldRoute = route
+                if (nightShown != null) heldNightShown = nightShown
+                if (clipShown != null) heldClipShown = clipShown
+                if (briefParts != null) heldBriefParts = briefParts
+                if (dayLater != null) heldDayLater = dayLater
+                if (now != null) heldNow = now
+                val renderSlot: @Composable (NowSlot, Boolean) -> Unit = { renderedSlot, exitingSlot ->
+                    val activeLive = live.takeUnless { exitingSlot } ?: heldLive
+                    val activePending = pending.takeUnless { exitingSlot } ?: heldPending
+                    val activeRoute = route.takeUnless { exitingSlot } ?: heldRoute
+                    val activeNight = nightShown.takeUnless { exitingSlot } ?: heldNightShown
+                    val activeClip = clipShown.takeUnless { exitingSlot } ?: heldClipShown
+                    val activeBrief = briefParts.takeUnless { exitingSlot } ?: heldBriefParts
+                    val activeLater = dayLater.takeUnless { exitingSlot } ?: heldDayLater
+                    val activeNow = now.takeUnless { exitingSlot } ?: heldNow
+                    when (renderedSlot) {
+                        NowSlot.LIVE -> if (activeLive != null) {
+                            val activeLiveApp =
+                                apps.orEmpty().firstOrNull {
+                                    it.component.packageName == activeLive.packageName
+                                }
+                            val label = activeLiveApp?.label ?: activeLive.packageName
+                            // Con el candado, una app oculta no se delata aquí: ni su nombre ni su icono.
+                            val concealed =
+                                lock.conceals(viewModel.lockTarget(activeLive.packageName, activeLive.user))
+                            val shownLabel = if (concealed) concealedLabel else label
+                            val hideLive = {
+                                undo.show(
+                                    resources.getString(R.string.undo_live_hidden),
+                                    viewModel.hideLive(activeLive)
+                                )
+                            }
                             LiveCard(
-                                live = live,
+                                live = activeLive,
                                 appLabel = shownLabel,
-                                icon = liveApp?.icon?.takeUnless { concealed },
+                                icon = activeLiveApp?.icon?.takeUnless { concealed },
                                 onOpen = {
                                     val opened =
-                                        viewModel.openLive(live, label, liveApp?.icon) {
-                                            context.sendLive(live) || (liveApp != null && viewModel.launch(liveApp))
+                                        viewModel.openLive(activeLive, label, activeLiveApp?.icon) {
+                                            context.sendLive(activeLive) ||
+                                                (activeLiveApp != null && viewModel.launch(activeLiveApp))
                                         }
                                     if (!opened) launchFailed(label)
                                 },
                                 modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
                                 onDismiss = hideLive,
                                 onExplain = {
-                                    // Callarlo es por app y explícito, aquí: la X solo lo quita mientras dure.
                                     val mute = {
                                         undo.show(
                                             resources.getString(R.string.undo_live_muted, shownLabel),
-                                            viewModel.muteLive(live.packageName)
+                                            viewModel.muteLive(activeLive.packageName)
                                         )
                                     }
-                                    explain(WhySubject.Live(shownLabel), live.title, hideLive, onSilence = mute)
+                                    explain(WhySubject.Live(shownLabel), activeLive.title, hideLive, onSilence = mute)
                                 }
                             )
                         }
-                    } else if (renderedSlot == NowSlot.REPLY && pending != null) {
-                        // Un mensaje sin contestar va antes que la sugerencia: se puede abrir su chat ya.
-                        val messageApp = apps.orEmpty().firstOrNull { it.component.packageName == pending.packageName }
-                        val label = messageApp?.label ?: pending.packageName
-                        val hideMessage = {
-                            undo.show(
-                                resources.getString(R.string.undo_message_hidden),
-                                viewModel.dismissMessage(pending)
-                            )
-                        }
-                        NowEnter {
+
+                        NowSlot.REPLY -> if (activePending != null) {
+                            val messageApp =
+                                apps.orEmpty().firstOrNull { it.component.packageName == activePending.packageName }
+                            val label = messageApp?.label ?: activePending.packageName
+                            val hideMessage = {
+                                undo.show(
+                                    resources.getString(R.string.undo_message_hidden),
+                                    viewModel.dismissMessage(activePending)
+                                )
+                            }
                             MessageCard(
-                                title = pending.title,
+                                title = activePending.title,
                                 appLabel = label,
-                                text = pending.text,
-                                avatar = pending.avatar,
+                                text = activePending.text,
+                                avatar = activePending.avatar,
                                 appIcon = messageApp?.icon,
                                 onOpen = {
                                     val opened =
-                                        viewModel.openMessage(pending, label, messageApp?.icon) {
-                                            context.sendMessage(pending) ||
+                                        viewModel.openMessage(activePending, label, messageApp?.icon) {
+                                            context.sendMessage(activePending) ||
                                                 (messageApp != null && viewModel.launch(messageApp))
                                         }
                                     if (!opened) launchFailed(label)
@@ -871,177 +931,192 @@ fun HomeScreen(
                                 onDismiss = hideMessage,
                                 modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
                                 onExplain = {
-                                    // Callar la app es por paquete y explícito, aquí; la X solo quita este mensaje.
                                     val exclude = {
                                         undo.show(
                                             resources.getString(R.string.undo_message_app_excluded, label),
-                                            viewModel.excludeMessageApp(pending.packageName)
+                                            viewModel.excludeMessageApp(activePending.packageName)
                                         )
                                     }
-                                    explain(WhySubject.Message(label), pending.title, hideMessage, onSilence = exclude)
+                                    explain(
+                                        WhySubject.Message(label),
+                                        activePending.title,
+                                        hideMessage,
+                                        onSilence = exclude
+                                    )
                                 }
                             )
                         }
-                    } else if (renderedSlot == NowSlot.ROUTE && route != null) {
-                        val event = route
-                        val hideRoute = {
-                            undo.show(resources.getString(R.string.undo_route_hidden), viewModel.dismissRoute())
-                        }
-                        NowFade(fresh = nowFresh) { fresh ->
-                            RouteCard(
-                                event = event,
-                                clockFormat = prefs.clockFormat,
-                                enabled = fresh,
-                                // Nada se abre solo: la ruta sale con el toque.
-                                onOpen = { if (!context.openRoute(event.location)) launchFailed(event.location) },
-                                onDismiss = hideRoute,
-                                onExplain = {
-                                    explain(
-                                        WhySubject.Route(event),
-                                        event.title.ifBlank { resources.getString(R.string.glance_event_untitled) },
-                                        hideRoute
-                                    )
-                                },
-                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                            )
-                        }
-                    } else if (renderedSlot == NowSlot.NIGHT && nightShown != null) {
-                        val shown = nightShown
-                        val alarm = nightPlate?.alarm
-                        val hideNight = {
-                            undo.show(resources.getString(R.string.undo_night_hidden), viewModel.dismissNight())
-                        }
-                        NowFade(fresh = nowFresh) { fresh ->
-                            NightCard(
-                                night = shown,
-                                clockFormat = prefs.clockFormat,
-                                enabled = fresh,
-                                // Con alarma, su reloj (como la pieza de la alarma); si no, el uso de la batería.
-                                onOpen = {
-                                    if (shown.alarmAt != null) {
-                                        context.openAlarm(alarm, appOpener, prefs.clockApp)
-                                    } else {
-                                        context.openBatteryUsage()
-                                    }
-                                },
-                                onDismiss = hideNight,
-                                onExplain = {
-                                    explain(
-                                        WhySubject.Night(shown),
-                                        resources.getString(R.string.settings_scene_night),
-                                        hideNight
-                                    )
-                                },
-                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                            )
-                        }
-                    } else if (renderedSlot == NowSlot.CLIP && clipShown != null) {
-                        val offer = clipShown
-                        val hideClip = {
-                            undo.show(resources.getString(R.string.undo_clip_hidden), viewModel.closeClip(offer))
-                        }
-                        NowFade(fresh = nowFresh) { fresh ->
-                            ClipCard(
-                                offer = offer,
-                                clockFormat = prefs.clockFormat,
-                                enabled = fresh,
-                                onOpen = {
-                                    val opened =
-                                        when (offer) {
-                                            is ClipOffer.Place -> context.openClip(
-                                                ClipContent.Address(offer.address),
-                                                ""
-                                            )
 
-                                            is ClipOffer.Event -> context.insertEvent(
-                                                offer.event,
-                                                ZoneId.systemDefault()
-                                            )
+                        NowSlot.ROUTE -> if (activeRoute != null) {
+                            val hideRoute = {
+                                undo.show(resources.getString(R.string.undo_route_hidden), viewModel.dismissRoute())
+                            }
+                            NowFade(fresh = nowFresh) { fresh ->
+                                RouteCard(
+                                    event = activeRoute,
+                                    clockFormat = prefs.clockFormat,
+                                    enabled = fresh && !exitingSlot,
+                                    onOpen = {
+                                        if (!context.openRoute(activeRoute.location)) {
+                                            launchFailed(activeRoute.location)
+                                        }
+                                    },
+                                    onDismiss = hideRoute,
+                                    onExplain = {
+                                        explain(
+                                            WhySubject.Route(activeRoute),
+                                            activeRoute.title.ifBlank {
+                                                resources.getString(R.string.glance_event_untitled)
+                                            },
+                                            hideRoute
+                                        )
+                                    },
+                                    modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                                )
+                            }
+                        }
 
-                                            is ClipOffer.Amount -> expensesApp?.let { viewModel.launch(it) } ?: false
+                        NowSlot.NIGHT -> if (activeNight != null) {
+                            val alarm = nightPlate?.alarm
+                            val hideNight = {
+                                undo.show(resources.getString(R.string.undo_night_hidden), viewModel.dismissNight())
+                            }
+                            NowFade(fresh = nowFresh) { fresh ->
+                                NightCard(
+                                    night = activeNight,
+                                    clockFormat = prefs.clockFormat,
+                                    enabled = fresh && !exitingSlot,
+                                    onOpen = {
+                                        if (activeNight.alarmAt != null) {
+                                            context.openAlarm(alarm, appOpener, prefs.clockApp)
+                                        } else {
+                                            context.openBatteryUsage()
                                         }
-                                    // Usada, ya no se ofrece; si no hay quien la abra, se queda para otro intento.
-                                    if (opened) {
-                                        viewModel.closeClip(offer)
-                                    } else {
-                                        launchFailed(resources.getString(R.string.now_clip))
-                                    }
-                                },
-                                onDismiss = hideClip,
-                                onExplain = {
-                                    val title =
-                                        when (offer) {
-                                            is ClipOffer.Place -> offer.address
-                                            is ClipOffer.Event -> offer.event.title
-                                            is ClipOffer.Amount -> offer.display
+                                    },
+                                    onDismiss = hideNight,
+                                    onExplain = {
+                                        explain(
+                                            WhySubject.Night(activeNight),
+                                            resources.getString(R.string.settings_scene_night),
+                                            hideNight
+                                        )
+                                    },
+                                    modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                                )
+                            }
+                        }
+
+                        NowSlot.CLIP -> if (activeClip != null) {
+                            val hideClip = {
+                                undo.show(
+                                    resources.getString(R.string.undo_clip_hidden),
+                                    viewModel.closeClip(activeClip)
+                                )
+                            }
+                            NowFade(fresh = nowFresh) { fresh ->
+                                ClipCard(
+                                    offer = activeClip,
+                                    clockFormat = prefs.clockFormat,
+                                    enabled = fresh && !exitingSlot,
+                                    onOpen = {
+                                        val opened =
+                                            when (activeClip) {
+                                                is ClipOffer.Place -> context.openClip(
+                                                    ClipContent.Address(activeClip.address),
+                                                    ""
+                                                )
+
+                                                is ClipOffer.Event -> context.insertEvent(
+                                                    activeClip.event,
+                                                    ZoneId.systemDefault()
+                                                )
+
+                                                is ClipOffer.Amount ->
+                                                    expensesApp?.let { viewModel.launch(it) } ?: false
+                                            }
+                                        if (opened) {
+                                            viewModel.closeClip(activeClip)
+                                        } else {
+                                            launchFailed(resources.getString(R.string.now_clip))
                                         }
-                                    explain(WhySubject.Clip(offer), title, hideClip)
-                                },
-                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                            )
+                                    },
+                                    onDismiss = hideClip,
+                                    onExplain = {
+                                        val title =
+                                            when (activeClip) {
+                                                is ClipOffer.Place -> activeClip.address
+                                                is ClipOffer.Event -> activeClip.event.title
+                                                is ClipOffer.Amount -> activeClip.display
+                                            }
+                                        explain(WhySubject.Clip(activeClip), title, hideClip)
+                                    },
+                                    modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                                )
+                            }
                         }
-                    } else if (renderedSlot == NowSlot.DAY && briefParts != null) {
-                        val hideBrief = {
-                            undo.show(resources.getString(R.string.undo_day_brief_hidden), viewModel.dismissDayBrief())
-                        }
-                        NowFade(fresh = nowFresh) { fresh ->
-                            DayBriefCard(
-                                parts = briefParts,
-                                clockFormat = prefs.clockFormat,
-                                enabled = fresh,
-                                // La frase guardada solo con su opción encendida: apagarla devuelve la plantilla.
-                                line = brief?.line?.takeIf { prefs.dayBriefNano() },
-                                onOpen = {
-                                    if (!context.openCalendar()) {
-                                        launchFailed(
-                                            resources.getString(R.string.search_calendar_app)
+
+                        NowSlot.DAY -> if (activeBrief != null) {
+                            val hideBrief = {
+                                undo.show(
+                                    resources.getString(R.string.undo_day_brief_hidden),
+                                    viewModel.dismissDayBrief()
+                                )
+                            }
+                            NowFade(fresh = nowFresh) { fresh ->
+                                DayBriefCard(
+                                    parts = activeBrief,
+                                    clockFormat = prefs.clockFormat,
+                                    enabled = fresh && !exitingSlot,
+                                    line = brief?.line?.takeIf { prefs.dayBriefNano() },
+                                    onOpen = {
+                                        if (!context.openCalendar()) {
+                                            launchFailed(resources.getString(R.string.search_calendar_app))
+                                        }
+                                    },
+                                    onDismiss = hideBrief,
+                                    onLongPress = {
+                                        explain(
+                                            WhySubject.Day(null),
+                                            resources.getString(R.string.settings_day_brief),
+                                            hideBrief
                                         )
-                                    }
-                                },
-                                onDismiss = hideBrief,
-                                onLongPress = {
-                                    explain(
-                                        WhySubject.Day(null),
-                                        resources.getString(R.string.settings_day_brief),
-                                        hideBrief
-                                    )
-                                },
-                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                            )
-                        }
-                    } else if (renderedSlot == NowSlot.DAY && dayLater != null) {
-                        val later = dayLater
-                        val hideLater = {
-                            undo.show(resources.getString(R.string.undo_day_later_hidden), viewModel.dismissDayLater())
-                        }
-                        NowFade(fresh = nowFresh) { fresh ->
-                            DayLaterCard(
-                                later = later,
-                                clockFormat = prefs.clockFormat,
-                                enabled = fresh,
-                                onOpen = {
-                                    if (!context.openCalendar()) {
-                                        launchFailed(
-                                            resources.getString(R.string.search_calendar_app)
+                                    },
+                                    modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                                )
+                            }
+                        } else if (activeLater != null) {
+                            val hideLater = {
+                                undo.show(
+                                    resources.getString(R.string.undo_day_later_hidden),
+                                    viewModel.dismissDayLater()
+                                )
+                            }
+                            NowFade(fresh = nowFresh) { fresh ->
+                                DayLaterCard(
+                                    later = activeLater,
+                                    clockFormat = prefs.clockFormat,
+                                    enabled = fresh && !exitingSlot,
+                                    onOpen = {
+                                        if (!context.openCalendar()) {
+                                            launchFailed(resources.getString(R.string.search_calendar_app))
+                                        }
+                                    },
+                                    onDismiss = hideLater,
+                                    onExplain = {
+                                        explain(
+                                            WhySubject.Day(activeLater),
+                                            resources.getString(R.string.settings_day_brief),
+                                            hideLater
                                         )
-                                    }
-                                },
-                                onDismiss = hideLater,
-                                onExplain = {
-                                    explain(
-                                        WhySubject.Day(later),
-                                        resources.getString(R.string.settings_day_brief),
-                                        hideLater
-                                    )
-                                },
-                                modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
-                            )
+                                    },
+                                    modifier = Modifier.padding(horizontal = AlisioTokens.Outset)
+                                )
+                            }
                         }
-                    } else if (renderedSlot == NowSlot.HABIT) {
-                        now?.let { (suggestion, app) ->
+
+                        NowSlot.HABIT -> activeNow?.let { (suggestion, app) ->
                             val musicArt by viewModel.musicArt.collectAsStateWithLifecycle()
                             val resumesMusic = suggestion.rule == NowRule.MUSIC
-                            // A quién devolver la llamada, con su foto si se puede enseñar (como en PersonCard).
                             val person =
                                 if (suggestion.rule == NowRule.CALL_BACK) viewModel.callBackPerson(suggestion) else null
                             val personPhoto =
@@ -1049,9 +1124,7 @@ fun HomeScreen(
                                     mutableStateOf(person?.let { photos?.cached(it) })
                                 }
                             LaunchedEffect(person?.photoUri, photos) {
-                                if (person != null &&
-                                    personPhoto.value == null
-                                ) {
+                                if (person != null && personPhoto.value == null) {
                                     personPhoto.value = photos?.load(person)
                                 }
                             }
@@ -1062,7 +1135,6 @@ fun HomeScreen(
                                     viewModel.dismissNow(suggestion)
                                 )
                             }
-                            // Lo que se busca en el mapa sin un sitio conocido, en el idioma del teléfono.
                             val mapsQuery =
                                 stringResource(
                                     if (suggestion.appKey == NearbyKind.FUEL.id) {
@@ -1080,10 +1152,9 @@ fun HomeScreen(
                                 }
                             NowFade(fresh = nowFresh) { fresh ->
                                 NowCard(
-                                    enabled = fresh,
+                                    enabled = fresh && !exitingSlot,
                                     suggestion = suggestion,
                                     app = app,
-                                    // Solo la carátula de esa app: la de otra diría que se reanuda otra cosa.
                                     art = app?.let { musicArt[it.component.packageName] }?.takeIf { resumesMusic },
                                     personName = person?.name,
                                     personPhoto = personPhoto.value,
@@ -1100,7 +1171,7 @@ fun HomeScreen(
                                                     label = foodApp.label,
                                                     appIcon = foodApp.icon,
                                                     contentDescription = orderLabel,
-                                                    enabled = fresh,
+                                                    enabled = fresh && !exitingSlot,
                                                     onClick = { launch(foodApp) }
                                                 )
                                             }
@@ -1109,11 +1180,9 @@ fun HomeScreen(
                                         },
                                     onOpen = {
                                         when {
-                                            // Un sitio cercano se abre en el mapa, por su nombre o como búsqueda.
                                             suggestion.rule == NowRule.NEARBY ->
                                                 if (!context.openNearby(suggestion, mapsQuery)) launchFailed(title)
 
-                                            // Llama directamente con CALL_PHONE; sin él, el marcador con el número.
                                             person != null ->
                                                 if (context.contact(person, Channel.CALL)) {
                                                     viewModel.recordContact(person, Channel.CALL)
@@ -1123,15 +1192,12 @@ fun HomeScreen(
 
                                             app == null -> launchFailed(title)
 
-                                            // «Reanudar» pone la música sin abrir la app; si no suena, la abre.
                                             resumesMusic -> playMusic(app)
 
                                             else -> launch(app)
                                         }
                                     },
                                     onDismiss = hideNow,
-                                    // Toda sugerencia explica su porqué; solo lo aprendido se puede olvidar.
-                                    // «Reanudar» por los auriculares no se aprende (lleva el dispositivo).
                                     onExplain = {
                                         val forget =
                                             if (app != null &&
@@ -1147,7 +1213,6 @@ fun HomeScreen(
                                             } else {
                                                 null
                                             }
-                                        // Callarla es explícito, aquí: la X solo dice «ya lo he visto».
                                         val silence =
                                             if (app != null && suggestion.rule.silenceable) {
                                                 {
@@ -1173,31 +1238,35 @@ fun HomeScreen(
                         }
                     }
                 }
-                // Una sola placa prioritaria en Ahora para no competir con el reproductor ni con el
-                // gesto de abrir «Hoy» (DISENO §6.1).
-                if (slot != null) {
-                    renderSlot(slot)
-                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
+                AnimatedContent(
+                    targetState = slot,
+                    transitionSpec = {
+                        (fadeIn(AlisioMotion.standard()) togetherWith fadeOut(AlisioMotion.exit())) using null
+                    },
+                    contentAlignment = Alignment.BottomStart,
+                    label = "now-slot"
+                ) { shownSlot ->
+                    val exitingSlot = shownSlot != slot
+                    Box(if (exitingSlot) Modifier.blockInput() else Modifier) {
+                        Column {
+                            if (shownSlot != null) {
+                                renderSlot(shownSlot, exitingSlot)
+                                if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
+                            }
+                        }
+                    }
                 }
             }
             val playerBlock: @Composable ColumnScope.() -> Unit = {
-                // DISENO §2: el reproductor entra subiendo AlisioMotion.enterRise (12 dp en Sereno, 24 en
-                // Expresivo) y sale desvaneciéndose. Mientras sale se sigue pintando el último que hubo.
+                // DISENO §2: el reproductor anima su alto (solo él) y desliza fuera antes de ocultarse.
                 var lastPlayer by remember { mutableStateOf(player) }
-                // Apartada con el dedo, la placa ya se ha ido con él: desvanecerla la haría volver al
-                // centro (PlayerBar devuelve su desplazamiento a 0) antes de irse.
-                var swipedAway by remember { mutableStateOf(false) }
-                if (player != null) {
-                    lastPlayer = player
-                    swipedAway = false
-                }
+                if (player != null) lastPlayer = player
                 AnimatedVisibility(
                     visible = player != null,
                     enter = fadeIn(AlisioMotion.standard()) +
-                        slideInVertically(AlisioMotion.move()) {
-                            with(density) { AlisioMotion.enterRise.roundToPx() }
-                        },
-                    exit = if (swipedAway) ExitTransition.None else fadeOut(AlisioMotion.exit())
+                        expandVertically(AlisioMotion.standard(), expandFrom = Alignment.Bottom),
+                    exit = fadeOut(AlisioMotion.exit()) +
+                        shrinkVertically(AlisioMotion.standard(), shrinkTowards = Alignment.Bottom)
                 ) {
                     val playing = lastPlayer ?: return@AnimatedVisibility
                     val playingApp = apps.orEmpty().firstOrNull { it.component.packageName == playing.packageName }
@@ -1209,21 +1278,7 @@ fun HomeScreen(
                         )
                     val leaving = player == null
                     // Mientras se desvanece, la placa ya no es de ninguna sesión: no atiende toques.
-                    Column(
-                        if (leaving) {
-                            Modifier.pointerInput(Unit) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        awaitPointerEvent(PointerEventPass.Initial).changes.forEach {
-                                            it.consume()
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            Modifier
-                        }
-                    ) {
+                    Column(if (leaving) Modifier.blockInput() else Modifier) {
                         PlayerBar(
                             player = if (concealed) playing.copy(appLabel = concealedLabel) else playing,
                             appIcon = playingApp?.icon?.takeUnless { concealed },
@@ -1232,7 +1287,6 @@ fun HomeScreen(
                             onToggle = viewModel::togglePlayback,
                             onNext = viewModel::skipToNext,
                             onHide = {
-                                swipedAway = true
                                 // Apartarlo sonando también pausa: el deshacer lo dice y lo reanuda.
                                 val text =
                                     if (playing.playing) {
@@ -1243,6 +1297,7 @@ fun HomeScreen(
                                 undo.show(resources.getString(text), viewModel.hidePlayer())
                             },
                             modifier = Modifier.padding(horizontal = AlisioTokens.Outset),
+                            visible = !leaving,
                             onAudioOutput = {
                                 context.openAudioOutput(playing.packageName) {
                                     undo.inform(resources.getString(R.string.player_audio_output_failed))
@@ -1276,174 +1331,221 @@ fun HomeScreen(
             }
             // Con más huecos los iconos encogen para caber de filo a filo; sin huecos no hay dock.
             val iconSize = rememberDockIconSize(sceneDock?.size ?: dock.size)
-            if (sceneDock != null) {
-                SceneDockRow(
-                    apps = sceneDock,
-                    iconSize = iconSize,
-                    showLabel = prefs.dockLabels,
-                    unread = dockUnread,
-                    unreadNumber = unreadNumber,
-                    plate = prefs.dockPlate,
-                    onLaunch = ::launch,
-                    // Sin posición: el Interior no ofrece las acciones de un hueco que no es del dock.
-                    onMenu = { appMenu = MenuTarget(it.key.toString(), slot = null) },
-                    appIcon = { app ->
-                        if (prefs.liveIcons) {
-                            LiveAppIcon(app, iconSize, liveApps, liveLook, nowPlaying, timers)
-                        } else {
-                            AppIcon(app.icon, iconSize)
-                        }
-                    }
-                )
+            val animationsOn = LocalAnimationsOn.current
+            if (loadedDock == null) {
+                Spacer(Modifier.height(86.dp))
                 if (showPill) Spacer(Modifier.height(AlisioTokens.PlateGap))
-            } else if (dock.isNotEmpty()) {
-                dockDrag.animated = AlisioMotion.animationsOn()
-                val identities = dock.map { it.identity() }
-                // El dock ya trae el orden del último soltar: desde aquí los huecos se cuentan en su sitio nuevo.
-                val settled = dockDrag.expected == identities
-                val currentSettled by rememberUpdatedState(settled)
-                // Un solo efecto espera el orden nuevo con su plazo: si llega, el plazo ya no corre y no
-                // puede dejarlo todo a cero en mitad de las animaciones de asentar.
-                LaunchedEffect(dockDrag.expected) {
-                    if (dockDrag.expected == null) return@LaunchedEffect
-                    val arrived =
-                        withTimeoutOrNull(DOCK_SETTLE_TIMEOUT_MILLIS) {
-                            snapshotFlow { currentSettled }.first { it }
-                        }
-                    if (arrived != null) dockDrag.settle() else dockDrag.giveUp()
-                }
-                val keys = dock.compositionKeys()
-                val moveLeft = stringResource(R.string.dock_move_left)
-                val moveRight = stringResource(R.string.dock_move_right)
-                DockRow(plate = prefs.dockPlate) {
-                    dock.forEachIndexed { position, slot ->
-                        key(keys[position]) {
-                            val dragged = dockDrag.isDragged(position, settled)
-                            val scale by animateFloatAsState(
-                                targetValue = if (dragged && dockDrag.lifted) DOCK_DRAG_SCALE else 1f,
-                                animationSpec = AlisioMotion.follow(),
-                                label = "dock-drag-scale"
+            } else {
+                Crossfade(
+                    targetState = sceneDock != null,
+                    animationSpec = AlisioMotion.standard(),
+                    label = "home-dock-switch"
+                ) { isSceneDock ->
+                    if (isSceneDock && sceneDock != null) {
+                        Column {
+                            SceneDockRow(
+                                apps = sceneDock,
+                                iconSize = iconSize,
+                                showLabel = prefs.dockLabels,
+                                unread = dockUnread,
+                                unreadNumber = unreadNumber,
+                                plate = prefs.dockPlate,
+                                onLaunch = ::launch,
+                                // Sin posición: el Interior no ofrece las acciones de un hueco que no es del dock.
+                                onMenu = {
+                                    homeSheet =
+                                        HomeSheetRoute.AppMenu(MenuTarget(it.key.toString(), slot = null))
+                                },
+                                appIcon = { app ->
+                                    if (prefs.liveIcons) {
+                                        LiveAppIcon(app, iconSize, liveApps, liveLook, nowPlaying, timers)
+                                    } else {
+                                        AppIcon(app.icon, iconSize)
+                                    }
+                                }
                             )
-                            val itemModifier =
-                                Modifier
-                                    .width(dockCellWidth(iconSize))
-                                    // El que se arrastra pasa por encima de los demás.
-                                    .zIndex(if (dragged) 1f else 0f)
-                                    .onPlaced {
-                                        if (position < MAX_DOCK_SLOTS) {
-                                            dockDrag.centers[position] = it.positionInParent().x + it.size.width / 2f
+                            if (showPill) Spacer(Modifier.height(AlisioTokens.PlateGap))
+                        }
+                    } else if (dock.isNotEmpty()) {
+                        dockDrag.animated = animationsOn
+                        val identities = dock.map { it.identity() }
+                        // El dock ya trae el orden del último soltar: desde aquí los huecos se cuentan en su sitio nuevo.
+                        val settled = dockDrag.expected == identities
+                        val currentSettled by rememberUpdatedState(settled)
+                        // Un solo efecto espera el orden nuevo con su plazo: si llega, el plazo ya no corre y no
+                        // puede dejarlo todo a cero en mitad de las animaciones de asentar.
+                        LaunchedEffect(dockDrag.expected) {
+                            if (dockDrag.expected == null) return@LaunchedEffect
+                            val arrived =
+                                withTimeoutOrNull(DOCK_SETTLE_TIMEOUT_MILLIS) {
+                                    snapshotFlow { currentSettled }.first { it }
+                                }
+                            if (arrived != null) dockDrag.settle() else dockDrag.giveUp()
+                        }
+                        val keys = dock.compositionKeys()
+                        val moveLeft = stringResource(R.string.dock_move_left)
+                        val moveRight = stringResource(R.string.dock_move_right)
+                        Column {
+                            DockRow(plate = prefs.dockPlate) {
+                                dock.forEachIndexed { position, slot ->
+                                    key(keys[position]) {
+                                        val dragged = dockDrag.isDragged(position, settled)
+                                        val scale by animateFloatAsState(
+                                            targetValue = if (dragged && dockDrag.lifted) DOCK_DRAG_SCALE else 1f,
+                                            animationSpec = AlisioMotion.follow(),
+                                            label = "dock-drag-scale"
+                                        )
+                                        val itemModifier =
+                                            Modifier
+                                                .width(dockCellWidth(iconSize))
+                                                // El que se arrastra pasa por encima de los demás.
+                                                .zIndex(if (dragged) 1f else 0f)
+                                                .onPlaced {
+                                                    if (position < MAX_DOCK_SLOTS) {
+                                                        dockDrag.centers[position] =
+                                                            it.positionInParent().x + it.size.width / 2f
+                                                    }
+                                                }
+                                        val layer =
+                                            Modifier.graphicsLayer {
+                                                translationX = dockDrag.offsetOf(position, settled)
+                                                translationY = if (dragged) dockDrag.liftY else 0f
+                                                scaleX = scale
+                                                scaleY = scale
+                                            }
+                                        val handler =
+                                            object : DockDragHandler {
+                                                // Con la barra abierta los toques son suyos; con un hueco no hay orden.
+                                                override fun lift(): Boolean =
+                                                    !searchOpen && dockDrag.start(position, dock.size)
+
+                                                override fun drag(dx: Float, lift: Float) {
+                                                    if (dockDrag.drag(dx, lift)) AlisioHaptics.step(view)
+                                                }
+
+                                                override fun release(dropped: Boolean) {
+                                                    if (!dropped) {
+                                                        dockDrag.cancel()
+                                                        return
+                                                    }
+                                                    val (from, to) = dockDrag.drop(identities) ?: return
+                                                    AlisioHaptics.done(view)
+                                                    moveSlot(from, to, dropped = true)
+                                                }
+                                            }
+                                        // TalkBack mueve de uno en uno, sin arrastre; en los extremos no hay acción.
+                                        val actions =
+                                            listOfNotNull(
+                                                CustomAccessibilityAction(moveLeft) {
+                                                    moveSlot(position, position - 1)
+                                                }.takeIf { position > 0 },
+                                                CustomAccessibilityAction(moveRight) {
+                                                    moveSlot(position, position + 1)
+                                                }.takeIf { position < dock.lastIndex }
+                                            )
+                                        val showLabel = prefs.dockLabels
+                                        when (slot) {
+                                            DockSlot.Empty ->
+                                                DockItem(
+                                                    label = "",
+                                                    description = stringResource(R.string.dock_empty_description),
+                                                    onClick = { homeSheet = HomeSheetRoute.Slot(position) },
+                                                    onLongClick = { homeSheet = HomeSheetRoute.Slot(position) },
+                                                    clickLabel = stringResource(R.string.dock_empty_action),
+                                                    longClickLabel = stringResource(R.string.dock_slot_menu),
+                                                    // Un hueco vacío no tiene nombre que enseñar.
+                                                    showLabel = false,
+                                                    drag = handler,
+                                                    actions = actions,
+                                                    layer = layer,
+                                                    iconSize = iconSize,
+                                                    modifier = itemModifier
+                                                ) { VectorTileIcon(R.drawable.ic_add, size = iconSize) }
+
+                                            is DockSlot.App -> {
+                                                // Con los gestos apagados el destino sigue guardado, pero el icono no lo anuncia.
+                                                val owner = slot.app.key.toString()
+                                                val target = swipeTargets[owner]?.takeIf { prefs.dockGestures }
+                                                DockItem(
+                                                    label = slot.app.label,
+                                                    description = null,
+                                                    onClick = { launch(slot.app) },
+                                                    onLongClick = {
+                                                        homeSheet = HomeSheetRoute.AppMenu(MenuTarget(owner, position))
+                                                    },
+                                                    longClickLabel = stringResource(R.string.dock_app_menu),
+                                                    showLabel = showLabel,
+                                                    unread = unreadCountFor(
+                                                        listOf(slot.app.component.packageName),
+                                                        dockUnread
+                                                    ),
+                                                    unreadNumber = unreadNumber,
+                                                    onPlate = prefs.dockPlate,
+                                                    swipe = target?.let {
+                                                        DockSwipe(it.label, it) { launchSwipe(owner, it) }
+                                                    },
+                                                    drag = handler,
+                                                    actions = actions,
+                                                    layer = layer,
+                                                    iconSize = iconSize,
+                                                    modifier = itemModifier
+                                                ) {
+                                                    if (prefs.liveIcons) {
+                                                        LiveAppIcon(
+                                                            slot.app,
+                                                            iconSize,
+                                                            liveApps,
+                                                            liveLook,
+                                                            nowPlaying,
+                                                            timers
+                                                        )
+                                                    } else {
+                                                        AppIcon(slot.app.icon, iconSize)
+                                                    }
+                                                }
+                                            }
+
+                                            is DockSlot.Stack -> {
+                                                val owner = stackSwipeOwner(position)
+                                                val target = swipeTargets[owner]?.takeIf { prefs.dockGestures }
+                                                DockItem(
+                                                    label = slot.name,
+                                                    description = null,
+                                                    onClick = {
+                                                        homeSheet =
+                                                            if (slot.isEmpty) {
+                                                                HomeSheetRoute.Slot(position)
+                                                            } else {
+                                                                HomeSheetRoute.Stack(position)
+                                                            }
+                                                    },
+                                                    onLongClick = { homeSheet = HomeSheetRoute.Slot(position) },
+                                                    longClickLabel = stringResource(R.string.dock_slot_menu),
+                                                    showLabel = showLabel,
+                                                    unread = unreadCountFor(
+                                                        slot.apps.map { it.component.packageName },
+                                                        dockUnread
+                                                    ),
+                                                    unreadNumber = unreadNumber,
+                                                    onPlate = prefs.dockPlate,
+                                                    swipe = target?.let {
+                                                        DockSwipe(it.label, it) { launchSwipe(owner, it) }
+                                                    },
+                                                    drag = handler,
+                                                    actions = actions,
+                                                    layer = layer,
+                                                    iconSize = iconSize,
+                                                    modifier = itemModifier
+                                                ) { StackSlotIcon(slot, iconSize) }
+                                            }
                                         }
                                     }
-                            val layer =
-                                Modifier.graphicsLayer {
-                                    translationX = dockDrag.offsetOf(position, settled)
-                                    translationY = if (dragged) dockDrag.liftY else 0f
-                                    scaleX = scale
-                                    scaleY = scale
-                                }
-                            val handler =
-                                object : DockDragHandler {
-                                    // Con la barra abierta los toques son suyos; con un hueco no hay orden.
-                                    override fun lift(): Boolean = !searchOpen && dockDrag.start(position, dock.size)
-
-                                    override fun drag(dx: Float, lift: Float) {
-                                        if (dockDrag.drag(dx, lift)) AlisioHaptics.step(view)
-                                    }
-
-                                    override fun release(dropped: Boolean) {
-                                        if (!dropped) {
-                                            dockDrag.cancel()
-                                            return
-                                        }
-                                        val (from, to) = dockDrag.drop(identities) ?: return
-                                        AlisioHaptics.done(view)
-                                        moveSlot(from, to, dropped = true)
-                                    }
-                                }
-                            // TalkBack mueve de uno en uno, sin arrastre; en los extremos no hay acción.
-                            val actions =
-                                listOfNotNull(
-                                    CustomAccessibilityAction(moveLeft) {
-                                        moveSlot(position, position - 1)
-                                    }.takeIf { position > 0 },
-                                    CustomAccessibilityAction(moveRight) {
-                                        moveSlot(position, position + 1)
-                                    }.takeIf { position < dock.lastIndex }
-                                )
-                            val showLabel = prefs.dockLabels
-                            when (slot) {
-                                DockSlot.Empty ->
-                                    DockItem(
-                                        label = "",
-                                        description = stringResource(R.string.dock_empty_description),
-                                        onClick = { editing = position },
-                                        onLongClick = { editing = position },
-                                        clickLabel = stringResource(R.string.dock_empty_action),
-                                        longClickLabel = stringResource(R.string.dock_slot_menu),
-                                        // Un hueco vacío no tiene nombre que enseñar.
-                                        showLabel = false,
-                                        drag = handler,
-                                        actions = actions,
-                                        layer = layer,
-                                        iconSize = iconSize,
-                                        modifier = itemModifier
-                                    ) { VectorTileIcon(R.drawable.ic_add, size = iconSize) }
-
-                                is DockSlot.App -> {
-                                    // Con los gestos apagados el destino sigue guardado, pero el icono no lo anuncia.
-                                    val owner = slot.app.key.toString()
-                                    val target = swipeTargets[owner]?.takeIf { prefs.dockGestures }
-                                    DockItem(
-                                        label = slot.app.label,
-                                        description = null,
-                                        onClick = { launch(slot.app) },
-                                        onLongClick = { appMenu = MenuTarget(owner, position) },
-                                        longClickLabel = stringResource(R.string.dock_app_menu),
-                                        showLabel = showLabel,
-                                        unread = unreadCountFor(listOf(slot.app.component.packageName), dockUnread),
-                                        unreadNumber = unreadNumber,
-                                        onPlate = prefs.dockPlate,
-                                        swipe = target?.let { DockSwipe(it.label, it) { launchSwipe(owner, it) } },
-                                        drag = handler,
-                                        actions = actions,
-                                        layer = layer,
-                                        iconSize = iconSize,
-                                        modifier = itemModifier
-                                    ) {
-                                        if (prefs.liveIcons) {
-                                            LiveAppIcon(slot.app, iconSize, liveApps, liveLook, nowPlaying, timers)
-                                        } else {
-                                            AppIcon(slot.app.icon, iconSize)
-                                        }
-                                    }
-                                }
-
-                                is DockSlot.Stack -> {
-                                    val owner = stackSwipeOwner(position)
-                                    val target = swipeTargets[owner]?.takeIf { prefs.dockGestures }
-                                    DockItem(
-                                        label = slot.name,
-                                        description = null,
-                                        onClick = { if (slot.isEmpty) editing = position else openStack = position },
-                                        onLongClick = { editing = position },
-                                        longClickLabel = stringResource(R.string.dock_slot_menu),
-                                        showLabel = showLabel,
-                                        unread = unreadCountFor(slot.apps.map { it.component.packageName }, dockUnread),
-                                        unreadNumber = unreadNumber,
-                                        onPlate = prefs.dockPlate,
-                                        swipe = target?.let { DockSwipe(it.label, it) { launchSwipe(owner, it) } },
-                                        drag = handler,
-                                        actions = actions,
-                                        layer = layer,
-                                        iconSize = iconSize,
-                                        modifier = itemModifier
-                                    ) { StackSlotIcon(slot, iconSize) }
                                 }
                             }
+                            if (showPill) Spacer(Modifier.height(AlisioTokens.PlateGap))
                         }
                     }
                 }
-                if (showPill) Spacer(Modifier.height(AlisioTokens.PlateGap))
             }
             if (showPill) {
                 val appOpenings by viewModel.appOpenings.collectAsStateWithLifecycle()
@@ -1473,7 +1575,7 @@ fun HomeScreen(
         // y sale de la composición al acabar. Mientras tanto los toques son de la barra, que va encima.
         val traceAlpha by animateFloatAsState(
             targetValue = if (searchOpen) 0f else 1f,
-            animationSpec = AlisioMotion.standard(),
+            animationSpec = if (searchOpen) AlisioMotion.exit() else AlisioMotion.standard(),
             label = "trace-rail"
         )
         if (!searchOpen || traceAlpha > 0f) {
@@ -1488,7 +1590,9 @@ fun HomeScreen(
                     // Sin la opción, Trazo no marca la app al quedarse quieto: soltar siempre la abre.
                     onMenu =
                         if (prefs.traceHoldMenu) {
-                            { app: AppEntry -> appMenu = MenuTarget(app.key.toString(), slot = null) }
+                            { app: AppEntry ->
+                                homeSheet = HomeSheetRoute.AppMenu(MenuTarget(app.key.toString(), slot = null))
+                            }
                         } else {
                             null
                         },
@@ -1509,7 +1613,7 @@ fun HomeScreen(
         NotificationsShade(progress = { if (swipeShowsShade) feedback.of(Candidate.NOTIFICATIONS) else 0f })
     }
 
-    channelsOf?.let { person ->
+    RetainedSheet(value = channelsOf) { person, visible, onHidden ->
         FavoriteChannelsSheet(
             person = person,
             channels = remember(person) { viewModel.channelsOf(person) },
@@ -1532,115 +1636,45 @@ fun HomeScreen(
                     undo.inform(resources.getString(R.string.person_number_copied))
                 }
             },
-            onDismiss = { channelsOf = null }
+            onDismiss = { channelsOf = null },
+            visible = visible,
+            onHidden = onHidden
         )
     }
 
-    editingHomeNote?.let { target ->
-        EditNoteSheet(
-            note = target,
-            onSave = { newText ->
-                editingHomeNote = null
-                viewModel.updateNote(target, newText)?.let { restore ->
-                    undo.show(resources.getString(R.string.undo_note_updated), restore)
-                }
-            },
-            onDismiss = { editingHomeNote = null }
-        )
-    }
+    RetainedSheet(value = homeNoteSheet) { sheet, visible, onHidden ->
+        when (sheet) {
+            is HomeNoteSheet.Edit ->
+                EditNoteSheet(
+                    note = sheet.note,
+                    onSave = { newText ->
+                        homeNoteSheet = null
+                        viewModel.updateNote(sheet.note, newText)?.let { restore ->
+                            undo.show(resources.getString(R.string.undo_note_updated), restore)
+                        }
+                    },
+                    onDismiss = { homeNoteSheet = null },
+                    visible = visible,
+                    onHidden = onHidden
+                )
 
-    if (addingHomeNote) {
-        EditNoteSheet(
-            note = null,
-            onSave = { newText ->
-                addingHomeNote = false
-                viewModel.addNote(newText)?.let { restore ->
-                    undo.show(resources.getString(R.string.undo_note_added), restore)
-                }
-            },
-            onDismiss = { addingHomeNote = false }
-        )
-    }
-
-    openStack?.let { position ->
-        val stack = dock.getOrNull(position) as? DockSlot.Stack
-        if (stack == null) {
-            openStack = null
-        } else {
-            StackSheet(
-                stack = stack.toResolved(),
-                onLaunch = {
-                    openStack = null
-                    launch(it)
-                },
-                onLaunchShortcut = {
-                    openStack = null
-                    if (!viewModel.launch(it)) launchFailed(it.label)
-                },
-                shortcutIcon = viewModel::shortcutIcon,
-                // Nunca una hoja sobre otra: el Interior sustituye a la pila abierta.
-                onMenu = {
-                    openStack = null
-                    appMenu = MenuTarget(it.key.toString(), slot = null)
-                },
-                onEdit = {
-                    openStack = null
-                    editing = position
-                },
-                onDismiss = { openStack = null },
-                unread = dockUnread,
-                unreadNumber = unreadNumber
-            )
+            HomeNoteSheet.New ->
+                EditNoteSheet(
+                    note = null,
+                    onSave = { newText ->
+                        homeNoteSheet = null
+                        viewModel.addNote(newText)?.let { restore ->
+                            undo.show(resources.getString(R.string.undo_note_added), restore)
+                        }
+                    },
+                    onDismiss = { homeNoteSheet = null },
+                    visible = visible,
+                    onHidden = onHidden
+                )
         }
     }
 
-    openSwipeStack?.let { owner ->
-        val stack = (swipeTargets[owner] as? SwipeTarget.Stack)?.stack
-        if (stack == null) {
-            openSwipeStack = null
-        } else {
-            StackSheet(
-                stack = stack,
-                onLaunch = {
-                    openSwipeStack = null
-                    launch(it)
-                },
-                onLaunchShortcut = {
-                    openSwipeStack = null
-                    if (!viewModel.launch(it)) launchFailed(it.label)
-                },
-                shortcutIcon = viewModel::shortcutIcon,
-                onMenu = {
-                    openSwipeStack = null
-                    appMenu = MenuTarget(it.key.toString(), slot = null)
-                },
-                onEdit = {
-                    openSwipeStack = null
-                    editingSwipeStack = owner
-                },
-                onDismiss = { openSwipeStack = null },
-                unread = dockUnread,
-                unreadNumber = unreadNumber
-            )
-        }
-    }
-
-    editingSwipeStack?.let { owner ->
-        val stack = (swipeTargets[owner] as? SwipeTarget.Stack)?.stack
-        if (stack == null) {
-            editingSwipeStack = null
-        } else {
-            SwipeStackSheet(
-                owner = owner,
-                stack = stack,
-                apps = apps.orEmpty(),
-                actions = rememberSwipeStackActions(owner, viewModel),
-                onDismiss = { editingSwipeStack = null }
-            )
-        }
-    }
-
-    noteGemini?.let { state ->
+    RetainedSheet(value = noteGemini) { state, visible, onHidden ->
         NoteAgendaSheet(
             state = state,
             onRun = { note, command ->
@@ -1648,11 +1682,13 @@ fun HomeScreen(
                 runNoteAgenda(note, command)
             },
             onRetry = viewModel::understandNote,
-            onDismiss = viewModel::closeNoteGemini
+            onDismiss = viewModel::closeNoteGemini,
+            visible = visible,
+            onHidden = onHidden
         )
     }
 
-    scene?.takeIf { sceneShown }?.let { shown ->
+    RetainedSheet(value = scene?.takeIf { sceneShown }) { shown, visible, onHidden ->
         SceneSheet(
             scene = shown,
             prefs = prefs,
@@ -1670,11 +1706,13 @@ fun HomeScreen(
                 sceneShown = false
                 onOpenSceneSettings()
             },
-            onDismiss = { sceneShown = false }
+            onDismiss = { sceneShown = false },
+            visible = visible,
+            onHidden = onHidden
         )
     }
 
-    explaining?.let { shown ->
+    RetainedSheet(value = explaining) { shown, visible, onHidden ->
         val close = { explaining = null }
         NowWhySheet(
             subject = shown.subject,
@@ -1697,242 +1735,416 @@ fun HomeScreen(
                     silence()
                 }
             },
-            onDismiss = close
+            onDismiss = close,
+            visible = visible,
+            onHidden = onHidden
         )
     }
 
     val defaultStackName = stringResource(R.string.stack_default_name)
     val look = rememberAppLook(viewModel)
     val pickImage = LocalPickImage.current
-    appMenu?.let { menu ->
-        val position = menu.slot
-        val app =
-            if (position != null) {
-                (dock.getOrNull(position) as? DockSlot.App)?.app?.takeIf { it.key.toString() == menu.key }
-            } else {
-                apps.orEmpty().firstOrNull { it.key.toString() == menu.key }
-            }
-        if (app == null) {
-            // La app se ha desinstalado o el hueco ha cambiado con la hoja abierta.
-            appMenu = null
-        } else {
-            AppMenuSheet(
-                app = app,
-                apps = apps.orEmpty(),
-                shortcuts = shortcuts,
-                // El destino al deslizar es cosa de los iconos sueltos del dock: una app de una pila no lo tiene.
-                target = swipeTargets[app.key.toString()].takeIf { position != null },
-                gesturesEnabled = prefs.dockGestures && position != null,
-                usage = AppUsage(usageGranted, today = { viewModel.usageToday(app) }, onGrant = onGrantUsage),
-                slot =
-                    position?.let {
-                        SlotActions(
-                            position = position,
-                            // Con un solo hueco no hay orden; con el arrastre del dock comparte moveSlot y su deshacer.
-                            move =
-                                if (dock.size > 1) {
-                                    DockPlacement(
-                                        slots = dock.size,
-                                        holds = { slot -> slot == position },
-                                        description = { slot ->
-                                            stringResource(
-                                                R.string.appmenu_dock_slot_at,
-                                                slot + 1,
-                                                dockSlotName(dock[slot])
+    var heldHomeSheet by remember { mutableStateOf<HomeSheetRoute?>(null) }
+    if (homeSheet != null) heldHomeSheet = homeSheet
+    val currentHomeSheet by rememberUpdatedState(homeSheet)
+    val shownRoute = homeSheet ?: heldHomeSheet
+    // HashMap plano (sin estado de snapshot): escribir durante la composición no relanza recomposiciones.
+    val partsCache = remember { HashMap<HomeSheetRoute, StackSheetParts>() }
+    if (heldHomeSheet == null && partsCache.isNotEmpty()) partsCache.clear()
+    if (shownRoute != null) {
+        val liveParts: StackSheetParts? =
+            when {
+                homeSheet == null -> null
+
+                shownRoute is HomeSheetRoute.Stack -> {
+                    val position = shownRoute.position
+                    val stack = dock.getOrNull(position) as? DockSlot.Stack
+                    if (stack == null) {
+                        LaunchedEffect(shownRoute) { if (currentHomeSheet == shownRoute) homeSheet = null }
+                        null
+                    } else {
+                        val resolved = stack.toResolved()
+                        StackSheetParts(
+                            onDismiss = { homeSheet = null },
+                            onBack = null,
+                            expanded = false,
+                            dismissFromContent = true,
+                            header = { StackSheetHeader(resolved) { homeSheet = HomeSheetRoute.Slot(position) } },
+                            body = {
+                                StackSheetBody(
+                                    stack = resolved,
+                                    onLaunch = {
+                                        homeSheet = null
+                                        launch(it)
+                                    },
+                                    onLaunchShortcut = {
+                                        homeSheet = null
+                                        if (!viewModel.launch(it)) launchFailed(it.label)
+                                    },
+                                    shortcutIcon = viewModel::shortcutIcon,
+                                    onMenu = {
+                                        homeSheet = HomeSheetRoute.AppMenu(MenuTarget(it.key.toString(), slot = null))
+                                    },
+                                    unread = dockUnread,
+                                    unreadNumber = unreadNumber
+                                )
+                            }
+                        )
+                    }
+                }
+
+                shownRoute is HomeSheetRoute.SwipeStack -> {
+                    val owner = shownRoute.owner
+                    val stack = (swipeTargets[owner] as? SwipeTarget.Stack)?.stack
+                    if (stack == null) {
+                        LaunchedEffect(shownRoute) { if (currentHomeSheet == shownRoute) homeSheet = null }
+                        null
+                    } else {
+                        StackSheetParts(
+                            onDismiss = { homeSheet = null },
+                            onBack = null,
+                            expanded = false,
+                            dismissFromContent = true,
+                            header = { StackSheetHeader(stack) { homeSheet = HomeSheetRoute.EditSwipeStack(owner) } },
+                            body = {
+                                StackSheetBody(
+                                    stack = stack,
+                                    onLaunch = {
+                                        homeSheet = null
+                                        launch(it)
+                                    },
+                                    onLaunchShortcut = {
+                                        homeSheet = null
+                                        if (!viewModel.launch(it)) launchFailed(it.label)
+                                    },
+                                    shortcutIcon = viewModel::shortcutIcon,
+                                    onMenu = {
+                                        homeSheet = HomeSheetRoute.AppMenu(MenuTarget(it.key.toString(), slot = null))
+                                    },
+                                    unread = dockUnread,
+                                    unreadNumber = unreadNumber
+                                )
+                            }
+                        )
+                    }
+                }
+
+                shownRoute is HomeSheetRoute.EditSwipeStack -> {
+                    val owner = shownRoute.owner
+                    val stack = (swipeTargets[owner] as? SwipeTarget.Stack)?.stack
+                    if (stack == null) {
+                        LaunchedEffect(shownRoute) { if (currentHomeSheet == shownRoute) homeSheet = null }
+                        null
+                    } else {
+                        rememberSwipeStackSheetParts(
+                            owner = owner,
+                            stack = stack,
+                            apps = apps.orEmpty(),
+                            actions = rememberSwipeStackActions(owner, viewModel),
+                            onDismiss = { homeSheet = null }
+                        )
+                    }
+                }
+
+                shownRoute is HomeSheetRoute.AppMenu -> {
+                    val menu = shownRoute.menu
+                    val position = menu.slot
+                    val app =
+                        if (position != null) {
+                            (dock.getOrNull(position) as? DockSlot.App)?.app?.takeIf { it.key.toString() == menu.key }
+                        } else {
+                            apps.orEmpty().firstOrNull { it.key.toString() == menu.key }
+                        }
+                    if (app == null) {
+                        // La app se ha desinstalado o el hueco ha cambiado con la hoja abierta.
+                        LaunchedEffect(shownRoute) { if (currentHomeSheet == shownRoute) homeSheet = null }
+                        null
+                    } else {
+                        val menuParts =
+                            rememberAppMenuSheetParts(
+                                app = app,
+                                apps = apps.orEmpty(),
+                                shortcuts = shortcuts,
+                                // El destino al deslizar es cosa de los iconos sueltos del dock: una app de una pila no lo tiene.
+                                target = swipeTargets[app.key.toString()].takeIf { position != null },
+                                gesturesEnabled = prefs.dockGestures && position != null,
+                                usage = AppUsage(usageGranted, today = {
+                                    viewModel.usageToday(app)
+                                }, onGrant = onGrantUsage),
+                                slot =
+                                    position?.let {
+                                        SlotActions(
+                                            position = position,
+                                            // Con un solo hueco no hay orden; con el arrastre del dock comparte moveSlot y su deshacer.
+                                            move =
+                                                if (dock.size > 1) {
+                                                    DockPlacement(
+                                                        slots = dock.size,
+                                                        holds = { slot -> slot == position },
+                                                        description = { slot ->
+                                                            stringResource(
+                                                                R.string.appmenu_dock_slot_at,
+                                                                slot + 1,
+                                                                dockSlotName(dock[slot])
+                                                            )
+                                                        },
+                                                        icon = { slot, size -> DockSlotIcon(dock[slot], size) },
+                                                        onPlace = { slot ->
+                                                            // Se cierra para que se vea la barra de deshacer, que dice el puesto nuevo.
+                                                            homeSheet = null
+                                                            moveSlot(position, slot)
+                                                        }
+                                                    )
+                                                } else {
+                                                    null
+                                                },
+                                            onChangeApp = { homeSheet = HomeSheetRoute.Slot(position) },
+                                            onMakeStack = {
+                                                // Como en la hoja del hueco: se convierte y se pasa a elegir sus apps.
+                                                viewModel.makeDockStack(position, defaultStackName)
+                                                homeSheet = HomeSheetRoute.Slot(position)
+                                            },
+                                            onClear = {
+                                                clearSlot(position)
+                                                homeSheet = null
+                                            }
+                                        )
+                                    },
+                                // Desde Zonas, la barra o una pila, la app no tiene hueco propio: se le ofrecen todos.
+                                dock =
+                                    if (position == null && dock.isNotEmpty()) {
+                                        DockPlacement(
+                                            slots = dock.size,
+                                            holds = { slot -> dock[slot].holds(app) },
+                                            description = { slot ->
+                                                stringResource(
+                                                    R.string.appmenu_dock_slot_at,
+                                                    slot + 1,
+                                                    dockSlotName(dock[slot])
+                                                )
+                                            },
+                                            icon = { slot, size -> DockSlotIcon(dock[slot], size) },
+                                            onPlace = { slot ->
+                                                // La hoja se cierra: el dock no se ve desde Zonas ni desde la barra, y
+                                                // la barra de deshacer es la que dice dónde ha quedado la app.
+                                                homeSheet = null
+                                                when (val target = dock[slot]) {
+                                                    // Una pila no se pisa: la app entra en ella.
+                                                    is DockSlot.Stack -> {
+                                                        viewModel.toggleInStack(slot, app)
+                                                        undo.show(
+                                                            resources.getString(
+                                                                R.string.undo_stack_added,
+                                                                app.label,
+                                                                target.name
+                                                            )
+                                                        ) { viewModel.toggleInStack(slot, app) }
+                                                    }
+
+                                                    else ->
+                                                        undo.show(
+                                                            resources.getString(R.string.undo_dock_placed, app.label),
+                                                            viewModel.setDockApp(slot, app)
+                                                        )
+                                                }
+                                            }
+                                        )
+                                    } else {
+                                        null
+                                    },
+                                onGrantHomeRole = onGrantHomeRole,
+                                zones = zoneMove(zonesState, app) { zones.move(app, it) },
+                                shortcutIcon = viewModel::shortcutIcon,
+                                locked = encodeLockTarget(viewModel.lockTarget(app)) in prefs.lockedApps,
+                                lockAvailable = remember { viewModel.hiddenLockAvailable() },
+                                onToggleLock = { lockOn -> viewModel.setAppLocked(app, lockOn) },
+                                paused = app.key.toString() in prefs.pausedApps,
+                                onTogglePause = { pauseOn -> viewModel.setAppPaused(app, pauseOn) },
+                                recentsGuardActive = recentsGuardActive,
+                                onEnableRecentsGuard = onEnableRecentsGuard,
+                                look = look,
+                                onOpenShortcut = { shortcut ->
+                                    homeSheet = null
+                                    if (!viewModel.launch(shortcut)) appFailed(shortcut.app)
+                                },
+                                // La hoja se cierra: abierta taparía la barra de deshacer, que va en la ventana de abajo.
+                                onUnpin = { shortcut ->
+                                    homeSheet = null
+                                    val restore = viewModel.unpinShortcut(shortcut)
+                                    undo.show(resources.getString(R.string.undo_unpinned, shortcut.label), restore)
+                                },
+                                onSetTarget = { target ->
+                                    val owner = app.key.toString()
+                                    val replacingStack = swipeTargets[owner] is SwipeTarget.Stack
+                                    val restore = viewModel.setSwipeTarget(owner, target)
+                                    if (replacingStack) {
+                                        undo.show(
+                                            resources.getString(R.string.undo_stack_removed),
+                                            restore
+                                        )
+                                    }
+                                },
+                                swipeStack =
+                                    if (position != null) {
+                                        rememberSwipeStackActions(app.key.toString(), viewModel)
+                                    } else {
+                                        null
+                                    },
+                                actions =
+                                    AppActions(
+                                        fromPlay = { viewModel.installedFromPlay(app) },
+                                        onAppInfo = {
+                                            homeSheet = null
+                                            viewModel.openAppInfo(app)
+                                        },
+                                        onPlayStore = {
+                                            homeSheet = null
+                                            context.openPlayStoreApp(app.component.packageName)
+                                        },
+                                        onShare = {
+                                            homeSheet = null
+                                            viewModel.shareStoreLink(
+                                                app,
+                                                resources.getString(R.string.appmenu_share_title, app.label)
                                             )
                                         },
-                                        icon = { slot, size -> DockSlotIcon(dock[slot], size) },
-                                        onPlace = { slot ->
-                                            // Se cierra para que se vea la barra de deshacer, que dice el puesto nuevo.
-                                            appMenu = null
-                                            moveSlot(position, slot)
+                                        onNotifications =
+                                            if (viewModel.ownProfile(app)) {
+                                                {
+                                                    homeSheet = null
+                                                    viewModel.openNotificationSettings(app)
+                                                }
+                                            } else {
+                                                null
+                                            }
+                                    ),
+                                // La hoja se cierra al pedirlo: si se cancela el diálogo, se vuelve al Inicio.
+                                onUninstall =
+                                    if (app.removal != Removal.NONE) {
+                                        {
+                                            homeSheet = null
+                                            if (!viewModel.uninstall(app)) {
+                                                // La ficha también deja desinstalar, o dice por qué no se puede.
+                                                undo.show(
+                                                    resources.getString(R.string.appmenu_uninstall_failed, app.label),
+                                                    resources.getString(R.string.appmenu_quick_info)
+                                                ) { viewModel.openAppInfo(app) }
+                                            }
                                         }
-                                    )
-                                } else {
-                                    null
-                                },
-                            onChangeApp = {
-                                appMenu = null
-                                editing = position
-                            },
-                            onMakeStack = {
-                                // Como en la hoja del hueco: se convierte y se pasa a elegir sus apps.
-                                viewModel.makeDockStack(position, defaultStackName)
-                                appMenu = null
-                                editing = position
-                            },
-                            onClear = {
-                                clearSlot(position)
-                                appMenu = null
-                            }
-                        )
-                    },
-                // Desde Zonas, la barra o una pila, la app no tiene hueco propio: se le ofrecen todos.
-                dock =
-                    if (position == null && dock.isNotEmpty()) {
-                        DockPlacement(
-                            slots = dock.size,
-                            holds = { slot -> dock[slot].holds(app) },
-                            description = { slot ->
-                                stringResource(R.string.appmenu_dock_slot_at, slot + 1, dockSlotName(dock[slot]))
-                            },
-                            icon = { slot, size -> DockSlotIcon(dock[slot], size) },
-                            onPlace = { slot ->
-                                // La hoja se cierra: el dock no se ve desde Zonas ni desde la barra, y
-                                // la barra de deshacer es la que dice dónde ha quedado la app.
-                                appMenu = null
-                                when (val target = dock[slot]) {
-                                    // Una pila no se pisa: la app entra en ella.
-                                    is DockSlot.Stack -> {
-                                        viewModel.toggleInStack(slot, app)
-                                        undo.show(
-                                            resources.getString(R.string.undo_stack_added, app.label, target.name)
-                                        ) { viewModel.toggleInStack(slot, app) }
+                                    } else {
+                                        null
+                                    },
+                                onDismiss = { homeSheet = null },
+                                startAtZone = menu.startAtZone,
+                                // La hoja se cierra para que se vea la barra de deshacer; la barra sigue abierta debajo.
+                                onRemoveRecent =
+                                    if (menu.fromRecents) {
+                                        {
+                                            homeSheet = null
+                                            undo.show(
+                                                resources.getString(R.string.undo_recent_removed, app.label),
+                                                viewModel.removeRecent(app)
+                                            )
+                                        }
+                                    } else {
+                                        null
                                     }
-
-                                    else ->
-                                        undo.show(
-                                            resources.getString(R.string.undo_dock_placed, app.label),
-                                            viewModel.setDockApp(slot, app)
-                                        )
-                                }
-                            }
-                        )
-                    } else {
-                        null
-                    },
-                onGrantHomeRole = onGrantHomeRole,
-                zones = zoneMove(zonesState, app) { zones.move(app, it) },
-                shortcutIcon = viewModel::shortcutIcon,
-                locked = encodeLockTarget(viewModel.lockTarget(app)) in prefs.lockedApps,
-                lockAvailable = remember { viewModel.hiddenLockAvailable() },
-                onToggleLock = { lockOn -> viewModel.setAppLocked(app, lockOn) },
-                paused = app.key.toString() in prefs.pausedApps,
-                onTogglePause = { pauseOn -> viewModel.setAppPaused(app, pauseOn) },
-                recentsGuardActive = recentsGuardActive,
-                onEnableRecentsGuard = onEnableRecentsGuard,
-                look = look,
-                onOpenShortcut = { shortcut ->
-                    appMenu = null
-                    if (!viewModel.launch(shortcut)) appFailed(shortcut.app)
-                },
-                // La hoja se cierra: abierta taparía la barra de deshacer, que va en la ventana de abajo.
-                onUnpin = { shortcut ->
-                    appMenu = null
-                    val restore = viewModel.unpinShortcut(shortcut)
-                    undo.show(resources.getString(R.string.undo_unpinned, shortcut.label), restore)
-                },
-                onSetTarget = { target ->
-                    val owner = app.key.toString()
-                    val replacingStack = swipeTargets[owner] is SwipeTarget.Stack
-                    val restore = viewModel.setSwipeTarget(owner, target)
-                    if (replacingStack) undo.show(resources.getString(R.string.undo_stack_removed), restore)
-                },
-                swipeStack = if (position != null) rememberSwipeStackActions(app.key.toString(), viewModel) else null,
-                actions =
-                    AppActions(
-                        fromPlay = { viewModel.installedFromPlay(app) },
-                        onAppInfo = {
-                            appMenu = null
-                            viewModel.openAppInfo(app)
-                        },
-                        onPlayStore = {
-                            appMenu = null
-                            context.openPlayStoreApp(app.component.packageName)
-                        },
-                        onShare = {
-                            appMenu = null
-                            viewModel.shareStoreLink(app, resources.getString(R.string.appmenu_share_title, app.label))
-                        },
-                        onNotifications =
-                            if (viewModel.ownProfile(app)) {
-                                {
-                                    appMenu = null
-                                    viewModel.openNotificationSettings(app)
-                                }
-                            } else {
-                                null
-                            }
-                    ),
-                // La hoja se cierra al pedirlo: si se cancela el diálogo, se vuelve al Inicio.
-                onUninstall =
-                    if (app.removal != Removal.NONE) {
-                        {
-                            appMenu = null
-                            if (!viewModel.uninstall(app)) {
-                                // La ficha también deja desinstalar, o dice por qué no se puede.
-                                undo.show(
-                                    resources.getString(R.string.appmenu_uninstall_failed, app.label),
-                                    resources.getString(R.string.appmenu_quick_info)
-                                ) { viewModel.openAppInfo(app) }
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                onDismiss = { appMenu = null },
-                startAtZone = menu.startAtZone,
-                // La hoja se cierra para que se vea la barra de deshacer; la barra sigue abierta debajo.
-                onRemoveRecent =
-                    if (menu.fromRecents) {
-                        {
-                            appMenu = null
-                            undo.show(
-                                resources.getString(R.string.undo_recent_removed, app.label),
-                                viewModel.removeRecent(app)
                             )
-                        }
-                    } else {
-                        null
+                        StackSheetParts(
+                            onDismiss = menuParts.onDismiss,
+                            onBack = menuParts.onBack,
+                            expanded = true,
+                            dismissFromContent = menuParts.dismissFromContent,
+                            header = menuParts.header,
+                            body = menuParts.body
+                        )
                     }
-            )
-        }
-    }
+                }
 
-    editing?.let { position ->
-        val stackOwner = stackSwipeOwner(position)
-        val stackSwipeActions = rememberSwipeStackActions(stackOwner, viewModel)
-        SlotSheet(
-            position = position,
-            slot = dock.getOrNull(position) ?: DockSlot.Empty,
-            apps = apps.orEmpty(),
-            shortcuts = shortcuts,
-            // Solo con el dock entero vacío: después, cada hueco se elige a mano.
-            fillWith = dockSuggestions.takeIf { dock.all { it == DockSlot.Empty } }.orEmpty(),
-            gesturesEnabled = prefs.dockGestures,
-            swipeTarget = swipeTargets[stackOwner],
-            shortcutIcon = viewModel::shortcutIcon,
-            onFill = {
-                undo.show(resources.getString(R.string.undo_dock_filled), viewModel.fillDock())
-                editing = null
-            },
-            onPickApp = { app ->
-                val replaced = dock.getOrNull(position) is DockSlot.App
-                val restore = viewModel.setDockApp(position, app)
-                // Sustituir una app por otra también se puede deshacer; llenar un hueco vacío no lo necesita.
-                if (replaced) undo.show(resources.getString(R.string.undo_slot_replaced), restore)
-                editing = null
-            },
-            onToggleInStack = { viewModel.toggleInStack(position, it) },
-            onMakeStack = { viewModel.makeDockStack(position, defaultStackName) },
-            onRenameStack = { viewModel.renameDockStack(position, it) },
-            onSetStackIcon = { icon, glyph -> viewModel.setStackIcon(position, icon, glyph) },
-            // La actividad pone la imagen al volver del selector, con la hoja de la pila aún abierta.
-            onPickStackImage = { pickImage(ImageTarget.Stack(position)) {} },
-            onReorderStack = { viewModel.reorderStack(position, it) },
-            onRemoveShortcut = { viewModel.removeFromStack(position, it) },
-            onSetSwipeTarget = { target ->
-                val replacingStack = swipeTargets[stackOwner] is SwipeTarget.Stack
-                val restore = viewModel.setSwipeTarget(stackOwner, target)
-                if (replacingStack) undo.show(resources.getString(R.string.undo_stack_removed), restore)
-            },
-            swipeStack = stackSwipeActions,
-            onClear = {
-                clearSlot(position)
-                editing = null
-            },
-            onDismiss = { editing = null }
-        )
+                shownRoute is HomeSheetRoute.Slot -> {
+                    val position = shownRoute.position
+                    val stackOwner = stackSwipeOwner(position)
+                    val stackSwipeActions = rememberSwipeStackActions(stackOwner, viewModel)
+                    rememberSlotSheetParts(
+                        position = position,
+                        slot = dock.getOrNull(position) ?: DockSlot.Empty,
+                        apps = apps.orEmpty(),
+                        shortcuts = shortcuts,
+                        // Solo con el dock entero vacío: después, cada hueco se elige a mano.
+                        fillWith = dockSuggestions.takeIf { dock.all { it == DockSlot.Empty } }.orEmpty(),
+                        gesturesEnabled = prefs.dockGestures,
+                        swipeTarget = swipeTargets[stackOwner],
+                        shortcutIcon = viewModel::shortcutIcon,
+                        onFill = {
+                            undo.show(resources.getString(R.string.undo_dock_filled), viewModel.fillDock())
+                            homeSheet = null
+                        },
+                        onPickApp = { app ->
+                            val replaced = dock.getOrNull(position) is DockSlot.App
+                            val restore = viewModel.setDockApp(position, app)
+                            // Sustituir una app por otra también se puede deshacer; llenar un hueco vacío no lo necesita.
+                            if (replaced) undo.show(resources.getString(R.string.undo_slot_replaced), restore)
+                            homeSheet = null
+                        },
+                        onToggleInStack = { viewModel.toggleInStack(position, it) },
+                        onMakeStack = { viewModel.makeDockStack(position, defaultStackName) },
+                        onRenameStack = { viewModel.renameDockStack(position, it) },
+                        onSetStackIcon = { icon, glyph -> viewModel.setStackIcon(position, icon, glyph) },
+                        // La actividad pone la imagen al volver del selector, con la hoja de la pila aún abierta.
+                        onPickStackImage = { pickImage(ImageTarget.Stack(position)) {} },
+                        onReorderStack = { viewModel.reorderStack(position, it) },
+                        onRemoveShortcut = { viewModel.removeFromStack(position, it) },
+                        onSetSwipeTarget = { target ->
+                            val replacingStack = swipeTargets[stackOwner] is SwipeTarget.Stack
+                            val restore = viewModel.setSwipeTarget(stackOwner, target)
+                            if (replacingStack) undo.show(resources.getString(R.string.undo_stack_removed), restore)
+                        },
+                        swipeStack = stackSwipeActions,
+                        onClear = {
+                            clearSlot(position)
+                            homeSheet = null
+                        },
+                        onDismiss = { homeSheet = null }
+                    )
+                }
+
+                else -> null
+            }
+        if (liveParts != null) partsCache[shownRoute] = liveParts
+        val parts = liveParts ?: partsCache[shownRoute]
+        if (parts != null) {
+            // Mantiene `expanded = true` fijo para no recrear el SheetState entre rutas; las pilas
+            // cortas siguen midiendo solo su contenido.
+            AlisioSheet(
+                onDismiss = parts.onDismiss,
+                expanded = true,
+                onBack = parts.onBack,
+                dismissFromContent = parts.dismissFromContent,
+                visible = homeSheet != null,
+                onHidden = {
+                    if (currentHomeSheet == null) {
+                        heldHomeSheet = null
+                        partsCache.clear()
+                    }
+                },
+                header = {
+                    SheetHeaderContent(shownRoute) { route ->
+                        Column(Modifier.fillMaxWidth()) { (partsCache[route] ?: parts).header(this) }
+                    }
+                }
+            ) {
+                SheetStepContent(shownRoute, modifier = Modifier.weight(1f, fill = false)) { route ->
+                    Column(Modifier.fillMaxWidth()) { (partsCache[route] ?: parts).body(this) }
+                }
+            }
+        } else if (homeSheet == null) {
+            LaunchedEffect(shownRoute) {
+                if (currentHomeSheet == null) {
+                    heldHomeSheet = null
+                    partsCache.clear()
+                }
+            }
+        }
     }
 }
 

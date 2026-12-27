@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -152,7 +153,13 @@ private fun PinSheet(
     onDismiss: () -> Unit
 ) {
     var destination by remember { mutableIntStateOf(TO_SEARCH) }
-    AlisioSheet(onDismiss = onDismiss, expanded = false) {
+    var open by remember { mutableStateOf(true) }
+    AlisioSheet(
+        onDismiss = { open = false },
+        expanded = false,
+        visible = open,
+        onHidden = onDismiss
+    ) {
         // El título solo lleva lo que se fija: la app va justo debajo, en la muestra, y así cabe en una línea.
         SheetTitle(stringResource(R.string.pin_title, label))
         // Las filas llevan su margen, como en las demás hojas: así su contenido cae en el filo.

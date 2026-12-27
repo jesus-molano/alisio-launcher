@@ -2,6 +2,8 @@ package dev.jesusmolano.alisio.feature.home
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +40,7 @@ import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.TextAction
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import java.time.ZoneId
 
@@ -91,63 +94,74 @@ internal fun NoteAgendaSheet(
     state: NoteGemini,
     onRun: (HomeNote, AgendaCommand) -> Unit,
     onRetry: (HomeNote) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    visible: Boolean = true,
+    onHidden: () -> Unit = {}
 ) {
     val note = state.note
     val title = remember(note.text) { noteDisplay(note.text) }
-    AlisioSheet(onDismiss = onDismiss, expanded = false) {
+    AlisioSheet(onDismiss = onDismiss, expanded = false, visible = visible, onHidden = onHidden) {
         SheetTitle(title)
-        Column(
-            Modifier
-                .padding(horizontal = AlisioTokens.Outset)
-                .semantics { liveRegion = LiveRegionMode.Polite }
-        ) {
-            when (state) {
-                is NoteGemini.Loading -> Column(Modifier.padding(horizontal = 12.dp)) { GeminiThinking() }
+        AnimatedContent(
+            targetState = state,
+            contentKey = { it::class },
+            transitionSpec = {
+                AlisioMotion.contentChange() using SizeTransform(clip = false) { _, _ -> AlisioMotion.standard() }
+            },
+            label = "note-gemini-state"
+        ) { shown ->
+            Column(
+                Modifier
+                    .padding(horizontal = AlisioTokens.Outset)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+            ) {
+                when (shown) {
+                    is NoteGemini.Loading -> Column(Modifier.padding(horizontal = 12.dp)) { GeminiThinking() }
 
-                is NoteGemini.Failed -> {
-                    // La hoja se cierra antes de abrir los ajustes: si no, quedaría encima de ellos.
-                    val openSettings = LocalOpenGeminiSettings.current
-                    Column(Modifier.padding(horizontal = 12.dp)) {
-                        GeminiFailure(
-                            reason = state.reason,
-                            onRetry = { onRetry(note) },
-                            onOpenSettings = openSettings?.let { open ->
-                                {
-                                    onDismiss()
-                                    open()
-                                }
-                            }
-                        )
-                    }
-                    CloseAction(onDismiss)
-                }
-
-                is NoteGemini.Done -> {
-                    val command = state.command
-                    if (command == null) {
-                        Note(stringResource(R.string.note_gemini_none))
-                        CloseAction(onDismiss)
-                    } else {
-                        Understood(command, state)
-                        Spacer(Modifier.height(16.dp))
-                        PrimaryButton(
-                            text =
-                                stringResource(
-                                    when (command) {
-                                        is AgendaCommand.Event -> R.string.note_gemini_create_event
-                                        is AgendaCommand.Alarm -> R.string.note_gemini_set_alarm
+                    is NoteGemini.Failed -> {
+                        // La hoja se cierra antes de abrir los ajustes: si no, quedaría encima de ellos.
+                        val openSettings = LocalOpenGeminiSettings.current
+                        Column(Modifier.padding(horizontal = 12.dp)) {
+                            GeminiFailure(
+                                reason = shown.reason,
+                                onRetry = { onRetry(note) },
+                                onOpenSettings = openSettings?.let { open ->
+                                    {
+                                        onDismiss()
+                                        open()
                                     }
-                                ),
-                            onClick = { onRun(note, command) },
-                            icon = agendaIcon(command),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-                        )
-                        TextAction(
-                            text = stringResource(R.string.note_gemini_not_now),
-                            onClick = onDismiss,
-                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
-                        )
+                                }
+                            )
+                        }
+                        CloseAction(onDismiss)
+                    }
+
+                    is NoteGemini.Done -> {
+                        val command = shown.command
+                        if (command == null) {
+                            Note(stringResource(R.string.note_gemini_none))
+                            CloseAction(onDismiss)
+                        } else {
+                            Understood(command, shown)
+                            Spacer(Modifier.height(16.dp))
+                            PrimaryButton(
+                                text =
+                                    stringResource(
+                                        when (command) {
+                                            is AgendaCommand.Event -> R.string.note_gemini_create_event
+                                            is AgendaCommand.Alarm -> R.string.note_gemini_set_alarm
+                                        }
+                                    ),
+                                onClick = { onRun(note, command) },
+                                icon = agendaIcon(command),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                            )
+                            TextAction(
+                                text = stringResource(R.string.note_gemini_not_now),
+                                onClick = onDismiss,
+                                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
+                            )
+                        }
                     }
                 }
             }

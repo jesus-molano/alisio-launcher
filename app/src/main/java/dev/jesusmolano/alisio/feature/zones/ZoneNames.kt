@@ -1,5 +1,6 @@
 package dev.jesusmolano.alisio.feature.zones
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +36,7 @@ import dev.jesusmolano.alisio.ui.components.AppPicker
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
+import dev.jesusmolano.alisio.ui.components.SheetStepContent
 import dev.jesusmolano.alisio.ui.components.TitleTextField
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlinx.coroutines.FlowPreview
@@ -121,11 +123,17 @@ private fun SaveNameWhenSettled(key: Any, name: () -> String, saved: String, sav
  * vuelve el de la interfaz. Se guarda sola, como el de una isla propia.
  */
 @Composable
-private fun FixedZoneSheet(edit: ZoneEdit.Fixed, viewModel: ZonesViewModel, onDismiss: () -> Unit) {
+private fun FixedZoneSheet(
+    edit: ZoneEdit.Fixed,
+    viewModel: ZonesViewModel,
+    onDismiss: () -> Unit,
+    visible: Boolean = true,
+    onHidden: () -> Unit = {}
+) {
     val default = zoneName(edit.id, null)
     var name by remember(edit) { mutableStateOf(edit.name.orEmpty()) }
     SaveNameWhenSettled(edit, { name }, edit.name.orEmpty()) { viewModel.renameFixedZone(edit.id, it) }
-    AlisioSheet(onDismiss = onDismiss, expanded = false) {
+    AlisioSheet(onDismiss = onDismiss, expanded = false, visible = visible, onHidden = onHidden) {
         val focusManager = LocalFocusManager.current
         TitleTextField(
             value = name,
@@ -154,9 +162,15 @@ private fun FixedZoneSheet(edit: ZoneEdit.Fixed, viewModel: ZonesViewModel, onDi
  * se puede deshacer desde la barra de la actividad.
  */
 @Composable
-fun ZoneEditSheet(edit: ZoneEdit, viewModel: ZonesViewModel, onDismiss: () -> Unit) {
+fun ZoneEditSheet(
+    edit: ZoneEdit,
+    viewModel: ZonesViewModel,
+    onDismiss: () -> Unit,
+    visible: Boolean = true,
+    onHidden: () -> Unit = {}
+) {
     if (edit is ZoneEdit.Fixed) {
-        FixedZoneSheet(edit, viewModel, onDismiss)
+        FixedZoneSheet(edit, viewModel, onDismiss, visible, onHidden)
         return
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -188,7 +202,7 @@ fun ZoneEditSheet(edit: ZoneEdit, viewModel: ZonesViewModel, onDismiss: () -> Un
     LaunchedEffect(edit) { if (existing == null) focus.requestFocus() }
 
     val zone = id
-    AlisioSheet(onDismiss = onDismiss) {
+    AlisioSheet(onDismiss = onDismiss, visible = visible, onHidden = onHidden) {
         // El foco de la hoja es el de su ventana, no el de la pantalla que la abre.
         val focusManager = LocalFocusManager.current
 
@@ -209,38 +223,50 @@ fun ZoneEditSheet(edit: ZoneEdit, viewModel: ZonesViewModel, onDismiss: () -> Un
             onEnter = if (zone == null) ({ create() }) else null
         )
         val current = state
-        if (zone == null || current == null) {
-            PrimaryButton(
-                text = stringResource(R.string.zone_create),
-                onClick = { create() },
-                enabled = name.isNotBlank(),
-                modifier =
-                    Modifier
-                        .imePadding()
-                        .fillMaxWidth()
-                        .padding(horizontal = AlisioTokens.Outset)
-                        .padding(top = AlisioTokens.SheetTitleGap, bottom = 16.dp)
-            )
-        } else {
-            ZoneApps(
-                zone = zone,
-                state = current,
-                onToggle = { app, inZone ->
-                    // Sacarla es devolverla a la isla que le toca sin asignación.
-                    viewModel.move(app, if (inZone) current.defaultZone(app) else ZoneId.Custom(zone))
-                },
-                onDelete = {
-                    val saved = current.custom.firstOrNull { it.id == zone }?.name ?: name
-                    undo.show(resources.getString(R.string.undo_zone_deleted, saved), viewModel.deleteZone(zone))
-                    onDismiss()
-                },
-                // La primera de las propias ya está arriba del todo y la última, abajo del todo.
-                onRaise = { viewModel.raiseZone(zone) }.takeIf { current.custom.indexOfFirst { it.id == zone } > 0 },
-                onLower =
-                    { viewModel.lowerZone(zone) }.takeIf {
-                        current.custom.indexOfFirst { it.id == zone } in 0 until current.custom.lastIndex
-                    }
-            )
+        SheetStepContent(
+            step = zone != null && current != null,
+            modifier = Modifier.weight(1f, fill = false)
+        ) { hasZone ->
+            Column(Modifier.fillMaxWidth()) {
+                if (!hasZone || zone == null || current == null) {
+                    PrimaryButton(
+                        text = stringResource(R.string.zone_create),
+                        onClick = { create() },
+                        enabled = name.isNotBlank(),
+                        modifier =
+                            Modifier
+                                .imePadding()
+                                .fillMaxWidth()
+                                .padding(horizontal = AlisioTokens.Outset)
+                                .padding(top = AlisioTokens.SheetTitleGap, bottom = 16.dp)
+                    )
+                } else {
+                    ZoneApps(
+                        zone = zone,
+                        state = current,
+                        onToggle = { app, inZone ->
+                            // Sacarla es devolverla a la isla que le toca sin asignación.
+                            viewModel.move(app, if (inZone) current.defaultZone(app) else ZoneId.Custom(zone))
+                        },
+                        onDelete = {
+                            val saved = current.custom.firstOrNull { it.id == zone }?.name ?: name
+                            undo.show(
+                                resources.getString(R.string.undo_zone_deleted, saved),
+                                viewModel.deleteZone(zone)
+                            )
+                            onDismiss()
+                        },
+                        // La primera de las propias ya está arriba del todo y la última, abajo del todo.
+                        onRaise = { viewModel.raiseZone(zone) }.takeIf {
+                            current.custom.indexOfFirst { it.id == zone } > 0
+                        },
+                        onLower =
+                            { viewModel.lowerZone(zone) }.takeIf {
+                                current.custom.indexOfFirst { it.id == zone } in 0 until current.custom.lastIndex
+                            }
+                    )
+                }
+            }
         }
     }
 }

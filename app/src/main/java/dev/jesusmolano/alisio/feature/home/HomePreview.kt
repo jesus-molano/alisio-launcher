@@ -1,6 +1,12 @@
 package dev.jesusmolano.alisio.feature.home
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -94,6 +100,7 @@ import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.components.stableStatusBars
 import dev.jesusmolano.alisio.ui.components.wallpaperVeil
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalAccent
 import dev.jesusmolano.alisio.ui.theme.LocalCalm
@@ -374,13 +381,22 @@ fun HomePreview(
                                 modifier = Modifier.align(if (centered) Alignment.TopCenter else Alignment.TopStart)
                             )
                         }
-                        if (scene != null) {
-                            SceneBadge(
-                                scene,
-                                onClick = null,
-                                // Sin el toque mínimo del botón: en la miniatura no se toca.
-                                Modifier.align(Alignment.TopEnd).size(SceneBadgeSize)
-                            )
+                        var heldScene by remember { mutableStateOf(scene) }
+                        if (scene != null) heldScene = scene
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = scene != null,
+                            enter = fadeIn(AlisioMotion.standard()),
+                            exit = fadeOut(AlisioMotion.exit()),
+                            modifier = Modifier.align(Alignment.TopEnd)
+                        ) {
+                            heldScene?.let { shownScene ->
+                                SceneBadge(
+                                    shownScene,
+                                    onClick = null,
+                                    // Sin el toque mínimo del botón: en la miniatura no se toca.
+                                    Modifier.size(SceneBadgeSize)
+                                )
+                            }
                         }
                     }
                     // La fecha con el estilo elegido, como en el Inicio (ClockAndDate).
@@ -478,7 +494,11 @@ fun HomePreview(
                             0.dp
                         }
                     val playerGap = if (hasDock || showPill) AlisioTokens.PlateGap else 0.dp
-                    if (scene.playerFirst() && playerShown) {
+                    AnimatedVisibility(
+                        visible = scene.playerFirst() && playerShown,
+                        enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
+                        exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.exit())
+                    ) {
                         SamplePlayer(musicIcon, musicLabel, gap = AlisioTokens.PlateGap)
                     }
                     // Ahora o En curso se miden aparte: no cuentan en el pie que queda a la vista al plegar.
@@ -501,145 +521,168 @@ fun HomePreview(
                                 if (prefs.nowEnabled && sampleApp != null) add(NowSlot.HABIT)
                             }
                         val sampleSlot = hints.now?.takeIf { it in samples } ?: focusSlot(samples, scene)
-                        // Con «En curso» encendido, el Inicio pone en el sitio de Ahora lo que está pasando
-                        // (HomeScreen hace la misma cuenta): aquí, un temporizador de muestra.
-                        if (sampleSlot == NowSlot.LIVE) {
-                            LiveCard(
-                                live = sampleLive(now.toInstant().toEpochMilli()),
-                                appLabel = stringResource(R.string.settings_preview_live_app),
-                                icon = null,
-                                onOpen = {},
-                                modifier = nowModifier,
-                                onDismiss = {}
-                            )
-                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                        } else if (sampleSlot == NowSlot.REPLY) {
-                            val sender =
-                                stringResource(
-                                    if (prefs.quickRepliesGroups) {
-                                        R.string.settings_preview_reply_group
-                                    } else {
-                                        R.string.settings_preview_reply_sender
-                                    }
-                                )
-                            MessageCard(
-                                title = sender,
-                                appLabel = stringResource(R.string.settings_preview_reply_app),
-                                text = stringResource(R.string.settings_preview_reply_text),
-                                avatar = null,
-                                appIcon = null,
-                                onOpen = {},
-                                onDismiss = {},
-                                modifier = nowModifier
-                            )
-                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                        } else if (sampleSlot == NowSlot.ROUTE) {
-                            // La ruta de muestra: un evento con lugar dentro de 40 minutos.
-                            RouteCard(
-                                event =
-                                    CalendarEvent(
-                                        id = -1,
-                                        title = stringResource(R.string.settings_preview_day_brief_event),
-                                        begin = nowMillis + SAMPLE_ROUTE_MILLIS,
-                                        end = nowMillis + SAMPLE_ROUTE_MILLIS * 2,
-                                        allDay = false,
-                                        declined = false,
-                                        location = stringResource(R.string.settings_preview_route_place)
-                                    ),
-                                clockFormat = prefs.clockFormat,
-                                onOpen = {},
-                                onDismiss = {},
-                                onExplain = {},
-                                modifier = nowModifier
-                            )
-                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                        } else if (sampleSlot == NowSlot.NIGHT) {
-                            // La placa de la noche de muestra, con las partes encendidas: la alarma de
-                            // dentro de unas horas y poca batería sin cargar.
-                            NightCard(
-                                night =
-                                    NightNow(
-                                        alarmAt = (nowMillis + SAMPLE_NIGHT_ALARM_MILLIS).takeIf { prefs.nightAlarm },
-                                        chargePercent = SAMPLE_NIGHT_BATTERY.takeIf { prefs.nightCharge }
-                                    ),
-                                clockFormat = prefs.clockFormat,
-                                onOpen = {},
-                                onDismiss = {},
-                                onExplain = {},
-                                modifier = nowModifier
-                            )
-                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                        } else if (sampleSlot == NowSlot.CLIP) {
-                            ClipCard(
-                                offer =
-                                    ClipOffer.Place(
-                                        stringResource(R.string.settings_preview_clip_address),
-                                        key = ""
-                                    ),
-                                clockFormat = prefs.clockFormat,
-                                onOpen = {},
-                                onDismiss = {},
-                                onExplain = {},
-                                modifier = nowModifier
-                            )
-                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                        } else if (sampleSlot == NowSlot.DAY && prefs.dayPhasesOn()) {
-                            // Tu día de la tarde: lo que queda, con «en 20 min».
-                            DayLaterCard(
-                                later =
-                                    DayLater(
-                                        phase = DayPhase.AFTERNOON,
-                                        date = now.toLocalDate(),
-                                        first =
-                                            DayEvent(
-                                                stringResource(R.string.settings_preview_day_later_event),
-                                                nowMillis + SAMPLE_DAY_LATER_MILLIS,
-                                                allDay = false
+                        AnimatedContent(
+                            targetState = sampleSlot,
+                            transitionSpec = { AlisioMotion.contentChange() },
+                            label = "preview-now-slot"
+                        ) { shownSlot ->
+                            Column(Modifier.fillMaxWidth()) {
+                                // Con «En curso» encendido, el Inicio pone en el sitio de Ahora lo que está pasando
+                                // (HomeScreen hace la misma cuenta): aquí, un temporizador de muestra.
+                                if (shownSlot == NowSlot.LIVE) {
+                                    LiveCard(
+                                        live = sampleLive(now.toInstant().toEpochMilli()),
+                                        appLabel = stringResource(R.string.settings_preview_live_app),
+                                        icon = null,
+                                        onOpen = {},
+                                        modifier = nowModifier,
+                                        onDismiss = {}
+                                    )
+                                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
+                                } else if (shownSlot == NowSlot.REPLY) {
+                                    val sender =
+                                        stringResource(
+                                            if (prefs.quickRepliesGroups) {
+                                                R.string.settings_preview_reply_group
+                                            } else {
+                                                R.string.settings_preview_reply_sender
+                                            }
+                                        )
+                                    MessageCard(
+                                        title = sender,
+                                        appLabel = stringResource(R.string.settings_preview_reply_app),
+                                        text = stringResource(R.string.settings_preview_reply_text),
+                                        avatar = null,
+                                        appIcon = null,
+                                        onOpen = {},
+                                        onDismiss = {},
+                                        modifier = nowModifier
+                                    )
+                                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
+                                } else if (shownSlot == NowSlot.ROUTE) {
+                                    // La ruta de muestra: un evento con lugar dentro de 40 minutos.
+                                    RouteCard(
+                                        event =
+                                            CalendarEvent(
+                                                id = -1,
+                                                title = stringResource(R.string.settings_preview_day_brief_event),
+                                                begin = nowMillis + SAMPLE_ROUTE_MILLIS,
+                                                end = nowMillis + SAMPLE_ROUTE_MILLIS * 2,
+                                                allDay = false,
+                                                declined = false,
+                                                location = stringResource(R.string.settings_preview_route_place)
                                             ),
-                                        count = 2,
-                                        alarmAt = null
-                                    ),
-                                clockFormat = prefs.clockFormat,
-                                onOpen = {},
-                                onDismiss = {},
-                                onExplain = {},
-                                modifier = nowModifier
-                            )
-                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                        } else if (sampleSlot == NowSlot.DAY) {
-                            // Tu día, con datos fijos de muestra y no los reales: se ve dónde sale y cómo se lee.
-                            val sample = sampleDayBrief(prefs, nowMillis)
-                            DayBriefCard(
-                                parts = sample,
-                                clockFormat = prefs.clockFormat,
-                                onOpen = {},
-                                onDismiss = {},
-                                line = if (prefs.dayBriefNano()) sampleDayLine(sample, prefs.clockFormat) else null,
-                                modifier = nowModifier
-                            )
-                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
-                        } else if (sampleSlot == NowSlot.HABIT && sampleApp != null) {
-                            val sample =
-                                sampleSuggestion(
-                                    prefs,
-                                    sampleApp,
-                                    now.toInstant().toEpochMilli(),
-                                    stringResource(R.string.settings_preview_device),
-                                    hints.nowRule
-                                )
-                            NowCard(
-                                suggestion = sample,
-                                // Lo que no es una app lleva su dibujo, no el icono de la app de muestra.
-                                app = sampleApp.takeIf { sample.rule.opensApp },
-                                personName = stringResource(R.string.settings_preview_caller),
-                                onOpen = {},
-                                onDismiss = {},
-                                modifier = nowModifier
-                            )
-                            if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
+                                        clockFormat = prefs.clockFormat,
+                                        onOpen = {},
+                                        onDismiss = {},
+                                        onExplain = {},
+                                        modifier = nowModifier
+                                    )
+                                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
+                                } else if (shownSlot == NowSlot.NIGHT) {
+                                    // La placa de la noche de muestra, con las partes encendidas: la alarma de
+                                    // dentro de unas horas y poca batería sin cargar.
+                                    NightCard(
+                                        night =
+                                            NightNow(
+                                                alarmAt = (nowMillis + SAMPLE_NIGHT_ALARM_MILLIS).takeIf {
+                                                    prefs.nightAlarm
+                                                },
+                                                chargePercent = SAMPLE_NIGHT_BATTERY.takeIf { prefs.nightCharge }
+                                            ),
+                                        clockFormat = prefs.clockFormat,
+                                        onOpen = {},
+                                        onDismiss = {},
+                                        onExplain = {},
+                                        modifier = nowModifier
+                                    )
+                                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
+                                } else if (shownSlot == NowSlot.CLIP) {
+                                    ClipCard(
+                                        offer =
+                                            ClipOffer.Place(
+                                                stringResource(R.string.settings_preview_clip_address),
+                                                key = ""
+                                            ),
+                                        clockFormat = prefs.clockFormat,
+                                        onOpen = {},
+                                        onDismiss = {},
+                                        onExplain = {},
+                                        modifier = nowModifier
+                                    )
+                                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
+                                } else if (shownSlot == NowSlot.DAY && prefs.dayPhasesOn()) {
+                                    // Tu día de la tarde: lo que queda, con «en 20 min».
+                                    DayLaterCard(
+                                        later =
+                                            DayLater(
+                                                phase = DayPhase.AFTERNOON,
+                                                date = now.toLocalDate(),
+                                                first =
+                                                    DayEvent(
+                                                        stringResource(R.string.settings_preview_day_later_event),
+                                                        nowMillis + SAMPLE_DAY_LATER_MILLIS,
+                                                        allDay = false
+                                                    ),
+                                                count = 2,
+                                                alarmAt = null
+                                            ),
+                                        clockFormat = prefs.clockFormat,
+                                        onOpen = {},
+                                        onDismiss = {},
+                                        onExplain = {},
+                                        modifier = nowModifier
+                                    )
+                                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
+                                } else if (shownSlot == NowSlot.DAY) {
+                                    // Tu día, con datos fijos de muestra y no los reales: se ve dónde sale y cómo se lee.
+                                    val sample = sampleDayBrief(prefs, nowMillis)
+                                    DayBriefCard(
+                                        parts = sample,
+                                        clockFormat = prefs.clockFormat,
+                                        onOpen = {},
+                                        onDismiss = {},
+                                        line = if (prefs.dayBriefNano()) {
+                                            sampleDayLine(
+                                                sample,
+                                                prefs.clockFormat
+                                            )
+                                        } else {
+                                            null
+                                        },
+                                        modifier = nowModifier
+                                    )
+                                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
+                                } else if (shownSlot == NowSlot.HABIT && sampleApp != null) {
+                                    val sample =
+                                        sampleSuggestion(
+                                            prefs,
+                                            sampleApp,
+                                            now.toInstant().toEpochMilli(),
+                                            stringResource(R.string.settings_preview_device),
+                                            hints.nowRule
+                                        )
+                                    NowCard(
+                                        suggestion = sample,
+                                        // Lo que no es una app lleva su dibujo, no el icono de la app de muestra.
+                                        app = sampleApp.takeIf { sample.rule.opensApp },
+                                        personName = stringResource(R.string.settings_preview_caller),
+                                        onOpen = {},
+                                        onDismiss = {},
+                                        modifier = nowModifier
+                                    )
+                                    if (nowGap > 0.dp) Spacer(Modifier.height(nowGap))
+                                }
+                            }
                         }
                     }
-                    if (!scene.playerFirst() && playerShown) SamplePlayer(musicIcon, musicLabel, gap = playerGap)
+                    AnimatedVisibility(
+                        visible = !scene.playerFirst() && playerShown,
+                        enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
+                        exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.exit())
+                    ) {
+                        SamplePlayer(musicIcon, musicLabel, gap = playerGap)
+                    }
                     val iconSize = rememberDockIconSize(sceneDock?.size ?: dock.size)
                     if (sceneDock != null) {
                         DockRow(plate = prefs.dockPlate) {

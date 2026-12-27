@@ -7,9 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.ui.components.followProgress
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
@@ -84,14 +81,3 @@ internal class PullToClose(
             scope.launch { animate(shown, 0f, animationSpec = AlisioMotion.follow()) { value, _ -> shown = value } }
     }
 }
-
-/**
- * Ni toques ni TalkBack para lo que está y no se ve: consume cada dedo en la pasada Initial, antes que
- * las filas, y quita su semántica.
- */
-internal fun Modifier.blockInput(): Modifier = clearAndSetSemantics {}
-    .pointerInput(Unit) {
-        awaitPointerEventScope {
-            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-        }
-    }

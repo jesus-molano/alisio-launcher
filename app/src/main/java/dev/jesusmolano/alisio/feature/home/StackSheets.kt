@@ -1,6 +1,11 @@
 package dev.jesusmolano.alisio.feature.home
 
 import android.graphics.Bitmap
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.animateBounds
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -36,6 +41,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -47,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -82,6 +89,8 @@ import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SectionLabel
+import dev.jesusmolano.alisio.ui.components.SheetHeaderContent
+import dev.jesusmolano.alisio.ui.components.SheetStepContent
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SymbolTileField
 import dev.jesusmolano.alisio.ui.components.TextAction
@@ -89,9 +98,12 @@ import dev.jesusmolano.alisio.ui.components.TitleTextField
 import dev.jesusmolano.alisio.ui.components.TonalButton
 import dev.jesusmolano.alisio.ui.components.selectedFirst
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 import dev.jesusmolano.alisio.ui.theme.appIconSize
 import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 private val StackOrderRowMinHeight = 56.dp
 private val StackHeaderIconSize = 36.dp
@@ -113,7 +125,6 @@ internal enum class StackEditorStep { MAIN, ICON, ADD_APPS }
  * mantenerla abre su Interior. La cabecera lleva el icono vivo y el botón de editar para no bajar
  * por la lista, y los iconos reflejan avisos sin leer.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun StackSheet(
     stack: ResolvedStack,
@@ -124,6 +135,57 @@ internal fun StackSheet(
     onEdit: () -> Unit,
     onDismiss: () -> Unit,
     unread: Map<String, Int> = emptyMap(),
+    unreadNumber: Boolean = false,
+    visible: Boolean = true,
+    onHidden: () -> Unit = {}
+) {
+    AlisioSheet(
+        onDismiss = onDismiss,
+        expanded = false,
+        dismissFromContent = true,
+        visible = visible,
+        onHidden = onHidden,
+        header = { StackSheetHeader(stack, onEdit) }
+    ) { StackSheetBody(stack, onLaunch, onLaunchShortcut, shortcutIcon, onMenu, unread, unreadNumber) }
+}
+
+@Composable
+internal fun StackSheetHeader(stack: ResolvedStack, onEdit: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = AlisioTokens.MinTouch)
+            .padding(start = AlisioTokens.Edge, end = AlisioTokens.Outset, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        StackSlotIcon(stack, StackHeaderIconSize)
+        Spacer(Modifier.width(AlisioTokens.Outset))
+        Text(
+            text = stack.name,
+            style = MaterialTheme.typography.headlineSmall,
+            color = AlisioTokens.Text,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).semantics { heading() }
+        )
+        RoundIconButton(
+            icon = R.drawable.ic_edit,
+            description = stringResource(R.string.stack_edit),
+            tint = AlisioTokens.TextSecondary,
+            onClick = onEdit
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun StackSheetBody(
+    stack: ResolvedStack,
+    onLaunch: (AppEntry) -> Unit,
+    onLaunchShortcut: (ShortcutEntry) -> Unit,
+    shortcutIcon: suspend (ShortcutEntry) -> Bitmap?,
+    onMenu: (AppEntry) -> Unit,
+    unread: Map<String, Int> = emptyMap(),
     unreadNumber: Boolean = false
 ) {
     val menuLabel = stringResource(R.string.dock_app_menu)
@@ -131,99 +193,135 @@ internal fun StackSheet(
     val cellWidth = iconSize + StackCellSpare
     // Las apps y después los accesos fijados desde otras apps, en la misma rejilla.
     val cells: List<Any> = stack.apps + stack.shortcuts
-    AlisioSheet(
-        onDismiss = onDismiss,
-        expanded = false,
-        dismissFromContent = true,
-        header = {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
+        cells.chunked(STACK_COLUMNS).forEach { row ->
+            // De filo a filo, como el dock: el primer icono cae bajo el título.
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = AlisioTokens.MinTouch)
-                    .padding(start = AlisioTokens.Edge, end = AlisioTokens.Outset, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = AlisioTokens.Edge - StackCellSpare / 2),
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                StackSlotIcon(stack, StackHeaderIconSize)
-                Spacer(Modifier.width(AlisioTokens.Outset))
-                Text(
-                    text = stack.name,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = AlisioTokens.Text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).semantics { heading() }
-                )
-                RoundIconButton(
-                    icon = R.drawable.ic_edit,
-                    description = stringResource(R.string.stack_edit),
-                    tint = AlisioTokens.TextSecondary,
-                    onClick = onEdit
-                )
-            }
-        }
-    ) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
-            cells.chunked(STACK_COLUMNS).forEach { row ->
-                // De filo a filo, como el dock: el primer icono cae bajo el título.
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = AlisioTokens.Edge - StackCellSpare / 2),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    row.forEach { cell ->
-                        val app = cell as? AppEntry
-                        val shortcut = cell as? ShortcutEntry
-                        val appUnread =
-                            if (app != null) unreadCountFor(listOf(app.component.packageName), unread) else 0
-                        Box(
-                            Modifier
-                                .width(cellWidth)
-                                .clip(AlisioTokens.RowShape)
-                                .combinedClickable(
-                                    role = Role.Button,
-                                    onLongClickLabel = if (app != null) menuLabel else null,
-                                    onLongClick = app?.let { { onMenu(it) } },
-                                    onClick = {
-                                        if (app != null) {
-                                            onLaunch(app)
-                                        } else if (shortcut != null) {
-                                            onLaunchShortcut(shortcut)
-                                        }
+                row.forEach { cell ->
+                    val app = cell as? AppEntry
+                    val shortcut = cell as? ShortcutEntry
+                    val appUnread =
+                        if (app != null) unreadCountFor(listOf(app.component.packageName), unread) else 0
+                    Box(
+                        Modifier
+                            .width(cellWidth)
+                            .clip(AlisioTokens.RowShape)
+                            .combinedClickable(
+                                role = Role.Button,
+                                onLongClickLabel = if (app != null) menuLabel else null,
+                                onLongClick = app?.let { { onMenu(it) } },
+                                onClick = {
+                                    if (app != null) {
+                                        onLaunch(app)
+                                    } else if (shortcut != null) {
+                                        onLaunchShortcut(shortcut)
                                     }
-                                )
-                                .padding(vertical = 10.dp),
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            if (app != null) {
-                                DockIcon(
-                                    label = app.label,
-                                    showLabel = true,
-                                    size = iconSize,
-                                    unread = appUnread > 0,
-                                    unreadCount = appUnread.takeIf { unreadNumber },
-                                    labelMaxLines = 2
-                                ) { AppIcon(app.icon, iconSize) }
-                            } else if (shortcut != null) {
-                                // Su icono propio, si se deja leer; mientras tanto, el de su app.
-                                val icon by produceState(shortcut.app.icon, shortcut.key) {
-                                    shortcutIcon(shortcut)?.let { value = it }
                                 }
-                                DockIcon(
-                                    label = shortcut.label,
-                                    showLabel = true,
-                                    size = iconSize,
-                                    labelMaxLines = 2
-                                ) { AppIcon(icon, iconSize) }
+                            )
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        if (app != null) {
+                            DockIcon(
+                                label = app.label,
+                                showLabel = true,
+                                size = iconSize,
+                                unread = appUnread > 0,
+                                unreadCount = appUnread.takeIf { unreadNumber },
+                                labelMaxLines = 2
+                            ) { AppIcon(app.icon, iconSize) }
+                        } else if (shortcut != null) {
+                            // Su icono propio, si se deja leer; mientras tanto, el de su app.
+                            val icon by produceState(shortcut.app.icon, shortcut.key) {
+                                shortcutIcon(shortcut)?.let { value = it }
                             }
+                            DockIcon(
+                                label = shortcut.label,
+                                showLabel = true,
+                                size = iconSize,
+                                labelMaxLines = 2
+                            ) { AppIcon(icon, iconSize) }
                         }
                     }
-                    // Una fila incompleta guarda los huecos: sus iconos siguen en las mismas columnas.
-                    repeat(STACK_COLUMNS - row.size) { Spacer(Modifier.width(cellWidth)) }
                 }
+                // Una fila incompleta guarda los huecos: sus iconos siguen en las mismas columnas.
+                repeat(STACK_COLUMNS - row.size) { Spacer(Modifier.width(cellWidth)) }
             }
         }
     }
+}
+
+/**
+ * Partes reutilizables de una hoja de pila para alojarlas dentro del [AlisioSheet] compartido de
+ * Inicio sin parpadeos del velo al cambiar entre rutas.
+ */
+internal class StackSheetParts(
+    val onDismiss: () -> Unit,
+    val onBack: (() -> Unit)?,
+    val expanded: Boolean = true,
+    val dismissFromContent: Boolean = false,
+    val header: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+    val body: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+)
+
+/**
+ * Partes de [SwipeStackSheet] para montarse en el [AlisioSheet] único del Inicio.
+ */
+@Composable
+internal fun rememberSwipeStackSheetParts(
+    owner: String,
+    stack: ResolvedStack,
+    apps: List<AppEntry>,
+    actions: SwipeStackActions,
+    onDismiss: () -> Unit
+): StackSheetParts {
+    val editorKey = "swipe:$owner"
+    var step by remember(editorKey) {
+        mutableStateOf(if (stack.isEmpty) StackEditorStep.ADD_APPS else StackEditorStep.MAIN)
+    }
+    var name by remember(editorKey) { mutableStateOf(stack.name) }
+    val backToMain: (() -> Unit)? = { step = StackEditorStep.MAIN }.takeIf { step != StackEditorStep.MAIN }
+    return StackSheetParts(
+        onDismiss = onDismiss,
+        onBack = backToMain,
+        header = {
+            SheetHeaderContent(step) { current ->
+                StackEditorHeader(
+                    step = current,
+                    stack = stack,
+                    name = name,
+                    onNameChange = {
+                        name = it
+                        if (it.isNotBlank()) actions.onRename(it.trim())
+                    },
+                    onBack = backToMain
+                )
+            }
+        },
+        body = {
+            StackEditor(
+                editorKey = editorKey,
+                step = step,
+                onStepChange = { step = it },
+                stack = stack,
+                apps = apps,
+                onToggleInStack = actions.onToggleApp,
+                onSetStackIcon = actions.onSetIcon,
+                onPickImage = actions.onPickImage,
+                onReorderStack = actions.onReorder,
+                onRemoveShortcut = actions.onRemoveShortcut,
+                onRemove = {
+                    actions.onRemove()
+                    onDismiss()
+                }
+            )
+        }
+    )
 }
 
 /**
@@ -236,47 +334,19 @@ internal fun SwipeStackSheet(
     stack: ResolvedStack,
     apps: List<AppEntry>,
     actions: SwipeStackActions,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    visible: Boolean = true,
+    onHidden: () -> Unit = {}
 ) {
-    val editorKey = "swipe:$owner"
-    var step by remember(editorKey) {
-        mutableStateOf(if (stack.isEmpty) StackEditorStep.ADD_APPS else StackEditorStep.MAIN)
-    }
-    var name by remember(editorKey) { mutableStateOf(stack.name) }
-    val backToMain: (() -> Unit)? = { step = StackEditorStep.MAIN }.takeIf { step != StackEditorStep.MAIN }
+    val parts = rememberSwipeStackSheetParts(owner, stack, apps, actions, onDismiss)
     AlisioSheet(
-        onDismiss = onDismiss,
-        onBack = backToMain,
-        header = {
-            StackEditorHeader(
-                step = step,
-                stack = stack,
-                name = name,
-                onNameChange = {
-                    name = it
-                    if (it.isNotBlank()) actions.onRename(it.trim())
-                },
-                onBack = backToMain
-            )
-        }
-    ) {
-        StackEditor(
-            editorKey = editorKey,
-            step = step,
-            onStepChange = { step = it },
-            stack = stack,
-            apps = apps,
-            onToggleInStack = actions.onToggleApp,
-            onSetStackIcon = actions.onSetIcon,
-            onPickImage = actions.onPickImage,
-            onReorderStack = actions.onReorder,
-            onRemoveShortcut = actions.onRemoveShortcut,
-            onRemove = {
-                actions.onRemove()
-                onDismiss()
-            }
-        )
-    }
+        onDismiss = parts.onDismiss,
+        onBack = parts.onBack,
+        visible = visible,
+        onHidden = onHidden,
+        header = parts.header,
+        content = parts.body
+    )
 }
 
 private enum class StackSheetStep { MAIN, SWIPE_TARGET, SWIPE_STACK }
@@ -287,7 +357,7 @@ private enum class StackSheetStep { MAIN, SWIPE_TARGET, SWIPE_STACK }
  * una app no cierra la hoja.
  */
 @Composable
-internal fun SlotSheet(
+internal fun rememberSlotSheetParts(
     position: Int,
     slot: DockSlot,
     apps: List<AppEntry>,
@@ -309,7 +379,7 @@ internal fun SlotSheet(
     swipeStack: SwipeStackActions,
     onClear: () -> Unit,
     onDismiss: () -> Unit
-) {
+): StackSheetParts {
     val stack = slot as? DockSlot.Stack
     var step by remember(position, stack != null) { mutableStateOf(StackSheetStep.MAIN) }
     var dockEditorStep by remember(position, stack != null) {
@@ -371,176 +441,232 @@ internal fun SlotSheet(
             }
         }
 
-    AlisioSheet(
+    return StackSheetParts(
         onDismiss = {
             finishSwipeIfEmpty()
             onDismiss()
         },
         onBack = onSheetBack,
         header = {
-            when {
-                stack == null -> SheetTitle(stringResource(R.string.slot_title))
-
-                step == StackSheetStep.MAIN && resolvedDock != null ->
-                    StackEditorHeader(
-                        step = dockEditorStep,
-                        stack = resolvedDock,
-                        name = dockName,
-                        onNameChange = {
-                            dockName = it
-                            if (it.isNotBlank()) onRenameStack(it.trim())
-                        },
-                        onBack = { dockEditorStep = StackEditorStep.MAIN }.takeIf {
-                            dockEditorStep != StackEditorStep.MAIN
-                        }
-                    )
-
-                step == StackSheetStep.SWIPE_TARGET ->
-                    SheetTitle(stringResource(R.string.appmenu_swipe_title), onBack = { step = StackSheetStep.MAIN })
-
-                step == StackSheetStep.SWIPE_STACK ->
-                    StackEditorHeader(
-                        step = swipeEditorStep,
-                        stack = editedSwipe,
-                        name = swipeName,
-                        onNameChange = {
-                            swipeName = it
-                            if (it.isNotBlank()) swipeStack.onRename(it.trim())
-                        },
-                        onBack = onSheetBack
-                    )
-            }
-        }
-    ) {
-        if (stack == null || resolvedDock == null) {
-            val current = (slot as? DockSlot.App)?.app?.key
-            AppPicker(
-                items = apps,
-                key = { it.key.toString() },
-                label = { it.label },
-                icon = { it.icon },
-                chosen = { it.key == current },
-                onPick = onPickApp,
-                modifier = Modifier.weight(1f)
+            SheetHeaderContent(
+                Triple(stack != null, step, if (step == StackSheetStep.MAIN) dockEditorStep else swipeEditorStep)
             ) {
-                if (fillWith.isNotEmpty()) {
-                    ItemRow(
-                        title = AnnotatedString(stringResource(R.string.slot_fill)),
-                        // Las más usadas no salen de Gemini: la estrella queda solo para lo que hace él.
-                        leadingIcon = R.drawable.ic_apps,
-                        // Las apps que pondrá, no una explicación: se elige sabiendo el resultado.
-                        subtitle = fillWith.joinToString(stringResource(R.string.list_separator)) { it.label },
-                        onClick = onFill
-                    )
-                }
-                ItemRow(
-                    title =
-                        AnnotatedString(
-                            stringResource(if (current == null) R.string.slot_new_stack else R.string.slot_make_stack)
-                        ),
-                    leadingIcon = R.drawable.ic_stacks,
-                    subtitle = stringResource(R.string.slot_make_stack_hint),
-                    onClick = onMakeStack
-                )
-                if (current != null) {
-                    ItemRow(
-                        title = AnnotatedString(stringResource(R.string.picker_clear)),
-                        leadingIcon = R.drawable.ic_close,
-                        secondary = true,
-                        onClick = onClear
-                    )
+                when {
+                    stack == null -> SheetTitle(stringResource(R.string.slot_title))
+
+                    step == StackSheetStep.MAIN && resolvedDock != null ->
+                        StackEditorHeader(
+                            step = dockEditorStep,
+                            stack = resolvedDock,
+                            name = dockName,
+                            onNameChange = {
+                                dockName = it
+                                if (it.isNotBlank()) onRenameStack(it.trim())
+                            },
+                            onBack = { dockEditorStep = StackEditorStep.MAIN }.takeIf {
+                                dockEditorStep != StackEditorStep.MAIN
+                            }
+                        )
+
+                    step == StackSheetStep.SWIPE_TARGET ->
+                        SheetTitle(stringResource(R.string.appmenu_swipe_title), onBack = {
+                            step = StackSheetStep.MAIN
+                        })
+
+                    step == StackSheetStep.SWIPE_STACK ->
+                        StackEditorHeader(
+                            step = swipeEditorStep,
+                            stack = editedSwipe,
+                            name = swipeName,
+                            onNameChange = {
+                                swipeName = it
+                                if (it.isNotBlank()) swipeStack.onRename(it.trim())
+                            },
+                            onBack = onSheetBack
+                        )
                 }
             }
-        } else {
-            when (step) {
-                StackSheetStep.MAIN ->
-                    StackEditor(
-                        editorKey = dockKey,
-                        step = dockEditorStep,
-                        onStepChange = { dockEditorStep = it },
-                        stack = resolvedDock,
-                        apps = apps,
-                        onToggleInStack = onToggleInStack,
-                        onSetStackIcon = onSetStackIcon,
-                        onPickImage = onPickStackImage,
-                        onReorderStack = onReorderStack,
-                        onRemoveShortcut = onRemoveShortcut,
-                        onRemove = onClear,
-                        swipeTarget = swipeTarget,
-                        swipeShortcutIcons = swipeShortcutIcons,
-                        onEditSwipeTarget =
-                            {
-                                if (swipeTarget is SwipeTarget.Stack) {
-                                    swipeName = swipeTarget.stack.name
-                                    swipeEditorStep = if (swipeTarget.stack.isEmpty) {
-                                        StackEditorStep.ADD_APPS
-                                    } else {
-                                        StackEditorStep.MAIN
-                                    }
+        },
+        body = {
+            SheetStepContent(
+                step = (stack != null) to step,
+                modifier = Modifier.weight(1f, fill = false)
+            ) { (isStack, currentStep) ->
+                if (!isStack || resolvedDock == null) {
+                    val current = (slot as? DockSlot.App)?.app?.key
+                    AppPicker(
+                        items = apps,
+                        key = { it.key.toString() },
+                        label = { it.label },
+                        icon = { it.icon },
+                        chosen = { it.key == current },
+                        onPick = onPickApp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (fillWith.isNotEmpty()) {
+                            ItemRow(
+                                title = AnnotatedString(stringResource(R.string.slot_fill)),
+                                // Las más usadas no salen de Gemini: la estrella queda solo para lo que hace él.
+                                leadingIcon = R.drawable.ic_apps,
+                                // Las apps que pondrá, no una explicación: se elige sabiendo el resultado.
+                                subtitle = fillWith.joinToString(stringResource(R.string.list_separator)) { it.label },
+                                onClick = onFill
+                            )
+                        }
+                        ItemRow(
+                            title =
+                                AnnotatedString(
+                                    stringResource(
+                                        if (current == null) R.string.slot_new_stack else R.string.slot_make_stack
+                                    )
+                                ),
+                            leadingIcon = R.drawable.ic_stacks,
+                            subtitle = stringResource(R.string.slot_make_stack_hint),
+                            onClick = onMakeStack
+                        )
+                        if (current != null) {
+                            ItemRow(
+                                title = AnnotatedString(stringResource(R.string.picker_clear)),
+                                leadingIcon = R.drawable.ic_close,
+                                secondary = true,
+                                onClick = onClear
+                            )
+                        }
+                    }
+                } else {
+                    when (currentStep) {
+                        StackSheetStep.MAIN ->
+                            StackEditor(
+                                editorKey = dockKey,
+                                step = dockEditorStep,
+                                onStepChange = { dockEditorStep = it },
+                                stack = resolvedDock,
+                                apps = apps,
+                                onToggleInStack = onToggleInStack,
+                                onSetStackIcon = onSetStackIcon,
+                                onPickImage = onPickStackImage,
+                                onReorderStack = onReorderStack,
+                                onRemoveShortcut = onRemoveShortcut,
+                                onRemove = onClear,
+                                swipeTarget = swipeTarget,
+                                swipeShortcutIcons = swipeShortcutIcons,
+                                onEditSwipeTarget =
+                                    {
+                                        if (swipeTarget is SwipeTarget.Stack) {
+                                            swipeName = swipeTarget.stack.name
+                                            swipeEditorStep = if (swipeTarget.stack.isEmpty) {
+                                                StackEditorStep.ADD_APPS
+                                            } else {
+                                                StackEditorStep.MAIN
+                                            }
+                                            step = StackSheetStep.SWIPE_STACK
+                                        } else {
+                                            step = StackSheetStep.SWIPE_TARGET
+                                        }
+                                    }.takeIf { gesturesEnabled }
+                            )
+
+                        StackSheetStep.SWIPE_TARGET ->
+                            TargetPicker(
+                                excludeAppKey = null,
+                                apps = apps,
+                                shortcuts = shortcuts,
+                                own = emptyList(),
+                                icons = swipeShortcutIcons,
+                                target = swipeTarget,
+                                onPick = {
+                                    val replacingStack = swipeTarget is SwipeTarget.Stack
+                                    pendingRestoreSwipe = null
+                                    onSetSwipeTarget(it)
+                                    // Cerrar deja visible la barra de deshacer al sustituir o quitar una pila propia.
+                                    if (replacingStack) onDismiss() else step = StackSheetStep.MAIN
+                                },
+                                onCreateStack = {
+                                    pendingRestoreSwipe = swipeStack.onCreate()
+                                    swipeName = swipeStack.defaultName
+                                    swipeEditorStep = StackEditorStep.ADD_APPS
                                     step = StackSheetStep.SWIPE_STACK
-                                } else {
+                                },
+                                onEditStack = {
+                                    swipeName = editedSwipe.name
+                                    swipeEditorStep =
+                                        if (editedSwipe.isEmpty) StackEditorStep.ADD_APPS else StackEditorStep.MAIN
+                                    step = StackSheetStep.SWIPE_STACK
+                                }
+                            )
+
+                        StackSheetStep.SWIPE_STACK ->
+                            StackEditor(
+                                editorKey = swipeKey,
+                                step = swipeEditorStep,
+                                onStepChange = { swipeEditorStep = it },
+                                stack = editedSwipe,
+                                apps = apps,
+                                onToggleInStack = { app ->
+                                    pendingRestoreSwipe = null
+                                    swipeStack.onToggleApp(app)
+                                },
+                                onSetStackIcon = swipeStack.onSetIcon,
+                                onPickImage = swipeStack.onPickImage,
+                                onReorderStack = swipeStack.onReorder,
+                                onRemoveShortcut = swipeStack.onRemoveShortcut,
+                                onRemove = {
+                                    pendingRestoreSwipe = null
+                                    swipeStack.onRemove()
+                                    onDismiss()
+                                },
+                                onChangeSwipeTarget = {
+                                    finishSwipeIfEmpty()
                                     step = StackSheetStep.SWIPE_TARGET
                                 }
-                            }.takeIf { gesturesEnabled }
-                    )
-
-                StackSheetStep.SWIPE_TARGET ->
-                    TargetPicker(
-                        excludeAppKey = null,
-                        apps = apps,
-                        shortcuts = shortcuts,
-                        own = emptyList(),
-                        icons = swipeShortcutIcons,
-                        target = swipeTarget,
-                        onPick = {
-                            val replacingStack = swipeTarget is SwipeTarget.Stack
-                            pendingRestoreSwipe = null
-                            onSetSwipeTarget(it)
-                            // Cerrar deja visible la barra de deshacer al sustituir o quitar una pila propia.
-                            if (replacingStack) onDismiss() else step = StackSheetStep.MAIN
-                        },
-                        onCreateStack = {
-                            pendingRestoreSwipe = swipeStack.onCreate()
-                            swipeName = swipeStack.defaultName
-                            swipeEditorStep = StackEditorStep.ADD_APPS
-                            step = StackSheetStep.SWIPE_STACK
-                        },
-                        onEditStack = {
-                            swipeName = editedSwipe.name
-                            swipeEditorStep =
-                                if (editedSwipe.isEmpty) StackEditorStep.ADD_APPS else StackEditorStep.MAIN
-                            step = StackSheetStep.SWIPE_STACK
-                        }
-                    )
-
-                StackSheetStep.SWIPE_STACK ->
-                    StackEditor(
-                        editorKey = swipeKey,
-                        step = swipeEditorStep,
-                        onStepChange = { swipeEditorStep = it },
-                        stack = editedSwipe,
-                        apps = apps,
-                        onToggleInStack = { app ->
-                            pendingRestoreSwipe = null
-                            swipeStack.onToggleApp(app)
-                        },
-                        onSetStackIcon = swipeStack.onSetIcon,
-                        onPickImage = swipeStack.onPickImage,
-                        onReorderStack = swipeStack.onReorder,
-                        onRemoveShortcut = swipeStack.onRemoveShortcut,
-                        onRemove = {
-                            pendingRestoreSwipe = null
-                            swipeStack.onRemove()
-                            onDismiss()
-                        },
-                        onChangeSwipeTarget = {
-                            finishSwipeIfEmpty()
-                            step = StackSheetStep.SWIPE_TARGET
-                        }
-                    )
+                            )
+                    }
+                }
             }
         }
-    }
+    )
+}
+
+@Composable
+internal fun SlotSheet(
+    position: Int,
+    slot: DockSlot,
+    apps: List<AppEntry>,
+    shortcuts: List<ShortcutEntry>,
+    fillWith: List<AppEntry>,
+    gesturesEnabled: Boolean,
+    swipeTarget: SwipeTarget?,
+    shortcutIcon: suspend (ShortcutEntry) -> Bitmap?,
+    onFill: () -> Unit,
+    onPickApp: (AppEntry) -> Unit,
+    onToggleInStack: (AppEntry) -> Unit,
+    onMakeStack: () -> Unit,
+    onRenameStack: (String) -> Unit,
+    onSetStackIcon: (StackIcon, String) -> Unit,
+    onPickStackImage: () -> Unit,
+    onReorderStack: (List<AppEntry>) -> Unit,
+    onRemoveShortcut: (ShortcutEntry) -> Unit,
+    onSetSwipeTarget: (SwipeTarget.Direct?) -> Unit,
+    swipeStack: SwipeStackActions,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+    visible: Boolean = true,
+    onHidden: () -> Unit = {}
+) {
+    val parts =
+        rememberSlotSheetParts(
+            position, slot, apps, shortcuts, fillWith, gesturesEnabled, swipeTarget, shortcutIcon,
+            onFill, onPickApp, onToggleInStack, onMakeStack, onRenameStack, onSetStackIcon, onPickStackImage,
+            onReorderStack, onRemoveShortcut, onSetSwipeTarget, swipeStack, onClear, onDismiss
+        )
+    AlisioSheet(
+        onDismiss = parts.onDismiss,
+        onBack = parts.onBack,
+        visible = visible,
+        onHidden = onHidden,
+        header = parts.header,
+        content = parts.body
+    )
 }
 
 /**
@@ -616,104 +742,108 @@ internal fun ColumnScope.StackEditor(
     val inStackKeys = remember(stack.apps) { stack.apps.mapTo(HashSet()) { it.key.toString() } }
     val orderedPickerApps = remember(apps, editorKey) { selectedFirst(apps, inStackKeys) { it.key.toString() } }
 
-    when (step) {
-        StackEditorStep.ICON -> StackIconStep(
-            stack = stack,
-            glyph = glyph,
-            onGlyphChange = {
-                glyph = it
-                onSetStackIcon(StackIcon.SYMBOL, it)
-            },
-            onSetStackIcon = { mode -> onSetStackIcon(mode, glyph) },
-            onPickImage = onPickImage
-        )
+    SheetStepContent(step, modifier = Modifier.weight(1f, fill = false)) { currentStep ->
+        Column(Modifier.fillMaxWidth()) {
+            when (currentStep) {
+                StackEditorStep.ICON -> StackIconStep(
+                    stack = stack,
+                    glyph = glyph,
+                    onGlyphChange = {
+                        glyph = it
+                        onSetStackIcon(StackIcon.SYMBOL, it)
+                    },
+                    onSetStackIcon = { mode -> onSetStackIcon(mode, glyph) },
+                    onPickImage = onPickImage
+                )
 
-        StackEditorStep.ADD_APPS ->
-            AppPicker(
-                items = orderedPickerApps,
-                key = { it.key.toString() },
-                label = { it.label },
-                icon = { it.icon },
-                chosen = { it.key.toString() in inStackKeys },
-                onPick = onToggleInStack,
-                modifier = Modifier.weight(1f),
-                multiple = true
-            )
-
-        StackEditorStep.MAIN -> {
-            val listState = rememberLazyListState()
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = AlisioTokens.Outset, vertical = 4.dp)
-            ) {
-                item(key = "icon-mode") {
-                    ItemRow(
-                        title = AnnotatedString(stringResource(R.string.stack_icon_row)),
-                        leading = { StackSlotIcon(stack, AlisioTokens.IconSlot) },
-                        subtitle = stringResource(stackIconLabel(stack.icon)),
-                        trailing = stringResource(R.string.settings_change),
-                        onClick = { onStepChange(StackEditorStep.ICON) }
+                StackEditorStep.ADD_APPS ->
+                    AppPicker(
+                        items = orderedPickerApps,
+                        key = { it.key.toString() },
+                        label = { it.label },
+                        icon = { it.icon },
+                        chosen = { it.key.toString() in inStackKeys },
+                        onPick = onToggleInStack,
+                        modifier = Modifier.weight(1f),
+                        multiple = true
                     )
-                }
-                if (onEditSwipeTarget != null) {
-                    item(key = "swipe-target") {
-                        TargetRow(swipeTarget, swipeShortcutIcons, onClick = onEditSwipeTarget)
-                    }
-                }
-                if (onChangeSwipeTarget != null) {
-                    item(key = "change-swipe-target") {
-                        ItemRow(
-                            title = AnnotatedString(stringResource(R.string.stack_change_swipe_target)),
-                            leadingIcon = R.drawable.ic_swap_horiz,
-                            onClick = onChangeSwipeTarget
-                        )
-                    }
-                }
-                if (stack.apps.isNotEmpty()) {
-                    item(key = "order-label") { SectionLabel(stringResource(R.string.stack_order_title)) }
-                    item(key = "order-list") {
-                        StackOrder(
-                            apps = stack.apps,
-                            listState = listState,
-                            onReorder = onReorderStack,
-                            onRemove = onToggleInStack
-                        )
-                    }
-                }
-                if (stack.shortcuts.isNotEmpty()) {
-                    item(key = "pinned-label") { SectionLabel(stringResource(R.string.stack_pinned_title)) }
-                    items(stack.shortcuts, key = { it.key }) { shortcut ->
-                        ItemRow(
-                            title = AnnotatedString(shortcut.label),
-                            icon = shortcut.app.icon,
-                            subtitle = shortcut.app.label,
-                            onClick = { onRemoveShortcut(shortcut) },
-                            actions = {
-                                RoundIconButton(
-                                    R.drawable.ic_close,
-                                    stringResource(R.string.stack_remove_app, shortcut.label),
-                                    AlisioTokens.TextSecondary,
-                                    onClick = { onRemoveShortcut(shortcut) }
+
+                StackEditorStep.MAIN -> {
+                    val listState = rememberLazyListState()
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = AlisioTokens.Outset, vertical = 4.dp)
+                    ) {
+                        item(key = "icon-mode") {
+                            ItemRow(
+                                title = AnnotatedString(stringResource(R.string.stack_icon_row)),
+                                leading = { StackSlotIcon(stack, AlisioTokens.IconSlot) },
+                                subtitle = stringResource(stackIconLabel(stack.icon)),
+                                trailing = stringResource(R.string.settings_change),
+                                onClick = { onStepChange(StackEditorStep.ICON) }
+                            )
+                        }
+                        if (onEditSwipeTarget != null) {
+                            item(key = "swipe-target") {
+                                TargetRow(swipeTarget, swipeShortcutIcons, onClick = onEditSwipeTarget)
+                            }
+                        }
+                        if (onChangeSwipeTarget != null) {
+                            item(key = "change-swipe-target") {
+                                ItemRow(
+                                    title = AnnotatedString(stringResource(R.string.stack_change_swipe_target)),
+                                    leadingIcon = R.drawable.ic_swap_horiz,
+                                    onClick = onChangeSwipeTarget
                                 )
                             }
-                        )
+                        }
+                        if (stack.apps.isNotEmpty()) {
+                            item(key = "order-label") { SectionLabel(stringResource(R.string.stack_order_title)) }
+                            item(key = "order-list") {
+                                StackOrder(
+                                    apps = stack.apps,
+                                    listState = listState,
+                                    onReorder = onReorderStack,
+                                    onRemove = onToggleInStack
+                                )
+                            }
+                        }
+                        if (stack.shortcuts.isNotEmpty()) {
+                            item(key = "pinned-label") { SectionLabel(stringResource(R.string.stack_pinned_title)) }
+                            items(stack.shortcuts, key = { it.key }) { shortcut ->
+                                ItemRow(
+                                    title = AnnotatedString(shortcut.label),
+                                    icon = shortcut.app.icon,
+                                    subtitle = shortcut.app.label,
+                                    onClick = { onRemoveShortcut(shortcut) },
+                                    actions = {
+                                        RoundIconButton(
+                                            R.drawable.ic_close,
+                                            stringResource(R.string.stack_remove_app, shortcut.label),
+                                            AlisioTokens.TextSecondary,
+                                            onClick = { onRemoveShortcut(shortcut) }
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                        item(key = "remove") {
+                            Spacer(Modifier.height(AlisioTokens.GroupGap))
+                            TextAction(stringResource(R.string.slot_remove_stack), onClick = onRemove, secondary = true)
+                        }
                     }
-                }
-                item(key = "remove") {
-                    Spacer(Modifier.height(AlisioTokens.GroupGap))
-                    TextAction(stringResource(R.string.slot_remove_stack), onClick = onRemove, secondary = true)
+                    TonalButton(
+                        text = stringResource(R.string.stack_add_apps),
+                        icon = R.drawable.ic_add,
+                        onClick = { onStepChange(StackEditorStep.ADD_APPS) },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = AlisioTokens.Outset, vertical = 12.dp)
+                    )
                 }
             }
-            TonalButton(
-                text = stringResource(R.string.stack_add_apps),
-                icon = R.drawable.ic_add,
-                onClick = { onStepChange(StackEditorStep.ADD_APPS) },
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = AlisioTokens.Outset, vertical = 12.dp)
-            )
         }
     }
 }
@@ -794,6 +924,7 @@ private fun StackIconStep(
  * El orden y el callback se leen vía `rememberUpdatedState` para que arrastres consecutivos sobre
  * la misma fila nunca usen una copia obsoleta de `order`, y desplaza suavemente la lista al borde.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun StackOrder(
     apps: List<AppEntry>,
@@ -807,6 +938,7 @@ private fun StackOrder(
     val order = orderState.value
     val currentApps by rememberUpdatedState(apps)
     val currentOnReorder by rememberUpdatedState(onReorder)
+    val scope = rememberCoroutineScope()
     var offset by remember { mutableFloatStateOf(0f) }
     var pointerOffsetInEdge by remember { mutableFloatStateOf(0f) }
     // Alto real de una fila: con la letra del sistema grande crece, y el arrastre cuenta en filas.
@@ -815,6 +947,7 @@ private fun StackOrder(
     val moveDown = stringResource(R.string.stack_move_down)
     val view = LocalView.current
     val density = LocalDensity.current
+    val animate = LocalAnimationsOn.current
 
     fun move(app: AppEntry, by: Int): List<AppEntry>? {
         val list = orderState.value
@@ -853,121 +986,169 @@ private fun StackOrder(
         }
     }
 
-    Column {
-        order.forEach { app ->
-            key(app.key.toString()) {
-                val isDragging = dragging?.key == app.key
-                val handle = stringResource(R.string.stack_drag, app.label)
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = StackOrderRowMinHeight)
-                            .onSizeChanged { rowHeightPx = it.height.toFloat() }
-                            .zIndex(if (isDragging) 1f else 0f)
-                            .graphicsLayer { translationY = if (isDragging) offset else 0f }
-                            .background(
-                                // Opaca mientras se arrastra: pasa por encima de las otras filas.
-                                if (isDragging) {
-                                    AlisioTokens.Fill.compositeOver(AlisioTokens.Surface)
-                                } else {
-                                    Color.Transparent
-                                },
-                                AlisioTokens.RowShape
-                            )
-                            .padding(start = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AppIcon(app.icon, AlisioTokens.IconSlot)
-                    Spacer(Modifier.width(AlisioTokens.IconGap))
-                    Text(
-                        text = app.label,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = AlisioTokens.Text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+    LookaheadScope {
+        Column {
+            order.forEach { app ->
+                key(app.key.toString()) {
+                    val isDragging = dragging?.key == app.key
+                    val scale by animateFloatAsState(
+                        targetValue = if (isDragging) DOCK_DRAG_SCALE else 1f,
+                        animationSpec = if (animate) AlisioMotion.follow() else snap(),
+                        label = "stack-drag-scale"
                     )
-                    RoundIconButton(
-                        R.drawable.ic_close,
-                        stringResource(R.string.stack_remove_app, app.label),
-                        AlisioTokens.TextSecondary,
-                        onClick = { onRemove(app) }
-                    )
-                    // Con una sola app no hay orden que cambiar.
-                    if (order.size > 1) {
-                        Box(
+                    val handle = stringResource(R.string.stack_drag, app.label)
+                    Row(
+                        modifier =
                             Modifier
-                                .size(48.dp)
-                                .semantics {
-                                    contentDescription = handle
-                                    customActions =
-                                        listOf(
-                                            CustomAccessibilityAction(moveUp) {
-                                                move(app, -1)?.let {
-                                                    currentOnReorder(it)
-                                                    true
-                                                } ?: false
+                                .then(
+                                    if (!isDragging && animate) {
+                                        Modifier.animateBounds(
+                                            this@LookaheadScope,
+                                            boundsTransform = { _, _ -> AlisioMotion.follow() }
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .fillMaxWidth()
+                                .heightIn(min = StackOrderRowMinHeight)
+                                .onSizeChanged { rowHeightPx = it.height.toFloat() }
+                                .zIndex(if (isDragging) 1f else 0f)
+                                .graphicsLayer {
+                                    translationY = if (isDragging) offset else 0f
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                                .background(
+                                    // Opaca mientras se arrastra: pasa por encima de las otras filas.
+                                    if (isDragging) {
+                                        AlisioTokens.Fill.compositeOver(AlisioTokens.Surface)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    AlisioTokens.RowShape
+                                )
+                                .padding(start = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppIcon(app.icon, AlisioTokens.IconSlot)
+                        Spacer(Modifier.width(AlisioTokens.IconGap))
+                        Text(
+                            text = app.label,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = AlisioTokens.Text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        RoundIconButton(
+                            R.drawable.ic_close,
+                            stringResource(R.string.stack_remove_app, app.label),
+                            AlisioTokens.TextSecondary,
+                            onClick = { onRemove(app) }
+                        )
+                        // Con una sola app no hay orden que cambiar.
+                        if (order.size > 1) {
+                            Box(
+                                Modifier
+                                    .size(48.dp)
+                                    .semantics {
+                                        contentDescription = handle
+                                        customActions =
+                                            listOf(
+                                                CustomAccessibilityAction(moveUp) {
+                                                    move(app, -1)?.let {
+                                                        currentOnReorder(it)
+                                                        true
+                                                    } ?: false
+                                                },
+                                                CustomAccessibilityAction(moveDown) {
+                                                    move(app, 1)?.let {
+                                                        currentOnReorder(it)
+                                                        true
+                                                    } ?: false
+                                                }
+                                            )
+                                    }
+                                    .pointerInput(app.key) {
+                                        val edgePx = DragScrollEdge.toPx()
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                AlisioHaptics.dragStart(view)
+                                                dragging = app
+                                                offset = 0f
+                                                pointerOffsetInEdge = 0f
                                             },
-                                            CustomAccessibilityAction(moveDown) {
-                                                move(app, 1)?.let {
-                                                    currentOnReorder(it)
-                                                    true
-                                                } ?: false
+                                            onDrag = { change, amount ->
+                                                change.consume()
+                                                offset += amount.y
+                                                val viewport = listState.layoutInfo.viewportSize.height.toFloat()
+                                                val itemTop =
+                                                    listState.layoutInfo.visibleItemsInfo
+                                                        .firstOrNull { it.key == "order-list" }?.offset ?: 0
+                                                val rowIndex = orderState.value.indexOfFirst {
+                                                    it.key == app.key
+                                                }.coerceAtLeast(0)
+                                                val approxY = itemTop + rowIndex * rowHeightPx + offset
+                                                pointerOffsetInEdge =
+                                                    when {
+                                                        viewport <= 0f -> 0f
+                                                        approxY < edgePx -> -1f
+                                                        approxY > viewport - edgePx -> 1f
+                                                        else -> 0f
+                                                    }
+                                                settleCrossings(app)
+                                            },
+                                            onDragEnd = {
+                                                pointerOffsetInEdge = 0f
+                                                val finalOrder = orderState.value
+                                                if (animate && offset != 0f) {
+                                                    scope.launch {
+                                                        animate(offset, 0f, animationSpec = AlisioMotion.follow()) {
+                                                                v,
+                                                                _
+                                                            ->
+                                                            offset = v
+                                                        }
+                                                        dragging = null
+                                                        currentOnReorder(finalOrder)
+                                                    }
+                                                } else {
+                                                    offset = 0f
+                                                    dragging = null
+                                                    currentOnReorder(finalOrder)
+                                                }
+                                            },
+                                            onDragCancel = {
+                                                pointerOffsetInEdge = 0f
+                                                if (animate && offset != 0f) {
+                                                    scope.launch {
+                                                        animate(offset, 0f, animationSpec = AlisioMotion.follow()) {
+                                                                v,
+                                                                _
+                                                            ->
+                                                            offset = v
+                                                        }
+                                                        dragging = null
+                                                        orderState.value = currentApps
+                                                    }
+                                                } else {
+                                                    offset = 0f
+                                                    dragging = null
+                                                    orderState.value = currentApps
+                                                }
                                             }
                                         )
-                                }
-                                .pointerInput(app.key) {
-                                    val edgePx = DragScrollEdge.toPx()
-                                    detectDragGestures(
-                                        onDragStart = {
-                                            AlisioHaptics.dragStart(view)
-                                            dragging = app
-                                            offset = 0f
-                                            pointerOffsetInEdge = 0f
-                                        },
-                                        onDrag = { change, amount ->
-                                            change.consume()
-                                            offset += amount.y
-                                            val viewport = listState.layoutInfo.viewportSize.height.toFloat()
-                                            val itemTop =
-                                                listState.layoutInfo.visibleItemsInfo
-                                                    .firstOrNull { it.key == "order-list" }?.offset ?: 0
-                                            val rowIndex = orderState.value.indexOfFirst {
-                                                it.key == app.key
-                                            }.coerceAtLeast(0)
-                                            val approxY = itemTop + rowIndex * rowHeightPx + offset
-                                            pointerOffsetInEdge =
-                                                when {
-                                                    viewport <= 0f -> 0f
-                                                    approxY < edgePx -> -1f
-                                                    approxY > viewport - edgePx -> 1f
-                                                    else -> 0f
-                                                }
-                                            settleCrossings(app)
-                                        },
-                                        onDragEnd = {
-                                            dragging = null
-                                            offset = 0f
-                                            pointerOffsetInEdge = 0f
-                                            currentOnReorder(orderState.value)
-                                        },
-                                        onDragCancel = {
-                                            dragging = null
-                                            offset = 0f
-                                            pointerOffsetInEdge = 0f
-                                            orderState.value = currentApps
-                                        }
-                                    )
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_drag_indicator),
-                                contentDescription = null,
-                                tint = AlisioTokens.TextSecondary,
-                                modifier = Modifier.size(24.dp)
-                            )
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_drag_indicator),
+                                    contentDescription = null,
+                                    tint = AlisioTokens.TextSecondary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
                         }
                     }
                 }

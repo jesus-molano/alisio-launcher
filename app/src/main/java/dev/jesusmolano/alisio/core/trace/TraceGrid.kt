@@ -59,14 +59,36 @@ class TraceGrid(
     val top: Float = (centerY - rows * cellHeight / 2).coerceIn(minTop, max(minTop, maxBottom - rows * cellHeight))
     val bottom: Float = top + rows * cellHeight
 
-    // Huecos de la última fila, que quedan a su izquierda.
+    /** Cuántas apps tiene la letra en total (incluidas las que se ven al desplazar fijado). */
+    val totalCount: Int = count
+
+    /** Filas totales para pintar todas las apps en el panel fijado con las mismas columnas. */
+    val totalRows: Int = if (count == 0) 0 else (count + columns - 1) / columns
+
+    /** Alto total del contenido desplazable en el panel fijado. */
+    val fullContentHeight: Float = totalRows * cellHeight
+
+    // Huecos de la última fila en la vista continua (hasta `shown`) y en la lista completa.
     private val lastRowGap: Int = if (rows == 0) 0 else rows * columns - shown
+    private val totalLastRowGap: Int = if (totalRows == 0) 0 else totalRows * columns - count
 
     fun column(index: Int): Int = index % columns + if (index / columns == rows - 1) lastRowGap else 0
 
     fun cellLeft(index: Int): Float = left + column(index) * cellWidth
 
     fun cellTop(index: Int): Float = top + (index / columns) * cellHeight
+
+    /**
+     * Columna de [index] en la lista completa del panel fijado. Cuando no hay desbordamiento
+     * coincide exactamente con [column], y la última fila incompleta sigue pegada al índice.
+     */
+    fun totalColumn(index: Int): Int = index % columns + if (index / columns == totalRows - 1) totalLastRowGap else 0
+
+    /** Posición horizontal de [index] en la lista completa del panel fijado. */
+    fun totalCellLeft(index: Int): Float = left + totalColumn(index) * cellWidth
+
+    /** Posición vertical de [index] en la lista completa del panel fijado (sin recorte de desplazamiento). */
+    fun totalCellTop(index: Int): Float = top + (index / columns) * cellHeight
 
     /**
      * App bajo el dedo, o `null` si está fuera de la rejilla (más allá de [margin]) o sobre un hueco:

@@ -1,6 +1,18 @@
 package dev.jesusmolano.alisio.feature.zones
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -43,7 +55,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -103,14 +117,18 @@ import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
+import dev.jesusmolano.alisio.ui.components.RetainedSheet
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
+import dev.jesusmolano.alisio.ui.components.blockInput
 import dev.jesusmolano.alisio.ui.components.onPinch
 import dev.jesusmolano.alisio.ui.components.pressScale
 import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.components.selectedTileSegment
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalAlisioFonts
+import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
 import dev.jesusmolano.alisio.ui.theme.LocalIconScale
 import dev.jesusmolano.alisio.ui.theme.appIconSize
@@ -118,6 +136,7 @@ import dev.jesusmolano.alisio.ui.theme.floatingPlate
 import dev.jesusmolano.alisio.ui.theme.mattePlate
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private val StartMargin = AlisioTokens.Outset
 
@@ -174,12 +193,21 @@ private val RestBottomShape = IslandShape.copy(topStart = Square, topEnd = Squar
 private val SquareShape = RoundedCornerShape(Square)
 
 /** Una app cogida con el dedo: de qué isla sale, dónde va y sobre qué isla está. */
-private class DragState(val app: AppEntry, val from: ZoneId, val default: ZoneId, val start: Offset) {
+private class DragState(
+    val app: AppEntry,
+    val from: ZoneId,
+    val default: ZoneId,
+    val start: Offset,
+    var originCenter: Offset
+) {
     var position by mutableStateOf(start)
     var over by mutableStateOf<ZoneId?>(null)
 
     // Si no se ha movido del sitio, soltar no es arrastrar a ninguna parte: abre el menú de la app.
     var moved by mutableStateOf(false)
+    var settling by mutableStateOf(false)
+    val lift = Animatable(0f)
+    val fade = Animatable(1f)
 
     /** Si soltar aquí cambiaría algo: otra isla, y una a la que esta app pueda ir. */
     fun accepts(zone: ZoneId): Boolean = zone != from && assignmentChange(zone, default) != AssignmentChange.Invalid
@@ -204,6 +232,12 @@ private class Geometry {
     var bottomBar: LayoutCoordinates? = null
 
     fun cellAt(position: Offset): Cell? = cells.values.firstOrNull { position in it.coords }
+
+    fun cellCenter(cell: Cell): Offset? {
+        val root = root ?: return null
+        if (!cell.coords.isAttached || !root.isAttached) return null
+        return root.localBoundingBoxOf(cell.coords).center
+    }
 
     fun inBottomBar(position: Offset): Boolean = bottomBar?.let { position in it } == true
 
@@ -293,10 +327,11 @@ private fun ZonesContent(
     val bars = WindowInsets.systemBarsIgnoringVisibility.asPaddingValues()
     val listState = rememberLazyListState()
     val geometry = remember { Geometry() }
+    val scope = rememberCoroutineScope()
     var drag by remember { mutableStateOf<DragState?>(null) }
     var tracing by remember { mutableStateOf(false) }
     val isTracing by rememberUpdatedState(tracing)
-    var organizing by remember { mutableStateOf(false) }
+    var organizing by rememberSaveable { mutableStateOf(false) }
     // El gesto de coger una app vive lo que vive la pantalla: lee siempre la orden de ahora.
     val openMenu by rememberUpdatedState(onAppMenu)
     var editing by remember { mutableStateOf<ZoneEdit?>(null) }
@@ -332,11 +367,13 @@ private fun ZonesContent(
     // fotogramas y acelera al acercarse al borde.
     LaunchedEffect(drag) {
         val current = drag ?: return@LaunchedEffect
+        if (current.settling) return@LaunchedEffect
+        launch { current.lift.animateTo(1f, AlisioMotion.follow()) }
         val edge = with(density) { AutoScrollEdge.toPx() }
         val minSpeed = with(density) { AutoScrollMinSpeed.toPx() }
         val maxSpeed = with(density) { AutoScrollMaxSpeed.toPx() }
         var lastNanos = 0L
-        while (true) {
+        while (!current.settling) {
             val frameNanos = withFrameNanos { it }
             val dtSec =
                 if (lastNanos == 0L) 0f else ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
@@ -397,10 +434,12 @@ private fun ZonesContent(
                         }
                     if (released != null) return@awaitEachGesture
                     val current = state ?: return@awaitEachGesture
-                    val picked = DragState(cell.app, cell.zone, current.defaultZone(cell.app), down.position)
+                    val origin = geometry.cellCenter(cell) ?: down.position
+                    val picked = DragState(cell.app, cell.zone, current.defaultZone(cell.app), down.position, origin)
                     AlisioHaptics.dragStart(view)
                     drag = picked
                     var dropped = false
+                    var accepted = false
                     try {
                         // Desde aquí el dedo es del arrastre: se mira antes que la lista (pasada
                         // inicial) y se consume todo, también el levantar, para que el icono no
@@ -433,6 +472,7 @@ private fun ZonesContent(
                                 !picked.moved -> openMenu(picked.app)
 
                                 target != null && picked.accepts(target) -> {
+                                    accepted = true
                                     AlisioHaptics.done(view)
                                     viewModel.move(picked.app, target)
                                 }
@@ -452,22 +492,35 @@ private fun ZonesContent(
                             }
                         }
                     } finally {
-                        // También si el sistema cancela el gesto a medias.
-                        drag = null
+                        // Vuelve con muelle a su hueco actual (tras auto-scroll) o se funde al aceptar el movimiento.
+                        geometry.cells[picked.app.key.toString()]?.let { cell ->
+                            geometry.cellCenter(cell)?.let { picked.originCenter = it }
+                        }
+                        picked.settling = true
+                        scope.launch {
+                            if (accepted) {
+                                picked.fade.animateTo(0f, AlisioMotion.exit())
+                            } else {
+                                picked.lift.animateTo(0f, AlisioMotion.follow())
+                            }
+                            if (drag === picked) drag = null
+                        }
                     }
                 }
             }
     ) {
         val dragging = drag
+        val activeDrag = dragging?.takeUnless { it.settling }
         val columns = zonesColumns(maxWidth, appIconSize())
         val allZones = state?.zones.orEmpty()
         val unhiddenZones =
             remember(allZones, hiddenIslands) {
                 allZones.filterNot { it.id in hiddenIslands && hideableAtNight(it.id) }
             }
+        // Solo Organizar enseña islas vacías: crear huecos a medio arrastre movía las islas bajo el dedo.
         val zones =
-            remember(unhiddenZones, organizing, dragging?.moved == true) {
-                if (organizing || dragging?.moved == true) {
+            remember(unhiddenZones, organizing) {
+                if (organizing) {
                     unhiddenZones
                 } else {
                     unhiddenZones.filter { it.apps.isNotEmpty() || it.id == ZoneId.Rest }
@@ -491,6 +544,11 @@ private fun ZonesContent(
                     .toSections { it.label }
             }
 
+        val listAlpha by animateFloatAsState(
+            targetValue = if (state != null && !tracing) 1f else 0f,
+            animationSpec = if (tracing) AlisioMotion.exit() else AlisioMotion.standard(),
+            label = "zones-list-alpha"
+        )
         LazyColumn(
             state = listState,
             // Durante un trazo sobre el índice de Trazo, las islas se retiran para dejar ver su rejilla.
@@ -500,7 +558,7 @@ private fun ZonesContent(
                     // La lista acaba donde empieza la barra de estado: al desplazarse, las islas no
                     // pasan por debajo de la hora.
                     .padding(top = bars.calculateTopPadding())
-                    .graphicsLayer { alpha = if (tracing) 0f else 1f },
+                    .graphicsLayer { alpha = listAlpha },
             contentPadding =
                 PaddingValues(
                     start = StartMargin,
@@ -531,7 +589,15 @@ private fun ZonesContent(
                     raisable = zone.id != state?.custom?.firstOrNull()?.let { ZoneId.Custom(it.id) },
                     onLower = viewModel::lowerZone,
                     lowerable = zone.id != state?.custom?.lastOrNull()?.let { ZoneId.Custom(it.id) },
-                    modifier = Modifier.fillMaxWidth().padding(bottom = IslandGap)
+                    modifier =
+                        Modifier
+                            .animateItem(
+                                fadeInSpec = AlisioMotion.fast(),
+                                placementSpec = AlisioMotion.standard(),
+                                fadeOutSpec = AlisioMotion.exit()
+                            )
+                            .fillMaxWidth()
+                            .padding(bottom = IslandGap)
                 )
             }
 
@@ -575,50 +641,90 @@ private fun ZonesContent(
 
         val railBottom = bars.calculateBottomPadding() + BottomBarSpace
         val railTop = bars.calculateTopPadding() + RailMinTop
-        if (dragging == null && allSections.isNotEmpty()) {
-            Trace(
-                sections = allSections,
-                // Aquí el índice es la forma fija de saltar a cualquier app de Zonas.
-                mode = TraceRail.ALWAYS,
-                railTop = railTop,
-                railBottom = railBottom,
-                railTopLimit = railTop,
-                onLaunch = ::launch,
-                onMenu = onAppMenu.takeIf { prefs.traceHoldMenu },
-                onTracing = { tracing = it },
-                unread = unread,
-                unreadNumber = unreadNumber
-            )
-        } else if (dragging != null) {
-            val topInsetPx = with(density) { bars.calculateTopPadding().toPx() }
-            if (dragging.moved) {
-                val trayTargets = remember(unhiddenZones, dragging) { unhiddenZones.filter { dragging.accepts(it.id) } }
-                CompositionLocalProvider(
-                    LocalHomePlate provides
-                        LocalHomePlate.current.copy(
-                            fill = AlisioTokens.Surface,
-                            secondary = AlisioTokens.TextSecondary
-                        )
-                ) {
-                    DropTray(
-                        targets = trayTargets,
-                        drag = dragging,
-                        geometry = geometry,
-                        modifier =
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(
-                                    start = StartMargin,
-                                    end = StartMargin,
-                                    bottom = bars.calculateBottomPadding() + 12.dp
-                                )
-                    )
-                }
+        val railAlpha by animateFloatAsState(
+            targetValue = if (activeDrag == null) 1f else 0f,
+            animationSpec = if (activeDrag != null) AlisioMotion.exit() else AlisioMotion.standard(),
+            label = "zones-trace-rail"
+        )
+        if (allSections.isNotEmpty() && (activeDrag == null || railAlpha > 0f)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = railAlpha }
+                    .then(if (activeDrag == null) Modifier else Modifier.blockInput())
+            ) {
+                Trace(
+                    sections = allSections,
+                    // Aquí el índice es la forma fija de saltar a cualquier app de Zonas.
+                    mode = TraceRail.ALWAYS,
+                    railTop = railTop,
+                    railBottom = railBottom,
+                    railTopLimit = railTop,
+                    onLaunch = ::launch,
+                    onMenu = onAppMenu.takeIf { prefs.traceHoldMenu },
+                    onTracing = { tracing = it },
+                    leaving = activeDrag != null,
+                    unread = unread,
+                    unreadNumber = unreadNumber
+                )
             }
+        }
+        val trayTargets =
+            remember(unhiddenZones, activeDrag) {
+                activeDrag?.let { current -> unhiddenZones.filter { current.accepts(it.id) } }.orEmpty()
+            }
+        var heldTrayTargets by remember { mutableStateOf(trayTargets) }
+        if (activeDrag?.moved == true && trayTargets.isNotEmpty()) heldTrayTargets = trayTargets
+        val showTray = activeDrag?.moved == true && trayTargets.isNotEmpty()
+        AnimatedVisibility(
+            visible = showTray,
+            enter = fadeIn(AlisioMotion.standard()) + slideInVertically(AlisioMotion.standard()) { it / 2 },
+            exit = fadeOut(AlisioMotion.exit()) + slideOutVertically(AlisioMotion.exit()) { it / 2 },
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .then(if (showTray) Modifier else Modifier.blockInput())
+                    .padding(
+                        start = StartMargin,
+                        end = StartMargin,
+                        bottom = bars.calculateBottomPadding() + 12.dp
+                    )
+        ) {
+            CompositionLocalProvider(
+                LocalHomePlate provides
+                    LocalHomePlate.current.copy(
+                        fill = AlisioTokens.Surface,
+                        secondary = AlisioTokens.TextSecondary
+                    )
+            ) {
+                DropTray(
+                    targets = if (showTray) trayTargets else heldTrayTargets,
+                    drag = activeDrag,
+                    geometry = geometry
+                )
+            }
+        }
+        if (dragging != null) {
+            val topInsetPx = with(density) { bars.calculateTopPadding().toPx() }
             DraggedIcon(dragging, topInsetPx)
         }
 
-        if (dragging == null && !tracing) {
+        val showBottomBar = activeDrag == null && !tracing
+        AnimatedVisibility(
+            visible = showBottomBar,
+            enter = fadeIn(AlisioMotion.standard()) + slideInVertically(AlisioMotion.standard()) { it / 2 },
+            exit = fadeOut(AlisioMotion.exit()) + slideOutVertically(AlisioMotion.exit()) { it / 2 },
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .then(if (showBottomBar) Modifier else Modifier.blockInput())
+                    .padding(
+                        start = StartMargin,
+                        end = StartMargin,
+                        bottom = bars.calculateBottomPadding() + 12.dp
+                    )
+        ) {
             DisposableEffect(Unit) { onDispose { geometry.bottomBar = null } }
             CompositionLocalProvider(
                 LocalHomePlate provides
@@ -637,20 +743,18 @@ private fun ZonesContent(
                     onSort = onSort,
                     modifier =
                         Modifier
-                            .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(
-                                start = StartMargin,
-                                end = StartMargin,
-                                bottom = bars.calculateBottomPadding() + 12.dp
-                            )
                             .onGloballyPositioned { geometry.bottomBar = it }
                 )
             }
         }
     }
 
-    editing?.let { edit -> ZoneEditSheet(edit = edit, viewModel = viewModel, onDismiss = { editing = null }) }
+    RetainedSheet(value = editing) { edit, visible, onHidden ->
+        ZoneEditSheet(edit = edit, viewModel = viewModel, onDismiss = {
+            editing = null
+        }, visible = visible, onHidden = onHidden)
+    }
     ZoneSortSheet(
         sort = sort,
         state = state,
@@ -704,67 +808,75 @@ private fun ZonesBottomBar(
     onSort: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    if (!organizing) {
-        Row(
-            modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SearchPill(
-                hint = stringResource(R.string.search_hint_plain),
-                onClick = onOpenSearch,
-                modifier = Modifier.weight(1f)
-            )
+    AnimatedContent(
+        targetState = organizing,
+        transitionSpec = { AlisioMotion.contentChange() },
+        modifier = modifier.heightIn(min = 56.dp),
+        label = "zones-bottom-bar"
+    ) { isOrganizing ->
+        if (!isOrganizing) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SearchPill(
+                    hint = stringResource(R.string.search_hint_plain),
+                    onClick = onOpenSearch,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(
+                    modifier =
+                        Modifier
+                            .heightIn(min = 52.dp)
+                            .floatingPlate(AlisioTokens.PillShape, LocalHomePlate.current.fill)
+                            .clickable(role = Role.Button, onClick = onOrganize)
+                            .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_edit),
+                        contentDescription = null,
+                        tint = AlisioTokens.Text,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.zones_organize),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = AlisioTokens.Text,
+                        maxLines = 1
+                    )
+                }
+            }
+        } else {
             Row(
                 modifier =
                     Modifier
-                        .heightIn(min = 52.dp)
+                        .fillMaxWidth()
                         .floatingPlate(AlisioTokens.PillShape, LocalHomePlate.current.fill)
-                        .clickable(role = Role.Button, onClick = onOrganize)
-                        .padding(horizontal = 18.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_edit),
-                    contentDescription = null,
-                    tint = AlisioTokens.Text,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = stringResource(R.string.zones_organize),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = AlisioTokens.Text,
-                    maxLines = 1
-                )
-            }
-        }
-    } else {
-        Row(
-            modifier =
-                modifier
-                    .floatingPlate(AlisioTokens.PillShape, LocalHomePlate.current.fill)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            RoundIconButton(R.drawable.ic_add, stringResource(R.string.zone_new), AlisioTokens.Text, onNew)
-            if (onSort != null) {
+                RoundIconButton(R.drawable.ic_add, stringResource(R.string.zone_new), AlisioTokens.Text, onNew)
+                if (onSort != null) {
+                    RoundIconButton(
+                        R.drawable.ic_auto_awesome,
+                        stringResource(R.string.zones_gemini_sort),
+                        AlisioTokens.Text,
+                        onSort
+                    )
+                }
                 RoundIconButton(
-                    R.drawable.ic_auto_awesome,
-                    stringResource(R.string.zones_gemini_sort),
+                    R.drawable.ic_settings,
+                    stringResource(R.string.settings_title),
                     AlisioTokens.Text,
-                    onSort
+                    onSettings
                 )
+                Spacer(Modifier.weight(1f))
+                PrimaryButton(text = stringResource(R.string.zones_done), onClick = onDone)
             }
-            RoundIconButton(
-                R.drawable.ic_settings,
-                stringResource(R.string.settings_title),
-                AlisioTokens.Text,
-                onSettings
-            )
-            Spacer(Modifier.weight(1f))
-            PrimaryButton(text = stringResource(R.string.zones_done), onClick = onDone)
         }
     }
 }
@@ -772,8 +884,9 @@ private fun ZonesBottomBar(
 /** Bandeja temporal al arrastrar una app: ofrece todas las islas válidas al alcance del pulgar. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DropTray(targets: List<ZoneView>, drag: DragState, geometry: Geometry, modifier: Modifier = Modifier) {
+private fun DropTray(targets: List<ZoneView>, drag: DragState?, geometry: Geometry, modifier: Modifier = Modifier) {
     if (targets.isEmpty()) return
+    val colorSpec = if (LocalAnimationsOn.current) AlisioMotion.fast<Color>() else snap()
     DisposableEffect(Unit) { onDispose { geometry.trayRoot = null } }
     Column(
         modifier =
@@ -794,7 +907,17 @@ private fun DropTray(targets: List<ZoneView>, drag: DragState, geometry: Geometr
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             targets.forEach { target ->
-                val hovered = drag.over == target.id
+                val hovered = drag?.over == target.id
+                val chipFill by animateColorAsState(
+                    targetValue = if (hovered) AlisioTokens.Accent else AlisioTokens.Fill,
+                    animationSpec = colorSpec,
+                    label = "drop-chip-fill"
+                )
+                val chipText by animateColorAsState(
+                    targetValue = if (hovered) AlisioTokens.OnAccent else AlisioTokens.Text,
+                    animationSpec = colorSpec,
+                    label = "drop-chip-text"
+                )
                 DisposableEffect(target.id) { onDispose { geometry.trayAreas.remove(target.id) } }
                 Box(
                     Modifier
@@ -802,13 +925,13 @@ private fun DropTray(targets: List<ZoneView>, drag: DragState, geometry: Geometr
                             geometry.trayAreas.getOrPut(target.id) { Geometry.Area(target.id, coords) }.coords = coords
                         }
                         .clip(AlisioTokens.PillShape)
-                        .background(if (hovered) AlisioTokens.Accent else AlisioTokens.Fill, AlisioTokens.PillShape)
+                        .background(chipFill, AlisioTokens.PillShape)
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Text(
                         text = zoneName(target.id, target.name),
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (hovered) AlisioTokens.OnAccent else AlisioTokens.Text,
+                        color = chipText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -832,11 +955,16 @@ private fun Modifier.islandSurface(
     topHighlight: Boolean = true,
     ring: @Composable Modifier.(hovered: Boolean) -> Modifier
 ): Modifier {
-    val hovered = drag != null && drag.over == zone && drag.accepts(zone)
+    val hovered = drag != null && !drag.settling && drag.over == zone && drag.accepts(zone)
     // Las islas a las que la app no puede ir se apagan mientras dura el arrastre; la suya no.
-    val blocked = drag != null && zone != drag.from && !drag.accepts(zone)
+    val blocked = drag != null && !drag.settling && zone != drag.from && !drag.accepts(zone)
+    val surfaceAlpha by animateFloatAsState(
+        targetValue = if (blocked) AlisioTokens.DISABLED_ALPHA else 1f,
+        animationSpec = if (LocalAnimationsOn.current) AlisioMotion.fast() else snap(),
+        label = "island-alpha"
+    )
     return this
-        .alpha(if (blocked) AlisioTokens.DISABLED_ALPHA else 1f)
+        .graphicsLayer { alpha = surfaceAlpha }
         // La opacidad elegida para Zonas (`Prefs.zonesPlateOpacity`), que ZonesScreen pone en LocalHomePlate.
         .then(
             if (topHighlight) {
@@ -1007,15 +1135,21 @@ private fun IslandTitle(name: String, modifier: Modifier = Modifier, editable: B
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false).semantics { heading() }
         )
-        if (editable) {
-            Spacer(Modifier.width(6.dp))
-            // Decorativo: lo que hace el toque lo dice la descripción de la fila.
-            Icon(
-                painter = painterResource(R.drawable.ic_edit),
-                contentDescription = null,
-                tint = LocalHomePlate.current.secondary,
-                modifier = Modifier.size(16.dp)
-            )
+        AnimatedVisibility(
+            visible = editable,
+            enter = fadeIn(AlisioMotion.fast()) + expandHorizontally(AlisioMotion.fast()),
+            exit = fadeOut(AlisioMotion.fast()) + shrinkHorizontally(AlisioMotion.fast())
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(6.dp))
+                // Decorativo: lo que hace el toque lo dice la descripción de la fila.
+                Icon(
+                    painter = painterResource(R.drawable.ic_edit),
+                    contentDescription = null,
+                    tint = LocalHomePlate.current.secondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }
@@ -1142,6 +1276,11 @@ private fun AppCell(
     val moveLabel = stringResource(R.string.appmenu_move)
     val optionsLabel = stringResource(R.string.search_app_options, app.label)
     val interactions = remember { MutableInteractionSource() }
+    val cellAlpha by animateFloatAsState(
+        targetValue = if (picked) AlisioTokens.DISABLED_ALPHA else 1f,
+        animationSpec = if (LocalAnimationsOn.current) AlisioMotion.fast() else snap(),
+        label = "zone-cell-alpha"
+    )
     Column(
         modifier =
             modifier
@@ -1183,7 +1322,7 @@ private fun AppCell(
                         )
                 }
                 // La app cogida deja su hueco a la vista, atenuado: ahí vuelve si se suelta fuera.
-                .alpha(if (picked) AlisioTokens.DISABLED_ALPHA else 1f)
+                .graphicsLayer { alpha = cellAlpha }
                 // Más aire debajo que encima: el nombre de la isla ya trae el suyo, y entre filas
                 // el nombre de una app no debe pegarse al icono de la siguiente.
                 .padding(top = 4.dp, bottom = 12.dp)
@@ -1205,17 +1344,26 @@ private fun AppCell(
 /** La app cogida, algo más grande y por encima del dedo para que no la tape. */
 @Composable
 private fun DraggedIcon(drag: DragState, topInsetPx: Float) {
-    val size = appIconSize() * DRAG_ICON_GROWTH
+    val size = appIconSize()
     val half = with(LocalDensity.current) { (size / 2).toPx() }
     AppIcon(
         icon = drag.app.icon,
         size = size,
         modifier =
-            Modifier.offset {
-                IntOffset(
-                    (drag.position.x - half).roundToInt(),
-                    (drag.position.y - half * 2.4f).coerceAtLeast(topInsetPx).roundToInt()
-                )
-            }
+            Modifier
+                .offset {
+                    val t = drag.lift.value
+                    val targetX = drag.position.x
+                    val targetY = (drag.position.y - half * 1.4f).coerceAtLeast(topInsetPx + half)
+                    val x = drag.originCenter.x + (targetX - drag.originCenter.x) * t
+                    val y = drag.originCenter.y + (targetY - drag.originCenter.y) * t
+                    IntOffset((x - half).roundToInt(), (y - half).roundToInt())
+                }
+                .graphicsLayer {
+                    val scale = 1f + (DRAG_ICON_GROWTH - 1f) * drag.lift.value
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = drag.fade.value
+                }
     )
 }

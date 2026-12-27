@@ -3,6 +3,8 @@ package dev.jesusmolano.alisio.feature.settings
 import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.animateBounds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,12 +25,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,6 +45,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -86,8 +91,8 @@ import dev.jesusmolano.alisio.feature.home.STACKED_LINE_HEIGHT_RATIO
 import dev.jesusmolano.alisio.feature.home.formatHomeDate
 import dev.jesusmolano.alisio.feature.home.glancePieces
 import dev.jesusmolano.alisio.feature.home.scaled
-import dev.jesusmolano.alisio.ui.components.AlisioSheet
-import dev.jesusmolano.alisio.ui.components.AppPickerSheet
+import dev.jesusmolano.alisio.ui.components.AlisioSheetHost
+import dev.jesusmolano.alisio.ui.components.AppPicker
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ClockText
 import dev.jesusmolano.alisio.ui.components.ItemRow
@@ -100,6 +105,7 @@ import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.formatClockParts
 import dev.jesusmolano.alisio.ui.components.rememberNow
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import java.time.LocalTime
 import java.time.ZonedDateTime
@@ -521,29 +527,33 @@ private fun ChosenAppRow(
         trailing = stringResource(R.string.settings_change),
         onClick = { picking = true }
     )
-    if (!picking) return
-    AppPickerSheet(
-        title = pickerTitle,
-        items = apps,
-        key = { it.key.toString() },
-        label = AppEntry::label,
-        icon = { it.icon },
-        chosen = { it.component.packageName == chosenPackage },
-        onPick = {
-            onSet(it.component.packageName)
-            picking = false
-        },
-        onDismiss = { picking = false }
+    AlisioSheetHost(
+        value = if (picking) Unit else null,
+        onDismiss = { picking = false },
+        header = { SheetTitle(pickerTitle) }
     ) {
-        ItemRow(
-            title = AnnotatedString(fallbackLabel),
-            leadingIcon = fallbackIcon,
-            selected = chosen == null,
-            onClick = {
-                onSet(null)
+        AppPicker(
+            items = apps,
+            key = { it.key.toString() },
+            label = AppEntry::label,
+            icon = { it.icon },
+            chosen = { it.component.packageName == chosenPackage },
+            onPick = {
+                onSet(it.component.packageName)
                 picking = false
-            }
-        )
+            },
+            modifier = Modifier.weight(1f)
+        ) {
+            ItemRow(
+                title = AnnotatedString(fallbackLabel),
+                leadingIcon = fallbackIcon,
+                selected = chosen == null,
+                onClick = {
+                    onSet(null)
+                    picking = false
+                }
+            )
+        }
     }
 }
 
@@ -792,17 +802,17 @@ internal fun GlanceChoices(context: SettingsContext, home: HomeViewModel, askNot
         }
     ).associateBy { it.item }
 
-    if (GlanceItem.EVENT in prefs.glance && !access.calendar) {
+    SettingReveal(visible = GlanceItem.EVENT in prefs.glance && !access.calendar) {
         PermissionRow(R.string.settings_needs_calendar, access.onCalendar)
     }
-    if (prefs.usesDeviceLocation() && !access.location) {
+    SettingReveal(visible = prefs.usesDeviceLocation() && !access.location) {
         PermissionRow(R.string.settings_needs_location, access.onLocation)
     }
-    if (GlanceItem.SCREEN_TIME in prefs.glance && !access.usage) {
+    SettingReveal(visible = GlanceItem.SCREEN_TIME in prefs.glance && !access.usage) {
         RequirementRow(R.string.settings_needs_usage, access.onUsage)
     }
     // Sin el acceso, Alisio no sabe si algo suena y la pieza sale también con la música puesta.
-    if (askNotifications && GlanceItem.MUSIC in prefs.glance && !access.notifications) {
+    SettingReveal(visible = askNotifications && GlanceItem.MUSIC in prefs.glance && !access.notifications) {
         RequirementRow(R.string.settings_needs_notifications, access.onNotifications)
     }
 
@@ -810,13 +820,13 @@ internal fun GlanceChoices(context: SettingsContext, home: HomeViewModel, askNot
     SettingAnchor("home.glance_items") { GlanceRows(context, ordered, live, data) }
 
     // Las opciones de cada pieza, como sub-etiquetas del mismo grupo: solo con la pieza encendida.
-    if (GlanceItem.BATTERY in prefs.glance) {
+    SettingReveal(visible = GlanceItem.BATTERY in prefs.glance) {
         SettingAnchor("home.battery") {
             SubLabel(stringResource(R.string.settings_glance_battery))
             BatteryChoices(context)
         }
     }
-    if (GlanceItem.WEATHER in prefs.glance || GlanceItem.SUN in prefs.glance) {
+    SettingReveal(visible = GlanceItem.WEATHER in prefs.glance || GlanceItem.SUN in prefs.glance) {
         SettingAnchor("home.weather_place") {
             SubLabel(stringResource(R.string.settings_glance_weather))
             WeatherOptions(context, home, live[GlanceItem.WEATHER]?.fullText)
@@ -825,6 +835,7 @@ internal fun GlanceChoices(context: SettingsContext, home: HomeViewModel, askNot
 }
 
 /** Una fila por pieza, las encendidas primero y en su orden, con «subir» desde la segunda. */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun GlanceRows(
     context: SettingsContext,
@@ -834,40 +845,49 @@ private fun GlanceRows(
 ) {
     val prefs = context.prefs
     val access = context.access
-    ordered.forEach { item ->
-        val info = item.info()
-        val on = item in prefs.glance
-        val title = stringResource(info.title)
-        val position = prefs.glance.indexOf(item)
-        ItemRow(
-            title = AnnotatedString(title),
-            // El dibujo que la pieza lleva ahora (la batería con alerta, el tiempo de hoy), no uno genérico.
-            leadingIcon = live[item]?.icon ?: info.icon,
-            subtitle = glanceStatus(item, on, live[item]?.fullText, access.calendar, data.battery?.percent),
-            subtitleLines = Int.MAX_VALUE,
-            checked = on,
-            onClick = {
-                // Al encenderla, la miniatura la pone primera y con halo: se ve dónde sale.
-                if (!on) showGlance(context, item)
-                context.settings.toggleGlance(item)
-            },
-            actions =
-                if (position > 0) {
-                    {
-                        RoundIconButton(
-                            R.drawable.ic_arrow_upward,
-                            stringResource(R.string.settings_glance_raise, title),
-                            AlisioTokens.TextSecondary,
-                            onClick = {
-                                showGlance(context, item)
-                                context.settings.raiseGlance(item)
+    LookaheadScope {
+        Column {
+            ordered.forEach { item ->
+                val info = item.info()
+                val on = item in prefs.glance
+                val title = stringResource(info.title)
+                val position = prefs.glance.indexOf(item)
+                key(item) {
+                    ItemRow(
+                        title = AnnotatedString(title),
+                        // El dibujo que la pieza lleva ahora (la batería con alerta, el tiempo de hoy), no uno genérico.
+                        leadingIcon = live[item]?.icon ?: info.icon,
+                        subtitle = glanceStatus(item, on, live[item]?.fullText, access.calendar, data.battery?.percent),
+                        subtitleLines = Int.MAX_VALUE,
+                        checked = on,
+                        modifier = Modifier.animateBounds(this@LookaheadScope, boundsTransform = { _, _ ->
+                            AlisioMotion.follow()
+                        }),
+                        onClick = {
+                            // Al encenderla, la miniatura la pone primera y con halo: se ve dónde sale.
+                            if (!on) showGlance(context, item)
+                            context.settings.toggleGlance(item)
+                        },
+                        actions =
+                            if (position > 0) {
+                                {
+                                    RoundIconButton(
+                                        R.drawable.ic_arrow_upward,
+                                        stringResource(R.string.settings_glance_raise, title),
+                                        AlisioTokens.TextSecondary,
+                                        onClick = {
+                                            showGlance(context, item)
+                                            context.settings.raiseGlance(item)
+                                        }
+                                    )
+                                }
+                            } else {
+                                null
                             }
-                        )
-                    }
-                } else {
-                    null
+                    )
                 }
-        )
+            }
+        }
     }
 }
 
@@ -912,14 +932,17 @@ internal fun MusicAppOption(context: SettingsContext, current: AppEntry?, musicP
         trailing = stringResource(R.string.settings_change),
         onClick = { choosing = true }
     )
-    if (choosing) {
+    AlisioSheetHost(
+        value = if (choosing) Unit else null,
+        onDismiss = { choosing = false },
+        header = { SheetTitle(stringResource(R.string.settings_music_app)) }
+    ) {
         // Una sola consulta al sistema por apertura del selector, no en cada recomposición.
         val music = remember { musicPackages() }
         val apps = remember(context.apps, music) {
             musicAppsFirst(context.apps, music) { it.component.packageName }
         }
-        AppPickerSheet(
-            title = stringResource(R.string.settings_music_app),
+        AppPicker(
             items = apps,
             key = { it.key.toString() },
             label = AppEntry::label,
@@ -931,7 +954,7 @@ internal fun MusicAppOption(context: SettingsContext, current: AppEntry?, musicP
                 // El reproductor de la miniatura lleva el icono y el nombre de la app: abajo del todo.
                 context.revealPreview(PreviewAnchor.BOTTOM)
             },
-            onDismiss = { choosing = false }
+            modifier = Modifier.weight(1f)
         ) {
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.settings_music_auto)),
@@ -1100,15 +1123,18 @@ private fun WeatherOptions(context: SettingsContext, home: HomeViewModel, readin
         pickerTitle = stringResource(R.string.settings_weather_app_title),
         onSet = context.settings::setWeatherApp
     )
-    if (choosingPlace) {
-        PlaceSheet(
+    AlisioSheetHost(
+        value = if (choosingPlace) Unit else null,
+        onDismiss = { choosingPlace = false },
+        header = { SheetTitle(stringResource(R.string.settings_weather_place_title)) }
+    ) {
+        PlaceSheetContent(
             current = place,
             search = home::searchPlaces,
             onPick = {
                 context.settings.setWeatherPlace(it)
                 choosingPlace = false
-            },
-            onDismiss = { choosingPlace = false }
+            }
         )
     }
 }
@@ -1116,6 +1142,8 @@ private fun WeatherOptions(context: SettingsContext, home: HomeViewModel, readin
 /** Lo que dice la búsqueda de una ciudad mientras se escribe. */
 private sealed interface PlaceSearch {
     data object Idle : PlaceSearch
+
+    data object Loading : PlaceSearch
 
     data object Offline : PlaceSearch
 
@@ -1128,11 +1156,10 @@ private sealed interface PlaceSearch {
  * red: sin ella lo dice, y lo elegido antes se queda.
  */
 @Composable
-private fun PlaceSheet(
+private fun androidx.compose.foundation.layout.ColumnScope.PlaceSheetContent(
     current: Place?,
     search: suspend (String, String) -> List<Place>?,
-    onPick: (Place?) -> Unit,
-    onDismiss: () -> Unit
+    onPick: (Place?) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<PlaceSearch>(PlaceSearch.Idle) }
@@ -1142,67 +1169,80 @@ private fun PlaceSheet(
             result = PlaceSearch.Idle
             return@LaunchedEffect
         }
+        result = PlaceSearch.Loading
         // Cada tecla cancela la búsqueda anterior: solo se pide lo escrito al parar.
         delay(SEARCH_DEBOUNCE_MILLIS)
         result = search(query, language)?.let(PlaceSearch::Found) ?: PlaceSearch.Offline
     }
-    AlisioSheet(onDismiss = onDismiss) {
-        SheetTitle(stringResource(R.string.settings_weather_place_title))
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
-            reverseLayout = true,
-            contentPadding = PaddingValues(horizontal = AlisioTokens.Outset, vertical = 8.dp)
-        ) {
-            when (val found = result) {
-                PlaceSearch.Idle -> Unit
+    LazyColumn(
+        Modifier.weight(1f).fillMaxWidth(),
+        reverseLayout = true,
+        contentPadding = PaddingValues(horizontal = AlisioTokens.Outset, vertical = 8.dp)
+    ) {
+        when (val found = result) {
+            PlaceSearch.Idle -> Unit
 
-                PlaceSearch.Offline -> item { Note(stringResource(R.string.settings_weather_offline)) }
-
-                is PlaceSearch.Found -> {
-                    if (found.places.isEmpty()) item { Note(stringResource(R.string.settings_weather_no_results)) }
-                    items(found.places, key = { "${it.latitude},${it.longitude}" }) { place ->
-                        ItemRow(
-                            title = AnnotatedString(place.name),
-                            leadingIcon = R.drawable.ic_place,
-                            subtitle = place.region,
-                            selected = current == place,
-                            onClick = { onPick(place) }
-                        )
-                    }
-                }
-            }
-            // Arriba de lo buscado, la opción de siempre: volver a la ubicación aproximada.
-            if (query.isBlank()) {
-                item {
-                    ItemRow(
-                        title = AnnotatedString(stringResource(R.string.settings_weather_location)),
-                        leadingIcon = R.drawable.ic_place,
-                        selected = current == null,
-                        onClick = { onPick(null) }
+            PlaceSearch.Loading -> item(key = "loading") {
+                Box(
+                    Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = AlisioTokens.Accent
                     )
                 }
-                current?.let { chosen ->
-                    item {
-                        ItemRow(
-                            title = AnnotatedString(chosen.name),
-                            leadingIcon = R.drawable.ic_place,
-                            subtitle = chosen.region,
-                            selected = true,
-                            onClick = { onPick(chosen) }
-                        )
-                    }
+            }
+
+            PlaceSearch.Offline -> item(key = "offline") { Note(stringResource(R.string.settings_weather_offline)) }
+
+            is PlaceSearch.Found -> {
+                if (found.places.isEmpty()) {
+                    item(key = "empty") { Note(stringResource(R.string.settings_weather_no_results)) }
+                }
+                items(found.places, key = { "${it.latitude},${it.longitude}" }) { place ->
+                    ItemRow(
+                        title = AnnotatedString(place.name),
+                        leadingIcon = R.drawable.ic_place,
+                        subtitle = place.region,
+                        selected = current == place,
+                        onClick = { onPick(place) }
+                    )
                 }
             }
         }
-        PillTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = stringResource(R.string.settings_weather_search),
-            leadingIcon = R.drawable.ic_search,
-            modifier =
-                Modifier
-                    .imePadding()
-                    .padding(start = AlisioTokens.Outset, end = AlisioTokens.Outset, bottom = 12.dp)
-        )
+        // Arriba de lo buscado, la opción de siempre: volver a la ubicación aproximada.
+        if (query.isBlank()) {
+            item(key = "location") {
+                ItemRow(
+                    title = AnnotatedString(stringResource(R.string.settings_weather_location)),
+                    leadingIcon = R.drawable.ic_place,
+                    selected = current == null,
+                    onClick = { onPick(null) }
+                )
+            }
+            current?.let { chosen ->
+                item(key = "current") {
+                    ItemRow(
+                        title = AnnotatedString(chosen.name),
+                        leadingIcon = R.drawable.ic_place,
+                        subtitle = chosen.region,
+                        selected = true,
+                        onClick = { onPick(chosen) }
+                    )
+                }
+            }
+        }
     }
+    PillTextField(
+        value = query,
+        onValueChange = { query = it },
+        placeholder = stringResource(R.string.settings_weather_search),
+        leadingIcon = R.drawable.ic_search,
+        modifier =
+            Modifier
+                .imePadding()
+                .padding(start = AlisioTokens.Outset, end = AlisioTokens.Outset, bottom = 12.dp)
+    )
 }

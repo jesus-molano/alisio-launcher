@@ -32,9 +32,11 @@ internal fun RecentPersonSheet(
     onShare: () -> Unit,
     onOpenContact: () -> Unit,
     onRemove: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    visible: Boolean = true,
+    onHidden: () -> Unit = {}
 ) {
-    AlisioSheet(onDismiss = onDismiss) {
+    AlisioSheet(onDismiss = onDismiss, visible = visible, onHidden = onHidden) {
         SheetTitle(person.name)
         Column(Modifier.padding(horizontal = AlisioTokens.Outset)) {
             ItemRow(

@@ -48,11 +48,13 @@ import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.apps.toSections
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.TraceRailSample
+import dev.jesusmolano.alisio.ui.components.AlisioSheetHost
 import dev.jesusmolano.alisio.ui.components.AppIcon
-import dev.jesusmolano.alisio.ui.components.AppPickerSheet
+import dev.jesusmolano.alisio.ui.components.AppPicker
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
+import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
@@ -179,7 +181,7 @@ internal fun GesturesPage(context: SettingsContext) {
         // gesto los tiene y falta.
         val needsService =
             prefs.gestureActions.uses(HomeAction.LOCK) || prefs.gestureActions.uses(HomeAction.NOTIFICATIONS)
-        if (needsService && !access.accessibility) {
+        SettingReveal(visible = needsService && !access.accessibility) {
             RequirementRow(R.string.settings_needs_accessibility, access.onAccessibility)
         }
         GestureActionRows(context)
@@ -245,33 +247,37 @@ private fun GestureActionRows(context: SettingsContext) {
         )
     }
 
-    val gesture = choosing ?: return
-    val current = actions[gesture]
-    fun choose(action: GestureAction) {
-        context.settings.setGestureAction(gesture, action)
-        choosing = null
-    }
-    AppPickerSheet(
-        title = stringResource(gesture.titleRes()),
-        items = apps,
-        key = { it.key.toString() },
-        label = AppEntry::label,
-        icon = { it.icon },
-        chosen = { current.action == HomeAction.APP && current.app == it.key.toString() },
-        onPick = { choose(GestureAction(HomeAction.APP, it.key.toString())) },
-        onDismiss = { choosing = null }
-    ) {
-        HomeAction.entries.filter { it != HomeAction.APP }.forEach { action ->
-            ItemRow(
-                title = AnnotatedString(stringResource(action.labelRes())),
-                leadingIcon = action.iconRes(),
-                subtitle = stringResource(R.string.settings_needs_accessibility).takeIf {
-                    action.needsService &&
-                        !service
-                },
-                selected = current.action == action,
-                onClick = { choose(GestureAction(action)) }
-            )
+    AlisioSheetHost(
+        value = choosing,
+        onDismiss = { choosing = null },
+        header = { gesture -> SheetTitle(stringResource(gesture.titleRes())) }
+    ) { gesture ->
+        val current = actions[gesture]
+        fun choose(action: GestureAction) {
+            context.settings.setGestureAction(gesture, action)
+            choosing = null
+        }
+        AppPicker(
+            items = apps,
+            key = { it.key.toString() },
+            label = AppEntry::label,
+            icon = { it.icon },
+            chosen = { current.action == HomeAction.APP && current.app == it.key.toString() },
+            onPick = { choose(GestureAction(HomeAction.APP, it.key.toString())) },
+            modifier = Modifier.weight(1f)
+        ) {
+            HomeAction.entries.filter { it != HomeAction.APP }.forEach { action ->
+                ItemRow(
+                    title = AnnotatedString(stringResource(action.labelRes())),
+                    leadingIcon = action.iconRes(),
+                    subtitle = stringResource(R.string.settings_needs_accessibility).takeIf {
+                        action.needsService &&
+                            !service
+                    },
+                    selected = current.action == action,
+                    onClick = { choose(GestureAction(action)) }
+                )
+            }
         }
     }
 }

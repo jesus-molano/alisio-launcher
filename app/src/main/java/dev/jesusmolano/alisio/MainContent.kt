@@ -1,9 +1,14 @@
 package dev.jesusmolano.alisio
 
 import android.Manifest
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -14,9 +19,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -48,6 +55,7 @@ import dev.jesusmolano.alisio.ui.components.BackFollowLayer
 import dev.jesusmolano.alisio.ui.components.FollowingBackHandler
 import dev.jesusmolano.alisio.ui.components.LocalPickImage
 import dev.jesusmolano.alisio.ui.components.LocalUndo
+import dev.jesusmolano.alisio.ui.components.RetainedSheet
 import dev.jesusmolano.alisio.ui.components.UndoBar
 import dev.jesusmolano.alisio.ui.components.rememberBackFollow
 import dev.jesusmolano.alisio.ui.components.rememberUndoState
@@ -58,6 +66,7 @@ import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 import dev.jesusmolano.alisio.ui.theme.LocalCalm
 import dev.jesusmolano.alisio.ui.theme.LocalHomeNightDim
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
+import kotlinx.coroutines.delay
 
 /**
  * La composición raíz de [MainActivity]: el Inicio y, apiladas encima en este orden, Zonas, la barra,
@@ -182,291 +191,345 @@ internal fun MainActivity.MainContent() {
                     }
                 }
             )
+            val stateHolder = rememberSaveableStateHolder()
+            LaunchedEffect(layers.todayOpen) {
+                if (!layers.todayOpen) {
+                    delay(AlisioMotion.standardMs().toLong() + 120L)
+                    stateHolder.removeState("today")
+                }
+            }
+            LaunchedEffect(layers.zonesOpen) {
+                if (!layers.zonesOpen) {
+                    delay(AlisioMotion.standardMs().toLong() + 120L)
+                    stateHolder.removeState("zones")
+                }
+            }
+            var shownSearchSession by remember { mutableIntStateOf(layers.searchSession) }
+            if (layers.searchOpen) shownSearchSession = layers.searchSession
+
             // App cuyo Interior piden la barra o Zonas; lo abre el Inicio, que es quien tiene esa hoja.
             var menuRequest by remember { mutableStateOf<AppMenuRequest?>(null) }
             // La bienvenida sale una vez, también a quien ya tenía Alisio de inicio, y vuelve desde
             // los ajustes. Acabarla cuenta como el «Ahora no» de antes.
-            if (prefs.welcomeDone) {
-                Box(Modifier.fillMaxSize()) {
-                    HomeScreen(
-                        menuRequest = menuRequest,
-                        onMenuRequestTaken = { menuRequest = null },
-                        viewModel = homeViewModel,
-                        zones = zonesViewModel,
-                        onOpenZones = { layers.zonesOpen = true },
-                        homePresses = layers.homePresses,
-                        // Con algo encima, Trazo se retira.
-                        searchOpen =
-                            layers.searchOpen || layers.settingsOpen || layers.zonesOpen || layers.todayOpen,
-                        prefs = prefs,
-                        onOpenSettings = { layers.openSettings() },
-                        onOpenToday = { layers.todayOpen = true },
-                        onGrantUsage = this@MainContent::openUsageAccess,
-                        onGrantHomeRole = if (isDefaultHome) null else ({ permissions.requestHomeRole() }),
-                        // Sin el servicio activado no hay orden que dar: el gesto que la tenga
-                        // asignada ni se escucha (HomeScreen, con gestureOptionsFor).
-                        onLockScreen =
-                            if (accessibilityEnabled) {
-                                { if (!container.globalActions.lockScreen()) onGestureIgnored() }
-                            } else {
-                                null
+            val welcomeEnter = AlisioMotion.screenEnter()
+            val welcomeExit = AlisioMotion.screenExit()
+            AnimatedContent(
+                targetState = prefs.welcomeDone,
+                transitionSpec = { welcomeEnter togetherWith welcomeExit },
+                label = "welcome-root"
+            ) { welcomeDone ->
+                if (welcomeDone) {
+                    Box(Modifier.fillMaxSize()) {
+                        HomeScreen(
+                            menuRequest = menuRequest,
+                            onMenuRequestTaken = { menuRequest = null },
+                            viewModel = homeViewModel,
+                            zones = zonesViewModel,
+                            onOpenZones = { layers.zonesOpen = true },
+                            homePresses = layers.homePresses,
+                            // Con algo encima, Trazo y el contenido de Inicio se retiran.
+                            searchOpen =
+                                layers.searchOpen ||
+                                    layers.settingsOpen ||
+                                    layers.zonesOpen ||
+                                    layers.todayOpen ||
+                                    pauseRequest != null ||
+                                    layers.accessibilityNoticeOpen,
+                            prefs = prefs,
+                            onOpenSettings = { layers.openSettings() },
+                            onOpenToday = { layers.todayOpen = true },
+                            onGrantUsage = this@MainContent::openUsageAccess,
+                            onGrantHomeRole = if (isDefaultHome) null else ({ permissions.requestHomeRole() }),
+                            // Sin el servicio activado no hay orden que dar: el gesto que la tenga
+                            // asignada ni se escucha (HomeScreen, con gestureOptionsFor).
+                            onLockScreen =
+                                if (accessibilityEnabled) {
+                                    { if (!container.globalActions.lockScreen()) onGestureIgnored() }
+                                } else {
+                                    null
+                                },
+                            onShowNotifications =
+                                if (accessibilityEnabled) {
+                                    { if (!container.globalActions.showNotifications()) onGestureIgnored() }
+                                } else {
+                                    null
+                                },
+                            onOpenSearch = {
+                                layers.searchStartVoice = false
+                                layers.searchSession++
+                                layers.searchOpen = true
                             },
-                        onShowNotifications =
-                            if (accessibilityEnabled) {
-                                { if (!container.globalActions.showNotifications()) onGestureIgnored() }
-                            } else {
-                                null
+                            onOpenVoiceSearch = {
+                                layers.searchStartVoice = true
+                                layers.searchSession++
+                                layers.searchOpen = true
                             },
-                        onOpenSearch = {
-                            layers.searchStartVoice = false
-                            layers.searchSession++
-                            layers.searchOpen = true
-                        },
-                        onOpenVoiceSearch = {
-                            layers.searchStartVoice = true
-                            layers.searchSession++
-                            layers.searchOpen = true
-                        },
-                        onOpenSceneSettings = { layers.openSettings(SettingsDestination.SCENES) },
-                        recentsGuardActive = accessibilityEnabled,
-                        onEnableRecentsGuard = {
-                            if (accessibilityEnabled || container.globalActions.stalled()) {
-                                openAccessibilitySettings()
-                            } else {
-                                layers.accessibilityNoticeOpen = true
+                            onOpenSceneSettings = { layers.openSettings(SettingsDestination.SCENES) },
+                            recentsGuardActive = accessibilityEnabled,
+                            onEnableRecentsGuard = {
+                                if (accessibilityEnabled || container.globalActions.stalled()) {
+                                    openAccessibilitySettings()
+                                } else {
+                                    layers.accessibilityNoticeOpen = true
+                                }
+                            }
+                        )
+                        // Velo puente entre capas opacas: nunca bajo Ajustes, cuya miniatura es transparente.
+                        val bridgeVisible =
+                            !layers.settingsOpen &&
+                                (
+                                    layers.todayOpen ||
+                                        layers.zonesOpen ||
+                                        layers.searchOpen ||
+                                        pauseRequest != null ||
+                                        layers.accessibilityNoticeOpen
+                                    )
+                        AnimatedVisibility(
+                            visible = bridgeVisible,
+                            enter = fadeIn(AlisioMotion.standard()),
+                            exit = fadeOut(AlisioMotion.exit())
+                        ) {
+                            Box(Modifier.fillMaxSize().background(AlisioTokens.ZonesVeil))
+                        }
+                        // Hoy sigue montado bajo Búsqueda y solo se retira ante Ajustes o Zonas.
+                        AnimatedVisibility(
+                            visible = layers.todayOpen && !layers.settingsOpen && !layers.zonesOpen,
+                            enter = AlisioMotion.todayEnter(),
+                            exit = AlisioMotion.todayExit()
+                        ) {
+                            BackFollowLayer(back, Layer.TODAY) {
+                                stateHolder.SaveableStateProvider("today") {
+                                    TodayScreen(
+                                        viewModel = homeViewModel,
+                                        prefs = prefs,
+                                        onClose = { layers.todayOpen = false },
+                                        onOpenSettings = { layers.openSettings(SettingsDestination.TODAY) },
+                                        onAskMicrophone = permissions::askMicrophone,
+                                        onAskContacts = permissions::askContacts,
+                                        onAskCalendar = {
+                                            permissions.askGlancePermission(Manifest.permission.READ_CALENDAR)
+                                        }
+                                    )
+                                }
                             }
                         }
-                    )
-                    // Zonas va debajo de la barra y de los ajustes, que pueden abrirse el uno al otro.
-                    // Con los ajustes encima se retira (sin cerrarse: atrás vuelve a ella), porque
-                    // la miniatura de los ajustes es transparente y dejaba ver las islas a través.
-                    AnimatedVisibility(
-                        visible = layers.todayOpen && !layers.settingsOpen && !layers.searchOpen && !layers.zonesOpen,
-                        enter = AlisioMotion.screenEnter(),
-                        exit = AlisioMotion.screenExit()
-                    ) {
-                        BackFollowLayer(back, Layer.TODAY) {
-                            TodayScreen(
-                                viewModel = homeViewModel,
-                                prefs = prefs,
-                                onClose = { layers.todayOpen = false },
-                                onOpenSettings = { layers.openSettings(SettingsDestination.TODAY) },
-                                onAskMicrophone = permissions::askMicrophone,
-                                onAskContacts = permissions::askContacts,
-                                onAskCalendar = { permissions.askGlancePermission(Manifest.permission.READ_CALENDAR) }
-                            )
-                        }
-                    }
-                    AnimatedVisibility(
-                        visible = layers.zonesOpen && !layers.settingsOpen,
-                        enter = AlisioMotion.screenEnter(),
-                        exit = AlisioMotion.screenExit()
-                    ) {
-                        BackFollowLayer(back, Layer.ZONES) {
-                            // Los mismos avisos que el dock (HomeScreen): Zonas marca las mismas apps,
-                            // y de noche los quita igual si así se eligió.
-                            val unread by homeViewModel.unread.collectAsStateWithLifecycle()
-                            val dotsOn = prefs.unreadDots && nightLook?.hideDots != true
-                            val zonesUnread =
-                                remember(unread, dotsOn, prefs.unreadMuted) {
-                                    if (dotsOn) unreadShown(unread, prefs.unreadMuted) else emptyMap()
-                                }
-                            ZonesScreen(
-                                viewModel = zonesViewModel,
-                                prefs = prefs,
-                                onClose = { layers.zonesOpen = false },
-                                // Zonas sigue debajo: atrás desde los ajustes vuelve a ella.
-                                onOpenSettings = { layers.openSettings() },
-                                onAppMenu = { menuRequest = AppMenuRequest(it.key.toString()) },
-                                onMoveApp = { menuRequest = AppMenuRequest(it.key.toString(), toZone = true) },
-                                hiddenIslands = if (calm) nightHidden(prefs) else emptySet(),
-                                unread = zonesUnread,
-                                onOpenSearch = {
-                                    layers.zonesOpen = false
-                                    layers.searchStartVoice = false
-                                    layers.searchSession++
-                                    layers.searchOpen = true
-                                }
-                            )
-                        }
-                    }
-                    // One UI no anima el gesto atrás en apps de terceros (§9): la barra trae su animación.
-                    AnimatedVisibility(
-                        visible = layers.searchOpen,
-                        enter = AlisioMotion.screenEnter(),
-                        exit = AlisioMotion.screenExit()
-                    ) {
-                        key(layers.searchSession) {
-                            BackFollowLayer(back, Layer.SEARCH) {
-                                SearchScreen(
-                                    viewModel = searchViewModel,
-                                    onAskContacts = permissions::askContacts,
-                                    onAskMicrophone = permissions::askMicrophone,
-                                    onClose = { layers.closeSearch() },
-                                    startVoice = layers.searchStartVoice,
-                                    active = layers.searchOpen,
-                                    onAppMenu = { menuRequest = AppMenuRequest(it.key.toString()) },
-                                    onRecentAppMenu = {
-                                        menuRequest = AppMenuRequest(it.key.toString(), fromRecents = true)
-                                    },
-                                    prefs = prefs,
-                                    onOpenSettings = { page, focus ->
-                                        layers.closeSearch()
-                                        layers.openSettings(page, focus)
-                                    },
-                                    onOpenZones = {
-                                        layers.closeSearch()
-                                        layers.zonesOpen = true
-                                    },
-                                    onOpenToday = {
-                                        layers.closeSearch()
-                                        layers.todayOpen = true
+                        AnimatedVisibility(
+                            visible = layers.zonesOpen && !layers.settingsOpen,
+                            enter = AlisioMotion.screenEnter(),
+                            exit = AlisioMotion.screenExit()
+                        ) {
+                            BackFollowLayer(back, Layer.ZONES) {
+                                // Los mismos avisos que el dock (HomeScreen): Zonas marca las mismas apps,
+                                // y de noche los quita igual si así se eligió.
+                                val unread by homeViewModel.unread.collectAsStateWithLifecycle()
+                                val dotsOn = prefs.unreadDots && nightLook?.hideDots != true
+                                val zonesUnread =
+                                    remember(unread, dotsOn, prefs.unreadMuted) {
+                                        if (dotsOn) unreadShown(unread, prefs.unreadMuted) else emptyMap()
                                     }
+                                stateHolder.SaveableStateProvider("zones") {
+                                    ZonesScreen(
+                                        viewModel = zonesViewModel,
+                                        prefs = prefs,
+                                        onClose = { layers.zonesOpen = false },
+                                        // Zonas sigue debajo: atrás desde los ajustes vuelve a ella.
+                                        onOpenSettings = { layers.openSettings() },
+                                        onAppMenu = { menuRequest = AppMenuRequest(it.key.toString()) },
+                                        onMoveApp = {
+                                            menuRequest = AppMenuRequest(it.key.toString(), toZone = true)
+                                        },
+                                        hiddenIslands = if (calm) nightHidden(prefs) else emptySet(),
+                                        unread = zonesUnread,
+                                        onOpenSearch = {
+                                            layers.zonesOpen = false
+                                            layers.searchStartVoice = false
+                                            layers.searchSession++
+                                            layers.searchOpen = true
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        // One UI no anima el gesto atrás en apps de terceros (§9): la barra trae su animación.
+                        AnimatedVisibility(
+                            visible = layers.searchOpen,
+                            enter = AlisioMotion.screenEnter(),
+                            exit = AlisioMotion.screenExit()
+                        ) {
+                            key(shownSearchSession) {
+                                BackFollowLayer(back, Layer.SEARCH) {
+                                    SearchScreen(
+                                        viewModel = searchViewModel,
+                                        onAskContacts = permissions::askContacts,
+                                        onAskMicrophone = permissions::askMicrophone,
+                                        onClose = { layers.closeSearch() },
+                                        startVoice = layers.searchStartVoice,
+                                        active = layers.searchOpen,
+                                        onAppMenu = { menuRequest = AppMenuRequest(it.key.toString()) },
+                                        onRecentAppMenu = {
+                                            menuRequest = AppMenuRequest(it.key.toString(), fromRecents = true)
+                                        },
+                                        prefs = prefs,
+                                        onOpenSettings = { page, focus ->
+                                            layers.closeSearch()
+                                            layers.openSettings(page, focus)
+                                        },
+                                        onOpenZones = {
+                                            layers.closeSearch()
+                                            layers.zonesOpen = true
+                                        },
+                                        onOpenToday = {
+                                            layers.closeSearch()
+                                            layers.todayOpen = true
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        AnimatedVisibility(
+                            visible = layers.settingsOpen,
+                            enter = AlisioMotion.screenEnter(),
+                            exit = AlisioMotion.screenExit()
+                        ) {
+                            val contacts = (application as AlisioApp).container.contacts
+                            val access = settingsAccess(accessibilityEnabled) { layers.accessibilityNoticeOpen = true }
+                            val zonesState by zonesViewModel.state.collectAsStateWithLifecycle()
+                            BackFollowLayer(back, Layer.SETTINGS) {
+                                SettingsScreen(
+                                    page = layers.settingsPage,
+                                    back = back,
+                                    onNavigate = layers::navigateSettings,
+                                    onOpenGemini = { section ->
+                                        layers.followSettings(SettingsDestination.GEMINI)
+                                        // Arriba del panel no hay nada que resaltar: se abre sin más.
+                                        if (section != GeminiSection.TOP) layers.settingsFocus = section.group
+                                    },
+                                    onOpenFocus = layers::followSettingFocus,
+                                    onBack = layers::backSettings,
+                                    focus = layers.settingsFocus,
+                                    trail = layers.settingsTrail,
+                                    returning = layers.settingsReturning,
+                                    onClose = { layers.settingsOpen = false },
+                                    home = homeViewModel,
+                                    zones =
+                                        ZoneSettings(
+                                            islands = zonesState?.zones.orEmpty().filter { it.id is ZoneId.Custom },
+                                            onOpen = {
+                                                layers.settingsOpen = false
+                                                layers.zonesOpen = true
+                                            },
+                                            editor = zonesViewModel
+                                        ),
+                                    prefs = prefs,
+                                    settings = settings,
+                                    access = access,
+                                    wallpaper = pickers.wallpaperActions,
+                                    contacts = contacts,
+                                    gemini = container.gemini,
+                                    onWallpaper = pickers::openWallpaperPicker,
+                                    backup = pickers.backupActions
                                 )
                             }
                         }
-                    }
-                    AnimatedVisibility(
-                        visible = layers.settingsOpen,
-                        enter = AlisioMotion.screenEnter(),
-                        exit = AlisioMotion.screenExit()
-                    ) {
-                        val contacts = (application as AlisioApp).container.contacts
-                        val access = settingsAccess(accessibilityEnabled) { layers.accessibilityNoticeOpen = true }
-                        val zonesState by zonesViewModel.state.collectAsStateWithLifecycle()
-                        BackFollowLayer(back, Layer.SETTINGS) {
-                            SettingsScreen(
-                                page = layers.settingsPage,
-                                back = back,
-                                onNavigate = layers::navigateSettings,
-                                onOpenGemini = { section ->
-                                    layers.followSettings(SettingsDestination.GEMINI)
-                                    // Arriba del panel no hay nada que resaltar: se abre sin más.
-                                    if (section != GeminiSection.TOP) layers.settingsFocus = section.group
-                                },
-                                onOpenFocus = layers::followSettingFocus,
-                                onBack = layers::backSettings,
-                                focus = layers.settingsFocus,
-                                trail = layers.settingsTrail,
-                                returning = layers.settingsReturning,
-                                onClose = { layers.settingsOpen = false },
-                                home = homeViewModel,
-                                zones =
-                                    ZoneSettings(
-                                        islands = zonesState?.zones.orEmpty().filter { it.id is ZoneId.Custom },
-                                        onOpen = {
-                                            layers.settingsOpen = false
-                                            layers.zonesOpen = true
-                                        },
-                                        editor = zonesViewModel
-                                    ),
-                                prefs = prefs,
-                                settings = settings,
-                                access = access,
-                                wallpaper = pickers.wallpaperActions,
-                                contacts = contacts,
-                                gemini = container.gemini,
-                                onWallpaper = pickers::openWallpaperPicker,
-                                backup = pickers.backupActions
-                            )
-                        }
-                    }
-                    var shownPauseRequest by remember { mutableStateOf(pauseRequest) }
-                    if (pauseRequest != null) shownPauseRequest = pauseRequest
-                    AnimatedVisibility(
-                        visible = pauseRequest != null,
-                        enter = AlisioMotion.screenEnter(),
-                        exit = AlisioMotion.screenExit()
-                    ) {
-                        shownPauseRequest?.let { request ->
-                            BackFollowLayer(back, Layer.PAUSE) {
-                                MindfulPauseOverlay(request)
+                        var shownPauseRequest by remember { mutableStateOf(pauseRequest) }
+                        if (pauseRequest != null) shownPauseRequest = pauseRequest
+                        AnimatedVisibility(
+                            visible = pauseRequest != null,
+                            enter = AlisioMotion.screenEnter(),
+                            exit = AlisioMotion.screenExit()
+                        ) {
+                            shownPauseRequest?.let { request ->
+                                BackFollowLayer(back, Layer.PAUSE) {
+                                    MindfulPauseOverlay(request, exiting = pauseRequest == null)
+                                }
                             }
                         }
-                    }
-                    AnimatedVisibility(
-                        visible = layers.accessibilityNoticeOpen,
-                        enter = AlisioMotion.screenEnter(),
-                        exit = AlisioMotion.screenExit()
-                    ) {
-                        BackFollowLayer(back, Layer.NOTICE) {
-                            AccessibilityNotice(
-                                onContinue = this@MainContent::openAccessibilitySettings,
-                                onDismiss = { layers.accessibilityNoticeOpen = false }
-                            )
+                        AnimatedVisibility(
+                            visible = layers.accessibilityNoticeOpen,
+                            enter = AlisioMotion.screenEnter(),
+                            exit = AlisioMotion.screenExit()
+                        ) {
+                            BackFollowLayer(back, Layer.NOTICE) {
+                                AccessibilityNotice(
+                                    onContinue = this@MainContent::openAccessibilitySettings,
+                                    onDismiss = { layers.accessibilityNoticeOpen = false }
+                                )
+                            }
                         }
-                    }
-                    val roleLostMessage = stringResource(R.string.home_role_lost)
-                    val roleBack = stringResource(R.string.home_role_back)
-                    LaunchedEffect(homeRoleLost) {
-                        if (homeRoleLost) {
-                            homeRoleLost = false
-                            undo.show(roleLostMessage, roleBack) { permissions.requestHomeRole() }
+                        val roleLostMessage = stringResource(R.string.home_role_lost)
+                        val roleBack = stringResource(R.string.home_role_back)
+                        LaunchedEffect(homeRoleLost) {
+                            if (homeRoleLost) {
+                                homeRoleLost = false
+                                undo.show(roleLostMessage, roleBack) { permissions.requestHomeRole() }
+                            }
                         }
-                    }
-                    val roleDeclinedMessage = stringResource(R.string.home_role_declined)
-                    val roleRetry = stringResource(R.string.home_role_retry)
-                    LaunchedEffect(permissions.homeRoleDeclined) {
-                        if (permissions.homeRoleDeclined) {
-                            permissions.homeRoleDeclined = false
-                            undo.show(roleDeclinedMessage, roleRetry) { permissions.requestHomeRole() }
+                        val roleDeclinedMessage = stringResource(R.string.home_role_declined)
+                        val roleRetry = stringResource(R.string.home_role_retry)
+                        LaunchedEffect(permissions.homeRoleDeclined) {
+                            if (permissions.homeRoleDeclined) {
+                                permissions.homeRoleDeclined = false
+                                undo.show(roleDeclinedMessage, roleRetry) { permissions.requestHomeRole() }
+                            }
                         }
-                    }
-                    LaunchedEffect(pendingUndo) {
-                        pendingUndo?.let { (message, action) ->
-                            pendingUndo = null
-                            undo.show(message, action)
+                        LaunchedEffect(pendingUndo) {
+                            pendingUndo?.let { (message, action) ->
+                                pendingUndo = null
+                                undo.show(message, action)
+                            }
                         }
-                    }
-                    LaunchedEffect(pendingNotice) {
-                        pendingNotice?.let { message ->
-                            pendingNotice = null
-                            undo.inform(message)
+                        LaunchedEffect(pendingNotice) {
+                            pendingNotice?.let { message ->
+                                pendingNotice = null
+                                undo.inform(message)
+                            }
                         }
-                    }
-                    backupMissing?.let { result ->
                         val loadedMessage = stringResource(R.string.backup_loaded)
-                        BackupMissingSheet(
-                            missing = result.missing,
-                            onUndo = {
-                                backupMissing = null
-                                result.undo()
-                            },
-                            // Con la hoja cerrada, la barra ya se ve: sus segundos empiezan ahora.
-                            onDismiss = {
-                                backupMissing = null
-                                pendingUndo = loadedMessage to result.undo
-                            }
+                        RetainedSheet(value = backupMissing) { result, visible, onHidden ->
+                            BackupMissingSheet(
+                                missing = result.missing,
+                                onUndo = {
+                                    backupMissing = null
+                                    result.undo()
+                                },
+                                // Con la hoja cerrada, la barra ya se ve: sus segundos empiezan ahora.
+                                onDismiss = {
+                                    backupMissing = null
+                                    pendingUndo = loadedMessage to result.undo
+                                },
+                                visible = visible,
+                                onHidden = onHidden
+                            )
+                        }
+                        // Encima de todo y en el sitio de la píldora: junto al pulgar, sin tapar el dock.
+                        UndoBar(
+                            undo,
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .imePadding()
+                                .padding(bottom = 16.dp)
                         )
                     }
-                    // Encima de todo y en el sitio de la píldora: junto al pulgar, sin tapar el dock.
-                    UndoBar(
-                        undo,
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .imePadding()
-                            .padding(bottom = 16.dp)
+                } else {
+                    val apps by homeViewModel.apps.collectAsStateWithLifecycle()
+                    val musicPackages = remember { homeViewModel.musicPackages() }
+                    // Pinta su propio fondo opaco: la ventana deja ver el fondo de pantalla.
+                    WelcomeScreen(
+                        prefs = prefs,
+                        settings = settings,
+                        access = settingsAccess(accessibilityEnabled) {},
+                        apps = apps.orEmpty(),
+                        musicPackages = musicPackages,
+                        onWallpaper = pickers::openWallpaperPicker,
+                        // Se guarda: si no, la bienvenida volvería cada vez que el sistema recrea la
+                        // actividad.
+                        onFinish = { askHomeRole ->
+                            settings.finishWelcome()
+                            if (askHomeRole) permissions.requestHomeRole()
+                        }
                     )
                 }
-            } else {
-                val apps by homeViewModel.apps.collectAsStateWithLifecycle()
-                val musicPackages = remember { homeViewModel.musicPackages() }
-                // Pinta su propio fondo opaco: la ventana deja ver el fondo de pantalla.
-                WelcomeScreen(
-                    prefs = prefs,
-                    settings = settings,
-                    access = settingsAccess(accessibilityEnabled) {},
-                    apps = apps.orEmpty(),
-                    musicPackages = musicPackages,
-                    onWallpaper = pickers::openWallpaperPicker,
-                    // Se guarda: si no, la bienvenida volvería cada vez que el sistema recrea la
-                    // actividad.
-                    onFinish = { askHomeRole ->
-                        settings.finishWelcome()
-                        if (askHomeRole) permissions.requestHomeRole()
-                    }
-                )
             }
         }
     }

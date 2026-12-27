@@ -1,6 +1,11 @@
 package dev.jesusmolano.alisio.feature.zones
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.selectedTile
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 /** Lo decidido sobre una isla nueva en la revisión: vienen marcadas de serie y un único «Aplicar» crea las activas. */
@@ -140,18 +146,24 @@ internal fun NewIslandCard(
             enabled = !sample,
             onClick = { onDecide(if (creating) IslandDecision.SKIP else IslandDecision.CREATE) }
         )
-        if (creating) {
-            members.forEach { member ->
-                ItemRow(
-                    title = AnnotatedString(member.label),
-                    icon = member.icon,
-                    leadingIcon = if (member.icon == null) R.drawable.ic_apps else null,
-                    subtitle = stringResource(R.string.zones_gemini_from, member.from),
-                    selected = member.checked,
-                    multiple = true,
-                    enabled = !sample,
-                    onClick = { onToggle(member.key) }
-                )
+        AnimatedVisibility(
+            visible = creating,
+            enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
+            exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.exit())
+        ) {
+            Column {
+                members.forEach { member ->
+                    ItemRow(
+                        title = AnnotatedString(member.label),
+                        icon = member.icon,
+                        leadingIcon = if (member.icon == null) R.drawable.ic_apps else null,
+                        subtitle = stringResource(R.string.zones_gemini_from, member.from),
+                        selected = member.checked,
+                        multiple = true,
+                        enabled = !sample,
+                        onClick = { onToggle(member.key) }
+                    )
+                }
             }
         }
     }

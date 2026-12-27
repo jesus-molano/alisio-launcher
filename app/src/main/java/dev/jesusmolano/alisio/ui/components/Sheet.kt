@@ -1,5 +1,7 @@
 package dev.jesusmolano.alisio.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,16 +19,22 @@ import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -36,7 +44,11 @@ import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.ui.SheetDismissPolicy
 import dev.jesusmolano.alisio.core.ui.SheetDragGate
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 private val HandleTop = 12.dp
@@ -94,6 +106,8 @@ fun Modifier.sheetScrollBarrier(policy: SheetDismissPolicy = SheetDismissPolicy.
  * @param header cabecera fija situada fuera de la barrera de scroll: arrastrarla cierra la hoja.
  * @param dismissFromContent si es `true`, las hojas cortas dejan cerrar arrastrando desde el contenido
  *   solo cuando el gesto empezó arriba del todo; por defecto solo cierran asa, cabecera, velo y atrás.
+ * @param visible cuando pasa a `false`, la hoja ejecuta `hide()` y llama a [onHidden] al terminar,
+ *   bloqueando toques y TalkBack mientras sale.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,17 +117,54 @@ fun AlisioSheet(
     onBack: (() -> Unit)? = null,
     header: (@Composable ColumnScope.() -> Unit)? = null,
     dismissFromContent: Boolean = false,
+    visible: Boolean = true,
+    onHidden: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = expanded)
     val scope = rememberCoroutineScope()
     val back = rememberBackFollow()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentOnHidden by rememberUpdatedState(onHidden)
+    val currentVisible by rememberUpdatedState(visible)
     val policy =
         if (dismissFromContent) SheetDismissPolicy.CONTENT_FROM_TOP else SheetDismissPolicy.HANDLE_AND_HEADER_ONLY
+    var dismissAttempt by remember { mutableIntStateOf(0) }
+    var closingByBack by remember { mutableStateOf(false) }
+    val interactive = visible && !closingByBack
+    // Cierre programático animado y re-apertura si el dueño mantiene `visible = true` tras un
+    // gesto de cierre (p. ej. pasar de «Ordenando…» a Revisión) o reabre a mitad de salida.
+    LaunchedEffect(visible, dismissAttempt) {
+        if (!visible) {
+            // Un arrastre en curso o un toque en el asa puede cancelar `hide()`: se insiste mientras siga cerrada.
+            while (true) {
+                try {
+                    state.hide()
+                    break
+                } catch (_: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    withFrameNanos {}
+                }
+            }
+            if (!currentVisible) currentOnHidden()
+        } else if (state.hasExpandedState || state.hasPartiallyExpandedState) {
+            launch { back.settle() }
+            state.show()
+        }
+    }
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (currentVisible) {
+                currentOnDismiss()
+                dismissAttempt++
+            } else {
+                // Si un toque en el velo o el asa canceló nuestro `hide()`, Material completa el cierre
+                // y avisa aquí: se notifica igual para no dejar el diálogo modal retenido.
+                currentOnHidden()
+            }
+        },
         sheetState = state,
+        sheetGesturesEnabled = interactive,
         modifier = Modifier.followBack(back, SheetLayer, SHEET_BACK_FADE),
         // El atrás propio de Material escala la hoja: lo sustituye el de abajo, que la baja.
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
@@ -129,26 +180,139 @@ fun AlisioSheet(
         }
     ) {
         // Dentro de la hoja: así escucha el atrás de su ventana, que es la que tiene el foco.
-        FollowingBackHandler(back, layer = { SheetLayer }) {
+        FollowingBackHandler(back, enabled = interactive, layer = { SheetLayer }) {
             val step = onBack
             if (step != null) {
                 step()
                 back.settle()
             } else {
                 // Baja con la animación de la hoja, como al arrastrarla, y después se da por cerrada.
-                scope.launch { state.hide() }.invokeOnCompletion { currentOnDismiss() }
+                closingByBack = true
+                scope.launch {
+                    try {
+                        state.hide()
+                    } catch (e: CancellationException) {
+                        if (currentVisible && state.isVisible) scope.launch { back.settle() }
+                        throw e
+                    } finally {
+                        closingByBack = false
+                    }
+                    if (currentVisible) {
+                        currentOnDismiss()
+                        dismissAttempt++
+                    }
+                }
             }
         }
-        header?.invoke(this)
+        val guard = if (interactive) Modifier else Modifier.blockInput()
+        header?.let { slot ->
+            Column(Modifier.fillMaxWidth().then(guard)) { slot() }
+        }
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
+                    .then(guard)
                     .sheetScrollBarrier(policy),
             content = content
         )
     }
+}
+
+/**
+ * Anfitrión único de una hoja inferior ligada a un estado anulable [value]: retiene el último valor
+ * no nulo mientras `ModalBottomSheet` ejecuta su animación de salida (`state.hide()`), de modo que
+ * cerrar por código nunca corta la hoja ni el velo en un solo fotograma.
+ */
+@Composable
+fun <T : Any> AlisioSheetHost(
+    value: T?,
+    onDismiss: () -> Unit,
+    expanded: (T) -> Boolean = { true },
+    onBack: ((T) -> (() -> Unit)?) = { null },
+    header: (@Composable ColumnScope.(T) -> Unit)? = null,
+    dismissFromContent: (T) -> Boolean = { false },
+    onHidden: () -> Unit = {},
+    content: @Composable ColumnScope.(T) -> Unit
+) {
+    var held by remember { mutableStateOf(value) }
+    if (value != null) held = value
+    val currentValue by rememberUpdatedState(value)
+    val currentOnHidden by rememberUpdatedState(onHidden)
+    val shown = value ?: held ?: return
+    AlisioSheet(
+        onDismiss = onDismiss,
+        expanded = expanded(shown),
+        onBack = onBack(shown),
+        header = header?.let { slot -> { slot(shown) } },
+        dismissFromContent = dismissFromContent(shown),
+        visible = value != null,
+        onHidden = {
+            if (currentValue == null && held != null) {
+                held = null
+                currentOnHidden()
+            }
+        },
+        content = { content(shown) }
+    )
+}
+
+/**
+ * Retiene el último valor no nulo de [value] mientras una hoja que ya envuelve su propio
+ * [AlisioSheet] anima su cierre con `visible = false`, y lo libera al terminar en `onHidden`.
+ */
+@Composable
+fun <T : Any> RetainedSheet(
+    value: T?,
+    content: @Composable (shown: T, visible: Boolean, onHidden: () -> Unit) -> Unit
+) {
+    var held by remember { mutableStateOf(value) }
+    if (value != null) held = value
+    val currentValue by rememberUpdatedState(value)
+    val shown = value ?: held ?: return
+    content(shown, value != null) { if (currentValue == null) held = null }
+}
+
+/**
+ * Transición de pasos internos dentro de una misma hoja (cabecera fija o título): fundido sereno
+ * con adaptación suave del alto al cambiar entre pasos.
+ */
+@Composable
+fun <S> SheetHeaderContent(
+    step: S,
+    modifier: Modifier = Modifier,
+    contentKey: (S) -> Any? = { it },
+    content: @Composable (S) -> Unit
+) {
+    AnimatedContent(
+        targetState = step,
+        transitionSpec = { AlisioMotion.contentChange() },
+        contentKey = contentKey,
+        modifier = modifier.animateContentSize(AlisioMotion.standard()),
+        label = "sheet-header"
+    ) { target -> content(target) }
+}
+
+/**
+ * Transición de pasos internos en el cuerpo de una hoja: usa el cambio de página de [AlisioMotion]
+ * con transición de tamaño para que la hoja crezca o encoja con fluidez en vez de saltar.
+ */
+@Composable
+fun <S> SheetStepContent(
+    step: S,
+    modifier: Modifier = Modifier,
+    contentKey: (S) -> Any? = { it },
+    content: @Composable (S) -> Unit
+) {
+    val rise = with(LocalDensity.current) { AlisioMotion.enterRise.roundToPx() }
+    AnimatedContent(
+        targetState = step,
+        transitionSpec = { AlisioMotion.sheetStepChange(rise) },
+        contentKey = contentKey,
+        modifier = modifier,
+        label = "sheet-step"
+    ) { target -> content(target) }
 }
 
 // La única capa de cada hoja: cada una lleva su propio estado del gesto.

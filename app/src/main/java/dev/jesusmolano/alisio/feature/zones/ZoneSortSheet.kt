@@ -1,5 +1,7 @@
 package dev.jesusmolano.alisio.feature.zones
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -14,7 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,15 +50,17 @@ import dev.jesusmolano.alisio.feature.appmenu.ZoneMove
 import dev.jesusmolano.alisio.feature.appmenu.ZoneStep
 import dev.jesusmolano.alisio.feature.search.GeminiFailure
 import dev.jesusmolano.alisio.feature.search.LocalOpenGeminiSettings
-import dev.jesusmolano.alisio.ui.components.AlisioSheet
+import dev.jesusmolano.alisio.ui.components.AlisioSheetHost
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SectionLabel
+import dev.jesusmolano.alisio.ui.components.SheetStepContent
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.TextAction
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 private val ProgressSize = 20.dp
@@ -82,84 +88,125 @@ internal fun ZoneSortSheet(
     onWiden: () -> Unit,
     onApply: (ZonePlan) -> Unit
 ) {
-    when (sort) {
-        ZoneSort.Idle -> Unit
-
-        is ZoneSort.Working -> StatusSheet(onDismiss = onCancel) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(ProgressSize),
-                    color = AlisioTokens.Accent,
-                    strokeWidth = 2.dp
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    stringResource(
-                        if (sort.checking) R.string.zones_gemini_progress_check else R.string.zones_gemini_progress,
-                        sort.batch,
-                        sort.total
-                    ),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = AlisioTokens.Text
-                )
-            }
-            TextAction(
-                text = stringResource(R.string.zones_gemini_cancel),
-                onClick = onCancel,
-                modifier = Modifier.align(Alignment.End).padding(top = 8.dp)
-            )
+    var changing by remember { mutableStateOf<String?>(null) }
+    val activeSort = sort.takeUnless { it is ZoneSort.Idle || (it is ZoneSort.Review && state == null) }
+    // Una única hoja para todos los estados: evita parpadeos de velo al pasar de «Ordenando» a Revisión.
+    AlisioSheetHost(
+        value = activeSort,
+        onDismiss = {
+            if (activeSort is ZoneSort.Working) onCancel() else onClose()
+        },
+        onBack = { shown ->
+            if (shown is ZoneSort.Review && changing != null) ({ changing = null }) else null
         }
-
-        is ZoneSort.Failed -> StatusSheet(onDismiss = onClose) {
-            // La hoja se cierra antes de abrir los ajustes: si no, quedaría encima de ellos.
-            val openSettings = LocalOpenGeminiSettings.current
-            GeminiFailure(
-                reason = sort.reason,
-                onRetry = onRetry,
-                onOpenSettings = openSettings?.let { open ->
-                    {
-                        onClose()
-                        open()
+    ) { shown ->
+        AnimatedContent(
+            targetState = shown,
+            contentKey = { it::class },
+            transitionSpec = {
+                AlisioMotion.contentChange() using SizeTransform(clip = false) { _, _ -> AlisioMotion.standard() }
+            },
+            label = "zone-sort-state"
+        ) { current ->
+            Column(Modifier.fillMaxWidth()) {
+                when (current) {
+                    is ZoneSort.Working -> StatusContent {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(ProgressSize),
+                                color = AlisioTokens.Accent,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                stringResource(
+                                    if (current.checking) {
+                                        R.string.zones_gemini_progress_check
+                                    } else {
+                                        R.string.zones_gemini_progress
+                                    },
+                                    current.batch,
+                                    current.total
+                                ),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = AlisioTokens.Text
+                            )
+                        }
+                        TextAction(
+                            text = stringResource(R.string.zones_gemini_cancel),
+                            onClick = onCancel,
+                            modifier = Modifier.align(Alignment.End).padding(top = 8.dp)
+                        )
                     }
-                }
-            )
-            CloseAction(onClose)
-        }
 
-        is ZoneSort.NoChange -> StatusSheet(onDismiss = onClose) {
-            // El motivo: sin islas nuevas solo ha buscado sitio en las que hay.
-            Text(
-                stringResource(
-                    if (sort.newIslands) R.string.zones_gemini_nothing else R.string.zones_gemini_nothing_move
-                ),
-                style = MaterialTheme.typography.bodyLarge,
-                color = AlisioTokens.Text
-            )
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                // Con «Solo Resto» puede haber sitio mejor para lo colocado a mano: se ofrece una vez.
-                if (!sort.includeManual) {
-                    TextAction(text = stringResource(R.string.zones_gemini_widen), onClick = onWiden)
+                    is ZoneSort.Failed -> StatusContent {
+                        // La hoja se cierra antes de abrir los ajustes: si no, quedaría encima de ellos.
+                        val openSettings = LocalOpenGeminiSettings.current
+                        GeminiFailure(
+                            reason = current.reason,
+                            onRetry = onRetry,
+                            onOpenSettings = openSettings?.let { open ->
+                                {
+                                    onClose()
+                                    open()
+                                }
+                            }
+                        )
+                        CloseAction(onClose)
+                    }
+
+                    is ZoneSort.NoChange -> StatusContent {
+                        // El motivo: sin islas nuevas solo ha buscado sitio en las que hay.
+                        Text(
+                            stringResource(
+                                if (current.newIslands) {
+                                    R.string.zones_gemini_nothing
+                                } else {
+                                    R.string.zones_gemini_nothing_move
+                                }
+                            ),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = AlisioTokens.Text
+                        )
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
+                            Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            // Con «Solo Resto» puede haber sitio mejor para lo colocado a mano: se ofrece una vez.
+                            if (!current.includeManual) {
+                                TextAction(text = stringResource(R.string.zones_gemini_widen), onClick = onWiden)
+                            }
+                            TextAction(text = stringResource(R.string.zones_gemini_close), onClick = onClose)
+                        }
+                    }
+
+                    ZoneSort.Empty -> StatusContent {
+                        Text(
+                            stringResource(R.string.zones_gemini_none),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = AlisioTokens.Text
+                        )
+                        CloseAction(onClose)
+                    }
+
+                    is ZoneSort.Review ->
+                        if (state != null) {
+                            ReviewContent(
+                                review = current,
+                                state = state,
+                                changing = changing,
+                                onChanging = { changing = it },
+                                onDiscard = onDiscard,
+                                onApply = onApply
+                            )
+                        }
+
+                    ZoneSort.Idle -> Unit
                 }
-                TextAction(text = stringResource(R.string.zones_gemini_close), onClick = onClose)
             }
         }
-
-        ZoneSort.Empty -> StatusSheet(onDismiss = onClose) {
-            Text(
-                stringResource(R.string.zones_gemini_none),
-                style = MaterialTheme.typography.bodyLarge,
-                color = AlisioTokens.Text
-            )
-            CloseAction(onClose)
-        }
-
-        is ZoneSort.Review ->
-            if (state != null) ReviewSheet(sort, state, onClose, onDiscard, onApply)
     }
 }
 
@@ -173,20 +220,18 @@ private fun ColumnScope.CloseAction(onClose: () -> Unit) {
     )
 }
 
-/** Hoja corta con el título de la función y un aviso que TalkBack lee al cambiar. */
+/** Contenido corto con el título de la función y un aviso que TalkBack lee al cambiar. */
 @Composable
-private fun StatusSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    AlisioSheet(onDismiss = onDismiss, expanded = false) {
-        SheetTitle(stringResource(R.string.zones_gemini_sort))
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = AlisioTokens.Edge)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-            content = content
-        )
-        Spacer(Modifier.height(16.dp))
-    }
+private fun StatusContent(content: @Composable ColumnScope.() -> Unit) {
+    SheetTitle(stringResource(R.string.zones_gemini_sort))
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = AlisioTokens.Edge)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        content = content
+    )
+    Spacer(Modifier.height(16.dp))
 }
 
 /**
@@ -212,10 +257,11 @@ private class ReviewRow(val key: String, val app: AppEntry, val from: ZoneId, va
  * hoja y volver a abrirla lo conserva.
  */
 @Composable
-private fun ReviewSheet(
+private fun ReviewContent(
     review: ZoneSort.Review,
     state: ZonesState,
-    onClose: () -> Unit,
+    changing: String?,
+    onChanging: (String?) -> Unit,
     onDiscard: () -> Unit,
     onApply: (ZonePlan) -> Unit
 ) {
@@ -234,7 +280,8 @@ private fun ReviewSheet(
     val targets = edits.targets
     val renames = edits.renames
     val decisions = edits.decisions
-    var changing by remember(review) { mutableStateOf<String?>(null) }
+    // Elevado fuera de SheetStepContent para conservar el desplazamiento al volver de elegir isla.
+    val listState = rememberLazyListState()
 
     // Por defecto vienen marcadas para crear; el dueño desmarca las que no quiera antes de «Aplicar».
     fun decisionOf(name: String) = decisions[name] ?: IslandDecision.CREATE
@@ -262,57 +309,59 @@ private fun ReviewSheet(
         is ZoneTarget.New -> renames[target.name]?.takeIf { it.isNotBlank() } ?: target.name
     }
 
-    val step = changing
-    AlisioSheet(onDismiss = onClose, onBack = step?.let { { changing = null } }) {
-        val row = rows.firstOrNull { it.key == step }
-        if (row != null) {
-            ChangeIsland(
-                row = row,
-                islands = islands,
-                // Una isla nueva a la que se ha dicho que no ya no es destino.
-                newZones = newZones.filter { decisionOf(it) != IslandDecision.SKIP },
-                names = names,
-                nameOf = { nameOf(it) },
-                onPick = { target ->
-                    val proposed = review.plan.moves[row.key]
-                    edits.targets = if (target == proposed) targets - row.key else targets + (row.key to target)
-                    // Cambiar el destino es querer moverla: la fila queda marcada.
-                    edits.chosen = chosen + row.key
-                    changing = null
-                },
-                onBack = { changing = null }
-            )
-        } else {
-            ReviewList(
-                review = review,
-                rows = rows,
-                islands = islands,
-                chosen = chosen,
-                renames = renames,
-                decisionOf = ::decisionOf,
-                nameOf = { nameOf(it) },
-                names = names,
-                onToggle = { key -> edits.chosen = if (key in chosen) chosen - key else chosen + key },
-                onRename = { original, typed -> edits.renames = renames + (original to typed) },
-                onDecide = { name, decision -> edits.decisions = decisions + (name to decision) },
-                onChange = { changing = it }
-            )
-            PrimaryButton(
-                text = applyLabel(result),
-                onClick = { onApply(result) },
-                enabled = !result.isEmpty,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = AlisioTokens.Outset)
-                        .padding(top = 12.dp)
-            )
-            TextAction(
-                text = stringResource(R.string.zones_gemini_discard),
-                onClick = onDiscard,
-                secondary = true,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, bottom = 12.dp)
-            )
+    val row = rows.firstOrNull { it.key == changing }
+    SheetStepContent(step = row != null, contentKey = { if (it) changing else "list" }) { pickingIsland ->
+        Column(Modifier.fillMaxWidth()) {
+            if (pickingIsland && row != null) {
+                ChangeIsland(
+                    row = row,
+                    islands = islands,
+                    // Una isla nueva a la que se ha dicho que no ya no es destino.
+                    newZones = newZones.filter { decisionOf(it) != IslandDecision.SKIP },
+                    names = names,
+                    nameOf = { nameOf(it) },
+                    onPick = { target ->
+                        val proposed = review.plan.moves[row.key]
+                        edits.targets = if (target == proposed) targets - row.key else targets + (row.key to target)
+                        // Cambiar el destino es querer moverla: la fila queda marcada.
+                        edits.chosen = chosen + row.key
+                        onChanging(null)
+                    },
+                    onBack = { onChanging(null) }
+                )
+            } else {
+                ReviewList(
+                    review = review,
+                    listState = listState,
+                    rows = rows,
+                    islands = islands,
+                    chosen = chosen,
+                    renames = renames,
+                    decisionOf = ::decisionOf,
+                    nameOf = { nameOf(it) },
+                    names = names,
+                    onToggle = { key -> edits.chosen = if (key in chosen) chosen - key else chosen + key },
+                    onRename = { original, typed -> edits.renames = renames + (original to typed) },
+                    onDecide = { name, decision -> edits.decisions = decisions + (name to decision) },
+                    onChange = { onChanging(it) }
+                )
+                PrimaryButton(
+                    text = applyLabel(result),
+                    onClick = { onApply(result) },
+                    enabled = !result.isEmpty,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AlisioTokens.Outset)
+                            .padding(top = 12.dp)
+                )
+                TextAction(
+                    text = stringResource(R.string.zones_gemini_discard),
+                    onClick = onDiscard,
+                    secondary = true,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, bottom = 12.dp)
+                )
+            }
         }
     }
 }
@@ -346,6 +395,7 @@ private fun applyLabel(result: ZonePlan): String {
 @Composable
 private fun ColumnScope.ReviewList(
     review: ZoneSort.Review,
+    listState: LazyListState,
     rows: List<ReviewRow>,
     islands: List<SortIsland>,
     chosen: Set<String>,
@@ -372,7 +422,8 @@ private fun ColumnScope.ReviewList(
     val fresh = review.plan.newZones.filter { groups.containsKey(ZoneTarget.New(it)) }
     val existing = islands.map { ZoneTarget.Existing(it.id) }.filter { groups.containsKey(it) }
     LazyColumn(
-        Modifier.weight(1f, fill = false),
+        state = listState,
+        modifier = Modifier.weight(1f, fill = false),
         contentPadding = PaddingValues(horizontal = AlisioTokens.Outset)
     ) {
         if (fresh.isNotEmpty()) {
@@ -392,7 +443,13 @@ private fun ColumnScope.ReviewList(
                     decision = decisionOf(proposed),
                     onRename = { onRename(proposed, it) },
                     onToggle = onToggle,
-                    onDecide = { onDecide(proposed, it) }
+                    onDecide = { onDecide(proposed, it) },
+                    modifier =
+                        Modifier.animateItem(
+                            fadeInSpec = AlisioMotion.fast(),
+                            placementSpec = AlisioMotion.standard(),
+                            fadeOutSpec = AlisioMotion.exit()
+                        )
                 )
             }
         }
@@ -415,6 +472,12 @@ private fun ColumnScope.ReviewList(
                     selected = member.key in chosen,
                     multiple = true,
                     onClick = { onToggle(member.key) },
+                    modifier =
+                        Modifier.animateItem(
+                            fadeInSpec = AlisioMotion.fast(),
+                            placementSpec = AlisioMotion.standard(),
+                            fadeOutSpec = AlisioMotion.exit()
+                        ),
                     actions = {
                         RoundIconButton(
                             R.drawable.ic_edit,
@@ -445,7 +508,8 @@ private fun NewIslandSlot(
     decision: IslandDecision,
     onRename: (String) -> Unit,
     onToggle: (String) -> Unit,
-    onDecide: (IslandDecision) -> Unit
+    onDecide: (IslandDecision) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val name = typed.ifBlank { proposed }
     val joins =
@@ -467,7 +531,7 @@ private fun NewIslandSlot(
         onRename = onRename,
         onToggle = onToggle,
         onDecide = onDecide,
-        modifier = Modifier.padding(bottom = 8.dp)
+        modifier = modifier.padding(bottom = 8.dp)
     )
 }
 

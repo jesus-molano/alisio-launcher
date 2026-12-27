@@ -11,9 +11,11 @@ import androidx.compose.ui.text.AnnotatedString
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.now.NowSlot
 import dev.jesusmolano.alisio.feature.home.PreviewHint
-import dev.jesusmolano.alisio.ui.components.AppPickerSheet
+import dev.jesusmolano.alisio.ui.components.AlisioSheetHost
+import dev.jesusmolano.alisio.ui.components.AppPicker
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
+import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.selectedFirst
 
 /**
@@ -51,7 +53,7 @@ internal fun MessagesOptions(context: SettingsContext) {
         subtitle = stringResource(R.string.settings_quick_replies_groups_hint),
         modifier = Modifier.settingAnchor("now.quick_replies_groups")
     )
-    if (prefs.quickRepliesOn()) {
+    SettingReveal(visible = prefs.quickRepliesOn()) {
         SettingAnchor("now.messages_excluded") { ExcludedApps(context) }
     }
 }
@@ -81,19 +83,22 @@ private fun ExcludedApps(context: SettingsContext) {
         onClick = { picking = true }
     )
     Note(stringResource(R.string.settings_ai_excluded_note))
-    if (picking) {
+    AlisioSheetHost(
+        value = if (picking) Unit else null,
+        onDismiss = { picking = false },
+        header = { SheetTitle(stringResource(R.string.settings_ai_excluded)) }
+    ) {
         // El orden se fija al abrir la hoja: si cambiara con cada toque, la fila saltaría bajo el dedo.
         val candidates =
             remember(apps) { selectedFirst(apps, prefs.notificationAiExcluded) { it.component.packageName } }
-        AppPickerSheet(
-            title = stringResource(R.string.settings_ai_excluded),
+        AppPicker(
             items = candidates,
             key = { it.component.packageName },
             label = { it.label },
             icon = { it.icon },
             chosen = { it.component.packageName in prefs.notificationAiExcluded },
             onPick = { context.settings.toggleNotificationAiExcluded(it.component.packageName) },
-            onDismiss = { picking = false },
+            modifier = Modifier.weight(1f),
             multiple = true
         )
     }

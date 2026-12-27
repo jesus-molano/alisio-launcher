@@ -3,6 +3,13 @@ package dev.jesusmolano.alisio.feature.appmenu
 import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -84,11 +91,14 @@ import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.PillTextField
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SectionLabel
+import dev.jesusmolano.alisio.ui.components.SheetHeaderContent
+import dev.jesusmolano.alisio.ui.components.SheetStepContent
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.components.sheetScrollBarrier
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalIconShape
 
@@ -161,6 +171,240 @@ class ZoneChoice(val id: ZoneId, val name: String)
 class ZoneMove(val current: ZoneId, val choices: List<ZoneChoice>, val onMove: (ZoneId) -> Unit)
 
 /**
+ * Partes de [AppMenuSheet] listas para montarse en un [AlisioSheet] compartido y evitar parpadeos
+ * del velo al pasar desde una pila u otro paso de Inicio.
+ */
+@Composable
+fun rememberAppMenuSheetParts(
+    app: AppEntry,
+    apps: List<AppEntry>,
+    shortcuts: List<ShortcutEntry>,
+    target: SwipeTarget?,
+    gesturesEnabled: Boolean,
+    usage: AppUsage,
+    slot: SlotActions?,
+    dock: DockPlacement?,
+    onGrantHomeRole: (() -> Unit)?,
+    zones: ZoneMove?,
+    shortcutIcon: suspend (ShortcutEntry) -> Bitmap?,
+    look: AppLook,
+    onOpenShortcut: (ShortcutEntry) -> Unit,
+    onUnpin: ((ShortcutEntry) -> Unit)?,
+    onSetTarget: (SwipeTarget.Direct?) -> Unit,
+    actions: AppActions,
+    onUninstall: (() -> Unit)?,
+    onDismiss: () -> Unit,
+    startAtZone: Boolean = false,
+    onRemoveRecent: (() -> Unit)? = null,
+    locked: Boolean = false,
+    lockAvailable: Boolean = true,
+    onToggleLock: ((Boolean) -> Unit)? = null,
+    paused: Boolean = false,
+    onTogglePause: ((Boolean) -> Unit)? = null,
+    recentsGuardActive: Boolean = true,
+    onEnableRecentsGuard: (() -> Unit)? = null,
+    swipeStack: SwipeStackActions? = null
+): AppMenuSheetParts {
+    // El segundo paso que ocupa la hoja, si hay alguno: nunca una hoja sobre otra.
+    var step by remember(app.key, slot?.position, startAtZone) {
+        mutableStateOf(if (startAtZone) MenuStep.ZONE else MenuStep.MAIN)
+    }
+    var swipeEditorStep by remember(app.key, slot?.position) { mutableStateOf(StackEditorStep.MAIN) }
+    var pendingRestoreSwipe by remember(app.key, slot?.position) { mutableStateOf<(() -> Unit)?>(null) }
+    val editedSwipe =
+        (target as? SwipeTarget.Stack)?.stack
+            ?: ResolvedStack(swipeStack?.defaultName.orEmpty(), emptyList(), StackIcon.FOLDER, "")
+    var swipeName by remember(app.key) { mutableStateOf(editedSwipe.name) }
+    val own = rememberOwnShortcuts(shortcuts, app)
+    val icons = rememberShortcutIcons(own, shortcutIcon)
+    val back = { step = MenuStep.MAIN }
+
+    fun finishSwipeIfEmpty() {
+        val restore = pendingRestoreSwipe
+        if (restore != null && (target as? SwipeTarget.Stack)?.stack?.isEmpty != false) {
+            restore()
+        }
+        pendingRestoreSwipe = null
+    }
+
+    val onSheetBack: (() -> Unit)? =
+        when {
+            step == MenuStep.MAIN -> null
+
+            step == MenuStep.SWIPE_STACK && swipeEditorStep != StackEditorStep.MAIN -> {
+                { swipeEditorStep = StackEditorStep.MAIN }
+            }
+
+            step == MenuStep.SWIPE_STACK -> {
+                {
+                    finishSwipeIfEmpty()
+                    back()
+                }
+            }
+
+            else -> back
+        }
+
+    return AppMenuSheetParts(
+        onDismiss = {
+            finishSwipeIfEmpty()
+            onDismiss()
+        },
+        onBack = onSheetBack,
+        dismissFromContent = step == MenuStep.MAIN,
+        header = {
+            SheetHeaderContent(step) { currentStep ->
+                when (currentStep) {
+                    MenuStep.MAIN -> Box(Modifier.padding(horizontal = AlisioTokens.Outset)) { Header(app, usage) }
+
+                    MenuStep.TARGET ->
+                        SheetTitle(stringResource(R.string.appmenu_swipe_title), onBack = back)
+
+                    MenuStep.SWIPE_STACK ->
+                        StackEditorHeader(
+                            step = swipeEditorStep,
+                            stack = editedSwipe,
+                            name = swipeName,
+                            onNameChange = {
+                                swipeName = it
+                                if (it.isNotBlank()) swipeStack?.onRename?.invoke(it.trim())
+                            },
+                            onBack = onSheetBack
+                        )
+
+                    else -> Unit
+                }
+            }
+        },
+        body = {
+            SheetStepContent(step, modifier = Modifier.weight(1f, fill = false)) { currentStep ->
+                Column(Modifier.fillMaxWidth()) {
+                    when (currentStep) {
+                        MenuStep.TARGET ->
+                            TargetPicker(
+                                excludeAppKey = app.key,
+                                apps = apps,
+                                shortcuts = shortcuts,
+                                own = own,
+                                icons = icons,
+                                target = target,
+                                onPick = {
+                                    val replacingStack = target is SwipeTarget.Stack
+                                    pendingRestoreSwipe = null
+                                    onSetTarget(it)
+                                    // Cerrar deja visible la barra de deshacer al sustituir o quitar una pila propia.
+                                    if (replacingStack) onDismiss() else back()
+                                },
+                                onCreateStack =
+                                    swipeStack?.let { actions ->
+                                        {
+                                            pendingRestoreSwipe = actions.onCreate()
+                                            swipeName = actions.defaultName
+                                            swipeEditorStep = StackEditorStep.ADD_APPS
+                                            step = MenuStep.SWIPE_STACK
+                                        }
+                                    },
+                                onEditStack =
+                                    swipeStack?.let {
+                                        {
+                                            swipeName = editedSwipe.name
+                                            swipeEditorStep = if (editedSwipe.isEmpty) {
+                                                StackEditorStep.ADD_APPS
+                                            } else {
+                                                StackEditorStep.MAIN
+                                            }
+                                            step = MenuStep.SWIPE_STACK
+                                        }
+                                    }
+                            )
+
+                        MenuStep.SWIPE_STACK -> {
+                            val actions = swipeStack
+                            if (actions != null) {
+                                StackEditor(
+                                    editorKey = "swipe:${app.key}",
+                                    step = swipeEditorStep,
+                                    onStepChange = { swipeEditorStep = it },
+                                    stack = editedSwipe,
+                                    apps = apps,
+                                    onToggleInStack = { candidate ->
+                                        pendingRestoreSwipe = null
+                                        actions.onToggleApp(candidate)
+                                    },
+                                    onSetStackIcon = actions.onSetIcon,
+                                    onPickImage = actions.onPickImage,
+                                    onReorderStack = actions.onReorder,
+                                    onRemoveShortcut = actions.onRemoveShortcut,
+                                    onRemove = {
+                                        pendingRestoreSwipe = null
+                                        actions.onRemove()
+                                        onDismiss()
+                                    },
+                                    onChangeSwipeTarget = {
+                                        finishSwipeIfEmpty()
+                                        step = MenuStep.TARGET
+                                    }
+                                )
+                            } else {
+                                LaunchedEffect(Unit) { back() }
+                            }
+                        }
+
+                        MenuStep.ICON -> IconStep(app, look, onDone = onDismiss, onBack = back)
+
+                        MenuStep.NAME -> NameStep(app, look, onDone = onDismiss, onBack = back)
+
+                        // El paso solo se abre con su fila, que no sale sin hueco ni destinos; si desaparecen con
+                        // la hoja abierta (el dock cambia), se vuelve a lo principal.
+                        MenuStep.MOVE -> {
+                            val move = slot?.move
+                            if (move != null) MoveStep(move, onBack = back) else LaunchedEffect(Unit) { back() }
+                        }
+
+                        MenuStep.ZONE -> {
+                            val zone = zones
+                            if (zone != null) {
+                                // Abierta directamente en este paso (la acción «Mover a otra isla» de TalkBack en
+                                // Zonas), elegir isla acaba lo pedido y cierra la hoja.
+                                ZoneStep(zone, onPick = {
+                                    if (it != zone.current) zone.onMove(it)
+                                    if (startAtZone) onDismiss() else back()
+                                }, onBack = back)
+                            } else {
+                                LaunchedEffect(Unit) { back() }
+                            }
+                        }
+
+                        MenuStep.MAIN -> MainStep(
+                            app, actions, onGrantHomeRole, own, icons, onOpenShortcut, onUnpin, gesturesEnabled,
+                            target, zones, dock, slot, look, onUninstall, onDismiss, onRemoveRecent, locked,
+                            lockAvailable, onToggleLock, paused, onTogglePause, recentsGuardActive,
+                            onEnableRecentsGuard,
+                            onStep = { next ->
+                                if (next == MenuStep.SWIPE_STACK) {
+                                    swipeName = editedSwipe.name
+                                    swipeEditorStep =
+                                        if (editedSwipe.isEmpty) StackEditorStep.ADD_APPS else StackEditorStep.MAIN
+                                }
+                                step = next
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    )
+}
+
+class AppMenuSheetParts(
+    val onDismiss: () -> Unit,
+    val onBack: (() -> Unit)?,
+    val dismissFromContent: Boolean,
+    val header: @Composable ColumnScope.() -> Unit,
+    val body: @Composable ColumnScope.() -> Unit
+)
+
+/**
  * Interior de app (§5.6, §6, DISENO §6.5): la hoja que sale al mantener pulsada una app del dock, de
  * una pila, de Zonas o de la barra. Enseña su uso de hoy y, bajo la cabecera, las acciones rápidas
  * (ficha, Play Store, ocultar, desinstalar); abre sus accesos directos; según de dónde salga, ofrece
@@ -217,184 +461,44 @@ fun AppMenuSheet(
     onEnableRecentsGuard: (() -> Unit)? = null,
     swipeStack: SwipeStackActions? = null
 ) {
-    // El segundo paso que ocupa la hoja, si hay alguno: nunca una hoja sobre otra.
-    var step by remember { mutableStateOf(if (startAtZone) MenuStep.ZONE else MenuStep.MAIN) }
-    var swipeEditorStep by remember { mutableStateOf(StackEditorStep.MAIN) }
-    var pendingRestoreSwipe by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val editedSwipe =
-        (target as? SwipeTarget.Stack)?.stack
-            ?: ResolvedStack(swipeStack?.defaultName.orEmpty(), emptyList(), StackIcon.FOLDER, "")
-    var swipeName by remember(app.key) { mutableStateOf(editedSwipe.name) }
-    val own = rememberOwnShortcuts(shortcuts, app)
-    val icons = rememberShortcutIcons(own, shortcutIcon)
-    val back = { step = MenuStep.MAIN }
-
-    fun finishSwipeIfEmpty() {
-        val restore = pendingRestoreSwipe
-        if (restore != null && (target as? SwipeTarget.Stack)?.stack?.isEmpty != false) {
-            restore()
-        }
-        pendingRestoreSwipe = null
-    }
-
-    val onSheetBack: (() -> Unit)? =
-        when {
-            step == MenuStep.MAIN -> null
-
-            step == MenuStep.SWIPE_STACK && swipeEditorStep != StackEditorStep.MAIN -> {
-                { swipeEditorStep = StackEditorStep.MAIN }
-            }
-
-            step == MenuStep.SWIPE_STACK -> {
-                {
-                    finishSwipeIfEmpty()
-                    back()
-                }
-            }
-
-            else -> back
-        }
-
+    val parts =
+        rememberAppMenuSheetParts(
+            app = app,
+            apps = apps,
+            shortcuts = shortcuts,
+            target = target,
+            gesturesEnabled = gesturesEnabled,
+            usage = usage,
+            slot = slot,
+            dock = dock,
+            onGrantHomeRole = onGrantHomeRole,
+            zones = zones,
+            shortcutIcon = shortcutIcon,
+            look = look,
+            onOpenShortcut = onOpenShortcut,
+            onUnpin = onUnpin,
+            onSetTarget = onSetTarget,
+            actions = actions,
+            onUninstall = onUninstall,
+            onDismiss = onDismiss,
+            startAtZone = startAtZone,
+            onRemoveRecent = onRemoveRecent,
+            locked = locked,
+            lockAvailable = lockAvailable,
+            onToggleLock = onToggleLock,
+            paused = paused,
+            onTogglePause = onTogglePause,
+            recentsGuardActive = recentsGuardActive,
+            onEnableRecentsGuard = onEnableRecentsGuard,
+            swipeStack = swipeStack
+        )
     AlisioSheet(
-        onDismiss = {
-            finishSwipeIfEmpty()
-            onDismiss()
-        },
-        onBack = onSheetBack,
-        dismissFromContent = step == MenuStep.MAIN,
-        header = {
-            when (step) {
-                MenuStep.MAIN -> Box(Modifier.padding(horizontal = AlisioTokens.Outset)) { Header(app, usage) }
-
-                MenuStep.TARGET ->
-                    SheetTitle(stringResource(R.string.appmenu_swipe_title), onBack = back)
-
-                MenuStep.SWIPE_STACK ->
-                    StackEditorHeader(
-                        step = swipeEditorStep,
-                        stack = editedSwipe,
-                        name = swipeName,
-                        onNameChange = {
-                            swipeName = it
-                            if (it.isNotBlank()) swipeStack?.onRename?.invoke(it.trim())
-                        },
-                        onBack = onSheetBack
-                    )
-
-                else -> Unit
-            }
-        }
-    ) {
-        when (step) {
-            MenuStep.TARGET ->
-                TargetPicker(
-                    excludeAppKey = app.key,
-                    apps = apps,
-                    shortcuts = shortcuts,
-                    own = own,
-                    icons = icons,
-                    target = target,
-                    onPick = {
-                        val replacingStack = target is SwipeTarget.Stack
-                        pendingRestoreSwipe = null
-                        onSetTarget(it)
-                        // Cerrar deja visible la barra de deshacer al sustituir o quitar una pila propia.
-                        if (replacingStack) onDismiss() else back()
-                    },
-                    onCreateStack =
-                        swipeStack?.let { actions ->
-                            {
-                                pendingRestoreSwipe = actions.onCreate()
-                                swipeName = actions.defaultName
-                                swipeEditorStep = StackEditorStep.ADD_APPS
-                                step = MenuStep.SWIPE_STACK
-                            }
-                        },
-                    onEditStack =
-                        swipeStack?.let {
-                            {
-                                swipeName = editedSwipe.name
-                                swipeEditorStep = if (editedSwipe.isEmpty) {
-                                    StackEditorStep.ADD_APPS
-                                } else {
-                                    StackEditorStep.MAIN
-                                }
-                                step = MenuStep.SWIPE_STACK
-                            }
-                        }
-                )
-
-            MenuStep.SWIPE_STACK -> {
-                val actions = swipeStack
-                if (actions != null) {
-                    StackEditor(
-                        editorKey = "swipe:${app.key}",
-                        step = swipeEditorStep,
-                        onStepChange = { swipeEditorStep = it },
-                        stack = editedSwipe,
-                        apps = apps,
-                        onToggleInStack = { candidate ->
-                            pendingRestoreSwipe = null
-                            actions.onToggleApp(candidate)
-                        },
-                        onSetStackIcon = actions.onSetIcon,
-                        onPickImage = actions.onPickImage,
-                        onReorderStack = actions.onReorder,
-                        onRemoveShortcut = actions.onRemoveShortcut,
-                        onRemove = {
-                            pendingRestoreSwipe = null
-                            actions.onRemove()
-                            onDismiss()
-                        },
-                        onChangeSwipeTarget = {
-                            finishSwipeIfEmpty()
-                            step = MenuStep.TARGET
-                        }
-                    )
-                } else {
-                    LaunchedEffect(Unit) { back() }
-                }
-            }
-
-            MenuStep.ICON -> IconStep(app, look, onDone = onDismiss, onBack = back)
-
-            MenuStep.NAME -> NameStep(app, look, onDone = onDismiss, onBack = back)
-
-            // El paso solo se abre con su fila, que no sale sin hueco ni destinos; si desaparecen con
-            // la hoja abierta (el dock cambia), se vuelve a lo principal.
-            MenuStep.MOVE -> {
-                val move = slot?.move
-                if (move != null) MoveStep(move, onBack = back) else LaunchedEffect(Unit) { back() }
-            }
-
-            MenuStep.ZONE -> {
-                val zone = zones
-                if (zone != null) {
-                    // Abierta directamente en este paso (la acción «Mover a otra isla» de TalkBack en
-                    // Zonas), elegir isla acaba lo pedido y cierra la hoja.
-                    ZoneStep(zone, onPick = {
-                        if (it != zone.current) zone.onMove(it)
-                        if (startAtZone) onDismiss() else back()
-                    }, onBack = back)
-                } else {
-                    LaunchedEffect(Unit) { back() }
-                }
-            }
-
-            MenuStep.MAIN -> MainStep(
-                app, actions, onGrantHomeRole, own, icons, onOpenShortcut, onUnpin, gesturesEnabled, target,
-                zones, dock, slot, look, onUninstall, onDismiss, onRemoveRecent, locked, lockAvailable, onToggleLock,
-                paused, onTogglePause, recentsGuardActive, onEnableRecentsGuard,
-                onStep = { next ->
-                    if (next == MenuStep.SWIPE_STACK) {
-                        swipeName = editedSwipe.name
-                        swipeEditorStep = if (editedSwipe.isEmpty) StackEditorStep.ADD_APPS else StackEditorStep.MAIN
-                    }
-                    step = next
-                }
-            )
-        }
-    }
+        onDismiss = parts.onDismiss,
+        onBack = parts.onBack,
+        dismissFromContent = parts.dismissFromContent,
+        header = parts.header,
+        content = parts.body
+    )
 }
 
 /** Los pasos de la hoja: lo principal, o uno de sus segundos pasos. */
@@ -568,7 +672,11 @@ private fun MainStep(
                 enabled = lockAvailable || locked,
                 onClick = { onToggleLock(!locked) }
             )
-            if (locked && !recentsGuardActive && onEnableRecentsGuard != null) {
+            AnimatedVisibility(
+                visible = locked && !recentsGuardActive && onEnableRecentsGuard != null,
+                enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
+                exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.standard())
+            ) {
                 ItemRow(
                     title = AnnotatedString(stringResource(R.string.appmenu_lock_recents_title)),
                     leadingIcon = R.drawable.ic_accessibility,
@@ -576,7 +684,7 @@ private fun MainStep(
                     subtitleLines = Int.MAX_VALUE,
                     onClick = {
                         onDismiss()
-                        onEnableRecentsGuard()
+                        onEnableRecentsGuard?.invoke()
                     }
                 )
             }
@@ -632,7 +740,9 @@ fun SwipeTargetSheet(
     shortcutIcon: suspend (ShortcutEntry) -> Bitmap?,
     swipeStack: SwipeStackActions,
     onSetTarget: (SwipeTarget.Direct?) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    visible: Boolean = true,
+    onHidden: () -> Unit = {}
 ) {
     var step by remember {
         mutableStateOf(if (target is SwipeTarget.Stack) SwipeSheetStep.STACK else SwipeSheetStep.PICKER)
@@ -684,76 +794,84 @@ fun SwipeTargetSheet(
             onDismiss()
         },
         onBack = onSheetBack,
+        visible = visible,
+        onHidden = onHidden,
         header = {
-            when (step) {
-                SwipeSheetStep.PICKER -> SheetTitle(stringResource(R.string.appmenu_swipe_title))
+            SheetHeaderContent(step) { currentStep ->
+                when (currentStep) {
+                    SwipeSheetStep.PICKER -> SheetTitle(stringResource(R.string.appmenu_swipe_title))
 
-                SwipeSheetStep.STACK ->
-                    StackEditorHeader(
-                        step = editorStep,
-                        stack = edited,
-                        name = stackName,
-                        onNameChange = {
-                            stackName = it
-                            if (it.isNotBlank()) swipeStack.onRename(it.trim())
-                        },
-                        onBack = onSheetBack
-                    )
+                    SwipeSheetStep.STACK ->
+                        StackEditorHeader(
+                            step = editorStep,
+                            stack = edited,
+                            name = stackName,
+                            onNameChange = {
+                                stackName = it
+                                if (it.isNotBlank()) swipeStack.onRename(it.trim())
+                            },
+                            onBack = onSheetBack
+                        )
+                }
             }
         }
     ) {
-        when (step) {
-            SwipeSheetStep.PICKER ->
-                TargetPicker(
-                    excludeAppKey = ownApp?.key,
-                    apps = apps,
-                    shortcuts = shortcuts,
-                    own = own,
-                    icons = icons,
-                    target = target,
-                    onPick = {
-                        pendingRestore = null
-                        onSetTarget(it)
-                        onDismiss()
-                    },
-                    onCreateStack = {
-                        pendingRestore = swipeStack.onCreate()
-                        stackName = swipeStack.defaultName
-                        editorStep = StackEditorStep.ADD_APPS
-                        step = SwipeSheetStep.STACK
-                    },
-                    onEditStack = {
-                        stackName = edited.name
-                        editorStep = if (edited.isEmpty) StackEditorStep.ADD_APPS else StackEditorStep.MAIN
-                        step = SwipeSheetStep.STACK
-                    }
-                )
+        SheetStepContent(step, modifier = Modifier.weight(1f, fill = false)) { currentStep ->
+            Column(Modifier.fillMaxWidth()) {
+                when (currentStep) {
+                    SwipeSheetStep.PICKER ->
+                        TargetPicker(
+                            excludeAppKey = ownApp?.key,
+                            apps = apps,
+                            shortcuts = shortcuts,
+                            own = own,
+                            icons = icons,
+                            target = target,
+                            onPick = {
+                                pendingRestore = null
+                                onSetTarget(it)
+                                onDismiss()
+                            },
+                            onCreateStack = {
+                                pendingRestore = swipeStack.onCreate()
+                                stackName = swipeStack.defaultName
+                                editorStep = StackEditorStep.ADD_APPS
+                                step = SwipeSheetStep.STACK
+                            },
+                            onEditStack = {
+                                stackName = edited.name
+                                editorStep = if (edited.isEmpty) StackEditorStep.ADD_APPS else StackEditorStep.MAIN
+                                step = SwipeSheetStep.STACK
+                            }
+                        )
 
-            SwipeSheetStep.STACK ->
-                StackEditor(
-                    editorKey = "swipe:${ownApp?.key ?: "stack"}",
-                    step = editorStep,
-                    onStepChange = { editorStep = it },
-                    stack = edited,
-                    apps = apps,
-                    onToggleInStack = { candidate ->
-                        pendingRestore = null
-                        swipeStack.onToggleApp(candidate)
-                    },
-                    onSetStackIcon = swipeStack.onSetIcon,
-                    onPickImage = swipeStack.onPickImage,
-                    onReorderStack = swipeStack.onReorder,
-                    onRemoveShortcut = swipeStack.onRemoveShortcut,
-                    onRemove = {
-                        pendingRestore = null
-                        swipeStack.onRemove()
-                        onDismiss()
-                    },
-                    onChangeSwipeTarget = {
-                        finishIfEmpty()
-                        step = SwipeSheetStep.PICKER
-                    }
-                )
+                    SwipeSheetStep.STACK ->
+                        StackEditor(
+                            editorKey = "swipe:${ownApp?.key ?: "stack"}",
+                            step = editorStep,
+                            onStepChange = { editorStep = it },
+                            stack = edited,
+                            apps = apps,
+                            onToggleInStack = { candidate ->
+                                pendingRestore = null
+                                swipeStack.onToggleApp(candidate)
+                            },
+                            onSetStackIcon = swipeStack.onSetIcon,
+                            onPickImage = swipeStack.onPickImage,
+                            onReorderStack = swipeStack.onReorder,
+                            onRemoveShortcut = swipeStack.onRemoveShortcut,
+                            onRemove = {
+                                pendingRestore = null
+                                swipeStack.onRemove()
+                                onDismiss()
+                            },
+                            onChangeSwipeTarget = {
+                                finishIfEmpty()
+                                step = SwipeSheetStep.PICKER
+                            }
+                        )
+                }
+            }
         }
     }
 }
@@ -864,13 +982,18 @@ private fun QuickActions(
             actions.onAppInfo,
             Modifier.weight(1f)
         )
-        if (fromPlay) {
+        AnimatedVisibility(
+            visible = fromPlay,
+            enter = fadeIn(AlisioMotion.fast()) + expandHorizontally(AlisioMotion.fast()),
+            exit = fadeOut(AlisioMotion.exit()) + shrinkHorizontally(AlisioMotion.exit()),
+            modifier = Modifier.weight(1f, fill = fromPlay)
+        ) {
             QuickAction(
                 R.drawable.ic_open_in_new,
                 stringResource(R.string.appmenu_play_store),
                 stringResource(R.string.appmenu_play_store_description, app.label),
                 actions.onPlayStore,
-                Modifier.weight(1f)
+                Modifier.fillMaxWidth()
             )
         }
         if (!app.hidden) {

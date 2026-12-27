@@ -2,6 +2,11 @@ package dev.jesusmolano.alisio.feature.search
 
 import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.search.VisibleOutputs
 import dev.jesusmolano.alisio.ui.components.AppIcon
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 /** Otra app de IA instalada para alternar o enviar la consulta en un toque. */
@@ -69,19 +75,25 @@ internal fun SearchOutputChips(
     Row(
         Modifier
             .fillMaxWidth()
+            .animateContentSize(AlisioMotion.standard())
             .padding(horizontal = AlisioTokens.Outset, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (outputs.assistant && assistant != null) {
-            OutputIconButton(
-                description =
-                    typed?.let { stringResource(R.string.search_ask_assistant, assistant, it) } ?: assistant,
-                appIcon = assistantIcon,
-                fallbackIcon = R.drawable.ic_auto_awesome,
-                selected = true,
-                onClick = { onAssistant(assistant) }
-            )
+        AnimatedVisibility(
+            visible = outputs.assistant && assistant != null,
+            enter = fadeIn(AlisioMotion.fast()) + scaleIn(AlisioMotion.fast(), initialScale = 0.85f),
+            exit = fadeOut(AlisioMotion.fast())
+        ) {
+            assistant?.let { name ->
+                OutputIconButton(
+                    description = typed?.let { stringResource(R.string.search_ask_assistant, name, it) } ?: name,
+                    appIcon = assistantIcon,
+                    fallbackIcon = R.drawable.ic_auto_awesome,
+                    selected = true,
+                    onClick = { onAssistant(name) }
+                )
+            }
         }
         // Con fallback activo `outputs.assistant` pasa a false para no repetir la fila principal,
         // pero las IAs alternativas siguen disponibles para alternar o enviar en 1 toque.
@@ -98,7 +110,11 @@ internal fun SearchOutputChips(
             }
         }
         if (hasAiGroup && hasSearchGroup) Spacer(Modifier.width(4.dp))
-        if (outputs.web) {
+        AnimatedVisibility(
+            visible = outputs.web,
+            enter = fadeIn(AlisioMotion.fast()) + scaleIn(AlisioMotion.fast(), initialScale = 0.85f),
+            exit = fadeOut(AlisioMotion.fast())
+        ) {
             OutputIconButton(
                 description = typed?.let { stringResource(R.string.search_ask_web, it) } ?: webLabel,
                 appIcon = webIcon,
@@ -106,7 +122,11 @@ internal fun SearchOutputChips(
                 onClick = onWeb
             )
         }
-        if (outputs.maps) {
+        AnimatedVisibility(
+            visible = outputs.maps,
+            enter = fadeIn(AlisioMotion.fast()) + scaleIn(AlisioMotion.fast(), initialScale = 0.85f),
+            exit = fadeOut(AlisioMotion.fast())
+        ) {
             OutputIconButton(
                 description =
                     typed?.let { stringResource(R.string.search_chip_maps_desc, it) } ?: mapsLabel,
@@ -115,7 +135,11 @@ internal fun SearchOutputChips(
                 onClick = onMaps
             )
         }
-        if (outputs.play) {
+        AnimatedVisibility(
+            visible = outputs.play,
+            enter = fadeIn(AlisioMotion.fast()) + scaleIn(AlisioMotion.fast(), initialScale = 0.85f),
+            exit = fadeOut(AlisioMotion.fast())
+        ) {
             val playLabel = stringResource(R.string.search_chip_play)
             OutputIconButton(
                 description = typed?.let { stringResource(R.string.search_chip_play_desc, it) } ?: playLabel,

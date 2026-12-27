@@ -81,9 +81,15 @@ internal fun BackupRows(actions: BackupActions, lastBackupAt: Long?) {
  * sale al cerrarla ([onDismiss]), con su tiempo entero.
  */
 @Composable
-fun BackupMissingSheet(missing: List<Pair<String, String>>, onUndo: () -> Unit, onDismiss: () -> Unit) {
+fun BackupMissingSheet(
+    missing: List<Pair<String, String>>,
+    onUndo: () -> Unit,
+    onDismiss: () -> Unit,
+    visible: Boolean = true,
+    onHidden: () -> Unit = {}
+) {
     val context = LocalContext.current
-    AlisioSheet(onDismiss = onDismiss, expanded = false) {
+    AlisioSheet(onDismiss = onDismiss, expanded = false, visible = visible, onHidden = onHidden) {
         SheetTitle(pluralStringResource(R.plurals.backup_missing_title, missing.size, missing.size))
         Column(
             Modifier

@@ -70,7 +70,9 @@ internal fun TodayPage(
     }
 
     SettingsGroup(stringResource(R.string.settings_today_group_people), id = "today.people") {
-        if (!access.contacts) RequirementRow(R.string.settings_needs_contacts, access.onContacts)
+        SettingReveal(visible = !access.contacts) {
+            RequirementRow(R.string.settings_needs_contacts, access.onContacts)
+        }
         SettingAnchor("today.favorites") { FavoritesOptions(context, home) }
     }
 

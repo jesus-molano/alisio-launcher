@@ -2,6 +2,11 @@ package dev.jesusmolano.alisio.feature.settings
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +56,7 @@ import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.SectionLabel
 import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
 import dev.jesusmolano.alisio.ui.components.wallpaperVeil
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 
@@ -65,6 +71,26 @@ private val AppTileWidth = AlisioTokens.DockIconSize + 20.dp
 
 // Con esto el primer icono de una rejilla cae en el filo, como el primer dibujo de una fila.
 private val AppGridInset = AlisioTokens.Edge - AlisioTokens.Outset - (AppTileWidth - AlisioTokens.DockIconSize) / 2
+
+/**
+ * Muestra u oculta un bloque condicional dentro de Ajustes con fundido y despliegue vertical
+ * serenos, evitando que filas o grupos enteros aparezcan y desaparezcan de golpe.
+ */
+@Composable
+internal fun SettingReveal(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
+        exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.exit()),
+        modifier = modifier
+    ) {
+        Column(Modifier.fillMaxWidth(), content = content)
+    }
+}
 
 /** Bloque tonal de Ajustes: agrupa filas y opciones sobre [AlisioTokens.Background]. */
 @Composable

@@ -87,9 +87,11 @@ internal fun SceneSheet(
     prefs: Prefs,
     onExit: () -> Unit,
     onSettings: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    visible: Boolean = true,
+    onHidden: () -> Unit = {}
 ) {
-    AlisioSheet(onDismiss = onDismiss, expanded = false) {
+    AlisioSheet(onDismiss = onDismiss, expanded = false, visible = visible, onHidden = onHidden) {
         SheetTitle(stringResource(scene.kind.reason()))
         Column(Modifier.padding(horizontal = AlisioTokens.Outset)) {
             Note(sceneWhy(scene, prefs))

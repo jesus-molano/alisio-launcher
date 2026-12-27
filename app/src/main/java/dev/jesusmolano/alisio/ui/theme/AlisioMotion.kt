@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -16,7 +17,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -145,9 +148,11 @@ object AlisioMotion {
         return fadeIn(fade) + slideInVertically(move()) { rise } + enterGrow()
     }
 
-    private fun screenMs(): Int = if (style == MotionStyle.EXPRESSIVE) EXPRESSIVE_SCREEN_MS else SERENE_SCREEN_MS
+    /** Duración actual de las transiciones de pantalla (útil para sincronizar retrasos puntuales). */
+    fun screenMs(): Int = if (style == MotionStyle.EXPRESSIVE) EXPRESSIVE_SCREEN_MS else SERENE_SCREEN_MS
 
-    private fun standardMs(): Int = if (style == MotionStyle.EXPRESSIVE) EXPRESSIVE_STANDARD_MS else SERENE_STANDARD_MS
+    /** Duración actual de las transiciones estándar (útil para sincronizar retrasos puntuales). */
+    fun standardMs(): Int = if (style == MotionStyle.EXPRESSIVE) EXPRESSIVE_STANDARD_MS else SERENE_STANDARD_MS
 
     // En Sereno no crece: scaleIn desde 1 no hace nada.
     private fun enterGrow(): EnterTransition = scaleIn(move(), initialScale = style.enterScale)
@@ -185,6 +190,37 @@ object AlisioMotion {
 
     /** Salida de cualquier pantalla: solo se desvanece. */
     fun screenExit(): ExitTransition = fadeOut(exit())
+
+    /** Entrada horizontal de «Hoy» desde el borde izquierdo, a juego con el gesto lateral desde Inicio. */
+    @Composable
+    fun todayEnter(): EnterTransition {
+        val rise = with(LocalDensity.current) { enterRise.roundToPx() }
+        val fade = tween<Float>(screenMs(), delayMillis = SCREEN_FADE_DELAY_MS, easing = Emphasized)
+        return fadeIn(fade) + slideInHorizontally(move()) { -rise } + enterGrow()
+    }
+
+    /** Salida horizontal de «Hoy» hacia el borde izquierdo. */
+    @Composable
+    fun todayExit(): ExitTransition {
+        val shift = with(LocalDensity.current) { Rise.roundToPx() }
+        return fadeOut(exit()) + slideOutHorizontally(exit()) { -shift }
+    }
+
+    /** Cambio de contenido en el mismo hueco (sin desplazamiento vertical). */
+    fun contentChange(): ContentTransform = fadeIn(standard()) togetherWith fadeOut(exit())
+
+    /** Cambio rápido de icono o botón dentro de un control. */
+    fun fastChange(): ContentTransform = fadeIn(fast()) togetherWith fadeOut(fast())
+
+    /** Cambio de paso dentro de una hoja, animando el alto sin recortar el contenido al desplazarse. */
+    fun sheetStepChange(rise: Int): ContentTransform {
+        val base = pageChange(rise)
+        return ContentTransform(
+            targetContentEnter = base.targetContentEnter,
+            initialContentExit = base.initialContentExit,
+            sizeTransform = SizeTransform(clip = false) { _, _ -> standard() }
+        )
+    }
 
     /**
      * Cambio de página dentro de una pantalla (las subpáginas de los ajustes): lo viejo se va en

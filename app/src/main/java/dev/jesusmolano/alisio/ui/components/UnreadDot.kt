@@ -32,10 +32,10 @@ private val BadgeSize = 18.dp
  *   a cero, es el punto de siempre.
  */
 @Composable
-fun BoxScope.UnreadDot(ring: Color = AlisioTokens.Background, count: Int? = null) {
+fun BoxScope.UnreadDot(ring: Color = AlisioTokens.Background, count: Int? = null, modifier: Modifier = Modifier) {
     if (count == null || count <= 0) {
         Box(
-            Modifier
+            modifier
                 .align(Alignment.TopEnd)
                 // Asoma un poco por fuera de la esquina redondeada, donde el icono ya no tapa.
                 .offset(x = 3.dp, y = (-3).dp)
@@ -46,7 +46,7 @@ fun BoxScope.UnreadDot(ring: Color = AlisioTokens.Background, count: Int? = null
         return
     }
     Box(
-        Modifier
+        modifier
             .align(Alignment.TopEnd)
             // Más grande que el punto: asoma más para tapar lo mismo del dibujo del icono.
             .offset(x = 5.dp, y = (-5).dp)

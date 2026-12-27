@@ -32,25 +32,12 @@ import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 @Composable
 internal fun NowFade(fresh: State<Boolean>, content: @Composable (fresh: Boolean) -> Unit) {
     val isFresh = fresh.value
-    val alpha = remember { Animatable(if (isFresh) 1f else 0f) }
+    val alpha = remember { Animatable(0f) }
     LaunchedEffect(isFresh) {
         if (isFresh) alpha.animateTo(1f, AlisioMotion.standard()) else alpha.snapTo(0f)
     }
     val waiting = if (isFresh) Modifier else Modifier.clearAndSetSemantics {}
     Box(Modifier.graphicsLayer { this.alpha = alpha.value }.then(waiting)) { content(isFresh) }
-}
-
-/**
- * Entrada de En curso y de la respuesta rápida, que llegan por un aviso y no esperan a la vuelta como
- * [NowFade]: aparecen con el mismo fundido `Standard`, solo alfa. El alto no se anima, porque un pie
- * que crece poco a poco se seguiría moviendo bajo el pulgar (DISENO §6.1). No hay salida a juego:
- * una placa que se fundiera al irse seguiría tocable con datos caducados (DISENO §6.1).
- */
-@Composable
-internal fun NowEnter(content: @Composable () -> Unit) {
-    val alpha = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { alpha.animateTo(1f, AlisioMotion.standard()) }
-    Box(Modifier.graphicsLayer { this.alpha = alpha.value }) { content() }
 }
 
 /**

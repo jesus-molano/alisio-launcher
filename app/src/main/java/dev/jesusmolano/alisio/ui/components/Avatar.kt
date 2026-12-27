@@ -1,6 +1,8 @@
 package dev.jesusmolano.alisio.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -14,7 +16,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.core.people.initials
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 
 /**
  * Avatar de una persona, igual en las filas de la barra, en su cabecera y en los ajustes: su
@@ -25,21 +29,34 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
  */
 @Composable
 fun Avatar(name: String, size: Dp, modifier: Modifier = Modifier, photo: Bitmap? = null, onWallpaper: Boolean = false) {
-    if (photo != null) {
-        AppIcon(photo, size, modifier)
-        return
-    }
-    Box(
-        modifier
-            .size(size)
-            .background(if (onWallpaper) AlisioTokens.Plate else AlisioTokens.Fill, CircleShape)
-            .clearAndSetSemantics {},
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = initials(name),
-            style = if (size >= 56.dp) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-            color = AlisioTokens.Text
-        )
+    Crossfade(
+        targetState = photo,
+        animationSpec = if (LocalAnimationsOn.current) AlisioMotion.fast() else snap(),
+        modifier = modifier,
+        label = "avatar"
+    ) { bitmap ->
+        if (bitmap != null) {
+            AppIcon(bitmap, size)
+        } else {
+            Box(
+                Modifier
+                    .size(size)
+                    .background(if (onWallpaper) AlisioTokens.Plate else AlisioTokens.Fill, CircleShape)
+                    .clearAndSetSemantics {},
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = initials(name),
+                    style = if (size >=
+                        56.dp
+                    ) {
+                        MaterialTheme.typography.titleLarge
+                    } else {
+                        MaterialTheme.typography.titleMedium
+                    },
+                    color = AlisioTokens.Text
+                )
+            }
+        }
     }
 }

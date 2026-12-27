@@ -1,6 +1,7 @@
 package dev.jesusmolano.alisio.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.mattePlate
 
@@ -166,21 +168,30 @@ fun PillTextField(
                     }
                     innerField()
                 }
-                trailingAction?.invoke(this)
-                when {
-                    typing ->
-                        RoundIconButton(
-                            R.drawable.ic_close,
-                            stringResource(R.string.search_clear),
-                            AlisioTokens.TextSecondary,
-                            onClick = { onValueChange("") },
-                            iconSize = FieldIconSize
-                        )
+                AnimatedContent(
+                    targetState = typing,
+                    transitionSpec = { AlisioMotion.fastChange() },
+                    label = "field-actions"
+                ) { isTyping ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        when {
+                            isTyping ->
+                                RoundIconButton(
+                                    R.drawable.ic_close,
+                                    stringResource(R.string.search_clear),
+                                    AlisioTokens.TextSecondary,
+                                    onClick = { onValueChange("") },
+                                    iconSize = FieldIconSize
+                                )
 
-                    emptyActions != null -> emptyActions()
+                            emptyActions != null -> emptyActions()
 
-                    trailingAction == null -> Spacer(Modifier.width(16.dp))
+                            trailingAction == null -> Spacer(Modifier.width(16.dp))
+                        }
+                    }
                 }
+                // Fijo en el extremo derecho para que el micrófono no salte al escribir la primera letra.
+                trailingAction?.invoke(this)
             }
         }
     )

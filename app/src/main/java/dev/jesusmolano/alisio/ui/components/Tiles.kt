@@ -2,6 +2,10 @@ package dev.jesusmolano.alisio.ui.components
 
 import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +48,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import dev.jesusmolano.alisio.R
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalIconShape
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
@@ -114,10 +119,19 @@ fun DockIcon(
     labelMaxLines: Int = 1,
     icon: @Composable () -> Unit
 ) {
+    var shownCount by remember { mutableStateOf(unreadCount) }
+    if (unread) shownCount = unreadCount
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(iconModifier.size(size), contentAlignment = Alignment.Center) {
             icon()
-            if (unread) UnreadDot(count = unreadCount)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = unread,
+                enter = fadeIn(AlisioMotion.fast()) + scaleIn(AlisioMotion.fast(), initialScale = 0.7f),
+                exit = fadeOut(AlisioMotion.exit()),
+                modifier = Modifier.align(Alignment.TopEnd)
+            ) {
+                Box { UnreadDot(count = shownCount) }
+            }
             if (swipeMark) SwipeMark(swipeMarkSize)
         }
         if (showLabel) {

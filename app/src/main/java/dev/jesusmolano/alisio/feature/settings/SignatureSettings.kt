@@ -65,8 +65,9 @@ import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.feature.home.favoritePeople
 import dev.jesusmolano.alisio.feature.home.rememberLiveApps
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
+import dev.jesusmolano.alisio.ui.components.AlisioSheetHost
 import dev.jesusmolano.alisio.ui.components.AppIcon
-import dev.jesusmolano.alisio.ui.components.AppPickerSheet
+import dev.jesusmolano.alisio.ui.components.AppPicker
 import dev.jesusmolano.alisio.ui.components.CalendarLiveIcon
 import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ClockLiveIcon
@@ -76,6 +77,7 @@ import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.ProgressOutline
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
+import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
@@ -237,10 +239,13 @@ internal fun FavoritesOptions(context: SettingsContext, home: HomeViewModel) {
         trailing = stringResource(R.string.settings_choose),
         onClick = { picking = true }
     )
-    if (picking) {
+    AlisioSheetHost(
+        value = if (picking) Unit else null,
+        onDismiss = { picking = false },
+        header = { SheetTitle(stringResource(R.string.settings_favorites_pick)) }
+    ) {
         val keys = context.prefs.favoritePeople
-        AppPickerSheet(
-            title = stringResource(R.string.settings_favorites_pick),
+        AppPicker(
             items = people,
             key = { personKey(it.lookupKey) },
             label = Person::name,
@@ -253,7 +258,7 @@ internal fun FavoritesOptions(context: SettingsContext, home: HomeViewModel) {
                 // Ya hay cinco: no cabe otra hasta quitar una. Se dice al dedo, sin cerrar la hoja.
                 if (!context.settings.toggleFavorite(personKey(person.lookupKey))) AlisioHaptics.limit(view)
             },
-            onDismiss = { picking = false },
+            modifier = Modifier.weight(1f),
             multiple = true
         )
     }
@@ -378,7 +383,7 @@ internal fun NightToneChooser(context: SettingsContext, day: Color, night: Color
             }
         ) { CustomSwatch(customShown) }
     }
-    if (editingNight) {
+    SettingReveal(visible = editingNight) {
         CustomAccentEditor(
             start = customNight ?: night.toArgb(),
             onPreview = { context.settings.nightDraft.value = it },

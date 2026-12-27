@@ -39,10 +39,12 @@ import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.PreviewHint
+import dev.jesusmolano.alisio.ui.components.AlisioSheetHost
 import dev.jesusmolano.alisio.ui.components.AppIcon
-import dev.jesusmolano.alisio.ui.components.AppPickerSheet
+import dev.jesusmolano.alisio.ui.components.AppPicker
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
+import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.selectedFirst
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlin.math.roundToInt
@@ -109,7 +111,7 @@ internal fun NowPage(
             modifier = Modifier.settingAnchor("now.live")
         )
         // Junto a su interruptor: con En curso apagado solo sale si ya hay alguna app callada.
-        if (prefs.liveNow || prefs.liveMuted.isNotEmpty()) {
+        SettingReveal(visible = prefs.liveNow || prefs.liveMuted.isNotEmpty()) {
             SettingAnchor("now.live_muted") { LiveMutedApps(context) }
         }
     }
@@ -182,7 +184,7 @@ internal fun NowPage(
     }
 
     // Una sugerencia silenciada con «No volver a sugerirla» no vuelve sola: aquí se le da otra oportunidad.
-    if (silenced.isNotEmpty()) {
+    SettingReveal(visible = silenced.isNotEmpty()) {
         SettingsGroup(stringResource(R.string.settings_section_silenced), id = "now.silenced") {
             SilencedApps(silenced, home::restoreSuggestion)
         }
@@ -277,9 +279,12 @@ internal fun FoodDeliveryAppOption(context: SettingsContext, enabled: Boolean = 
         enabled = enabled,
         onClick = { choosing = true }
     )
-    if (choosing) {
-        AppPickerSheet(
-            title = stringResource(R.string.settings_food_delivery_app),
+    AlisioSheetHost(
+        value = if (choosing) Unit else null,
+        onDismiss = { choosing = false },
+        header = { SheetTitle(stringResource(R.string.settings_food_delivery_app)) }
+    ) {
+        AppPicker(
             items = apps,
             key = { it.key.toString() },
             label = AppEntry::label,
@@ -289,7 +294,7 @@ internal fun FoodDeliveryAppOption(context: SettingsContext, enabled: Boolean = 
                 context.settings.setFoodDeliveryApp(it.component.packageName)
                 choosing = false
             },
-            onDismiss = { choosing = false }
+            modifier = Modifier.weight(1f)
         ) {
             ItemRow(
                 title = AnnotatedString(stringResource(R.string.settings_food_delivery_auto)),
@@ -494,11 +499,18 @@ private fun LiveMutedApps(context: SettingsContext) {
             )
         }
     }
-    if (picking) {
+    AlisioSheetHost(
+        value = if (picking) Unit else null,
+        onDismiss = {
+            picking = false
+            // De vuelta, la miniatura enseña la placa de En curso: lo que esas apps ya no ocuparán.
+            context.hint(PreviewHint.Now(NowSlot.LIVE))
+        },
+        header = { SheetTitle(stringResource(R.string.settings_live_muted)) }
+    ) {
         // El orden se fija al abrir la hoja: si cambiara con cada toque, la fila saltaría bajo el dedo.
         val candidates = remember(apps) { selectedFirst(apps, prefs.liveMuted) { it.component.packageName } }
-        AppPickerSheet(
-            title = stringResource(R.string.settings_live_muted),
+        AppPicker(
             items = candidates,
             key = { it.component.packageName },
             label = { it.label },
@@ -510,11 +522,7 @@ private fun LiveMutedApps(context: SettingsContext) {
                 context.settings.setLiveMuted(packageName, mute)
                 if (mute) lastMuted = it
             },
-            onDismiss = {
-                picking = false
-                // De vuelta, la miniatura enseña la placa de En curso: lo que esas apps ya no ocuparán.
-                context.hint(PreviewHint.Now(NowSlot.LIVE))
-            },
+            modifier = Modifier.weight(1f),
             multiple = true
         )
     }

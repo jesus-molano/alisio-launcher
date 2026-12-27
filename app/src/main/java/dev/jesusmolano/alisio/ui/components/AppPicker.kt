@@ -127,9 +127,16 @@ fun <T> AppPickerSheet(
     multiple: Boolean = false,
     avatar: Boolean = false,
     searchHint: String = stringResource(R.string.picker_search),
+    visible: Boolean = true,
+    onHidden: () -> Unit = {},
     pinned: (@Composable ColumnScope.() -> Unit)? = null
 ) {
-    AlisioSheet(onDismiss = onDismiss, header = { SheetTitle(title) }) {
+    AlisioSheet(
+        onDismiss = onDismiss,
+        header = { SheetTitle(title) },
+        visible = visible,
+        onHidden = onHidden
+    ) {
         AppPicker(
             items = items,
             key = key,

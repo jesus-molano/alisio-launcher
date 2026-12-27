@@ -1,7 +1,9 @@
 package dev.jesusmolano.alisio.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +24,7 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -49,7 +52,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 
 private val TileRing = 2.dp
 private val TilePreviewHeight = 48.dp
@@ -61,8 +66,28 @@ private val TilePreviewHeight = 48.dp
  * el acento sale de la composición (`LocalAccent`).
  */
 @Composable
-fun Modifier.selectedTile(selected: Boolean, shape: Shape = AlisioTokens.CardShape): Modifier =
-    if (selected) border(TileRing, AlisioTokens.Accent, shape) else this
+fun Modifier.selectedTile(selected: Boolean, shape: Shape = AlisioTokens.CardShape): Modifier {
+    val alpha by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = if (LocalAnimationsOn.current) AlisioMotion.fast() else snap(),
+        label = "selected-tile-ring"
+    )
+    val accent = AlisioTokens.Accent
+    return drawWithContent {
+        drawContent()
+        if (alpha <= 0f) return@drawWithContent
+        val ring = TileRing.toPx()
+        val inset = ring / 2f
+        val outline = shape.createOutline(
+            Size((size.width - ring).coerceAtLeast(0f), (size.height - ring).coerceAtLeast(0f)),
+            layoutDirection,
+            this
+        )
+        translate(left = inset, top = inset) {
+            drawOutline(outline, accent.copy(alpha = alpha), style = Stroke(ring))
+        }
+    }
+}
 
 /**
  * El anillo de [selectedTile] para una placa que se pinta por tramos apilados (la isla Resto de
@@ -78,12 +103,16 @@ fun Modifier.selectedTileSegment(
     top: Boolean,
     bottom: Boolean,
     shape: CornerBasedShape = AlisioTokens.CardShape
-): Modifier = if (!selected) {
-    this
-} else {
+): Modifier {
+    val alpha by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = if (LocalAnimationsOn.current) AlisioMotion.fast() else snap(),
+        label = "selected-tile-segment"
+    )
     val accent = AlisioTokens.Accent
-    drawWithContent {
+    return drawWithContent {
         drawContent()
+        if (alpha <= 0f) return@drawWithContent
         val ring = TileRing.toPx()
         val radius = shape.topStart.toPx(size, this)
         // El contorno se dibuja entero, más alto que el tramo por el lado que continúa, y se
@@ -93,7 +122,7 @@ fun Modifier.selectedTileSegment(
         val end = if (bottom) size.height else size.height + overflow
         clipRect {
             drawRoundRect(
-                color = accent,
+                color = accent.copy(alpha = alpha),
                 topLeft = Offset(ring / 2, start + ring / 2),
                 size = Size(size.width - ring, end - start - ring),
                 cornerRadius = CornerRadius(radius - ring / 2),
@@ -155,6 +184,11 @@ fun PreviewChoice(
 
             else -> Modifier.background(AlisioTokens.Fill, shape)
         }
+    val labelColor by animateColorAsState(
+        targetValue = if (selected || backdrop != null) AlisioTokens.Text else AlisioTokens.TextSecondary,
+        animationSpec = if (LocalAnimationsOn.current) AlisioMotion.fast() else snap(),
+        label = "preview-choice-label"
+    )
     Column(
         modifier
             .alpha(if (enabled) 1f else AlisioTokens.DISABLED_ALPHA)
@@ -196,12 +230,10 @@ fun PreviewChoice(
         Spacer(Modifier.height(AlisioTokens.ControlPadding))
         Text(
             text = label,
-            style =
-                MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                ),
+            // Peso fijo: alternar entre Normal y SemiBold podía partir el nombre en dos líneas.
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             // Sobre un fondo propio el nombre va siempre en claro: el gris no se leería.
-            color = if (selected || backdrop != null) AlisioTokens.Text else AlisioTokens.TextSecondary,
+            color = labelColor,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis

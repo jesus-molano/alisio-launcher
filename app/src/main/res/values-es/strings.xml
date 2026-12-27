@@ -8,6 +8,8 @@
     <string name="trace_hint_cancel">Suelta para cancelar</string>
     <string name="trace_hint_options">Suelta para ver opciones</string>
     <string name="trace_hint_hold">Mantén para opciones · suelta para abrir</string>
+    <string name="trace_hint_pinned">Toca para abrir</string>
+    <string name="trace_hint_pinned_hold">Toca para abrir · mantén para opciones</string>
     <string name="trace_more_apps">+%1$d más</string>
     <string name="trace_close">Cerrar</string>
     <plurals name="trace_pinned_label">

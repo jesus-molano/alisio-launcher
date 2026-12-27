@@ -108,10 +108,10 @@ internal class GestureFeedback(private val scope: CoroutineScope) {
     fun of(candidate: Candidate): Float = shown.getValue(candidate).floatValue
 
     /**
-     * Alfa del contenido del Inicio: pellizcar o mantener lo atenúan, porque lo que va a salir
-     * (Zonas, los ajustes) lo tapa entero. DISENO §2 solo deja animar alfa y 12 dp.
+     * Alfa del contenido del Inicio: pellizcar, mantener o tirar hacia Hoy lo atenúan, porque lo que
+     * va a salir lo tapa entero. DISENO §2 solo deja animar alfa y 12 dp.
      */
-    fun homeAlpha(): Float = 1f - HOME_DIM * maxOf(of(Candidate.ZONES), of(Candidate.SETTINGS))
+    fun homeAlpha(): Float = 1f - HOME_DIM * maxOf(of(Candidate.ZONES), of(Candidate.SETTINGS), of(Candidate.TODAY))
 
     fun show(verdict: GestureVerdict) {
         val next = verdict.leader

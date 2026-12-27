@@ -2,8 +2,13 @@ package dev.jesusmolano.alisio.feature.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -305,6 +310,8 @@ fun SettingsScreen(
     // página, antes de componer la nueva: una página a la que se llega hacia delante empieza arriba;
     // una a la que se vuelve sigue donde se dejó. La que sale guarda su estado en su propio remember.
     val scrolls = remember { mutableMapOf<SettingsDestination, ScrollState>() }
+    val collapses = remember { mutableMapOf<SettingsDestination, Float>() }
+    var lastPage by remember { mutableStateOf(page) }
     // Una mirada barata a AICore al abrir los ajustes y al volver a ellos: la portada, los enlaces al
     // panel y «Ordenar con Gemini» de Zonas dependen del estado de Nano, que si no se queda en
     // «Mirando…» hasta abrir el panel (GeminiModelRow también mira, al entrar en él).
@@ -313,8 +320,13 @@ fun SettingsScreen(
         onPauseOrDispose {}
     }
     remember(page) {
-        if (!returning) scrolls.remove(page)
-        scrolls.keys.retainAll((trail + SettingsDestination.COVER + page).toSet())
+        if (!returning) {
+            scrolls.remove(page)
+            collapses.remove(page)
+        }
+        val keep = (trail + SettingsDestination.COVER + page).toSet()
+        scrolls.keys.retainAll(keep)
+        collapses.keys.retainAll(keep)
     }
     val loadedApps by home.apps.collectAsStateWithLifecycle()
     val loadedDock by home.dock.collectAsStateWithLifecycle()
@@ -411,20 +423,27 @@ fun SettingsScreen(
         with(density) { (window - statusBar - foldedVisible).coerceAtLeast(0.dp).toPx() }
     val collapse = remember { mutableFloatStateOf(0f) }
     val limit by rememberUpdatedState(maxCollapse)
+    // Cuenta los arrastres del dedo en el cuerpo: revealPreview no vuelve a plegar si ha habido alguno.
+    val drags = remember { mutableIntStateOf(0) }
+    val bodyScroll = remember { SheetCollapse(collapse, drags) { limit } }
     // Al llegar a una opción de una página con miniatura, la hoja se pliega a la vez que la página
     // la busca: queda sitio para la fila y la miniatura sigue enseñando lo que cambia.
     val folding = focus != null && page.hasPreview && !returning
     LaunchedEffect(page) {
-        collapse.floatValue = 0f
-        if (folding) {
-            // Tras el primer fotograma, cuando la miniatura ya ha dado su alto.
-            withFrameNanos {}
-            animate(0f, limit, animationSpec = AlisioMotion.standard()) { value, _ -> collapse.floatValue = value }
+        if (lastPage != page) {
+            collapses[lastPage] = collapse.floatValue
+            lastPage = page
+        }
+        val mark = drags.intValue
+        val saved = if (returning) collapses[page] else null
+        val target = saved?.coerceIn(0f, limit) ?: if (folding) limit else 0f
+        if (folding && saved == null) withFrameNanos {}
+        if (drags.intValue == mark && collapse.floatValue != target) {
+            animate(collapse.floatValue, target, animationSpec = AlisioMotion.standard()) { value, _ ->
+                if (drags.intValue == mark) collapse.floatValue = value
+            }
         }
     }
-    // Cuenta los arrastres del dedo en el cuerpo: revealPreview no vuelve a plegar si ha habido alguno.
-    val drags = remember { mutableIntStateOf(0) }
-    val bodyScroll = remember { SheetCollapse(collapse, drags) { limit } }
     LaunchedEffect(page) {
         // Lo que pidió la página anterior no vale para esta.
         while (revealRequests.tryReceive().isSuccess) {}
@@ -535,6 +554,8 @@ fun SettingsScreen(
                         Column(Modifier.fillMaxSize()) {
                             val cover = shown == SettingsDestination.COVER
                             val scroll = remember(shown) { scrolls.getOrPut(shown) { ScrollState(0) } }
+                            val searchScroll = remember(shown, searchOpen) { ScrollState(0) }
+                            val showSearchResults = searchOpen && searchQuery.isNotBlank() && shown == page
                             Header(
                                 title = stringResource(shown.title()),
                                 backLabel =
@@ -569,25 +590,26 @@ fun SettingsScreen(
                                     DefaultsAction(shown, settings)
                                 }
                             )
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .verticalScroll(scroll)
-                                    .padding(horizontal = AlisioTokens.Outset)
-                                    .padding(bottom = PageBottom)
-                            ) {
-                                val matches =
-                                    remember(searchQuery, settingIndexItems, searchOpen) {
-                                        if (searchOpen && searchQuery.isNotBlank()) {
+                            AnimatedContent(
+                                targetState = showSearchResults,
+                                transitionSpec = { AlisioMotion.contentChange() },
+                                modifier = Modifier.weight(1f),
+                                label = "settings-search-body"
+                            ) { showingResults ->
+                                if (showingResults) {
+                                    val matches =
+                                        remember(searchQuery, settingIndexItems) {
                                             search(settingIndexItems, searchQuery, Usage.NONE)
                                                 .mapNotNull { it.item.payload as? Target.AlisioSettings }
                                                 .filter { it.page != SettingsDestination.COVER || it.focus != null }
-                                        } else {
-                                            emptyList()
                                         }
-                                    }
-                                when {
-                                    searchOpen && searchQuery.isNotBlank() -> {
+                                    Column(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(searchScroll)
+                                            .padding(horizontal = AlisioTokens.Outset)
+                                            .padding(bottom = PageBottom)
+                                    ) {
                                         if (matches.isEmpty()) {
                                             Note(stringResource(R.string.settings_search_empty))
                                         } else {
@@ -598,13 +620,16 @@ fun SettingsScreen(
                                                         leadingIcon = target.page.icon(),
                                                         subtitle = target.section,
                                                         onClick = {
-                                                            searchOpen = false
-                                                            searchQuery = ""
+                                                            collapses[page] = collapse.floatValue
                                                             val focusId = target.focus
                                                             if (focusId != null) {
                                                                 onOpenFocus(focusId)
                                                             } else {
                                                                 onNavigate(target.page)
+                                                            }
+                                                            if (target.page == page) {
+                                                                searchOpen = false
+                                                                searchQuery = ""
                                                             }
                                                         }
                                                     )
@@ -612,8 +637,14 @@ fun SettingsScreen(
                                             }
                                         }
                                     }
-
-                                    else ->
+                                } else {
+                                    Column(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(scroll)
+                                            .padding(horizontal = AlisioTokens.Outset)
+                                            .padding(bottom = PageBottom)
+                                    ) {
                                         when (shown) {
                                             SettingsDestination.COVER ->
                                                 CoverPage(context, zones, backup, gemini, home, onNavigate)
@@ -648,9 +679,14 @@ fun SettingsScreen(
                                             SettingsDestination.TODAY ->
                                                 TodayPage(context, home, gemini, onOpenFocus, onOpenGemini)
                                         }
+                                    }
                                 }
                             }
-                            if (searchOpen) {
+                            AnimatedVisibility(
+                                visible = searchOpen && shown == page,
+                                enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
+                                exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.exit())
+                            ) {
                                 val searchFocus = remember { FocusRequester() }
                                 LaunchedEffect(Unit) { searchFocus.requestFocus() }
                                 PillTextField(

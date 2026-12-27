@@ -17,6 +17,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -47,8 +50,12 @@ class BackFollow internal constructor(private val scope: CoroutineScope) {
     /** Lo que ha avanzado el gesto sobre [layer], de 0 a 1; las demás capas, 0. */
     fun progressOf(layer: Any): Float = if (this.layer == layer) progress.value else 0f
 
-    /** Empieza un gesto sobre [layer], desde su sitio. */
+    /** Empieza un gesto sobre [layer]; si ya estaba volviendo en la misma capa, sigue desde ahí. */
     internal suspend fun begin(layer: Any?) {
+        if (this.layer == layer) {
+            progress.stop()
+            return
+        }
         this.layer = layer
         progress.snapTo(0f)
     }
@@ -130,3 +137,14 @@ fun AnimatedVisibilityScope.BackFollowLayer(back: BackFollow, layer: Any, conten
     LaunchedEffect(shown) { if (shown) back.forget(layer) }
     Box(Modifier.followBack(back, layer), propagateMinConstraints = true) { content() }
 }
+
+/**
+ * Ni toques ni TalkBack para una capa mientras se desvanece o espera invisible: consume cada dedo en
+ * la pasada Initial, antes que sus hijos, y limpia su semántica.
+ */
+fun Modifier.blockInput(): Modifier = clearAndSetSemantics {}
+    .pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
+    }

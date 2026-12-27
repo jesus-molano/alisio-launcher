@@ -3,6 +3,14 @@ package dev.jesusmolano.alisio.feature.people
 import android.graphics.Bitmap
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,11 +28,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -44,7 +54,9 @@ import dev.jesusmolano.alisio.ui.components.IconLabel
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.TextAction
+import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 
 private val CardAvatarSize = 52.dp
 private val ChannelIconSize = 20.dp
@@ -150,32 +162,43 @@ fun PersonCard(
                 // Enter hace lo mismo que este botón.
                 trailingIcon = R.drawable.ic_keyboard_return
             )
-            if (learned) {
+            AnimatedVisibility(
+                visible = learned,
+                enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
+                exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.exit())
+            ) {
                 val forgetLabel = stringResource(R.string.person_forget_description, name)
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.person_usual_channel),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = AlisioTokens.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextAction(
-                        text = stringResource(R.string.learned_forget),
-                        onClick = onForget,
-                        secondary = true,
-                        modifier = Modifier.semantics { contentDescription = forgetLabel }
-                    )
+                Column {
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.person_usual_channel),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AlisioTokens.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextAction(
+                            text = stringResource(R.string.learned_forget),
+                            onClick = onForget,
+                            secondary = true,
+                            modifier = Modifier.semantics { contentDescription = forgetLabel }
+                        )
+                    }
                 }
             }
         }
+        val othersGap by animateDpAsState(
+            targetValue = if (learned) 8.dp else 12.dp,
+            animationSpec = AlisioMotion.standard(),
+            label = "person-others-gap"
+        )
         if (others.isNotEmpty()) {
-            Spacer(Modifier.height(if (learned) 8.dp else 12.dp))
+            Spacer(Modifier.height(othersGap))
             if (others.size == 1) {
                 ChannelTile(
                     channel = others.first(),
@@ -291,18 +314,34 @@ private fun PersonQuickAction(
     modifier: Modifier = Modifier,
     active: Boolean = false
 ) {
+    val colorSpec = if (LocalAnimationsOn.current) AlisioMotion.fast<Color>() else snap()
+    val tint by animateColorAsState(
+        if (active) AlisioTokens.Accent else AlisioTokens.Text,
+        colorSpec,
+        label = "pq-tint"
+    )
+    val container by animateColorAsState(
+        if (active) AlisioTokens.AccentSoft else AlisioTokens.Fill,
+        colorSpec,
+        label = "pq-bg"
+    )
+    val labelColor by animateColorAsState(
+        if (active) AlisioTokens.Accent else AlisioTokens.TextSecondary,
+        colorSpec,
+        label = "pq-label"
+    )
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         RoundIconButton(
             icon = icon,
             description = description,
-            tint = if (active) AlisioTokens.Accent else AlisioTokens.Text,
+            tint = tint,
             onClick = onClick,
-            container = if (active) AlisioTokens.AccentSoft else AlisioTokens.Fill
+            container = container
         )
         IconLabel(
             label = label,
             modifier = Modifier.clearAndSetSemantics {},
-            color = if (active) AlisioTokens.Accent else AlisioTokens.TextSecondary,
+            color = labelColor,
             maxLines = 1
         )
     }
