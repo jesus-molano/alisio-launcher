@@ -143,12 +143,14 @@ import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ClockFigure
 import dev.jesusmolano.alisio.ui.components.DarkStatusIcons
+import dev.jesusmolano.alisio.ui.components.FooterBottom
 import dev.jesusmolano.alisio.ui.components.ImageTarget
 import dev.jesusmolano.alisio.ui.components.LocalPickImage
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.RetainedSheet
 import dev.jesusmolano.alisio.ui.components.SheetHeaderContent
 import dev.jesusmolano.alisio.ui.components.SheetStepContent
+import dev.jesusmolano.alisio.ui.components.ThreadCorner
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.blockInput
 import dev.jesusmolano.alisio.ui.components.liveLookFor
@@ -1657,7 +1659,9 @@ internal fun HomeScreen(
         SideEffect {
             stage.alpha = { coverAlpha * feedback.homeAlpha() }
             stage.homeLine = scene.searchY
+            stage.viewportHeight = homeSize.height.toFloat()
             stage.ink = homeInk
+            stage.undo.query = { stage.undoContext(density) }
             stage.painter = { shadow -> drawHomeThread(scene, shadow) }
         }
         // La persiana propia: la de verdad es del sistema y no se puede enseñar a medias.

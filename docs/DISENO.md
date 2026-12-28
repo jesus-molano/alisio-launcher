@@ -76,7 +76,7 @@ Toque mínimo: 48 dp.
 
 | Token | Valor | Uso |
 | --- | --- | --- |
-| `PillShape` | 28 dp | Campos dentro de hojas, botones, chips y barra de deshacer. Las hojas no llevan esquinas: su borde es el hilo (§4.6) |
+| `PillShape` | 28 dp | Campos dentro de hojas, botones y chips. Las hojas no llevan esquinas: su borde es el hilo (§4.6). La barra de deshacer usa la curva cuadrática del hilo (`ThreadCorner`, 26 dp, §4.8) |
 | `CardShape` | 22 dp | Teselas de icono e imagen, el bloque de una isla nueva y el resalte de una zona al arrastrar |
 | `RowShape` | 20 dp | Fila pulsada, relleno del destino de Enter |
 | `LocalIconShape` | la forma elegida | Iconos de app, carpeta de pila, hueco vacío, caras de los iconos vivos, carátula del reproductor y anillos de elección de icono |
@@ -196,7 +196,7 @@ Casi nunca. Lo que antes era una caja es ahora:
 | Bloque tonal de Ajustes | Filas sobre la página, con aire entre grupos |
 | Hoja con esquinas y asa | El hilo de lado a lado, que cuelga en el centro (§4.6) |
 
-Quedan con forma propia: botones y chips, el campo de una hoja, la barra de deshacer, las teselas que son una imagen (icono, foto, portada, hueco de pila) y el relleno del destino de Enter.
+Quedan con forma propia: botones y chips, el campo de una hoja, el lazo de deshacer, las teselas que son una imagen (icono, foto, portada, hueco de pila) y el relleno del destino de Enter.
 
 Normas:
 
@@ -258,10 +258,10 @@ Normas:
 
 ### 4.8 Deshacer (`UndoBar`, único)
 
-- `SnackbarHost` de Material 3: `Background` opaco, `PillShape` con el hilo como contorno, texto `bodyLarge` y `TextAction` «Deshacer». Anclada sobre el dock o sobre el pie de la hoja.
+- Lazo cerrado del hilo (`Background` opaco, texto `bodyLarge` y `TextAction` «Deshacer»): alineado con el eje del hilo (`ThreadEdge` 14 dp, `FooterBottom` 16 dp) y sus mismas esquinas Bézier cuadráticas (`ThreadCorner` 26 dp). En Inicio, Búsqueda, Zonas y Hoy se integra en el hilo compartido cediendo el tramo que ocupa para no duplicar trazo ni dejar rabillos; en Ajustes, pausa, aviso o durante transiciones se dibuja autónomo con la misma geometría.
 - Se usa en: quitar pila, dejar vacío un hueco, descartar Ahora, quitar una app de la pausa, borrar isla y sustituir una app del dock.
 - No hay confirmaciones de dos toques.
-- También es el único aviso: la barra, el Inicio y Zonas no usan Toast. Sin nada que deshacer, `UndoState.inform` enseña la misma píldora sin acción y dura 4 s (6 s con acción; los dos se alargan con la accesibilidad). Una app que no se abre o no se desinstala avisa con la acción «Ficha», que abre su ficha del sistema (también un acceso directo del gesto de un icono, con la ficha de su app, y la música que no arranca). Un fallo tras desbloquear con la huella sale en la misma píldora sin «Ficha», porque esa petición solo sabe el nombre. Una nota guardada desde la barra avisa «Nota guardada · Deshacer». Copiar no avisa desde Android 13, que ya lo confirma el sistema. Única excepción: «No se ha podido abrir el editor de eventos…» sigue en Toast, porque tiene que verse encima del calendario que se acaba de abrir.
+- También es el único aviso: la barra, el Inicio y Zonas no usan Toast. Sin nada que deshacer, `UndoState.inform` enseña el mismo lazo sin acción y dura 4 s (6 s con acción; los dos se alargan con la accesibilidad). Una app que no se abre o no se desinstala avisa con la acción «Ficha», que abre su ficha del sistema (también un acceso directo del gesto de un icono, con la ficha de su app, y la música que no arranca). Un fallo tras desbloquear con la huella sale en el mismo lazo sin «Ficha», porque esa petición solo sabe el nombre. Una nota guardada desde la barra avisa «Nota guardada · Deshacer». Copiar no avisa desde Android 13, que ya lo confirma el sistema. Única excepción: «No se ha podido abrir el editor de eventos…» sigue en Toast, porque tiene que verse encima del calendario que se acaba de abrir.
 
 ### 4.9 Iconos
 

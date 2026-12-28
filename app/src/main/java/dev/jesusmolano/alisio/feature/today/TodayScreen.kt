@@ -120,12 +120,10 @@ import dev.jesusmolano.alisio.data.contacts.Person
 import dev.jesusmolano.alisio.data.db.HomeNote
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.home.FavoriteChannelsSheet
-import dev.jesusmolano.alisio.feature.home.FooterBottom
 import dev.jesusmolano.alisio.feature.home.HomeAppOpener
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.NoteAgendaSheet
 import dev.jesusmolano.alisio.feature.home.SystemCancel
-import dev.jesusmolano.alisio.feature.home.ThreadEdge
 import dev.jesusmolano.alisio.feature.home.ThreadStage
 import dev.jesusmolano.alisio.feature.home.ThreadStop
 import dev.jesusmolano.alisio.feature.home.favoritePeople
@@ -151,6 +149,7 @@ import dev.jesusmolano.alisio.feature.search.supportsPlayFromSearch
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.Avatar
+import dev.jesusmolano.alisio.ui.components.FooterBottom
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.PillTextField
@@ -160,6 +159,7 @@ import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.RowGlyph
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
+import dev.jesusmolano.alisio.ui.components.ThreadEdge
 import dev.jesusmolano.alisio.ui.components.TonalButton
 import dev.jesusmolano.alisio.ui.components.fadingFoot
 import dev.jesusmolano.alisio.ui.components.fadingTop

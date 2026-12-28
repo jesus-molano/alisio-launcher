@@ -1534,6 +1534,8 @@ Petición del dueño: rediseñar todo el launcher y la forma de elegir en Ajuste
   - **Probado en un emulador (Android 16):** una foto de 48 Mpx y una clara; tras mover y ampliar, el Inicio coincide con el encuadre con 1 px de diferencia; cambiar el tamaño de letra al 175 % con el encuadre abierto; Cancelar y Atrás; español e inglés; animaciones a cero.
   - **Revisión.** Mientras se encuadra, lo tapado no existe tampoco para TalkBack (`blockInput`). Los fondos que rotan ya no cambian cuando la actividad solo se rehace.
   - **Sin probar:** el S26 (sobre todo la ampliación de One UI), las acciones de TalkBack y la línea oscura.
+- **Barra de deshacer integrada en el hilo (28-12-2026).** `UndoBar` deja `PillShape` (28 dp circular) y pasa al eje del hilo (`ThreadEdge`, `FooterBottom`) y a su esquina cuadrática (`ThreadCorner`, 26 dp), compartidos en `ui/components/Thread.kt`. `core/thread/ThreadLoop.kt` decide el acople (`RIGHT_LINE`, `LEFT_LINE`, `RIGHT_RAIL`, `LEFT_RAIL` o `STANDALONE`), exige que el hilo salga de la pantalla en los raíles para no cortar el subrayado mientras baja el teclado, recoge el rabillo en `UNDO_TAIL_PHASE` (0,14) y abre el arco recortando `HomeThread` sin doble trazo.
+  - **Sin probar:** en el S26 sobre fondo claro, revisar si se nota la falta de sombra del hilo en el tramo que pinta `UndoBar`.
 
 ## 12. Referencias
 

@@ -23,12 +23,17 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import dev.jesusmolano.alisio.core.thread.ThreadRoute
+import dev.jesusmolano.alisio.core.thread.UndoThreadDock
 import dev.jesusmolano.alisio.core.thread.threadBend
 import dev.jesusmolano.alisio.core.thread.threadSlack
+import dev.jesusmolano.alisio.core.thread.trimThreadForUndo
 import dev.jesusmolano.alisio.ui.components.ClockFigure
+import dev.jesusmolano.alisio.ui.components.FooterBottom
 import dev.jesusmolano.alisio.ui.components.TailSettle
 import dev.jesusmolano.alisio.ui.components.TailStep
 import dev.jesusmolano.alisio.ui.components.TailTaper
+import dev.jesusmolano.alisio.ui.components.ThreadCorner
+import dev.jesusmolano.alisio.ui.components.ThreadEdge
 import dev.jesusmolano.alisio.ui.components.ThreadInk
 import dev.jesusmolano.alisio.ui.components.drawThread
 import dev.jesusmolano.alisio.ui.components.smooth
@@ -40,22 +45,14 @@ import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** Del borde de la pantalla al hilo. El índice de Trazo va justo por dentro. */
-internal val ThreadEdge = 14.dp
-
 /** Lo que se aparta el hilo del borde bajo el dedo: más que un pulgar, para que se vea a su lado. */
 internal val ThreadDepth = 62.dp
 
 /** Lo que alarga la curva a cada lado del dedo. */
 internal val ThreadReach = 42.dp
 
-internal val ThreadCorner = 26.dp
-
 /** De la esquina de la línea a la primera letra del índice. */
 internal val RailLineGap = 8.dp
-
-/** De la línea de la búsqueda a la barra de navegación del sistema. */
-internal val FooterBottom = 16.dp
 
 /** Lo que el hilo baja de la pantalla cuando no hay píldora que subrayar. */
 internal val ThreadBeyond = 40.dp
@@ -159,12 +156,8 @@ internal fun DrawScope.drawHomeThread(scene: HomeThreadScene, shadow: GraphicsLa
     val (zoneY, zoneShown) = if (stage != null && zones > 0f) stage.firstZone() else (0f to 0f)
     val lineY = lerp(lerp(origin.y + shape.baseline, zoneY, zones), -beyond, open)
     var bottom = scene.searchY()
-    if (stage != null) {
-        bottom = lerp(bottom, stage.noteLine ?: (size.height + beyond), today)
-        bottom = lerp(bottom, stage.footLine, zones)
-        if (stage.fieldLine > 0f) bottom = lerp(bottom, stage.fieldLine, search)
-    }
-    bottom = lerp(bottom, size.height + beyond, open).coerceAtLeast(lineY + corner * 2)
+    if (stage != null) bottom = stage.resolvedBottom(bottom, size.height, beyond)
+    bottom = bottom.coerceAtLeast(lineY + corner * 2)
 
     val route = ThreadRoute()
     val startX = lerp(origin.x + shape.exitX, lerp(edge - corner, pan + margin, zoneShown), zones)
@@ -188,12 +181,13 @@ internal fun DrawScope.drawHomeThread(scene: HomeThreadScene, shadow: GraphicsLa
     route.lineTo(pan + margin, bottom)
     val home = route.length
     val stops = ArrayList<ClosedFloatingPointRange<Float>>()
+    var climb = 0f
     if (stage != null && today > 0f) {
         val rail = pan - size.width + inset
         val header = stage.todayHeader
         route.lineTo(rail + corner, bottom)
         route.turnTo(rail, bottom, rail, bottom - corner)
-        val climb = route.length + bottom - corner
+        climb = route.length + bottom - corner
         stage.todayStops.forEach { stop ->
             val half = StopGap.toPx() * stage.shown(stop, this)
             if (half > 0f) stops += (climb - stop.y - half)..(climb - stop.y + half)
@@ -204,7 +198,39 @@ internal fun DrawScope.drawHomeThread(scene: HomeThreadScene, shadow: GraphicsLa
     }
 
     val reeled = head * ((search - REEL_FROM) / (1f - REEL_FROM)).coerceIn(0f, 1f)
-    val pieces = route.cut(reeled, home + (route.length - home) * today, stops)
+    var cutFrom = reeled
+    var cutTo = home + (route.length - home) * today
+    if (stage != null) {
+        val undoProgress = stage.undo.progress()
+        if (undoProgress > 0f) {
+            val undoCtx = stage.undoContext(this)
+            val railTop =
+                if (undoCtx.dock == UndoThreadDock.LEFT_LINE || undoCtx.dock == UndoThreadDock.LEFT_RAIL) {
+                    stage.todayHeader + corner
+                } else {
+                    lineY + corner
+                }
+            val cut =
+                trimThreadForUndo(
+                    dock = undoCtx.dock,
+                    progress = undoProgress,
+                    from = cutFrom,
+                    to = cutTo,
+                    head = head,
+                    climb = climb,
+                    railTop = railTop,
+                    railBottom = bottom - corner,
+                    viewportHeight = size.height,
+                    undoTop = stage.undo.top,
+                    undoBottom = stage.undo.bottom,
+                    undoCorner = stage.undo.corner,
+                    seamOverlap = 1f
+                )
+            cutFrom = cut.from
+            cutTo = cut.to
+        }
+    }
+    val pieces = route.cut(cutFrom, cutTo, stops)
     val gathered = (maxOf(search, zones, open) / GATHER_SPAN).coerceIn(0f, 1f)
     val taper = min(TailTaper.toPx(), head).coerceAtLeast(1f)
     val from = lerp(shape.exitWidth, width, zones)
