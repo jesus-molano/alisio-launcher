@@ -98,10 +98,16 @@ private const val HOURS_PER_DAY = 24
 private const val WALLPAPER_PREVIEW = 3
 
 /**
- * Lo que la página Aspecto necesita para los fondos que rotan: elegir la carpeta (lo lanza la
- * actividad, que tiene el selector), pasar al siguiente y leer la carpeta para la vista previa.
+ * Lo que la página Aspecto necesita para el fondo: abrir las apps que ponen fondos y, para los que
+ * rotan, elegir la carpeta (lo lanza la actividad, que tiene el selector), pasar al siguiente y leer
+ * la carpeta para la vista previa.
  */
-class WallpaperActions(val rotation: WallpaperRotation, val pickFolder: () -> Unit, val next: () -> Unit)
+class WallpaperActions(
+    val rotation: WallpaperRotation,
+    val openApps: () -> Unit,
+    val pickFolder: () -> Unit,
+    val next: () -> Unit
+)
 
 /**
  * Notas en el Inicio: fila con interruptor que despliega la miniatura al cambiar.

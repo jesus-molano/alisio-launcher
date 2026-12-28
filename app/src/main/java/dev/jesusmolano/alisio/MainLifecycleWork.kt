@@ -83,7 +83,10 @@ internal fun MainActivity.leaveHome() {
     layers.searchOpen = false
     layers.todayOpen = false
     layers.accessibilityNoticeOpen = false
-    if (!leavingForSystemSettings) {
+    // Rehacer la actividad (poner un fondo lo hace) no es salir: el encuadre a medias y los ajustes, que
+    // onSaveInstanceState guarda después de esto, siguen en la nueva.
+    if (!isChangingConfigurations) wallpaperViewModel.close()
+    if (!leavingForSystemSettings && !isChangingConfigurations) {
         layers.settingsOpen = false
         layers.zonesOpen = false
     }
@@ -92,7 +95,8 @@ internal fun MainActivity.leaveHome() {
     // Los fondos que rotan cambian una vez al día al salir del Inicio, sin trabajo de fondo. Al
     // volver no: poner un fondo cambia los colores del sistema y Android rehace la actividad, y
     // eso cerraría la barra o un Trazo recién empezados. En el ámbito de la aplicación, para que
-    // la parada no corte el fondo a medio poner.
+    // la parada no corte el fondo a medio poner. Si la actividad solo se rehace, no se ha salido.
+    if (isChangingConfigurations) return
     val container = (application as AlisioApp).container
     container.settings.prefs.value?.let { prefs ->
         if (prefs.wallpaperRotation) container.launchDetached { container.wallpaperRotation.rotateIfDue(prefs) }
@@ -109,6 +113,7 @@ internal fun MainActivity.onHomeIntent(intent: Intent) {
         layers.todayOpen = false
         layers.zonesOpen = false
         layers.accessibilityNoticeOpen = false
+        wallpaperViewModel.close()
         (application as AlisioApp).container.appPause.dismiss()
         layers.homePresses++
         // Pulsar «inicio» es volver al Inicio: la escena se decide ahora, nunca con él a la vista.

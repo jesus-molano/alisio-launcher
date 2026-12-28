@@ -162,6 +162,7 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("line_tint", "line", "line_tint", "line_custom")
             option("line_width", "line", "line_width")
             option("wallpaper_picker", "wallpaper")
+            option("wallpaper_apps", "wallpaper")
             option("wallpaper_dim", "wallpaper", "wallpaper_dim")
             option("wallpaper_folder", "rotation", "wallpaper_folder")
             option("wallpaper_rotation", "rotation", "wallpaper_rotation", dependsOn = "wallpaper_folder")

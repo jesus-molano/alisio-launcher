@@ -74,7 +74,7 @@ Cada página con opciones guardadas lleva en la cabecera la acción **«De serie
 | | Editor del color propio: Código hex, Tono, Saturación, Brillo, Hacerlo legible, Recientes, Del fondo de pantalla / Custom color editor | `customAccent`, `recentAccents` | |
 | **Acento de noche / Night accent** | Cambiar con el sol / Change with the sun | `dayAccent` | |
 | | Tono de la noche / Night tone. Siempre visible, con la nota «Lo usan Cambiar con el sol y la escena Noche». Único sitio de esta opción. | `nightAccent`, `customNightAccent` | Ya no depende de `dayAccent`; sale de Escenas (ahí queda un enlace) |
-| **Fondo de pantalla / Wallpaper** [R, antes «Fondo»] | Fondo de pantalla / Wallpaper (abre el selector del sistema). Sin el aviso «mira Fondos que rotan, más abajo»; si rota, dice «Cambia solo cada día». | — | Subtítulo nuevo |
+| **Fondo de pantalla / Wallpaper** [R, antes «Fondo»] | Fondo de pantalla / Wallpaper (abre el selector de fotos y después el encuadre: se mueve y se amplía la foto antes de ponerla) y Fondo desde otra app / Wallpaper from another app (abre las apps que ponen fondos). Sin el aviso «mira Fondos que rotan, más abajo»; si rota, dice «Cambia solo cada día». | — | Subtítulo nuevo |
 | | Oscurecer el fondo: Poco / Medio / Mucho / Dim the wallpaper | `wallpaperDim` | |
 | **Fondos que rotan / Rotating wallpapers** [M, sube junto al fondo] | Carpeta / Folder | `wallpaperFolder` | [M] |
 | | Cambiar cada día / Change every day | `wallpaperRotation` | [M] |

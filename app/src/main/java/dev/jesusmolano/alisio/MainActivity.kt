@@ -22,6 +22,7 @@ import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.SystemCancel
 import dev.jesusmolano.alisio.feature.search.SearchViewModel
 import dev.jesusmolano.alisio.feature.settings.BackupResult
+import dev.jesusmolano.alisio.feature.wallpaper.WallpaperFrameViewModel
 import dev.jesusmolano.alisio.feature.zones.ZonesViewModel
 import dev.jesusmolano.alisio.ui.components.ImageTarget
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
@@ -40,6 +41,10 @@ class MainActivity : ComponentActivity() {
     }
     internal val zonesViewModel: ZonesViewModel by viewModels {
         ZonesViewModel.factory((application as AlisioApp).container)
+    }
+
+    internal val wallpaperViewModel: WallpaperFrameViewModel by viewModels {
+        WallpaperFrameViewModel.factory((application as AlisioApp).container)
     }
 
     internal var isDefaultHome by mutableStateOf(false)

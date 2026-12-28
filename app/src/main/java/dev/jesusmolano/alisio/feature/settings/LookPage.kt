@@ -51,7 +51,7 @@ import dev.jesusmolano.alisio.ui.theme.fontsFor
  * dibujado, y el Inicio en miniatura de arriba lo enseña en su sitio en cuanto se toca.
  *
  * @param home calcula el color del día de muestra.
- * @param onWallpaper abre el selector de fondo de pantalla del sistema.
+ * @param onWallpaper abre el selector de fotos y pone la elegida de fondo.
  */
 @Composable
 internal fun LookPage(
@@ -86,12 +86,19 @@ internal fun LookPage(
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_wallpaper)),
             leadingIcon = R.drawable.ic_wallpaper,
-            titleMark = R.drawable.ic_open_in_new,
             // Con los fondos que rotan encendidos, el fondo puesto cambia solo: la fila lo dice.
             subtitle = stringResource(R.string.settings_wallpaper_rotating).takeIf { rotating },
             subtitleLines = Int.MAX_VALUE,
             onClick = onWallpaper,
             modifier = Modifier.settingAnchor("look.wallpaper_picker")
+        )
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_wallpaper_apps)),
+            leadingIcon = R.drawable.ic_apps,
+            titleMark = R.drawable.ic_open_in_new,
+            subtitle = stringResource(R.string.settings_wallpaper_apps_hint),
+            onClick = wallpaper.openApps,
+            modifier = Modifier.settingAnchor("look.wallpaper_apps")
         )
         SettingAnchor("look.wallpaper_dim") {
             SubLabel(stringResource(R.string.settings_wallpaper_dim))
