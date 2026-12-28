@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.graphics.Rect
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
@@ -15,13 +16,13 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import dev.jesusmolano.alisio.core.wallpaper.fitWallpaper
 import dev.jesusmolano.alisio.core.wallpaper.isWallpaperImage
 import dev.jesusmolano.alisio.core.wallpaper.nextWallpaper
 import dev.jesusmolano.alisio.core.wallpaper.wallpaperOrder
 import dev.jesusmolano.alisio.data.settings.Prefs
 import java.io.IOException
 import java.time.LocalDate
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -34,9 +35,6 @@ private val Context.wallpaperStore by preferencesDataStore("wallpaper")
 private const val TAG = "WallpaperRotation"
 private val LAST_DAY = longPreferencesKey("last_day")
 private val LAST_INDEX = intPreferencesKey("last_index")
-
-// Una imagen de la carpeta se reduce a algo más que la pantalla: el sistema la recorta a su gusto.
-private const val DECODE_MARGIN = 1.25f
 
 /** Una imagen de la carpeta de fondos. */
 class FolderImage(val uri: Uri, val name: String)
@@ -169,6 +167,21 @@ class WallpaperRotation(context: Context) {
         }
     }
 
+    /**
+     * Pone una imagen elegida a mano. Cuenta como el cambio de hoy: con los fondos que rotan
+     * encendidos, al salir del Inicio la carpeta la taparía en el acto. Devuelve `false` si no se
+     * puede leer.
+     */
+    suspend fun set(uri: Uri): Boolean = changing.withLock {
+        if (!apply(uri)) return@withLock false
+        try {
+            store.edit { it[LAST_DAY] = LocalDate.now().toEpochDay() }
+        } catch (e: IOException) {
+            Log.w(TAG, "No se ha podido apuntar el fondo puesto", e)
+        }
+        true
+    }
+
     /** Una miniatura de la imagen para la vista previa de los ajustes; `null` si no se puede leer. */
     suspend fun thumbnail(uri: Uri, sizePx: Int): Bitmap? = withContext(Dispatchers.IO) {
         try {
@@ -183,28 +196,25 @@ class WallpaperRotation(context: Context) {
     }
 
     /**
-     * Pone la imagen como fondo del Inicio (no de la pantalla de bloqueo). Se decodifica reducida a
-     * la pantalla: una foto de 50 Mpx no cabe entera en memoria. El velo del Inicio se ajusta solo,
+     * Pone la imagen como fondo del Inicio (no de la pantalla de bloqueo). Se decodifica ya
+     * recortada a la pantalla ([fitWallpaper]): una foto de 50 Mpx no cabe entera en memoria. El velo del Inicio se ajusta solo,
      * porque escucha el cambio de colores del fondo (`rememberLightWallpaper`).
      */
     private suspend fun apply(uri: Uri): Boolean = withContext(Dispatchers.IO) {
         try {
             val metrics = appContext.resources.displayMetrics
-            val longest = maxOf(metrics.widthPixels, metrics.heightPixels) * DECODE_MARGIN
+            // El Inicio es vertical: con el teléfono apaisado, la pantalla se mide igual.
+            val screenWidth = minOf(metrics.widthPixels, metrics.heightPixels)
+            val screenHeight = maxOf(metrics.widthPixels, metrics.heightPixels)
             val bitmap =
                 ImageDecoder.decodeBitmap(ImageDecoder.createSource(appContext.contentResolver, uri)) {
                         decoder,
                         info,
                         _
                     ->
-                    val side = maxOf(info.size.width, info.size.height)
-                    if (side > longest) {
-                        val scale = longest / side
-                        decoder.setTargetSize(
-                            (info.size.width * scale).roundToInt().coerceAtLeast(1),
-                            (info.size.height * scale).roundToInt().coerceAtLeast(1)
-                        )
-                    }
+                    val fit = fitWallpaper(info.size.width, info.size.height, screenWidth, screenHeight)
+                    decoder.setTargetSize(fit.width, fit.height)
+                    decoder.crop = Rect(fit.left, fit.top, fit.left + fit.cropWidth, fit.top + fit.cropHeight)
                 }
             WallpaperManager.getInstance(appContext).setBitmap(bitmap, null, true, WallpaperManager.FLAG_SYSTEM)
             true

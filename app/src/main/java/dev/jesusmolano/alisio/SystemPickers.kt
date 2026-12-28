@@ -79,6 +79,7 @@ internal class SystemPickers(private val activity: MainActivity) {
                     activity.pendingNotice = activity.getString(R.string.backup_no_picker)
                 }
             },
+            openApps = ::openWallpaperApps,
             next = {
                 val container = (activity.application as AlisioApp).container
                 container.settings.prefs.value?.let { prefs ->
@@ -184,6 +185,16 @@ internal class SystemPickers(private val activity: MainActivity) {
      */
     private suspend fun onImageChosen(target: ImageTarget, uri: Uri, then: (() -> Unit)?) {
         val container = (activity.application as AlisioApp).container
+        if (target is ImageTarget.Wallpaper) {
+            // Fuera del ámbito de la actividad: poner el fondo la rehace, y eso no debe cortarlo.
+            container.launchDetached {
+                if (!container.wallpaperRotation.set(uri)) {
+                    activity.pendingNotice = activity.getString(R.string.wallpaper_failed)
+                }
+            }
+            then?.invoke()
+            return
+        }
         val image = container.customImages.import(uri)
         if (image == null) {
             activity.pendingNotice = activity.getString(R.string.icon_image_failed)
@@ -208,6 +219,8 @@ internal class SystemPickers(private val activity: MainActivity) {
                 is ImageTarget.SwipeStack ->
                     activity.getString(R.string.undo_stack_image) to
                         container.iconGestures.setStackImage(target.owner, image)
+
+                ImageTarget.Wallpaper -> return
             }
         then?.invoke()
     }
@@ -231,11 +244,14 @@ internal class SystemPickers(private val activity: MainActivity) {
         }
     }
 
+    /** Una foto como fondo del Inicio: la pone Alisio, sin pasar por otra app. */
+    fun pickWallpaper() = pickImage(ImageTarget.Wallpaper) {}
+
     /**
-     * El selector de fondo de pantalla del sistema. No pide permisos: el fondo lo pone la app que el
-     * usuario elija ahí. Al volver, los ajustes siguen abiertos y la miniatura ya enseña el fondo nuevo.
+     * Las apps que ponen fondos, para lo que una foto no cubre (fondos animados, colecciones). El
+     * resultado depende de la app elegida: Google Fotos, por ejemplo, puede fallar con su propio aviso.
      */
-    fun openWallpaperPicker() {
+    fun openWallpaperApps() {
         activity.leavingForSystemSettings = true
         // El selector existe siempre: si ninguna app pone fondos, es él quien lo dice.
         activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), null))

@@ -1526,6 +1526,8 @@ Petición del dueño: rediseñar todo el launcher y la forma de elegir en Ajuste
 - **Texto repetido fuera.** En las hojas, «Cambiar», «Elegir» o «Abrir» al final de la fila pasan a `onClickLabel`: la fila entera ya es el botón y TalkBack lo sigue diciendo.
 - **Probado en el S26** con una copia de la app (`dev.jesusmolano.alisio.hilo`, solo para pruebas y fuera del repositorio), porque la instalada está firmada con la clave de otro ordenador: fondos oscuro, claro, blanco, cargado y atardecer; línea blanca, oscura, del acento y propia en los tres grosores; reloj apilado y en línea, a la izquierda y centrado; las tres escenas; Tu día, reproductor y notas a la vez; letra al 150 %; Grafito y Negro con tinte; Sereno y Expresivo.
 
+- **Fondo de pantalla, sin pasar por otra app (28-12-2026).** «Fondo de pantalla» solo abría `ACTION_SET_WALLPAPER`, y en el S26 con Google Fotos 8.4 falla: al elegir la imagen, Fotos enseña su propio error y no pone nada. Ahora la fila y la bienvenida abren el selector de fotos (`ImageTarget.Wallpaper`) y la pone `WallpaperRotation.set`, que cuenta como el cambio de hoy para que la carpeta que rota no la tape al salir. `ACTION_SET_WALLPAPER` queda en «Fondo desde otra app». La imagen se recorta por el centro (`fitWallpaper`), también en los fondos que rotan: sin recorte, One UI enseña el borde izquierdo de una foto apaisada.
+
 ## 12. Referencias
 
 - [LauncherApps](https://developer.android.com/reference/android/content/pm/LauncherApps): quién puede leer los accesos directos de otras apps.

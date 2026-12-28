@@ -455,7 +455,7 @@ internal fun MainActivity.MainContent() {
                                     wallpaper = pickers.wallpaperActions,
                                     contacts = contacts,
                                     gemini = container.gemini,
-                                    onWallpaper = pickers::openWallpaperPicker,
+                                    onWallpaper = pickers::pickWallpaper,
                                     backup = pickers.backupActions
                                 )
                             }
@@ -550,7 +550,7 @@ internal fun MainActivity.MainContent() {
                         access = settingsAccess(accessibilityEnabled) {},
                         apps = apps.orEmpty(),
                         musicPackages = musicPackages,
-                        onWallpaper = pickers::openWallpaperPicker,
+                        onWallpaper = pickers::pickWallpaper,
                         // Se guarda: si no, la bienvenida volvería cada vez que el sistema recrea la
                         // actividad.
                         onFinish = { askHomeRole ->

@@ -275,6 +275,9 @@
     <string name="accent_lime">Lime</string>
     <string name="accent_yellow">Yellow</string>
     <string name="accent_sand">Sand</string>
+    <string name="settings_wallpaper_apps">Wallpaper from another app</string>
+    <string name="settings_wallpaper_apps_hint">Live wallpapers and collections</string>
+    <string name="wallpaper_failed">Couldn\'t set that image as wallpaper</string>
     <string name="settings_wallpaper_dim">Dim the wallpaper</string>
     <string name="settings_dim_light">Light</string>
     <string name="settings_dim_medium">Medium</string>

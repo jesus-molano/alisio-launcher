@@ -283,7 +283,7 @@ internal class SettingsContext(
  * @param home de dónde salen las apps, el dock y los destinos al deslizar que se enseñan y se cambian.
  * @param contacts la agenda, para enseñar una foto real al elegir entre fotos e iniciales.
  * @param gemini Gemini Nano: si está en el teléfono y su descarga.
- * @param onWallpaper abre el selector de fondo de pantalla del sistema.
+ * @param onWallpaper abre el selector de fotos y pone la elegida de fondo.
  * @param backup guarda la configuración en un archivo o la carga de uno.
  * @param wallpaper elige la carpeta de los fondos que rotan y pasa al siguiente.
  */

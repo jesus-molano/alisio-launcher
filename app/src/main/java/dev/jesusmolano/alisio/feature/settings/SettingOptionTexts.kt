@@ -26,6 +26,7 @@ internal val SETTING_OPTION_TITLES: Map<String, Int> =
         "look.line_tint" to R.string.settings_line_tint,
         "look.line_width" to R.string.settings_line_width,
         "look.wallpaper_picker" to R.string.settings_wallpaper,
+        "look.wallpaper_apps" to R.string.settings_wallpaper_apps,
         "look.wallpaper_dim" to R.string.settings_wallpaper_dim,
         "look.wallpaper_folder" to R.string.settings_wallpaper_folder,
         "look.wallpaper_rotation" to R.string.settings_wallpaper_rotate,
