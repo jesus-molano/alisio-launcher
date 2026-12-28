@@ -43,8 +43,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CornerSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,7 +50,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,12 +66,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -110,9 +112,17 @@ import dev.jesusmolano.alisio.data.apps.OTHER_SECTION
 import dev.jesusmolano.alisio.data.apps.sectionLetter
 import dev.jesusmolano.alisio.data.apps.toSections
 import dev.jesusmolano.alisio.data.settings.Prefs
+import dev.jesusmolano.alisio.feature.home.FooterBottom
+import dev.jesusmolano.alisio.feature.home.FooterVeil
+import dev.jesusmolano.alisio.feature.home.RailLineGap
 import dev.jesusmolano.alisio.feature.home.SearchPill
+import dev.jesusmolano.alisio.feature.home.ThreadCorner
+import dev.jesusmolano.alisio.feature.home.ThreadStage
 import dev.jesusmolano.alisio.feature.home.Trace
 import dev.jesusmolano.alisio.feature.home.TraceRailWidth
+import dev.jesusmolano.alisio.feature.home.ZONES_FROM
+import dev.jesusmolano.alisio.feature.home.after
+import dev.jesusmolano.alisio.feature.home.stageRule
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.LocalUndo
@@ -120,6 +130,8 @@ import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.RetainedSheet
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.blockInput
+import dev.jesusmolano.alisio.ui.components.fadingFoot
+import dev.jesusmolano.alisio.ui.components.fadingTop
 import dev.jesusmolano.alisio.ui.components.onPinch
 import dev.jesusmolano.alisio.ui.components.pressScale
 import dev.jesusmolano.alisio.ui.components.selectedTile
@@ -140,8 +152,7 @@ import kotlinx.coroutines.launch
 
 private val StartMargin = AlisioTokens.Outset
 
-// El índice completo arranca siempre bajo el título y termina sobre la barra inferior fija.
-private val RailMinTop = 88.dp
+// El índice termina sobre la barra inferior fija.
 private val BottomBarSpace = 88.dp
 
 // Claves de Resto en la lista: de ellas sale si Resto está a la vista y dónde empieza.
@@ -164,9 +175,9 @@ internal fun zonesRowWidth(width: Dp): Dp = width - StartMargin - TraceRailWidth
  */
 internal fun zonesColumns(width: Dp, iconSize: Dp): Int =
     (zonesRowWidth(width) / (iconSize + MinCellSpare)).toInt().coerceAtLeast(MIN_COLUMNS)
-private val IslandGap = AlisioTokens.PlateGap
+private val IslandGap = 20.dp
 
-// Relleno interior de la placa: con el margen exterior, el nombre y el primer icono caen en el filo.
+// Con el margen exterior, el nombre, su raya y el primer icono caen en el filo.
 private val IslandInset = AlisioTokens.Edge - StartMargin
 private val IslandBottom = 4.dp
 
@@ -185,12 +196,29 @@ private val AutoScrollEdge = 96.dp
 private val AutoScrollMinSpeed = 360.dp
 private val AutoScrollMaxSpeed = 1260.dp
 private val IslandShape = AlisioTokens.CardShape
-private val Square = CornerSize(0.dp)
 
-// Resto se pinta por tramos: el primero y el último llevan las esquinas de una isla; los demás, ninguna.
-private val RestTopShape = IslandShape.copy(bottomStart = Square, bottomEnd = Square)
-private val RestBottomShape = IslandShape.copy(topStart = Square, topEnd = Square)
-private val SquareShape = RoundedCornerShape(Square)
+// Del nombre de una zona a su raya, y de la raya a sus apps.
+private val TitleLift = 8.dp
+private val TitleRowGap = 12.dp
+
+private val ListTop = 24.dp
+
+// Lo que sube la lista al salir, y el tramo de arriba en el que se funde en vez de cortarse.
+private val ListRise = 20.dp
+private val TopFade = 24.dp
+private val FootFade = 40.dp
+
+// Desde dónde oscurece el pie para que la lista no se lea bajo él.
+private val BarVeil = 72.dp
+
+/** La raya de una zona: del filo a donde empieza el índice de Trazo, que no cruza. */
+private fun Modifier.zoneRule(stage: ThreadStage, y: () -> Int): Modifier = stageRule(
+    stage,
+    y = { y().toFloat() },
+    start = IslandInset,
+    end = 0.dp,
+    drawn = { stage.zones.after(ZONES_FROM) }
+)
 
 /** Una app cogida con el dedo: de qué isla sale, dónde va y sobre qué isla está. */
 private class DragState(
@@ -270,7 +298,8 @@ private class Geometry {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ZonesScreen(
+internal fun ZonesScreen(
+    stage: ThreadStage,
     viewModel: ZonesViewModel,
     prefs: Prefs,
     onClose: () -> Unit,
@@ -282,13 +311,13 @@ fun ZonesScreen(
     unread: Map<String, Int> = emptyMap(),
     onOpenSearch: () -> Unit = {}
 ) {
-    // Zonas tiene su propio tamaño de icono y su opacidad de placa; la placa y su gris secundario
-    // salen de `zonesPlate`, así que con la translúcida el texto se lee igual que en el Inicio.
+    // Zonas tiene su propio tamaño de icono; las zonas no llevan placa y su gris sale de `zonesPlate`.
     CompositionLocalProvider(
         LocalIconScale provides prefs.zonesIconSize(),
-        LocalHomePlate provides AlisioTokens.zonesPlate(prefs.zonesPlateOpacity())
+        LocalHomePlate provides AlisioTokens.zonesPlate()
     ) {
         ZonesContent(
+            stage,
             viewModel,
             prefs,
             onClose,
@@ -306,6 +335,7 @@ fun ZonesScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ZonesContent(
+    stage: ThreadStage,
     viewModel: ZonesViewModel,
     prefs: Prefs,
     onClose: () -> Unit,
@@ -405,8 +435,6 @@ private fun ZonesContent(
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            // El fondo de pantalla se ve detrás, como en el Inicio; las islas son placas sobre él.
-            .background(AlisioTokens.ZonesVeil)
             .onGloballyPositioned { geometry.root = it }
             .onPinch { if (it == Pinch.OUT) onClose() }
             // Coger una app se detecta aquí y no en cada icono: la lista recicla sus filas al
@@ -549,6 +577,27 @@ private fun ZonesContent(
             animationSpec = if (tracing) AlisioMotion.exit() else AlisioMotion.standard(),
             label = "zones-list-alpha"
         )
+        // La línea del Inicio baja hasta la primera zona y la subraya; con la lista desplazada sube con
+        // ella y se recoge en el borde antes de llegar a la barra de estado.
+        var headerHeight by remember { mutableIntStateOf(0) }
+        var titleHeight by remember { mutableIntStateOf(0) }
+        var restRuleY by remember { mutableIntStateOf(0) }
+        val listTop = with(density) { bars.calculateTopPadding().toPx() }
+        SideEffect {
+            stage.firstZone = {
+                val info = listState.layoutInfo
+                val offset = info.visibleItemsInfo.firstOrNull { it.index == 1 }?.offset
+                if (offset == null) {
+                    // Ya se fue por arriba: su esquina se queda fuera, o asomaría en la barra de estado.
+                    val gone = listState.firstVisibleItemIndex > 0
+                    (if (gone) -with(density) { (ThreadCorner * 2).toPx() } else 0f) to 0f
+                } else {
+                    val y = listTop + offset - info.viewportStartOffset + titleHeight
+                    val fade = with(density) { TopFade.toPx() }
+                    y to ((y - listTop - fade) / fade).coerceIn(0f, 1f) * listAlpha
+                }
+            }
+        }
         LazyColumn(
             state = listState,
             // Durante un trazo sobre el índice de Trazo, las islas se retiran para dejar ver su rejilla.
@@ -558,21 +607,31 @@ private fun ZonesContent(
                     // La lista acaba donde empieza la barra de estado: al desplazarse, las islas no
                     // pasan por debajo de la hora.
                     .padding(top = bars.calculateTopPadding())
-                    .graphicsLayer { alpha = listAlpha },
+                    .graphicsLayer {
+                        val shown = stage.zones.after(ZONES_FROM)
+                        alpha = listAlpha * shown
+                        translationY = (1f - shown) * ListRise.toPx()
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                    .fadingTop(TopFade)
+                    .fadingFoot(FootFade, bars.calculateBottomPadding() + BarVeil),
             contentPadding =
                 PaddingValues(
                     start = StartMargin,
                     // Reservamos el ancho del índice en todas las islas: las columnas no se reducen
                     // porque zonesColumns ya descuenta TraceRailWidth.
                     end = TraceRailWidth,
-                    top = 24.dp,
+                    top = ListTop,
                     bottom = bars.calculateBottomPadding() + BottomBarSpace
                 )
         ) {
-            item(key = "header") { Header() }
+            item(key = "header") { Header(Modifier.onSizeChanged { headerHeight = it.height }) }
 
             items(islands, key = { it.id.encode() }) { zone ->
                 Island(
+                    stage = stage,
+                    first = zone.id == islands.first().id,
+                    onTitleHeight = { titleHeight = it },
                     zone = zone,
                     span = columns,
                     showLabels = prefs.zonesLabels,
@@ -605,7 +664,20 @@ private fun ZonesContent(
                 // Resto puede tener más de cien apps: cada fila es un elemento de la lista, y el
                 // fondo de la isla se compone con el de sus filas.
                 item(key = REST_TITLE_KEY) {
-                    RestPart("title", top = true, bottom = false, dragging, geometry) {
+                    RestPart(
+                        "title",
+                        top = true,
+                        bottom = false,
+                        dragging,
+                        geometry,
+                        Modifier
+                            .then(if (islands.isEmpty()) Modifier else Modifier.zoneRule(stage) { restRuleY })
+                            .padding(bottom = TitleRowGap)
+                            .onSizeChanged {
+                                restRuleY = it.height
+                                if (islands.isEmpty()) titleHeight = it.height
+                            }
+                    ) {
                         FixedIslandTitle(ZoneId.Rest, rest.name, organizing) { editing = it }
                     }
                 }
@@ -639,8 +711,16 @@ private fun ZonesContent(
             }
         }
 
+        FooterVeil(
+            top = { constraints.maxHeight - with(density) { (bars.calculateBottomPadding() + BarVeil).toPx() } },
+            color = AlisioTokens.footerVeil(prefs.zonesPlateOpacity()),
+            modifier = Modifier.graphicsLayer { alpha = listAlpha * stage.zones.after(ZONES_FROM) }
+        )
         val railBottom = bars.calculateBottomPadding() + BottomBarSpace
-        val railTop = bars.calculateTopPadding() + RailMinTop
+        // Bajo la esquina de la línea, como en el Inicio.
+        val railTop =
+            bars.calculateTopPadding() + ListTop + with(density) { (headerHeight + titleHeight).toDp() } +
+                ThreadCorner + RailLineGap
         val railAlpha by animateFloatAsState(
             targetValue = if (activeDrag == null) 1f else 0f,
             animationSpec = if (activeDrag != null) AlisioMotion.exit() else AlisioMotion.standard(),
@@ -650,7 +730,7 @@ private fun ZonesContent(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = railAlpha }
+                    .graphicsLayer { alpha = railAlpha * stage.zones.after(ZONES_FROM) }
                     .then(if (activeDrag == null) Modifier else Modifier.blockInput())
             ) {
                 Trace(
@@ -665,7 +745,8 @@ private fun ZonesContent(
                     onTracing = { tracing = it },
                     leaving = activeDrag != null,
                     unread = unread,
-                    unreadNumber = unreadNumber
+                    unreadNumber = unreadNumber,
+                    thread = stage.trace
                 )
             }
         }
@@ -719,19 +800,16 @@ private fun ZonesContent(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .then(if (showBottomBar) Modifier else Modifier.blockInput())
+                    .graphicsLayer { alpha = stage.zones.after(ZONES_FROM) }
                     .padding(
                         start = StartMargin,
                         end = StartMargin,
-                        bottom = bars.calculateBottomPadding() + 12.dp
+                        bottom = bars.calculateBottomPadding() + FooterBottom
                     )
         ) {
             DisposableEffect(Unit) { onDispose { geometry.bottomBar = null } }
             CompositionLocalProvider(
-                LocalHomePlate provides
-                    LocalHomePlate.current.copy(
-                        fill = AlisioTokens.Surface,
-                        secondary = AlisioTokens.TextSecondary
-                    )
+                LocalHomePlate provides LocalHomePlate.current.copy(secondary = AlisioTokens.TextSecondary)
             ) {
                 ZonesBottomBar(
                     organizing = organizing,
@@ -786,8 +864,8 @@ private fun ZonesContent(
  * Cabecera mínima sobre el fondo: las acciones viven abajo, al alcance del pulgar.
  */
 @Composable
-private fun Header() {
-    Box(Modifier.fillMaxWidth().padding(start = IslandInset, bottom = AlisioTokens.TitleGap)) {
+private fun Header(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().padding(start = IslandInset, bottom = AlisioTokens.TitleGap)) {
         Text(
             text = stringResource(R.string.zones_title),
             style = MaterialTheme.typography.headlineLarge.onWallpaper(),
@@ -796,7 +874,10 @@ private fun Header() {
     }
 }
 
-/** Pie fijo de Zonas: píldora y «Organizar» en uso diario, o barra de acciones al organizar. */
+/**
+ * El pie de Zonas, sobre la misma línea que la búsqueda del Inicio: ella y «Organizar» en el uso diario, o
+ * las acciones al organizar.
+ */
 @Composable
 private fun ZonesBottomBar(
     organizing: Boolean,
@@ -817,7 +898,6 @@ private fun ZonesBottomBar(
         if (!isOrganizing) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SearchPill(
@@ -828,10 +908,10 @@ private fun ZonesBottomBar(
                 Row(
                     modifier =
                         Modifier
-                            .heightIn(min = 52.dp)
-                            .floatingPlate(AlisioTokens.PillShape, LocalHomePlate.current.fill)
+                            .heightIn(min = AlisioTokens.MinTouch)
+                            .clip(AlisioTokens.PillShape)
                             .clickable(role = Role.Button, onClick = onOrganize)
-                            .padding(horizontal = 18.dp),
+                            .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(AlisioTokens.InlineGap)
                 ) {
@@ -854,7 +934,6 @@ private fun ZonesBottomBar(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .floatingPlate(AlisioTokens.PillShape, LocalHomePlate.current.fill)
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -942,7 +1021,7 @@ private fun DropTray(targets: List<ZoneView>, drag: DragState?, geometry: Geomet
 }
 
 /**
- * Placa de una isla según lo que pase con la app cogida: bajo el dedo, si puede recibirla, lleva la
+ * Una zona según lo que pase con la app cogida: sin placa y, bajo el dedo, si puede recibirla, con la
  * marca de tesela elegida.
  *
  * @param ring dibuja esa marca; los tramos de Resto dibujan cada uno su parte del anillo.
@@ -951,12 +1030,10 @@ private fun DropTray(targets: List<ZoneView>, drag: DragState?, geometry: Geomet
 private fun Modifier.islandSurface(
     zone: ZoneId,
     drag: DragState?,
-    shape: Shape,
-    topHighlight: Boolean = true,
     ring: @Composable Modifier.(hovered: Boolean) -> Modifier
 ): Modifier {
     val hovered = drag != null && !drag.settling && drag.over == zone && drag.accepts(zone)
-    // Las islas a las que la app no puede ir se apagan mientras dura el arrastre; la suya no.
+    // Las zonas a las que la app no puede ir se apagan mientras dura el arrastre; la suya no.
     val blocked = drag != null && !drag.settling && zone != drag.from && !drag.accepts(zone)
     val surfaceAlpha by animateFloatAsState(
         targetValue = if (blocked) AlisioTokens.DISABLED_ALPHA else 1f,
@@ -965,14 +1042,6 @@ private fun Modifier.islandSurface(
     )
     return this
         .graphicsLayer { alpha = surfaceAlpha }
-        // La opacidad elegida para Zonas (`Prefs.zonesPlateOpacity`), que ZonesScreen pone en LocalHomePlate.
-        .then(
-            if (topHighlight) {
-                Modifier.floatingPlate(shape, LocalHomePlate.current.fill)
-            } else {
-                Modifier.mattePlate(shape, LocalHomePlate.current.fill)
-            }
-        )
         .ring(hovered)
 }
 
@@ -995,6 +1064,9 @@ internal fun Modifier.islandPlate(shape: Shape, fill: Color): Modifier = mattePl
  */
 @Composable
 private fun Island(
+    stage: ThreadStage,
+    first: Boolean,
+    onTitleHeight: (Int) -> Unit,
     zone: ZoneView,
     span: Int,
     showLabels: Boolean,
@@ -1014,13 +1086,21 @@ private fun Island(
     modifier: Modifier = Modifier
 ) {
     val name = zoneName(zone.id, zone.name)
+    var ruleY by remember { mutableIntStateOf(0) }
+    val titled =
+        Modifier.onSizeChanged {
+            ruleY = it.height
+            if (first) onTitleHeight(it.height)
+        }
     DisposableEffect(zone.id) { onDispose { geometry.areas.remove(zone.id) } }
     Column(
         modifier
             .onGloballyPositioned { coords ->
                 geometry.areas.getOrPut(zone.id) { Geometry.Area(zone.id, coords) }.coords = coords
             }
-            .islandSurface(zone.id, drag, IslandShape) { selectedTile(it, IslandShape) }
+            // La primera la subraya la línea; las demás, una raya que sale de ella.
+            .then(if (first) Modifier else Modifier.zoneRule(stage) { ruleY })
+            .islandSurface(zone.id, drag) { selectedTile(it, IslandShape) }
             .padding(bottom = IslandBottom)
     ) {
         val custom = zone.id as? ZoneId.Custom
@@ -1034,7 +1114,7 @@ private fun Island(
                     name = name,
                     editable = organizing,
                     modifier =
-                        Modifier
+                        titled
                             .clip(IslandShape)
                             .clickable(role = Role.Button) { onEdit(ZoneEdit.Existing(custom.id, name)) }
                             // La descripción ya nombra la isla: se borra el Text de dentro para que no
@@ -1058,11 +1138,12 @@ private fun Island(
                 )
             }
 
-            zone.id in RENAMABLE_ZONES -> FixedIslandTitle(zone.id, zone.name, organizing, onEdit)
+            zone.id in RENAMABLE_ZONES -> FixedIslandTitle(zone.id, zone.name, organizing, titled, onEdit)
 
             // Las pilas se renombran en su hoja del dock.
-            else -> IslandTitle(name)
+            else -> IslandTitle(name, titled)
         }
+        Spacer(Modifier.height(TitleRowGap))
         if (zone.apps.isEmpty()) {
             EmptyIsland()
         } else {
@@ -1089,14 +1170,20 @@ private fun Island(
 
 /** El nombre tocable de Diario, Dev, Sistema o Resto: abre la hoja que lo renombra. */
 @Composable
-private fun FixedIslandTitle(id: ZoneId, name: String?, organizing: Boolean, onEdit: (ZoneEdit) -> Unit) {
+private fun FixedIslandTitle(
+    id: ZoneId,
+    name: String?,
+    organizing: Boolean,
+    modifier: Modifier = Modifier,
+    onEdit: (ZoneEdit) -> Unit
+) {
     val shown = zoneName(id, name)
     val description = stringResource(R.string.zone_rename, shown)
     IslandTitle(
         name = shown,
         editable = organizing,
         modifier =
-            Modifier
+            modifier
                 .clip(IslandShape)
                 .clickable(role = Role.Button) { onEdit(ZoneEdit.Fixed(id, name)) }
                 // Como en las islas propias: la descripción sustituye al Text, que no se repite.
@@ -1120,8 +1207,11 @@ private fun CellRow(modifier: Modifier = Modifier, content: @Composable RowScope
 @Composable
 private fun IslandTitle(name: String, modifier: Modifier = Modifier, editable: Boolean = false) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = AlisioTokens.MinTouch).padding(horizontal = IslandInset),
-        verticalAlignment = Alignment.CenterVertically
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = AlisioTokens.MinTouch)
+            .padding(start = IslandInset, end = IslandInset, bottom = TitleLift),
+        verticalAlignment = Alignment.Bottom
     ) {
         Text(
             text = name,
@@ -1184,15 +1274,10 @@ private fun RestPart(
     bottom: Boolean,
     drag: DragState?,
     geometry: Geometry,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     val key = remember(part) { "rest" to part }
-    val shape =
-        when {
-            top -> RestTopShape
-            bottom -> RestBottomShape
-            else -> SquareShape
-        }
     DisposableEffect(key) { onDispose { geometry.areas.remove(key) } }
     Box(
         Modifier
@@ -1200,9 +1285,8 @@ private fun RestPart(
             .onGloballyPositioned { coords ->
                 geometry.areas.getOrPut(key) { Geometry.Area(ZoneId.Rest, coords) }.coords = coords
             }
-            .islandSurface(ZoneId.Rest, drag, shape, topHighlight = top) {
-                selectedTileSegment(it, top, bottom, IslandShape)
-            }
+            .then(modifier)
+            .islandSurface(ZoneId.Rest, drag) { selectedTileSegment(it, top, bottom, IslandShape) }
     ) { content() }
 }
 

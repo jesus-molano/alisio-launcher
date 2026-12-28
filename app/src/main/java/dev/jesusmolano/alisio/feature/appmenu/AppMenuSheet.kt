@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,14 +29,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,9 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -65,7 +57,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.apps.Removal
 import dev.jesusmolano.alisio.core.search.filterByName
@@ -263,7 +254,6 @@ fun rememberAppMenuSheetParts(
                     MenuStep.SWIPE_STACK ->
                         StackEditorHeader(
                             step = swipeEditorStep,
-                            stack = editedSwipe,
                             name = swipeName,
                             onNameChange = {
                                 swipeName = it
@@ -804,7 +794,6 @@ fun SwipeTargetSheet(
                     SwipeSheetStep.STACK ->
                         StackEditorHeader(
                             step = editorStep,
-                            stack = edited,
                             name = stackName,
                             onNameChange = {
                                 stackName = it
@@ -1017,7 +1006,7 @@ private fun QuickActions(
     }
 }
 
-/** Un botón redondo con su nombre debajo; TalkBack lee solo el botón, con [description]. */
+/** Un icono con su nombre debajo; TalkBack lee solo el botón, con [description]. */
 @Composable
 private fun QuickAction(
     @DrawableRes icon: Int,
@@ -1027,7 +1016,7 @@ private fun QuickAction(
     modifier: Modifier = Modifier
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        RoundIconButton(icon, description, AlisioTokens.Text, onClick, container = AlisioTokens.Fill)
+        RoundIconButton(icon, description, AlisioTokens.Text, onClick)
         IconLabel(label, Modifier.clearAndSetSemantics {}, color = AlisioTokens.TextSecondary, maxLines = 2)
     }
 }
@@ -1057,7 +1046,7 @@ internal fun TargetRow(target: SwipeTarget?, icons: Map<String, Bitmap>, onClick
                 title = title,
                 leadingIcon = R.drawable.ic_swipe_up,
                 subtitle = stringResource(R.string.appmenu_swipe_none),
-                trailing = stringResource(R.string.appmenu_swipe_choose),
+                onClickLabel = stringResource(R.string.appmenu_swipe_choose),
                 onClick = onClick
             )
 
@@ -1066,7 +1055,7 @@ internal fun TargetRow(target: SwipeTarget?, icons: Map<String, Bitmap>, onClick
                 title = title,
                 icon = target.app.icon,
                 subtitle = target.app.label,
-                trailing = stringResource(R.string.settings_change),
+                onClickLabel = stringResource(R.string.settings_change),
                 onClick = onClick
             )
 
@@ -1079,7 +1068,7 @@ internal fun TargetRow(target: SwipeTarget?, icons: Map<String, Bitmap>, onClick
                 leadingIcon = R.drawable.ic_swipe_up,
                 subtitle =
                     stringResource(R.string.appmenu_swipe_shortcut, target.shortcut.label, target.shortcut.app.label),
-                trailing = stringResource(R.string.settings_change),
+                onClickLabel = stringResource(R.string.settings_change),
                 onClick = onClick
             )
 
@@ -1088,7 +1077,7 @@ internal fun TargetRow(target: SwipeTarget?, icons: Map<String, Bitmap>, onClick
                 title = title,
                 leading = { StackSlotIcon(target.stack, AlisioTokens.IconSlot) },
                 subtitle = target.stack.name,
-                trailing = stringResource(R.string.settings_change),
+                onClickLabel = stringResource(R.string.settings_change),
                 onClick = onClick
             )
     }
@@ -1149,7 +1138,7 @@ private fun MoveRow(position: Int, move: DockPlacement, onClick: () -> Unit) {
         title = AnnotatedString(stringResource(R.string.appmenu_dock_move)),
         leadingIcon = R.drawable.ic_drag_indicator,
         subtitle = stringResource(R.string.appmenu_dock_position, position + 1, move.slots),
-        trailing = stringResource(R.string.settings_change),
+        onClickLabel = stringResource(R.string.settings_change),
         onClick = onClick,
         modifier =
             Modifier.semantics {
@@ -1250,7 +1239,7 @@ internal fun ColumnScope.TargetPicker(
                         title = AnnotatedString(target.stack.name),
                         leading = { StackSlotIcon(target.stack, AlisioTokens.IconSlot) },
                         subtitle = stringResource(R.string.stack_edit),
-                        trailing = stringResource(R.string.settings_change),
+                        onClickLabel = stringResource(R.string.settings_change),
                         onClick = onEditStack
                     )
                 }

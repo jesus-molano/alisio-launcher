@@ -13,8 +13,8 @@
     <string name="trace_more_apps">+%1$d más</string>
     <string name="trace_close">Cerrar</string>
     <plurals name="trace_pinned_label">
-        <item quantity="one">%1$s · %2$d app</item>
-        <item quantity="other">%1$s · %2$d apps</item>
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
     </plurals>
     <string name="settings_trace">Trazo</string>
     <string name="settings_trace_always">Siempre</string>
@@ -273,6 +273,11 @@
     <string name="accent_blue">Azul</string>
     <string name="accent_amber">Ámbar</string>
     <string name="accent_lilac">Lila</string>
+    <string name="accent_coral">Coral</string>
+    <string name="accent_rose">Rosa</string>
+    <string name="accent_lime">Lima</string>
+    <string name="accent_yellow">Amarillo</string>
+    <string name="accent_sand">Arena</string>
     <string name="settings_wallpaper_dim">Oscurecer el fondo</string>
     <string name="settings_dim_light">Poco</string>
     <string name="settings_dim_medium">Medio</string>
@@ -280,25 +285,28 @@
     <string name="settings_surfaces">Superficies</string>
     <string name="settings_surface_graphite">Grafito</string>
     <string name="settings_surface_black">Negro</string>
-    <string name="settings_surface_sheet">Hoja</string>
     <string name="settings_surface_tint">Teñir con el acento</string>
     <string name="settings_surface_tint_hint">Las hojas, los ajustes, la barra y las placas llevan un toque de tu acento.</string>
     <string name="settings_surface_tint_black">El fondo sigue negro</string>
-    <string name="settings_surface_black_caption">#000 · píxeles apagados</string>
     <string name="settings_dim_same_as_medium">Igual que Medio con este fondo</string>
-    <string name="settings_percent">%1$d %%</string>
     <string name="settings_dp">%1$d dp</string>
-    <string name="settings_font_role_clock">Hora</string>
-    <string name="settings_font_role_text">Texto</string>
     <string name="icons_system_same">Igual que A color en este teléfono</string>
-    <string name="accent_source_no_color">Sin color: %1$s</string>
-    <string name="settings_style_icons">Iconos %1$d dp</string>
-    <string name="settings_style_plate">Placa %1$d %%</string>
-    <string name="settings_plate_opacity">Fondo de la barra y Ahora</string>
+    <string name="settings_line">Línea</string>
+    <string name="settings_line_tint">Color de la línea</string>
+    <string name="settings_line_white">Blanca</string>
+    <string name="settings_line_dark">Oscura</string>
+    <string name="settings_line_accent">Acento</string>
+    <string name="settings_line_custom">Propio</string>
+    <string name="settings_line_dark_note">Para fondos claros. La fecha, las notas y la hora se oscurecen con ella.</string>
+    <string name="settings_line_width">Grosor de la línea</string>
+    <string name="settings_line_fine">Fina</string>
+    <string name="settings_line_medium">Normal</string>
+    <string name="settings_line_thick">Gruesa</string>
+    <string name="settings_plate_opacity">Sombra del pie</string>
     <string name="settings_plate_solid">Sólido</string>
     <string name="settings_plate_medium">Medio</string>
     <string name="settings_plate_low">Ligero</string>
-    <string name="settings_plates_summary">Fondo de la barra: %1$s</string>
+    <string name="settings_plates_summary">Sombra del pie: %1$s</string>
     <string name="settings_font">Letra</string>
     <string name="font_pair">Original</string>
     <string name="font_system">Sistema</string>
@@ -333,15 +341,12 @@
         <item quantity="other">%1$d bajo la hora</item>
     </plurals>
     <string name="settings_night_hours">Horas</string>
-    <string name="settings_plate_opacity_hint">Cuánto fondo dejan ver la barra, Ahora y el reproductor.</string>
+    <string name="settings_plate_opacity_hint">Cuánto se oscurece el fondo bajo Ahora, el dock y la búsqueda.</string>
     <string name="settings_wallpaper_rotating">Cambia solo cada día: mira Fondos que rotan, más abajo.</string>
     <string name="settings_contacts">Contactos</string>
     <string name="settings_contacts_on">Las personas salen en la búsqueda</string>
     <string name="settings_photos_on">Foto</string>
     <string name="settings_photos_off">Iniciales</string>
-    <string name="settings_photos_sample">Laura Pérez</string>
-    <string name="settings_photos_sample_2">Daniel Ruiz</string>
-    <string name="settings_photos_sample_3">Marta Gil</string>
     <string name="settings_allow">Permitir</string>
     <string name="settings_open">Abrir</string>
     <string name="settings_example">Ejemplo</string>
@@ -441,7 +446,7 @@
     <string name="search_keyboard_scroll_stay">Se queda</string>
     <string name="search_keyboard_scroll_hide">Se esconde</string>
     <string name="settings_search_backdrop">Detrás de la barra</string>
-    <string name="settings_home_search_pill">Píldora en el Inicio</string>
+    <string name="settings_home_search_pill">Línea de búsqueda</string>
     <string name="settings_home_search_pill_hidden">Oculta</string>
     <string name="settings_home_search_pill_visible">Visible</string>
     <string name="search_backdrop_opaque">Opaco</string>
@@ -530,7 +535,7 @@
     <string name="zone_name_default">Usar el nombre de serie, %1$s</string>
     <string name="zones_drop_dock">Al dock se pone desde las opciones de la app</string>
     <string name="zones_drop_dock_action">Opciones</string>
-    <string name="settings_zones_plate">Fondo de las islas</string>
+    <string name="settings_zones_plate">Sombra del fondo</string>
     <string name="settings_zones_plate_home">Como el Inicio</string>
     <string name="settings_zones_icon_size">Tamaño de los iconos</string>
     <string name="settings_zones_icon_size_same">Como en Iconos</string>
@@ -800,9 +805,6 @@
     <string name="accent_brightness">Brillo</string>
     <string name="accent_degrees">%1$d°</string>
     <string name="accent_percent">%1$d %%</string>
-    <string name="accent_sample">Abrir</string>
-    <string name="accent_sample_chip">Elegida</string>
-    <string name="accent_sample_switch">Encendido</string>
     <string name="accent_code">%1$s · contraste %2$.1f:1</string>
     <string name="accent_from_wallpaper">Del fondo de pantalla</string>
     <string name="accent_proposal">Color del fondo %1$s</string>
@@ -999,7 +1001,7 @@
     <string name="settings_motion_expressive">Expresivo</string>
     <string name="settings_clock_animate">Al cambiar el minuto</string>
     <string name="settings_clock_animate_off">Salta</string>
-    <string name="settings_clock_animate_on">Se funde</string>
+    <string name="settings_clock_animate_on">Se reescribe</string>
     <string name="settings_haptics">Vibración</string>
     <string name="settings_haptics_hint">Toca una tesela para notarla. La vibración táctil del teléfono sigue mandando.</string>
     <string name="settings_haptics_off">Apagada</string>
@@ -1199,31 +1201,29 @@
     <string name="search_music_in">Buscar en %1$s</string>
     <string name="welcome_step">%1$d de %2$d</string>
     <string name="welcome_skip">Saltar</string>
+    <string name="welcome_hurry">Adelantar la escena</string>
     <string name="welcome_next">Siguiente</string>
     <string name="welcome_style_title">Alisio, a tu medida</string>
-    <string name="welcome_style_body">Elige el color del acento y el tono oscuro. Tu fondo de pantalla sigue limpio bajo un velo mate.</string>
-    <string name="welcome_accent_wallpaper_short">Fondo</string>
-    <string name="welcome_accent_teal_short">Alisio</string>
-    <string name="welcome_accent_sun_short">Sol</string>
+    <string name="welcome_style_body">Elige un color y un tono oscuro. El resto lo pone tu fondo de pantalla.</string>
     <string name="welcome_surface_graphite">Grafito</string>
     <string name="welcome_surface_black">Negro puro</string>
     <string name="welcome_change_wallpaper">Cambiar el fondo</string>
     <string name="welcome_apps_title">Tus apps principales</string>
-    <string name="welcome_apps_body">Desliza arriba para buscar y preguntar a tu IA, o a la derecha para Hoy. Elige qué apps mandan.</string>
+    <string name="welcome_apps_body">Desliza arriba para buscar o preguntar a tu IA. Elige a cuál, y con qué suena tu música.</string>
     <string name="welcome_today_food_title">App de reparto al comer o cenar en Inicio</string>
     <string name="welcome_music_none">No hemos encontrado ninguna app de música. Podrás elegirla más adelante en Ajustes.</string>
     <string name="welcome_assistant_none">No hemos encontrado ningún asistente de IA conocido. Podrás elegir cualquier app más adelante en Ajustes → Búsqueda.</string>
     <string name="welcome_access_title">Solo lo que hace útil a Alisio</string>
-    <string name="welcome_access_body">Todo se queda en tu teléfono. Concede solo las señales que quieras para Hoy, Ahora y tu audio.</string>
+    <string name="welcome_access_body">Todo se queda en tu teléfono. Enciende solo lo que quieras.</string>
     <string name="welcome_access_notifications_why">El reproductor, lo que está en curso, mensajes pendientes y los puntos de las apps</string>
     <string name="welcome_access_contacts_why">Tu Círculo cercano en Hoy y personas al buscar</string>
     <string name="welcome_access_calendar_why">Tu agenda y rutas bajo la hora y en Hoy</string>
     <string name="welcome_access_location_why">El tiempo, la puesta de sol y sitios cercanos</string>
     <string name="welcome_access_bluetooth_why">Detectar coche y auriculares automáticamente</string>
     <string name="welcome_home_title">Que Alisio sea tu inicio</string>
-    <string name="welcome_home_body">Así se abrirá cada vez que vuelvas a inicio. Si algún día quieres volver al de antes, puedes hacerlo desde los ajustes del teléfono. Debajo tienes lo que has elegido: toca una línea para cambiarla.</string>
+    <string name="welcome_home_body">Se abrirá cada vez que vuelvas al inicio, y puedes cambiarlo cuando quieras. Esto es lo que has elegido:</string>
     <string name="welcome_home_ready_title">Alisio ya es tu inicio</string>
-    <string name="welcome_home_ready_body">Esto es lo que has elegido. Toca una línea para cambiarla; todo lo demás está en Ajustes, para cuando quieras.</string>
+    <string name="welcome_home_ready_body">Esto es lo que has elegido. Toca una línea para cambiarla.</string>
     <string name="welcome_make_home">Hacer de Alisio mi inicio</string>
     <string name="welcome_home_ready">Empezar a usar Alisio</string>
     <string name="welcome_later">Ahora no</string>
@@ -1614,6 +1614,12 @@
         <item>AMOLED</item>
         <item>oscuro</item>
     </string-array>
+    <string-array name="settings_syn_look_line_tint">
+        <item>hilo</item>
+        <item>color de la hora</item>
+        <item>trazo</item>
+        <item>fondo claro</item>
+    </string-array>
     <string-array name="settings_syn_look_plate_opacity">
         <item>opacidad</item>
         <item>transparencia</item>
@@ -1936,16 +1942,12 @@
     <string name="today_context_headphones_day">Auriculares</string>
     <string name="today_context_music">Música y mood</string>
     <string name="today_youtube">YouTube</string>
-    <string name="today_youtube_night_hint">Ver vídeos</string>
-    <string name="today_music_night_hint">Música chill</string>
     <string name="today_music_fallback">Música</string>
     <string name="today_music_playing">Sonando ahora</string>
-    <string name="today_music_resume">Reanudar o elegir mix</string>
     <string name="today_route_action">Ruta</string>
     <string name="today_agenda">Agenda</string>
     <string name="today_agenda_allow_hint">Permite el acceso al calendario para ver y editar tus próximos eventos</string>
     <string name="today_agenda_clear">Sin eventos próximos hoy</string>
-    <string name="today_agenda_count">%1$d eventos próximos</string>
     <string name="today_event_open">Abrir evento</string>
     <string name="today_event_edit">Editar evento</string>
     <string name="today_all_day">Todo el día</string>

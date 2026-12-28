@@ -4,14 +4,12 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.scene.ActiveScene
@@ -22,14 +20,14 @@ import dev.jesusmolano.alisio.core.scene.nightEffects
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
+import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
-import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SheetTitle
-import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.components.formatShortTime
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
+import dev.jesusmolano.alisio.ui.theme.LocalWallpaperInk
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -65,7 +63,7 @@ internal fun SceneBadge(kind: SceneKind, onClick: (() -> Unit)?, modifier: Modif
     RoundIconButton(
         icon = kind.icon(),
         description = reason,
-        tint = AlisioTokens.Text,
+        tint = LocalWallpaperInk.current.text,
         onClick = onClick ?: {},
         modifier = modifier,
         iconSize = SCENE_BADGE_ICON,
@@ -95,16 +93,16 @@ internal fun SceneSheet(
         SheetTitle(stringResource(scene.kind.reason()))
         Column(Modifier.padding(horizontal = AlisioTokens.Outset)) {
             Note(sceneWhy(scene, prefs))
-            Spacer(Modifier.height(16.dp))
-            PrimaryButton(
-                text = stringResource(R.string.scene_exit),
-                onClick = onExit,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            Spacer(Modifier.height(12.dp))
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.scene_exit)),
+                leadingIcon = R.drawable.ic_close,
+                onClick = onExit
             )
-            TextAction(
-                text = stringResource(R.string.scene_settings),
-                onClick = onSettings,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
+            ItemRow(
+                title = AnnotatedString(stringResource(R.string.scene_settings)),
+                leadingIcon = R.drawable.ic_settings,
+                onClick = onSettings
             )
         }
         Spacer(Modifier.height(16.dp))

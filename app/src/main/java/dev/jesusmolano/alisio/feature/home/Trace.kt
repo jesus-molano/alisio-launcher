@@ -5,10 +5,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -45,8 +45,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.notify.unreadCountFor
+import dev.jesusmolano.alisio.core.thread.threadBend
 import dev.jesusmolano.alisio.core.trace.EDGE_FLING_MILLIS
 import dev.jesusmolano.alisio.core.trace.RestRail
 import dev.jesusmolano.alisio.core.trace.TraceBand
@@ -93,15 +94,15 @@ import dev.jesusmolano.alisio.ui.components.BackFollowLayer
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.FollowingBackHandler
 import dev.jesusmolano.alisio.ui.components.ProgressOutline
-import dev.jesusmolano.alisio.ui.components.TextAction
+import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.blockInput
 import dev.jesusmolano.alisio.ui.components.pressScale
 import dev.jesusmolano.alisio.ui.components.rememberBackFollow
-import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
+import dev.jesusmolano.alisio.ui.theme.WallpaperInk
 import dev.jesusmolano.alisio.ui.theme.appIconSize
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import kotlin.math.abs
@@ -151,11 +152,18 @@ private val GridMargin = 12.dp
 private val CellWidthSpare = 28.dp
 private val CellBottomSpare = 10.dp
 
-// Lupa: la letra bajo el dedo crece hasta 1 + LENS_SCALE y sale LensShift hacia la izquierda.
+// Lupa: la letra bajo el dedo crece hasta 1 + LENS_SCALE. Todas van por dentro del hilo y se apartan con
+// su curva; la de debajo del dedo, algo más, porque es más grande.
 private const val LENS_SCALE = 0.9f
 private const val LENS_REACH = 2.5f
-private val LensShift = 28.dp
+private val LensShift = ThreadDepth + 8.dp
+
+// En reposo las letras se arriman un poco hacia dentro para no tocar el hilo.
+private val RailInset = 4.dp
 private val LetterBox = 24.dp
+
+// Con menos tensión que esta, el hilo está recto: lo que venga es un trazo nuevo.
+private const val FRESH_PULL = 0.05f
 
 private object TraceBackLayer
 
@@ -169,9 +177,15 @@ private fun labelMinPitch(): Dp = with(LocalDensity.current) {
     maxOf(LabelMinPitch, AlisioTokens.RailLetter.lineHeight.toDp())
 }
 
-private fun railGridGap(letterBox: Dp): Dp = LensShift + letterBox * (1 + LENS_SCALE) / 2 - TraceRailWidth / 2 + 4.dp
+private fun railGridGap(letterBox: Dp): Dp =
+    LensShift + RailInset + letterBox * (1 + LENS_SCALE) / 2 - TraceRailWidth / 2 + 4.dp
 
 private val DotSize = 3.dp
+
+// Lo que queda de las apps que no están bajo el dedo.
+private const val LETTER_OUT_MS = 70
+private const val LETTER_IN_MS = 130
+private const val ASIDE_ALPHA = 0.32f
 
 private class PxOf(private val density: Density) {
     fun of(dp: Dp): Float = with(density) { dp.toPx() }
@@ -209,10 +223,13 @@ private sealed interface TraceSession {
  *    sobre una app para ver sus opciones, con anillo de progreso en la cabecera sin oclusión).
  * 2. **Panel fijado**: tocar una letra y soltar (o tirón rápido desde el borde) deja esa misma
  *    rejilla en su sitio exacto, desplazable si desborda, hasta elegir app, tocar fuera o atrás.
+ *
+ * @param thread la línea del borde, que se dobla con el índice.
+ * @param ink con valor, las letras siguen a una línea oscura; en Zonas van sobre su velo, siempre claras.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BoxScope.Trace(
+internal fun BoxScope.Trace(
     sections: List<AppSection<AppEntry>>,
     mode: TraceRail,
     railTop: Dp,
@@ -227,7 +244,9 @@ fun BoxScope.Trace(
     unread: Map<String, Int> = emptyMap(),
     unreadNumber: Boolean = false,
     edgeFlingPins: Boolean = onOpenZones != null,
-    closeSignal: Int = 0
+    closeSignal: Int = 0,
+    thread: TraceThread,
+    ink: HomeInk? = null
 ) {
     if (sections.isEmpty() || mode == TraceRail.NEVER) return
     val view = LocalView.current
@@ -239,7 +258,8 @@ fun BoxScope.Trace(
     var session by remember { mutableStateOf<TraceSession?>(null) }
     var lastSession by remember { mutableStateOf<TraceSession?>(null) }
     if (session != null) lastSession = session
-    val fingerY = remember { mutableFloatStateOf(0f) }
+    DisposableEffect(thread) { onDispose { thread.forget() } }
+    val fingerY = thread.fingerY
     val holdProgress = remember { mutableFloatStateOf(0f) }
     val active = session != null
     val isPinned = session is TraceSession.Pinned
@@ -261,12 +281,30 @@ fun BoxScope.Trace(
     }
 
     // La banda se mantiene abierta tanto al arrastrar como con el panel fijado.
-    val spread = remember { Animatable(0f) }
+    val spread = thread.open
     LaunchedEffect(active) {
-        spread.animateTo(
-            if (active) 1f else 0f,
-            if (active) AlisioMotion.standard() else AlisioMotion.exit()
-        )
+        spread.animateTo(if (active) 1f else 0f, AlisioMotion.standard())
+    }
+    LaunchedEffect(active) {
+        thread.pull.animateTo(if (active) 1f else 0f, if (active) AlisioMotion.standard() else AlisioMotion.release())
+    }
+    // Con la letra ya elegida la curva deja el dedo y se queda en ella; al volver al índice lo alcanza.
+    val lockedTo = session?.state?.takeIf { it.locked || isPinned }
+    LaunchedEffect(lockedTo?.letter, lockedTo?.band, active) {
+        if (lockedTo != null) {
+            thread.lockedLetter.floatValue = lockedTo.letter.toFloat()
+            thread.lockedY.floatValue = lockedTo.band.centerOf(lockedTo.letter)
+            thread.lock.animateTo(1f, AlisioMotion.follow())
+        } else if (active) {
+            // Recién abierto, la curva nace bajo el dedo y no viaja desde la letra de la otra vez.
+            if (thread.pull.value <
+                FRESH_PULL
+            ) {
+                thread.lock.snapTo(0f)
+            } else {
+                thread.lock.animateTo(0f, AlisioMotion.follow())
+            }
+        }
     }
 
     // Congela el pie mientras dura el trazo para que una placa nueva no reinicie pointerInput.
@@ -372,11 +410,11 @@ fun BoxScope.Trace(
             labelStep = labelStep,
             trace = (session ?: lastSession)?.state,
             activeLetter = activeLetterIndex ?: (session ?: lastSession)?.state?.letter,
-            fingerY = fingerY,
-            spread = { spread.value },
+            thread = thread,
             railLeft = railLeft,
             letterBox = letterBox,
-            forceVisible = isPinned
+            forceVisible = isPinned,
+            ink = ink
         )
 
         val dead = px.of(DeadZone)
@@ -696,18 +734,34 @@ private fun RailLetters(
     labelStep: Int,
     trace: TraceState?,
     activeLetter: Int?,
-    fingerY: MutableFloatState,
-    spread: () -> Float,
+    thread: TraceThread,
     railLeft: Float,
     letterBox: Dp,
-    forceVisible: Boolean
+    forceVisible: Boolean,
+    ink: HomeInk?
 ) {
     val density = LocalDensity.current
     val box = with(density) { letterBox.toPx() }
     val dot = with(density) { DotSize.toPx() }
     val shift = with(density) { LensShift.toPx() }
-    val center = railLeft + with(density) { TraceRailWidth.toPx() } / 2
-    val style = AlisioTokens.RailLetter.onWallpaper()
+    val reach = with(density) { ThreadReach.toPx() }
+    val inset = with(density) { RailInset.toPx() }
+    val center = railLeft + with(density) { TraceRailWidth.toPx() } / 2 - inset
+    val spread = { thread.open.value }
+    // Con una línea clara no se lee la apertura al componer: el índice se recompondría en cada fotograma.
+    val inked = ink != null && ink.darkness > 0f
+    val closed = if (inked) 1f - spread() else 0f
+    val turn =
+        remember(rest, density) {
+            density.footerTurn(rest.bottom + with(density) { AlisioTokens.PlateGap.toPx() })
+        }
+
+    // Cada letra es clara u oscura según lo sea ya la línea a su altura: a medias no se leería.
+    fun letterInk(index: Int): WallpaperInk {
+        if (!inked) return WallpaperInk.Light
+        val turned = rest.centerOf(index) > (turn.start + turn.endInclusive) / 2
+        return if (turned) WallpaperInk.Light else ink.textAt(closed)
+    }
     val always = mode == TraceRail.ALWAYS || forceVisible
     val alwaysAlpha by animateFloatAsState(
         targetValue = if (always) 1f else 0f,
@@ -718,13 +772,6 @@ private fun RailLetters(
                 else -> AlisioMotion.exit()
             },
         label = "trace-rail-always"
-    )
-    // Suaviza el foco de la lupa al bloquear o soltar la letra.
-    val rawFocus = trace?.let { if (it.locked) it.letter.toFloat() else null }
-    val animatedLockFocus by animateFloatAsState(
-        targetValue = rawFocus ?: trace?.band?.positionAt(fingerY.floatValue) ?: 0f,
-        animationSpec = if (LocalAnimationsOn.current) AlisioMotion.follow() else snap(),
-        label = "trace-lens-focus"
     )
     val first = sections.indexOfFirst { it.letter != OTHER_SECTION }.coerceAtLeast(0)
     val labels = remember(rest, labelStep, first) { rest.labels(labelStep, first) }
@@ -739,16 +786,24 @@ private fun RailLetters(
 
         fun lens(): Float {
             val current = trace ?: return 0f
-            val focus = if (current.locked) animatedLockFocus else current.band.positionAt(fingerY.floatValue)
+            val focus =
+                lerp(
+                    current.band.positionAt(thread.fingerY.floatValue),
+                    thread.lockedLetter.floatValue,
+                    thread.lock.value
+                )
             return max(0f, 1f - abs(index - focus) / LENS_REACH) * spread()
         }
-        if (!labeled && alwaysAlpha > 0f) {
+        val letter = letterInk(index)
+        // Con menos sitio se escriben menos letras: la que deja de escribirse se funde con su punto.
+        val written by animateFloatAsState(if (labeled) 1f else 0f, AlisioMotion.standard(), label = "trace-letter")
+        if (written < 1f && alwaysAlpha > 0f) {
             Box(
                 Modifier
                     .offset { IntOffset((center - dot / 2).roundToInt(), (y() - dot / 2).roundToInt()) }
                     .size(DotSize)
-                    .graphicsLayer { alpha = alwaysAlpha * (1f - spread()) }
-                    .background(AlisioTokens.Text, CircleShape)
+                    .graphicsLayer { alpha = alwaysAlpha * (1f - written) * (1f - spread()) }
+                    .background(letter.text, CircleShape)
             )
         }
         val active = activeLetter == index
@@ -758,51 +813,15 @@ private fun RailLetters(
                 .size(TraceRailWidth, letterBox)
                 .graphicsLayer {
                     val lens = lens()
-                    translationX = -shift * lens
+                    translationX = -inset - shift * threadBend(y() - thread.at, reach) * thread.pull.value
                     scaleX = 1f + LENS_SCALE * lens
                     scaleY = scaleX
-                    alpha = max(if (labeled) alwaysAlpha else 0f, spread())
+                    alpha = max(alwaysAlpha * written, spread())
                 },
             contentAlignment = Alignment.Center
         ) {
+            val style = AlisioTokens.RailLetter.onWallpaper(letter)
             Text(text = section.letter, style = if (active) style.copy(color = AlisioTokens.Accent) else style)
-        }
-    }
-}
-
-/**
- * Muestra del índice derecho para Ajustes → Gestos → Trazo.
- */
-@Composable
-internal fun TraceRailSample(letters: List<String>, mode: TraceRail, modifier: Modifier = Modifier) {
-    val style = AlisioTokens.RailLetter.onWallpaper()
-    val middle = letters.size / 2
-    val letterBox = railLetterBox()
-    Column(
-        modifier.size(TraceRailWidth, letterBox * letters.size),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        letters.forEachIndexed { index, letter ->
-            val lens = if (mode == TraceRail.EDGE) max(0f, 1f - abs(index - middle) / LENS_REACH) else 0f
-            Box(
-                Modifier
-                    .size(TraceRailWidth, letterBox)
-                    .graphicsLayer {
-                        translationX = -LensShift.toPx() * lens
-                        scaleX = 1f + LENS_SCALE * lens
-                        scaleY = scaleX
-                        alpha =
-                            when (mode) {
-                                TraceRail.ALWAYS -> 1f
-                                TraceRail.EDGE -> max(0.3f, 1f - abs(index - middle) / letters.size.toFloat() * 2)
-                                TraceRail.NEVER -> 0f
-                            }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                val active = mode == TraceRail.EDGE && index == middle
-                Text(text = letter, style = if (active) style.copy(color = AlisioTokens.Accent) else style)
-            }
         }
     }
 }
@@ -965,8 +984,11 @@ private fun TraceOverlay(
             targetState = Triple(section.letter, grid, section.items),
             contentKey = { it.first },
             transitionSpec = {
-                (fadeIn(AlisioMotion.fast()) togetherWith fadeOut(AlisioMotion.exit())) using
-                    SizeTransform(clip = false)
+                // La nueva espera a que casi se vaya la anterior: dos rejillas a la vez serían un revoltijo.
+                (
+                    fadeIn(tween(LETTER_IN_MS, delayMillis = LETTER_OUT_MS / 2)) togetherWith
+                        fadeOut(tween(LETTER_OUT_MS))
+                    ) using SizeTransform(clip = false)
             },
             label = "trace-letter-grid"
         ) { (letterKey, frameGrid, frameItems) ->
@@ -980,64 +1002,79 @@ private fun TraceOverlay(
             val menuLabel = stringResource(R.string.dock_app_menu)
             val frameTop = if (letterKey == section.letter) top else frameGrid.top
 
-            Box(
-                Modifier
-                    .offset { IntOffset(frameGrid.left.roundToInt(), frameTop.roundToInt()) }
-                    .size(gridWidth, gridHeight)
-                    .then(
-                        if (isPinned && frameGrid.overflow > 0) {
-                            Modifier.verticalScroll(scrollState)
-                        } else {
-                            Modifier
-                        }
-                    )
-            ) {
-                Box(Modifier.size(gridWidth, if (isPinned) fullHeight else gridHeight)) {
-                    itemsToShow.forEachIndexed { index, app ->
-                        key(letterKey, app.key.toString()) {
-                            val selected = !isPinned && trace.selected == index
-                            val count = unreadCountFor(listOf(app.component.packageName), unread)
-                            val interactions = remember { MutableInteractionSource() }
-                            val cellX = (frameGrid.totalCellLeft(index) - frameGrid.left).roundToInt()
-                            val cellY = (frameGrid.totalCellTop(index) - frameGrid.top).roundToInt()
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .offset { IntOffset(cellX, cellY) }
-                                        .size(cellWidthDp, cellHeightDp)
-                                        .padding(2.dp)
-                                        .selectedTile(selected, AlisioTokens.RowShape)
-                                        .then(
+            // A toda la pantalla: al fundirse, la capa de cada letra recorta lo que se sale de su tamaño.
+            Box(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier
+                        .offset { IntOffset(frameGrid.left.roundToInt(), frameTop.roundToInt()) }
+                        .size(gridWidth, gridHeight)
+                        .then(
+                            if (isPinned && frameGrid.overflow > 0) {
+                                Modifier.verticalScroll(scrollState)
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
+                    Box(Modifier.size(gridWidth, if (isPinned) fullHeight else gridHeight)) {
+                        itemsToShow.forEachIndexed { index, app ->
+                            key(letterKey, app.key.toString()) {
+                                val selected = !isPinned && trace.selected == index
+                                val count = unreadCountFor(listOf(app.component.packageName), unread)
+                                val interactions = remember { MutableInteractionSource() }
+                                // Lo elegido no lleva marca: se apartan las demás, y su nombre sale en la cabecera.
+                                val cellAlpha by animateFloatAsState(
+                                    targetValue = if (isPinned || trace.selected == null ||
+                                        selected
+                                    ) {
+                                        1f
+                                    } else {
+                                        ASIDE_ALPHA
+                                    },
+                                    animationSpec = if (LocalAnimationsOn.current) AlisioMotion.standard() else snap(),
+                                    label = "trace-cell"
+                                )
+                                val cellX = (frameGrid.totalCellLeft(index) - frameGrid.left).roundToInt()
+                                val cellY = (frameGrid.totalCellTop(index) - frameGrid.top).roundToInt()
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .offset { IntOffset(cellX, cellY) }
+                                            .size(cellWidthDp, cellHeightDp)
+                                            .padding(2.dp)
+                                            .graphicsLayer { alpha = cellAlpha }
+                                            .then(
+                                                if (isPinned) {
+                                                    Modifier.combinedClickable(
+                                                        interactionSource = interactions,
+                                                        indication = null,
+                                                        role = Role.Button,
+                                                        onLongClickLabel = menuLabel.takeIf { onMenu != null },
+                                                        onLongClick = onMenu?.let { { it(app) } },
+                                                        onClick = { onLaunch(app) }
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .padding(top = CellIconTop - 2.dp, start = 4.dp, end = 4.dp),
+                                    contentAlignment = Alignment.TopCenter
+                                ) {
+                                    DockIcon(
+                                        label = app.label,
+                                        showLabel = true,
+                                        size = iconSize,
+                                        unread = count > 0,
+                                        unreadCount = count.takeIf { unreadNumber },
+                                        iconModifier =
                                             if (isPinned) {
-                                                Modifier.combinedClickable(
-                                                    interactionSource = interactions,
-                                                    indication = null,
-                                                    role = Role.Button,
-                                                    onLongClickLabel = menuLabel.takeIf { onMenu != null },
-                                                    onLongClick = onMenu?.let { { it(app) } },
-                                                    onClick = { onLaunch(app) }
-                                                )
+                                                Modifier.pressScale(interactions)
                                             } else {
-                                                Modifier
-                                            }
-                                        )
-                                        .padding(top = CellIconTop - 2.dp, start = 4.dp, end = 4.dp),
-                                contentAlignment = Alignment.TopCenter
-                            ) {
-                                DockIcon(
-                                    label = app.label,
-                                    showLabel = true,
-                                    size = iconSize,
-                                    unread = count > 0,
-                                    unreadCount = count.takeIf { unreadNumber },
-                                    iconModifier =
-                                        if (isPinned) {
-                                            Modifier.pressScale(interactions)
-                                        } else {
-                                            Modifier.pressScale(selected)
-                                        },
-                                    labelMaxLines = 2
-                                ) { AppIcon(app.icon, iconSize) }
+                                                Modifier.pressScale(selected)
+                                            },
+                                        labelMaxLines = 2
+                                    ) { AppIcon(app.icon, iconSize) }
+                                }
                             }
                         }
                     }
@@ -1062,13 +1099,11 @@ private fun TraceOverlay(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(AlisioTokens.Surface, AlisioTokens.RowShape)
                     .then(if (isPinned) Modifier else Modifier.blockInput())
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
-                    ) {}
-                    .padding(start = 14.dp, end = 4.dp),
+                    ) {},
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -1076,15 +1111,16 @@ private fun TraceOverlay(
                         pluralStringResource(
                             R.plurals.trace_pinned_label,
                             section.items.size,
-                            section.letter,
                             section.items.size
                         ),
                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                     color = AlisioTokens.TextSecondary,
                     modifier = Modifier.weight(1f)
                 )
-                TextAction(
-                    text = stringResource(R.string.trace_close),
+                RoundIconButton(
+                    icon = R.drawable.ic_close,
+                    description = stringResource(R.string.trace_close),
+                    tint = AlisioTokens.Text,
                     onClick = onClose
                 )
             }

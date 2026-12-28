@@ -82,7 +82,7 @@ internal fun TodayPage(
             icon = musicApp?.icon,
             leadingIcon = R.drawable.ic_music_note.takeIf { musicApp == null },
             subtitle = musicApp?.label ?: stringResource(R.string.settings_music_none),
-            trailing = stringResource(R.string.settings_open),
+            onClickLabel = stringResource(R.string.settings_open),
             onClick = { onOpenFocus("home.music_app") }
         )
         SettingAnchor("today.food_app") { FoodDeliveryAppOption(context, enabled = true) }

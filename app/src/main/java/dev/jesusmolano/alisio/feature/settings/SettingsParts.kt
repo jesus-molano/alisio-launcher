@@ -7,17 +7,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,10 +23,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -38,7 +36,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
@@ -48,23 +45,13 @@ import dev.jesusmolano.alisio.core.settings.GeminiSection
 import dev.jesusmolano.alisio.core.settings.geminiCount
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.settings.Prefs
-import dev.jesusmolano.alisio.data.settings.WallpaperDim
-import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.DockIcon
 import dev.jesusmolano.alisio.ui.components.ItemRow
-import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.SectionLabel
-import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
-import dev.jesusmolano.alisio.ui.components.wallpaperVeil
+import dev.jesusmolano.alisio.ui.components.ThreadWidth
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
-
-// Las teselas de nombres (en el dock y en Zonas) enseñan tres iconos a este tamaño, para que quepan
-// dos teselas por fila.
-internal const val LABEL_APPS = 3
-internal val LabelIconSize = 40.dp
-internal val LabelCellWidth = 52.dp
 
 // Ancho de una app en una rejilla de los ajustes: su icono y sitio para el nombre.
 private val AppTileWidth = AlisioTokens.DockIconSize + 20.dp
@@ -92,22 +79,15 @@ internal fun SettingReveal(
     }
 }
 
-/** Bloque tonal de Ajustes: agrupa filas y opciones sobre [AlisioTokens.Background]. */
+/** Las filas y opciones de un grupo, sueltas sobre la página: el hilo de cada opción las ordena. */
 @Composable
 internal fun SettingsBlock(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(AlisioTokens.CardShape)
-            .background(AlisioTokens.Surface, AlisioTokens.CardShape)
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        content = content
-    )
+    Column(modifier.fillMaxWidth(), content = content)
 }
 
 /**
  * Un grupo de una página de ajustes (docs/DISENO.md §4.2): su etiqueta, con el aire de los ajustes
- * ([AlisioTokens.SettingsGroupGap]), y lo que lleva dentro de un bloque tonal [SettingsBlock]. Cada
+ * ([AlisioTokens.SettingsGroupGap]), y sus filas ([SettingsBlock]). Cada
  * grupo es de una sola cosa y lo más usado va arriba. Sin título solo deja el aire.
  *
  * @param first el primero de la página, pegado a la cabecera.
@@ -195,20 +175,6 @@ internal fun RequirementRow(
     )
 }
 
-/** El fondo de un [SettingsExample]: el relleno de las teselas o una muestra del fondo de pantalla. */
-internal enum class ExampleBackdrop { BAR, HOME }
-
-/**
- * El fondo de muestra de lo que vive sobre el fondo de pantalla: el mismo gris con el velo del Inicio
- * que las teselas del velo en Aspecto. No se usa el fondo real: leer su imagen pide «Acceso a todos
- * los archivos», que solo sirve al acento del fondo (`wallpaperImageAccessIntent`).
- */
-@Composable
-internal fun Modifier.exampleHomeBackdrop(dim: WallpaperDim): Modifier {
-    val light = rememberLightWallpaper()
-    return background(AlisioTokens.TextSecondary).wallpaperVeil(dim.factor, light)
-}
-
 /**
  * Ni toques ni ripple para un ejemplo: una capa encima de las piezas de dentro, que son las reales y
  * responderían. Compose entrega el dedo solo al hermano de más arriba que lo recibe, así que las de
@@ -221,45 +187,34 @@ internal fun Modifier.exampleShield(): Modifier = pointerInput(Unit) {
 
 /**
  * El ejemplo de una opción de Ajustes (docs/DISENO.md §4.5): las piezas reales, a escala 1 y sin
- * atenuar, en una tesela con la etiqueta «Ejemplo». Todos los ejemplos son así, para que ninguno
- * parezca una opción apagada. Se ve siempre, con la opción encendida o no: el estado lo dice el
- * interruptor. No se toca; TalkBack lee «Ejemplo:» y [description].
- *
- * @param backdrop [ExampleBackdrop.HOME] para lo que en el Inicio va sobre el fondo de pantalla.
- * @param dim el velo elegido, para [ExampleBackdrop.HOME].
+ * atenuar, colgadas de un tramo de hilo con la etiqueta «Ejemplo». Se ve siempre, con la opción
+ * encendida o no: el estado lo dice el interruptor. No se toca; TalkBack lee «Ejemplo:» y [description].
  */
 @Composable
 internal fun SettingsExample(
     description: String,
     modifier: Modifier = Modifier,
-    backdrop: ExampleBackdrop = ExampleBackdrop.BAR,
-    dim: WallpaperDim = WallpaperDim.MEDIUM,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = AlisioTokens.CardShape
-    val home = backdrop == ExampleBackdrop.HOME
     val spoken = stringResource(R.string.settings_example_description, description)
+    val thread = AlisioTokens.Line.color.copy(alpha = EXAMPLE_THREAD_ALPHA)
     Box(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = AlisioTokens.Outset, vertical = 4.dp)
-            .clip(shape)
-            .then(
-                if (home) {
-                    Modifier.exampleHomeBackdrop(dim)
-                } else {
-                    Modifier.background(AlisioTokens.Fill, shape)
-                }
-            )
+            .padding(vertical = AlisioTokens.LabelGap)
+            .drawBehind {
+                val x = ExampleInset.toPx()
+                drawLine(thread, Offset(x, 0f), Offset(x, size.height), ThreadWidth.toPx(), StrokeCap.Round)
+            }
+            .padding(start = ExampleInset)
             .clearAndSetSemantics { contentDescription = spoken }
     ) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-            val label = MaterialTheme.typography.labelMedium
+        Column(Modifier.fillMaxWidth()) {
             Text(
                 text = stringResource(R.string.settings_example),
-                // Sobre el fondo de muestra el gris no se leería: va en claro con la sombra del Inicio.
-                style = if (home) label.onWallpaper() else label.copy(color = AlisioTokens.TextSecondary),
-                modifier = Modifier.padding(start = ExampleInset, end = ExampleInset, top = 8.dp, bottom = 4.dp)
+                style = MaterialTheme.typography.labelMedium,
+                color = AlisioTokens.TextSecondary,
+                modifier = Modifier.padding(start = ExampleInset, end = ExampleInset, bottom = 4.dp)
             )
             content()
         }
@@ -267,6 +222,8 @@ internal fun SettingsExample(
         Spacer(Modifier.matchParentSize().exampleShield())
     }
 }
+
+private const val EXAMPLE_THREAD_ALPHA = 0.4f
 
 // El margen de la etiqueta «Ejemplo», el mismo que llevan dentro las filas: todo queda alineado.
 internal val ExampleInset = 12.dp
@@ -376,89 +333,4 @@ internal fun AppTile(
                 .alpha(if (dimmed) AlisioTokens.DISABLED_ALPHA else 1f),
         icon = icon
     )
-}
-
-/**
- * Un interruptor que se elige mirando (docs/DISENO.md §4.5): dos teselas, apagado y encendido, con el
- * mismo alto de muestra para que se comparen. Sustituye a un interruptor sin muestra.
- *
- * @param enabled sin su requisito, las dos teselas se atenúan y no responden.
- * @param previewHeight el alto común de las dos muestras.
- * @param caption el valor bajo el nombre de cada tesela (`PreviewChoice`), o `null` sin él.
- * @param backdrop el fondo de las dos teselas (`PreviewChoice`) cuando la muestra vive sobre otro
- *   fondo que el relleno de siempre: el de la barra o el de pantalla.
- * @param preview dibuja la muestra de cada estado; recibe si es la de encendido.
- */
-@Composable
-internal fun SwitchChoices(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    offLabel: String,
-    onLabel: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    previewHeight: Dp = SwitchPreviewHeight,
-    caption: (on: Boolean) -> String? = { null },
-    backdrop: Modifier? = null,
-    preview: @Composable BoxScope.(on: Boolean) -> Unit
-) {
-    ChoiceRow(2, modifier = modifier) { tile ->
-        listOf(false, true).forEach { on ->
-            PreviewChoice(
-                label = if (on) onLabel else offLabel,
-                selected = checked == on,
-                // Son dos valores de una misma opción: tocar el que ya está elegido no hace nada.
-                onClick = { if (checked != on) onCheckedChange(on) },
-                modifier = tile,
-                previewHeight = previewHeight,
-                enabled = enabled,
-                backdrop = backdrop,
-                caption = caption(on)
-            ) { preview(on) }
-        }
-    }
-}
-
-private val SwitchPreviewHeight = 52.dp
-
-/**
- * Lo que hace Enter en la barra con una opción apagada o encendida, tal como sale en ella. Apagado,
- * la fila «Buscar en la web “[query]”» con la lupa es el destino de Enter; encendido, [onRow], que
- * quien llama dibuja con `enterTarget = true`. Va dentro de un [SettingsExample].
- */
-@Composable
-internal fun EnterOutcomeExample(on: Boolean, query: String, onRow: @Composable () -> Unit) {
-    if (on) {
-        onRow()
-    } else {
-        ItemRow(
-            title = AnnotatedString(stringResource(R.string.search_ask_web, query)),
-            leadingIcon = R.drawable.ic_search,
-            enterTarget = true,
-            onClick = {}
-        )
-    }
-}
-
-/**
- * Enseñar o no el nombre bajo cada icono: dos teselas con los mismos iconos, con nombre y sin él. La
- * usan los nombres del dock (página Dock) y los de Zonas (página Zonas).
- *
- * @param icons dibuja los iconos de muestra; recibe si llevan nombre.
- */
-@Composable
-internal fun LabelChoices(shown: Boolean, onToggle: () -> Unit, icons: @Composable RowScope.(Boolean) -> Unit) {
-    ChoiceRow(2) { tile ->
-        listOf(true, false).forEach { labels ->
-            PreviewChoice(
-                label = stringResource(if (labels) R.string.settings_labels_on else R.string.settings_labels_off),
-                selected = shown == labels,
-                // Son dos valores de una misma opción: tocar el que no está elegido la cambia.
-                onClick = { if (shown != labels) onToggle() },
-                modifier = tile
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) { icons(labels) }
-            }
-        }
-    }
 }

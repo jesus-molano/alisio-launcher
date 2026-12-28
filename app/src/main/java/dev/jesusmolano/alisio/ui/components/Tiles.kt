@@ -79,7 +79,8 @@ fun IconLabel(
         text = label,
         style = if (onWallpaper) style.onWallpaper() else style,
         color = color,
-        maxLines = maxLines,
+        // Con dos líneas, un nombre de una palabra que no cabe se partiría por la mitad («Calenda/r»).
+        maxLines = if (label.any(Char::isWhitespace)) maxLines else 1,
         overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,
         modifier = modifier.padding(horizontal = 2.dp)
@@ -176,6 +177,14 @@ fun VectorTileIcon(@DrawableRes icon: Int, modifier: Modifier = Modifier, size: 
             tint = AlisioTokens.TextSecondary,
             modifier = Modifier.size(GLYPH_ICON_RATIO * size)
         )
+    }
+}
+
+/** Un dibujo suelto en el sitio de un icono de fila ([AlisioTokens.IconSlot]): lo que no es una app no lleva placa. */
+@Composable
+fun RowGlyph(@DrawableRes icon: Int, modifier: Modifier = Modifier) {
+    Box(modifier.size(AlisioTokens.IconSlot), Alignment.Center) {
+        Icon(painterResource(icon), contentDescription = null, Modifier.size(24.dp), AlisioTokens.Text)
     }
 }
 

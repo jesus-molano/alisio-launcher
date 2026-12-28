@@ -32,7 +32,7 @@ import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.media.LiveNow
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.Avatar
-import dev.jesusmolano.alisio.ui.components.VectorTileIcon
+import dev.jesusmolano.alisio.ui.components.RowGlyph
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
@@ -98,7 +98,7 @@ internal fun NowCard(
 
                 bitmap != null -> AppIcon(bitmap, AlisioTokens.IconSlot)
 
-                else -> VectorTileIcon(R.drawable.ic_place, size = AlisioTokens.IconSlot)
+                else -> RowGlyph(R.drawable.ic_place)
             }
         },
         title = nowTitle(suggestion, app, personName),
@@ -189,7 +189,7 @@ internal fun LiveCard(
             ) {
                 AppIcon(icon, AlisioTokens.IconSlot)
             } else {
-                VectorTileIcon(R.drawable.ic_schedule, size = AlisioTokens.IconSlot)
+                RowGlyph(R.drawable.ic_schedule)
             }
         },
         title = live.title,

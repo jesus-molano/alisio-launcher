@@ -95,7 +95,6 @@ import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SymbolTileField
 import dev.jesusmolano.alisio.ui.components.TextAction
 import dev.jesusmolano.alisio.ui.components.TitleTextField
-import dev.jesusmolano.alisio.ui.components.TonalButton
 import dev.jesusmolano.alisio.ui.components.selectedFirst
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
@@ -106,8 +105,6 @@ import kotlin.math.abs
 import kotlinx.coroutines.launch
 
 private val StackOrderRowMinHeight = 56.dp
-private val StackHeaderIconSize = 36.dp
-private val StackEditorIconSize = 40.dp
 private val DragScrollEdge = 64.dp
 private val DragScrollSpeed = 480.dp
 
@@ -122,8 +119,8 @@ internal enum class StackEditorStep { MAIN, ICON, ADD_APPS }
 
 /**
  * Hoja con las apps de una pila, en rejilla como el dock del que sale: un toque abre la app y
- * mantenerla abre su Interior. La cabecera lleva el icono vivo y el botón de editar para no bajar
- * por la lista, y los iconos reflejan avisos sin leer.
+ * mantenerla abre su Interior. La cabecera lleva el nombre y el botón de editar para no bajar por la
+ * lista, y los iconos reflejan avisos sin leer.
  */
 @Composable
 internal fun StackSheet(
@@ -158,8 +155,6 @@ internal fun StackSheetHeader(stack: ResolvedStack, onEdit: () -> Unit) {
             .padding(start = AlisioTokens.Edge, end = AlisioTokens.Outset, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        StackSlotIcon(stack, StackHeaderIconSize)
-        Spacer(Modifier.width(AlisioTokens.Outset))
         Text(
             text = stack.name,
             style = MaterialTheme.typography.headlineSmall,
@@ -293,7 +288,6 @@ internal fun rememberSwipeStackSheetParts(
             SheetHeaderContent(step) { current ->
                 StackEditorHeader(
                     step = current,
-                    stack = stack,
                     name = name,
                     onNameChange = {
                         name = it
@@ -457,7 +451,6 @@ internal fun rememberSlotSheetParts(
                     step == StackSheetStep.MAIN && resolvedDock != null ->
                         StackEditorHeader(
                             step = dockEditorStep,
-                            stack = resolvedDock,
                             name = dockName,
                             onNameChange = {
                                 dockName = it
@@ -476,7 +469,6 @@ internal fun rememberSlotSheetParts(
                     step == StackSheetStep.SWIPE_STACK ->
                         StackEditorHeader(
                             step = swipeEditorStep,
-                            stack = editedSwipe,
                             name = swipeName,
                             onNameChange = {
                                 swipeName = it
@@ -676,7 +668,6 @@ internal fun SlotSheet(
 @Composable
 internal fun StackEditorHeader(
     step: StackEditorStep,
-    stack: ResolvedStack,
     name: String,
     onNameChange: (String) -> Unit,
     onBack: (() -> Unit)?
@@ -687,29 +678,13 @@ internal fun StackEditorHeader(
         StackEditorStep.ADD_APPS -> SheetTitle(stringResource(R.string.stack_add_apps), onBack = onBack)
 
         StackEditorStep.MAIN ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = if (onBack != null) AlisioTokens.Outset else AlisioTokens.Edge, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (onBack != null) {
-                    RoundIconButton(
-                        R.drawable.ic_arrow_back,
-                        stringResource(R.string.appmenu_back),
-                        AlisioTokens.Text,
-                        onBack
-                    )
-                }
-                StackSlotIcon(stack, StackEditorIconSize)
-                Spacer(Modifier.width(AlisioTokens.TightGap))
-                TitleTextField(
-                    value = name,
-                    onValueChange = onNameChange,
-                    placeholder = stringResource(R.string.stack_name_hint),
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            TitleTextField(
+                value = name,
+                onValueChange = onNameChange,
+                placeholder = stringResource(R.string.stack_name_hint),
+                modifier = Modifier.padding(bottom = 12.dp),
+                onBack = onBack
+            )
     }
 }
 
@@ -780,7 +755,7 @@ internal fun ColumnScope.StackEditor(
                                 title = AnnotatedString(stringResource(R.string.stack_icon_row)),
                                 leading = { StackSlotIcon(stack, AlisioTokens.IconSlot) },
                                 subtitle = stringResource(stackIconLabel(stack.icon)),
-                                trailing = stringResource(R.string.settings_change),
+                                onClickLabel = stringResource(R.string.settings_change),
                                 onClick = { onStepChange(StackEditorStep.ICON) }
                             )
                         }
@@ -833,14 +808,11 @@ internal fun ColumnScope.StackEditor(
                             TextAction(stringResource(R.string.slot_remove_stack), onClick = onRemove, secondary = true)
                         }
                     }
-                    TonalButton(
-                        text = stringResource(R.string.stack_add_apps),
-                        icon = R.drawable.ic_add,
+                    ItemRow(
+                        title = AnnotatedString(stringResource(R.string.stack_add_apps)),
+                        leadingIcon = R.drawable.ic_add,
                         onClick = { onStepChange(StackEditorStep.ADD_APPS) },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = AlisioTokens.Outset, vertical = 12.dp)
+                        modifier = Modifier.padding(horizontal = AlisioTokens.Outset, vertical = 12.dp)
                     )
                 }
             }
@@ -1022,7 +994,7 @@ private fun StackOrder(
                                 .background(
                                     // Opaca mientras se arrastra: pasa por encima de las otras filas.
                                     if (isDragging) {
-                                        AlisioTokens.Fill.compositeOver(AlisioTokens.Surface)
+                                        AlisioTokens.Fill.compositeOver(AlisioTokens.Background)
                                     } else {
                                         Color.Transparent
                                     },

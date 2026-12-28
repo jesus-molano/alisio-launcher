@@ -1,38 +1,13 @@
 package dev.jesusmolano.alisio.feature.settings
 
-import android.graphics.Bitmap
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.gesture.GestureAction
@@ -45,45 +20,13 @@ import dev.jesusmolano.alisio.core.settings.PreviewAnchor
 import dev.jesusmolano.alisio.core.trace.TraceRail
 import dev.jesusmolano.alisio.data.ai.GeminiNano
 import dev.jesusmolano.alisio.data.apps.AppEntry
-import dev.jesusmolano.alisio.data.apps.toSections
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
-import dev.jesusmolano.alisio.feature.home.TraceRailSample
 import dev.jesusmolano.alisio.ui.components.AlisioSheetHost
-import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPicker
-import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ItemRow
-import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
-import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-
-// Muestra de Trazo: tres letras del índice real y, a su izquierda, dos apps pequeñas; va dos veces
-// por tesela (en reposo y con el dedo), así que cada mitad es corta.
-private const val TRACE_SAMPLE_LETTERS = 3
-private const val TRACE_SAMPLE_APPS = 2
-private val TraceSampleIcon = 28.dp
-private val TraceEdgeIcon = 20.dp
-private val TraceSampleGap = 8.dp
-private val TraceFinger = 14.dp
-private const val TRACE_FINGER_ALPHA = 0.8f
-
-// «Ver opciones»: la hoja pequeña junto al icono, con filas de una barra de 6 dp y un dibujo de 12 dp.
-private val HoldSheetWidth = 52.dp
-private val HoldSheetPadding = 4.dp
-private val HoldSheetIcon = 12.dp
-private val HoldSheetBar = 6.dp
-
-// «Abrir la app»: un móvil a escala, lleno del color de la app.
-private val PhoneSampleWidth = 40.dp
-private val PhoneSampleHeight = 64.dp
-private val PhoneSampleStroke = 1.5.dp
-private val PhoneSampleShape = RoundedCornerShape(8.dp)
-
-// El pie del Inicio de las teselas del reproductor: tres iconos del dock, a la mitad de su tamaño.
-private const val FOOT_SAMPLE_ICONS = 3
-private const val FOOT_SCALE = 0.5f
-private val FootSampleHeight = 88.dp
+import dev.jesusmolano.alisio.ui.components.WordChoices
 
 /**
  * Inicio: lo que se ve en la pantalla de inicio fuera de Ahora (la hora, la fecha, la línea bajo la
@@ -190,7 +133,7 @@ internal fun GesturesPage(context: SettingsContext) {
             title = AnnotatedString(stringResource(R.string.settings_gesture_dock_link)),
             leadingIcon = R.drawable.ic_dock,
             subtitle = stringResource(R.string.settings_dock),
-            trailing = stringResource(R.string.settings_open),
+            onClickLabel = stringResource(R.string.settings_open),
             onClick = { openFocus("dock.gestures") }
         )
     }
@@ -241,7 +184,7 @@ private fun GestureActionRows(context: SettingsContext) {
                     label
                 },
             subtitleLines = 2,
-            trailing = stringResource(R.string.settings_change),
+            onClickLabel = stringResource(R.string.settings_change),
             onClick = { choosing = gesture },
             modifier = Modifier.settingAnchor("gestures." + gesture.optionName())
         )
@@ -316,183 +259,25 @@ private fun HomeAction.iconRes(): Int = when (this) {
     HomeAction.APP -> R.drawable.ic_apps
 }
 
-/**
- * Qué hace Trazo al quedarse quieto sobre una app y soltar: dos teselas con una app real. La de
- * opciones dibuja el icono con una hoja pequeña de tres filas y la pista que sale en el trazo; la de
- * abrir, el icono dentro de un móvil lleno de su color, que es lo que pasa al soltar.
- */
+/** Qué hace Trazo al quedarse quieto sobre una app y soltar: enseñar sus opciones o abrirla. */
 @Composable
 private fun TraceHoldChoices(context: SettingsContext) {
-    val sample = remember(context.apps) { context.apps.firstOrNull { !it.hidden } }
-    // El color medio del icono: el de la app que se abre, sin pedir nada al sistema.
-    val appColor = remember(sample) { sample?.icon?.let { averageColor(it) } }
     SubLabel(stringResource(R.string.settings_trace_hold))
-    ChoiceRow(2) { tile ->
-        listOf(true, false).forEach { menu ->
-            PreviewChoice(
-                label =
-                    stringResource(
-                        if (menu) R.string.settings_trace_hold_menu else R.string.settings_trace_hold_open
-                    ),
-                selected = context.prefs.traceHoldMenu == menu,
-                onClick = { context.settings.setTraceHoldMenu(menu) },
-                modifier = tile,
-                backdrop = Modifier.exampleHomeBackdrop(context.prefs.wallpaperDim)
-            ) {
-                Column(
-                    Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(TraceSampleGap)
-                ) {
-                    if (menu) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            sample?.let { AppIcon(it.icon, TraceSampleIcon) }
-                            Spacer(Modifier.width(TraceSampleGap))
-                            HoldMenuSample()
-                        }
-                    } else {
-                        Box(
-                            Modifier
-                                .size(PhoneSampleWidth, PhoneSampleHeight)
-                                .background(appColor ?: AlisioTokens.Plate, PhoneSampleShape)
-                                .border(PhoneSampleStroke, AlisioTokens.Text, PhoneSampleShape),
-                            contentAlignment = Alignment.Center
-                        ) { sample?.let { AppIcon(it.icon, TraceSampleIcon) } }
-                    }
-                    if (menu) {
-                        Text(
-                            text = stringResource(R.string.trace_hint_options),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = AlisioTokens.TextSecondary,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
+    WordChoices(listOf(true, false), context.prefs.traceHoldMenu, context.settings::setTraceHoldMenu) {
+        stringResource(if (it) R.string.settings_trace_hold_menu else R.string.settings_trace_hold_open)
     }
 }
 
-/** La hoja de opciones de la muestra de Trazo: tres filas, cada una con su dibujo y una barra. */
-@Composable
-private fun HoldMenuSample() {
-    val shape = AlisioTokens.RowShape
-    Column(
-        Modifier
-            .width(HoldSheetWidth)
-            .background(AlisioTokens.Fill, shape)
-            .padding(HoldSheetPadding),
-        verticalArrangement = Arrangement.spacedBy(HoldSheetPadding)
-    ) {
-        listOf(R.drawable.ic_info, R.drawable.ic_swipe_up, R.drawable.ic_close).forEach { icon ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painter = painterResource(icon),
-                    contentDescription = null,
-                    tint = AlisioTokens.TextSecondary,
-                    modifier = Modifier.size(HoldSheetIcon)
-                )
-                Spacer(Modifier.width(HoldSheetPadding))
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(HoldSheetBar)
-                        .background(AlisioTokens.TextSecondary, AlisioTokens.PillShape)
-                )
-            }
-        }
-    }
-}
-
-/** El color medio de [icon]: el sistema lo reduce a un solo píxel. */
-private fun averageColor(icon: Bitmap): Color = Color(Bitmap.createScaledBitmap(icon, 1, 1, true).getPixel(0, 0))
-
-/**
- * Cuándo se ve el índice de Trazo: cada tesela dibuja el borde derecho del Inicio dos veces, en reposo
- * arriba y con el dedo en el borde abajo, con las letras reales y las primeras apps al lado. «Al tocar»
- * deja el borde vacío en reposo y marca el dedo en acento abajo.
- */
+/** Cuándo se ven las letras de Trazo: siempre, solo con el dedo en el borde o nunca. */
 @Composable
 private fun TraceChoices(context: SettingsContext) {
-    val letters =
-        remember(context.apps) {
-            context.apps.filterNot { it.hidden }.toSections { it.label }.take(TRACE_SAMPLE_LETTERS).map { it.letter }
-        }
-    val sample = remember(context.apps) { context.apps.take(TRACE_SAMPLE_APPS) }
-    ChoiceRow(TraceRail.entries.size) { tile ->
-        TraceRail.entries.forEach { mode ->
-            PreviewChoice(
-                label =
-                    stringResource(
-                        when (mode) {
-                            TraceRail.ALWAYS -> R.string.settings_trace_always
-                            TraceRail.EDGE -> R.string.settings_trace_edge
-                            TraceRail.NEVER -> R.string.settings_trace_never
-                        }
-                    ),
-                selected = context.prefs.traceRail == mode,
-                onClick = { context.settings.setTraceRail(mode) },
-                modifier = tile,
-                // El índice vive sobre el fondo de pantalla: la tesela lleva el fondo de muestra del Inicio.
-                backdrop = Modifier.exampleHomeBackdrop(context.prefs.wallpaperDim)
-            ) {
-                Column(
-                    Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(TraceSampleGap)
-                ) {
-                    TraceEdgeSample(
-                        sample,
-                        letters,
-                        rail = if (mode ==
-                            TraceRail.ALWAYS
-                        ) {
-                            mode
-                        } else {
-                            null
-                        },
-                        finger = false
-                    )
-                    // Con el dedo en el borde: Siempre y Al tocar enseñan el índice con su lupa; Nunca, nada.
-                    TraceEdgeSample(
-                        sample,
-                        letters,
-                        rail = TraceRail.EDGE.takeIf { mode != TraceRail.NEVER },
-                        finger = mode == TraceRail.EDGE
-                    )
-                }
+    WordChoices(TraceRail.entries, context.prefs.traceRail, context.settings::setTraceRail) { mode ->
+        stringResource(
+            when (mode) {
+                TraceRail.ALWAYS -> R.string.settings_trace_always
+                TraceRail.EDGE -> R.string.settings_trace_edge
+                TraceRail.NEVER -> R.string.settings_trace_never
             }
-        }
-    }
-}
-
-/**
- * Un trozo del borde derecho del Inicio: las apps a la izquierda y el índice ([rail]) o, sin él, su
- * hueco vacío. Con [finger], la marca del dedo en acento sobre la letra del medio.
- */
-@Composable
-private fun TraceEdgeSample(sample: List<AppEntry>, letters: List<String>, rail: TraceRail?, finger: Boolean) {
-    val accent = AlisioTokens.Accent
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(TraceSampleGap)) {
-            sample.forEach { AppIcon(it.icon, TraceEdgeIcon) }
-        }
-        Box(contentAlignment = Alignment.Center) {
-            if (rail != null) {
-                TraceRailSample(letters, rail)
-            } else {
-                // El sitio del índice, vacío: la fila no cambia de ancho entre una tesela y otra.
-                TraceRailSample(letters, TraceRail.ALWAYS, Modifier.alpha(0f))
-            }
-            if (finger) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        .size(TraceFinger)
-                        .background(accent.copy(alpha = TRACE_FINGER_ALPHA), CircleShape)
-                )
-            }
-        }
+        )
     }
 }

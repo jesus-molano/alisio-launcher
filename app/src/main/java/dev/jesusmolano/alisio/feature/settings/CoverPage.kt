@@ -59,7 +59,17 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 // Los nombres de los acentos, en el orden de `AlisioTokens.Accents`.
 private val AccentNames =
-    listOf(R.string.accent_teal, R.string.accent_blue, R.string.accent_amber, R.string.accent_lilac)
+    listOf(
+        R.string.accent_teal,
+        R.string.accent_blue,
+        R.string.accent_amber,
+        R.string.accent_lilac,
+        R.string.accent_coral,
+        R.string.accent_rose,
+        R.string.accent_lime,
+        R.string.accent_yellow,
+        R.string.accent_sand
+    )
 
 /** El nombre de un acento, para decirlo en voz alta y para el resumen de Aspecto. */
 @StringRes

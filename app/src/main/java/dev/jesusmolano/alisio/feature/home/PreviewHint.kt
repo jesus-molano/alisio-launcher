@@ -24,6 +24,9 @@ sealed interface PreviewHint {
     /** El velo de noche que se está eligiendo, en porcentaje, antes de guardarlo. */
     data class NightDimDraft(val percent: Int) : PreviewHint
 
+    /** El color de la línea que se está eligiendo, antes de guardarlo; `null` vuelve al guardado. */
+    data class LineDraft(val argb: Int?) : PreviewHint
+
     /** Enseñar el punto de no leído de muestra aunque falte el acceso a las notificaciones. */
     data object UnreadSample : PreviewHint
 }
@@ -40,6 +43,7 @@ data class PreviewHints(
     val glance: GlanceItem? = null,
     val sampleTime: LocalTime? = null,
     val nightDimDraft: Int? = null,
+    val lineDraft: Int? = null,
     val unreadSample: Boolean = false,
     val glow: PreviewGlow? = null,
     val stamp: Int = 0
@@ -58,6 +62,8 @@ data class PreviewHints(
                 is PreviewHint.SampleTime -> copy(sampleTime = hint.time)
 
                 is PreviewHint.NightDimDraft -> copy(nightDimDraft = hint.percent)
+
+                is PreviewHint.LineDraft -> copy(lineDraft = hint.argb)
 
                 PreviewHint.UnreadSample -> copy(unreadSample = true)
             }

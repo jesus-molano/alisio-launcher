@@ -48,13 +48,21 @@ import kotlinx.coroutines.withContext
  * @param bleed lo que el velo sigue por debajo, tapado por otra cosa (la hoja de los ajustes): el
  *   degradado acaba [bleed] antes del borde y ese tramo lleva el tono de abajo, así lo visible se ve
  *   igual que sin él.
+ * @param clear cuánto se quita del velo de arriba ([veilStops]); se lee al dibujar.
  */
-fun Modifier.wallpaperVeil(dim: Float, lightWallpaper: Boolean, overHome: Boolean = false, bleed: Dp = 0.dp): Modifier {
-    val stops = if (overHome) previewVeilStops(dim, lightWallpaper) else veilStops(dim, lightWallpaper)
+fun Modifier.wallpaperVeil(
+    dim: Float,
+    lightWallpaper: Boolean,
+    overHome: Boolean = false,
+    bleed: Dp = 0.dp,
+    clear: () -> Float = { 0f }
+): Modifier {
     // Siempre el grafito, sin tinte ni tono: el velo es para leer sobre el fondo y debe oscurecer
     // igual con cualquier superficie elegida.
     val veil = GraphiteSurfaces.background
     return drawBehind {
+        val stops =
+            if (overHome) previewVeilStops(dim, lightWallpaper, clear()) else veilStops(dim, lightWallpaper, clear())
         drawRect(
             Brush.verticalGradient(
                 0f to veil.copy(alpha = stops.top),

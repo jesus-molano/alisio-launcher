@@ -21,7 +21,7 @@ Leyenda de las tablas:
 3. **Grupos cortos con nombres claros.** De 2 a 6 filas. Solo pasan de 6 las listas que crecen con los datos (piezas de Bajo la hora, islas propias, iconos propios, Permisos). Ninguna etiqueta de grupo repite el título de su única fila ni el nombre de la página.
 4. **Cada opción en un solo sitio.** Un enlace a otra página no es una opción: es una fila de enlace que lleva a la fila real y la resalta. Una fila de requisito tampoco es una opción.
 5. **Textos breves, en el lenguaje del dueño, en español y en inglés.** Una palabra tiene un solo sentido. «Fondo» se usa siempre como «el fondo de una pieza»: Fondo de pantalla, Fondo de la barra, Fondo del dock, Fondo de las islas. Lo que se pinta detrás de la barra abierta se llama «Detrás de la barra». El verbo de los accesos es «permitir», no «conceder».
-6. **Elegir viendo el resultado.** Toda opción de aspecto es una tesela que dibuja su efecto o mueve la miniatura. Pausa › Duración también pasa a teselas.
+6. **Elegir viendo el resultado.** Toda opción de aspecto se elige por su nombre, sobre el hilo, y su efecto se ve en la miniatura del Inicio (§8). Solo se elige sobre un dibujo lo que es una imagen.
 7. **Personalizable, no opcional.** Cada página con valores de serie tiene «De serie» en la cabecera, con Deshacer. Aspecto tiene «Mis estilos» para guardar y recuperar un aspecto completo.
 8. **El buscador lleva a la opción exacta.** Abre la página, desplaza hasta la fila y la resalta.
 9. **La portada resume el estado.** Cada fila de página dice en una línea lo que no es de serie. Bajo la miniatura, una línea dice el estilo actual.
@@ -726,3 +726,20 @@ Cambios sobre la estructura anterior (sin modificar claves de DataStore):
 - **Nuevos grupos.** `home.clock` se divide en `home.clock` (estilo) y `home.clock_behavior` (`clock_animate`, `clock_app`). `scenes.night` se divide en `scenes.night`, `scenes.night_look`, `scenes.night_dock_islands` y `scenes.night_alerts`; las teselas superiores de Escenas filtran el grupo visible (al llegar por búsqueda se muestran todas). `zones.hidden` separa `zones.protection` (`locked_apps`, `paused_apps`).
 - **Hoy (`TodayPage`).** Bloques de Círculo cercano, Música y contexto (sin jerga «2×2»), Agenda, Notas, enlace a `home.music_app` (sin duplicar `MusicAppOption`), app de comida y enlace a Gemini.
 - **Poda de teselas binarias y ejemplos.** Las opciones binarias de reproductor, notas, tinte de superficie, placa/nombres/puntos/deslizar del dock, acento suave y dock de noche pasan a filas con interruptor (`ItemRow`/`DependentSwitch`). `PlateChoices` y `PlateDensityChoices` muestran una sola placa compacta. `SearchPage` reordena por uso diario, quita los ejemplos repetidos y deja `ClipboardPreview` (sin texto tachado) como ejemplo protagonista. Se retiran `NightPair`, `DayPhasesSample`, `GroupLeftOutSample` y la franja de 24 h cuando `!dayAccent`. `Permisos` quita las filas repetidas «Abrir» bajo cada acceso pendiente (ya listadas en el subtítulo).
+
+---
+
+## 8. Actualización «Un solo hilo» (28 de diciembre de 2026)
+
+La estructura no cambia; cambia cómo se elige (`docs/DISENO.md` §4.5) y entran estas opciones:
+
+| Página › Grupo | Opción (ES / EN) | Prefs |
+|---|---|---|
+| Aspecto › Línea / Line [N] | Color de la línea: Blanca / Oscura / Acento / Propia / Line color | `lineTint`, `lineCustom` |
+| | Grosor de la línea: Fina / Normal / Gruesa / Line thickness | `lineWidth` |
+| Aspecto › Acento | Nueve colores y el propio (`AccentGrid`), los mismos en el tono de la noche | `accent`, `customAccent`, `nightAccent`, `customNightAccent` |
+| Aspecto › Sombra del pie [R, antes «Fondo de la barra y Ahora»] / Footer shade | Cuánto se oscurece el fondo bajo Ahora, el dock y la búsqueda: ya no hay placas que hacer translúcidas | `plateOpacity` |
+| Dock › Huecos | Línea de búsqueda / Search line [R, antes «Píldora en el Inicio»] | `showSearchPill` |
+
+- Las teselas de ejemplo desaparecen: los valores se escriben sobre el hilo y el resultado se ve en la miniatura del Inicio.
+- Donde este documento diga «tesela», léase una palabra de `WordChoices`; donde diga `SettingsBlock`, un grupo de filas sin fondo.

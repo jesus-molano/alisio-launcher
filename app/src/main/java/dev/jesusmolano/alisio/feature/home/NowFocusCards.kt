@@ -31,8 +31,8 @@ import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
+import dev.jesusmolano.alisio.ui.components.RowGlyph
 import dev.jesusmolano.alisio.ui.components.SheetTitle
-import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.formatShortTime
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
@@ -56,7 +56,7 @@ internal fun RouteCard(
 ) {
     val title = event.title.ifBlank { stringResource(R.string.glance_event_untitled) }
     NowPlate(
-        icon = { VectorTileIcon(R.drawable.ic_car, size = AlisioTokens.IconSlot) },
+        icon = { RowGlyph(R.drawable.ic_car) },
         title = stringResource(R.string.now_route_title, title, formatShortTime(event.begin, clockFormat)),
         reason = stringResource(R.string.now_route_reason, event.location),
         onOpen = onOpen,
@@ -98,10 +98,7 @@ internal fun NightCard(
         }
     NowPlate(
         icon = {
-            VectorTileIcon(
-                if (alarm != null) R.drawable.ic_alarm else R.drawable.ic_battery_alert,
-                size = AlisioTokens.IconSlot
-            )
+            RowGlyph(if (alarm != null) R.drawable.ic_alarm else R.drawable.ic_battery_alert)
         },
         title = title,
         reason = reason,
@@ -147,7 +144,7 @@ internal fun ClipCard(
             )
         }
     NowPlate(
-        icon = { VectorTileIcon(icon, size = AlisioTokens.IconSlot) },
+        icon = { RowGlyph(icon) },
         title = title,
         reason = reason,
         onOpen = onOpen,
@@ -226,15 +223,14 @@ internal fun DayLaterCard(
         }
     NowPlate(
         icon = {
-            VectorTileIcon(
+            RowGlyph(
                 if (later.phase == DayPhase.EVENING &&
                     later.alarmAt != null
                 ) {
                     R.drawable.ic_alarm
                 } else {
                     R.drawable.ic_event
-                },
-                size = AlisioTokens.IconSlot
+                }
             )
         },
         title = title,

@@ -58,6 +58,7 @@ val SETTING_GROUPS: List<SettingGroup> =
             "look.styles",
             "look.accent",
             "look.night_accent",
+            "look.line",
             "look.wallpaper",
             "look.rotation",
             "look.surfaces",
@@ -158,6 +159,8 @@ val SETTING_OPTIONS: List<SettingOption> =
             option("custom_accent", "accent", "custom_accent", dependsOn = "accent_color")
             option("day_accent", "night_accent", "day_accent")
             option("night_tone", "night_accent", "night_accent", "custom_night_accent")
+            option("line_tint", "line", "line_tint", "line_custom")
+            option("line_width", "line", "line_width")
             option("wallpaper_picker", "wallpaper")
             option("wallpaper_dim", "wallpaper", "wallpaper_dim")
             option("wallpaper_folder", "rotation", "wallpaper_folder")

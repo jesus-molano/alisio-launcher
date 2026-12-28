@@ -1,17 +1,21 @@
-# Alisio · Guía de diseño (fase 6)
+# Alisio · Guía de diseño («Un solo hilo»)
 
-Guía vigente desde la fase 6. Donde contradiga la §6 de `docs/PLAN.md`, manda esta guía.
+Guía vigente desde el rediseño de diciembre de 2026. Donde contradiga la §6 de `docs/PLAN.md`, manda esta guía.
+Las §1 a §4, §6.7, §6.7b y §10 describen la forma actual. El resto de la §6 cuenta sobre todo comportamiento, que el rediseño no tocó: donde aún diga «placa», «píldora», «tesela», «anillo» o «bloque tonal», el dibujo es el de la §4.1.
 Los valores marcados «comprobar» se calcularon sin verlos en pantalla: hay que mirarlos en el emulador con un fondo blanco, una foto cargada y escala de fuente 1,3 antes de darlos por buenos. Si se cambia un valor, se cambia aquí y en el token, en ningún otro sitio.
 
-## 1. Idea: «Alisio Instrumento · Filo, placa mate y muesca»
+## 1. Idea: «Un solo hilo»
 
-- **Un filo.** Todo empieza a 24 dp del borde: reloj, fecha, primer icono del dock, iconos de fila, etiquetas y títulos. El texto de toda fila empieza en un segundo filo, a 84 dp.
-- **Una placa mate.** Lo que flota sobre el fondo de pantalla usa un solo material: la placa mate (`Modifier.mattePlate`), oscura, translúcida o sólida, sin borde especular, sin sombra y sin desenfoque. Sobre fondo opaco (barra, ajustes, hojas) no hay cajas ni divisores: solo filas, espacio y letra. La barra con velo (`searchVeil`, §6.3) cuenta como fondo opaco: el velo es tan denso que sus filas se leen sin placa.
-- **El acento responde con «La Muesca».** El acento solo marca cuatro cosas: el foco activo (con `ReadingTick`, barra vertical redondeada de 3 × 20 dp al borde inicial de la fila de Enter o del elemento activo), lo elegido, la acción principal y una señal viva. Nunca decora, salvo lo que el dueño elige: el tinte de las superficies (§2.4) y el Monocromo «Con el acento» (§6.9).
+- **Una línea lo une todo.** En el Inicio, un solo trazo escribe la hora, sale de la última cifra, baja por el borde derecho como índice de Trazo, se comba bajo el pulgar y acaba subrayando la búsqueda. No es un adorno: es el reloj, el índice, el separador y el campo a la vez.
+- **La misma línea en todas partes.** Donde otra app pondría una caja, Alisio pone el hilo: el borde de una hoja (cuelga en el centro y ese seno es el asa), las opciones de Ajustes (se hunde bajo la palabra elegida), el interruptor (un nudo que corre por él), las secciones de Hoy, las zonas y la barra de deshacer. Color y grosor los elige el dueño una vez (`Prefs.lineTint`, `lineCustom`, `lineWidth`) y valen para todas.
+- **Sin cajas.** Nada flota en tarjetas ni píldoras. Agrupan el espacio, la letra y el hilo; sobre el fondo de pantalla, un velo da la legibilidad.
+- **Nada aparece ni desaparece de golpe.** Entre pantallas la línea viaja: se recoge, cambia de recorrido y vuelve a escribirse siguiendo al dedo. Lo que se desplaza se funde en los bordes en vez de cortarse.
+- **Un filo.** Todo empieza a 24 dp del borde. El texto de toda fila empieza en un segundo filo, a 84 dp.
+- **El acento responde.** Marca cuatro cosas: el foco activo, lo elegido, la acción principal y una señal viva (§2.5). Nunca decora, salvo lo que el dueño elige.
 - **Todo crece desde el pulgar.** Campo abajo; encima, las salidas; encima, el mejor resultado; lo secundario, arriba.
-- **Se elige mirando.** Cada opción visual se elige tocando una vista previa dibujada con las piezas reales.
+- **Se elige mirando el Inicio.** Las opciones se eligen por su nombre y el resultado se ve en la miniatura real de arriba, no en un dibujo de cada valor.
 
-Dos voces: Space Grotesk para lo que se mira (hora, títulos, cifras) e Inter para lo que se lee.
+La letra de serie es Hanken Grotesk para todo; las cifras de la hora no son letra, son trazos (`core/time/ClockShape.kt`).
 
 ## 2. Tokens
 
@@ -19,9 +23,12 @@ Todos viven en `ui/theme` (`AlisioTokens`, `AlisioTypography`, `AlisioMotion`). 
 
 ### 2.1 Tipografía
 
+La familia es la elegida en Ajustes → Aspecto → Letra (`FontChoice`): de serie, Hanken Grotesk. Donde la tabla dice Inter o Space Grotesk, es el papel (texto o título), no la familia.
+
 | Papel | Ranura | Familia y peso | Tamaño / interlineado | Notas |
 | --- | --- | --- | --- | --- |
-| Reloj | `AlisioTokens.Clock` | Space Grotesk Light | 112 / 112 sp | −0,045 em; sin cambio. Desde la fase 7 el dueño elige el grosor de la hora del Inicio (`Prefs.clockWeight`, `AlisioTokens.clockWeight`): Fina (Light, de serie), Normal (Regular) o Gruesa (SemiBold, no Bold: con este interletrado las cifras en Bold casi se tocan). La pausa y la bienvenida siguen en Light |
+| Hora del Inicio | `ClockShape` | trazos, sin letra | `AlisioTokens.ClockHeight` 104 sp | El grosor lo da `AlisioTokens.clockStrokes` según `Prefs.clockWeight` (Fina, Normal, Gruesa) y el de la línea: la hora nunca queda más fina que la línea que sale de ella. Apilada, las horas pesan más que los minutos |
+| Cifra grande | `AlisioTokens.Clock` | Light | 112 / 112 sp | −0,045 em. Solo la cuenta atrás de la pausa |
 | Cifra | `AlisioTokens.Numeral` | Space Grotesk Light | 40 / 44 sp | −0,02 em, cifras tabulares (`tnum`). Resultado del cálculo y vista previa del velo. La cuenta atrás de la pausa conserva su tamaño actual |
 | Título de pantalla | `headlineLarge` | Space Grotesk Medium | 32 / 38 sp | Ajustes, Zonas, pausa, bienvenida |
 | Título de hoja | `headlineSmall` | Space Grotesk Medium | 24 / 30 sp | Todas las hojas y la cabecera de persona. Sustituye cada `.copy(fontSize = 24.sp)` |
@@ -30,8 +37,8 @@ Todos viven en `ui/theme` (`AlisioTokens`, `AlisioTypography`, `AlisioMotion`). 
 | Secundario | `bodyMedium` | Inter Regular | 13 / 18 sp | `TextSecondary` |
 | Acción, botón y chip | `labelLarge` | Inter SemiBold | 14 / 20 sp | |
 | Pie pequeño | `bodySmall` | Inter Regular | 12 / 16 sp | Sin interletrado. Avisos de Gemini («Revísalo: …») y horas bajo una franja. En `labelMedium` va en Medium: la etiqueta «Ejemplo» y los títulos cortos de Gemini |
-| Etiqueta de sección | `AlisioTokens.SectionLabel` | Inter SemiBold | 13 / 18 sp | Sin interletrado, `TextSecondary`, mayúscula solo inicial. Hasta dos líneas |
-| Sub-etiqueta | `AlisioTokens.SubLabel` | Inter Medium | 13 / 18 sp | `Text`. Nombre de un control dentro de un grupo de ajustes; pesa menos que la etiqueta de sección |
+| Etiqueta de sección | `AlisioTokens.SectionLabel` | SemiBold | 13 / 18 sp | Sin interletrado, `Text`, mayúscula solo inicial. Hasta dos líneas |
+| Sub-etiqueta | `AlisioTokens.SubLabel` | Inter Medium | 13 / 18 sp | `TextSecondary`. Nombre de un control dentro de un grupo de ajustes: el gris la separa de la etiqueta de sección, que va en claro |
 | Nombre bajo icono | `AlisioTokens.DockLabel` | Inter Medium | 11,5 / 14 sp | Dock, Zonas, Trazo y teselas |
 | Letra del índice | `AlisioTokens.RailLetter` | Inter SemiBold | 11 / 14 sp | Índice de Trazo y de Resto |
 
@@ -59,7 +66,7 @@ Todos viven en `ui/theme` (`AlisioTokens`, `AlisioTypography`, `AlisioMotion`). 
 | `IconLabelGap` | 6 dp | Del dibujo a su nombre, debajo: teselas de app, Zonas, Trazo y miniaturas de fondo |
 | `InlineGap` | 8 dp | Del icono al texto en la misma línea de un control (botón, chip, cabecera de tarjeta) y entre chips. Mide como `LabelGap`, pero es otro papel |
 
-Placas del Inicio (Ahora, Tu día, respuesta rápida y lo copiado): `PlateMinHeight` 68 dp, `PlatePadding` 12 dp con 4 dp al final (el botón ya trae 48 dp de toque), `PlateIconSize` 20 dp (la X), `ChipRowInset` 8 dp (fila de chips, a los lados y debajo). Con la densidad «Compacta» (opción del dueño en Aspecto → Fondo de la barra y Ahora, `Prefs.plateDensity`), la fila pasa a `RowMinHeight` 56 dp y `PlatePaddingCompact` (`ControlPadding` 8 dp arriba y abajo, mismos lados): una placa de título y motivo queda en unos 60 dp. Las dos medidas viajan en `HomePlate` (`LocalHomePlate`), que fija `MainActivity` y repite la miniatura con sus propias `Prefs`. La hora del Inicio baja `ClockTop` (40 dp) desde la barra de estado; el título de un evento bajo la hora se corta en `GlanceEventTitleMax` (140 dp).
+Placas del Inicio (Ahora, Tu día, respuesta rápida y lo copiado): `PlateMinHeight` 68 dp, `PlatePadding` 12 dp con 4 dp al final (el botón ya trae 48 dp de toque), `PlateIconSize` 20 dp (la X), `ChipRowInset` 8 dp (fila de chips, a los lados y debajo). Con la densidad «Compacta» (opción del dueño en Aspecto → Fondo de la barra y Ahora, `Prefs.plateDensity`), la fila pasa a `RowMinHeight` 56 dp y `PlatePaddingCompact` (`ControlPadding` 8 dp arriba y abajo, mismos lados): una placa de título y motivo queda en unos 60 dp. Las dos medidas viajan en `HomePlate` (`LocalHomePlate`), que fija `MainActivity` y repite la miniatura con sus propias `Prefs`. La hora del Inicio baja `ClockTop` (40 dp) desde la barra de estado; el título de un evento bajo la hora se corta en `GlanceEventTitleMax` (180 dp).
 
 Se borran los `ScreenMargin` locales (Inicio, barra, ajustes, pausa, aviso, Zonas).
 Toda altura de una pieza con texto es `heightIn(min = …)`, nunca `height(…)`.
@@ -69,8 +76,8 @@ Toque mínimo: 48 dp.
 
 | Token | Valor | Uso |
 | --- | --- | --- |
-| `PillShape` | 28 dp | Campos, botones, chips, esquinas superiores de hojas y del cuerpo de ajustes |
-| `CardShape` | 22 dp | Placas (Ahora, islas) y teselas de vista previa |
+| `PillShape` | 28 dp | Campos dentro de hojas, botones, chips y barra de deshacer. Las hojas no llevan esquinas: su borde es el hilo (§4.6) |
+| `CardShape` | 22 dp | Teselas de icono e imagen, el bloque de una isla nueva y el resalte de una zona al arrastrar |
 | `RowShape` | 20 dp | Fila pulsada, relleno del destino de Enter |
 | `LocalIconShape` | la forma elegida | Iconos de app, carpeta de pila, hueco vacío, caras de los iconos vivos, carátula del reproductor y anillos de elección de icono |
 
@@ -82,7 +89,11 @@ Avatares en círculo. `Shapes.small` pasa a `RowShape`. No hay un quinto radio.
 
 ### 2.4 Color y superficies
 
-Colores base de serie (tono «Grafito» en rampa mineral Slate-Ink, Instrumento II): `Background` `#090C10`, `Surface` `#1A2230`, `Text` `#EEF1F6`, `TextSecondary` `#9BA5B4`, `TextTertiary` `#848F9E` (solo texto de marcador de campo). Acentos: `#62D8C9` Turquesa, `#8AB4FF` Azul, `#F2B468` Ámbar, `#C8A6FF` Lila.
+Colores base de serie (tono «Grafito» en rampa mineral Slate-Ink, Instrumento II): `Background` `#090C10`, `Surface` `#1A2230`, `Text` `#EEF1F6`, `TextSecondary` `#9BA5B4`, `TextTertiary` `#848F9E` (solo texto de marcador de campo). Acentos (`AlisioTokens.Accents`; se guardan por índice, así que los nuevos van al final, y se enseñan por tono con `AccentOrder`): `#62D8C9` Turquesa, `#8AB4FF` Azul, `#F2B468` Ámbar, `#C8A6FF` Lila, `#FF917C` Coral, `#FF9CC2` Rosa, `#B4DB74` Lima, `#F1D65E` Amarillo y `#D9D1C3` Arena. El último hueco de cada paleta es el color propio, también en la bienvenida.
+
+**La línea** (`core/theme/LineLook.kt`): blanca de serie, oscura, del acento o de un color propio; fina (1,25 dp), media (2 dp) o gruesa. Una línea oscura (`isDarkLine`) oscurece también el texto de lo alto del Inicio (`WallpaperInk.Dark`) y retira el velo de ahí, que lo haría ilegible. Fuera del fondo de pantalla se usa `AlisioTokens.Line`, donde una línea oscura pasa a clara.
+
+**Portadas de las listas de Hoy** (`core/theme/CoverInks.kt`): cuatro tonos hermanos del acento (±12° de matiz, luminancia entre 0,05 y 0,15) con el dibujo en blanco. Así siguen al tema o al fondo, y el ánimo lo dice la onda, no el color.
 
 **Superficies** (decisión del dueño, Ajustes → Aspecto → Superficies, `Prefs.surfaceTone` y `Prefs.surfaceTint`): `Background`, `Surface`, `Fill`, `Plate`, `ZonesVeil`, `Scrim` y `SearchVeil` no son constantes: salen de `AlisioSurfaces` (`LocalSurfaces`, que fija `AlisioTheme`) y solo se leen al componer. Tonos: «Grafito» (de serie, los colores de arriba) y «Negro» para el panel AMOLED: `Background` `#000000`, `Surface` `#131822` y `Fill` `Text` α 0,08 (con 0,06 un campo casi no se separaba del negro). «Teñir con el acento» (apagado de serie) mezcla un 14 % del acento en `Surface` y un 8 % en el `Background` Grafito; el `Background` Negro sigue negro puro. Con cualquier tono y acento de la paleta, `TextSecondary` pasa de 4,5:1 sobre fondo y superficie y `Text` de 7:1 (`SurfacesTest`). El velo del Inicio (`wallpaperVeil`) sigue siempre en grafito: oscurece para leer, no es superficie. El tinte usa el acento de destino, no el del fundido.
 
@@ -92,13 +103,12 @@ Colores base de serie (tono «Grafito» en rampa mineral Slate-Ink, Instrumento 
 | `ZonesVeil` | `Background` α 0,70 uniforme | Zonas y Hoy |
 | `Scrim` | `Background` α 0,92 | Trazo abierto |
 | `SearchVeil` | `Background` α 0,88 (`SEARCH_VEIL_ALPHA`) | Barra con velo (§6.3) |
-| `Plate` | `Surface` α 0,86 | Todo lo que flota sobre el fondo: píldora, Ahora, reproductor, islas, carpeta de pila, hueco vacío. La píldora, Ahora, En curso y el reproductor siguen la opacidad elegida (`homePlate`: 0,86, 0,62 o 0,40; con 0,62 y 0,40 su secundario pasa a `Text` α 0,8). Las islas de Zonas (decisión del dueño) siguen su propia opacidad, `Prefs.zonesPlate`: sólida de serie, media, ligera o «Como el Inicio», también por `homePlate`, con su secundario |
+| `Plate` | `Surface` α 0,86 | Carpeta de pila, hueco vacío y placa opcional del dock. El pie del Inicio no lleva placa: la opacidad elegida (`Prefs.plateOpacity`) es la del velo del pie (`footerVeil`: 0,92, 0,74 o 0,50). En Zonas, `Prefs.zonesPlate` es la del fondo entero (`zonesGround`) |
 | `PlateHighlight` | `Text` α 0,10 | Micro-filo superior de `0,75 dp` (`Modifier.floatingPlate`), exclusivo de placas sobre el fondo de pantalla |
 | `Background` opaco | `#090C10` (Negro: `#000000`) | Barra, ajustes, pausa, bienvenida, aviso |
-| `Surface` opaco | `#1A2230` (Negro: `#131822`) | Hojas inferiores, barra de deshacer y bloques `SettingsBlock` de Ajustes |
+| `Surface` opaco | `#1A2230` (Negro: `#131822`) | Insignias pequeñas (la cruz sobre un icono) y la bandeja de destinos de Zonas. Hojas, Ajustes y barra de deshacer van en `Background` |
 | `OnAccent` | `#090C10` fijo | Texto e iconos sobre el acento y color con que se mide si un acento es legible; no cambia con el tono |
 | `Fill` | `Text` α 0,06 (Negro: 0,08) | Único relleno dentro de fondo opaco, hoja o placa: campo, chip sin elegir, botón tonal, avatar sin foto, fondo de tesela, pista del interruptor apagado |
-| `Handle` | `TextSecondary` α 0,4 | Asa de hoja: unos 2,1:1 sobre `Surface`. Con `Fill` quedaba a 1,15:1 y casi no se veía |
 | `AccentSoft` | `Accent` α 0,14 | Relleno del destino de Enter y del chip elegido |
 | `OnWallpaperShadow` | Negro α 0,45, desenfoque 10 dp, sin desplazamiento | Texto que va directo sobre el fondo |
 
@@ -127,7 +137,7 @@ Fuera de esos cuatro usos no hay acento: ni en iconos de fila, ni en etiquetas, 
 | Elegido en lista | `ic_check` de acento al final, sin caja. `selectable(role = RadioButton)` |
 | Tesela elegida | `Modifier.selectedTile(true)`: anillo de acento de 2 dp, sin cambiar el relleno. Nombre en `Text`; las demás, en `TextSecondary` |
 | Chip elegido | Relleno `AccentSoft`, texto de acento. Sin elegir: `Fill`, texto `Text`. Nunca borde |
-| Encendido / apagado | `Switch` de Material 3. Encendido: pista `Accent`, pulgar `Background`. Apagado: pista `Fill`, pulgar `TextSecondary`, sin borde. Fila con `toggleable(role = Switch)` |
+| Encendido / apagado | `ThreadSwitch`: un nudo que corre por un trozo de hilo. Apagado, el hilo cuelga flojo y el nudo, hueco, está a la izquierda; encendido, el hilo se tensa y el nudo llega lleno, en acento, al otro extremo. Fila con `toggleable(role = Switch)` |
 | Sin requisito | Contenido a α 0,38, `disabled()`, sin estado. El requisito aparece como acción «Permitir» (o «Abrir», si lo que falta es otra opción de Alisio) |
 | Ejemplo de una opción | `SettingsExample` (§4.10): piezas reales a α 1, sin `enterTarget`, sin `selected` y sin toque. Nunca α 0,38: esa alfa es solo «sin requisito» |
 | Arrastrando | Escala 1,04. Los destinos posibles a α 1; los imposibles, a α 0,38 |
@@ -146,7 +156,7 @@ Fuera de esos cuatro usos no hay acento: ni en iconos de fila, ni en etiquetas, 
 
 - Solo se animan la alfa y un desplazamiento de 12 dp como máximo: lo que entra sube 12 dp y aparece; lo que sale se desvanece. Dos excepciones, porque siguen al dedo y no son una transición: las letras de Trazo, que se abren desde el dedo y llevan la lupa (crecen y se apartan del pulgar), y el arrastre de un hueco del dock (§6, «Mover un hueco»: sube hasta 14 dp, escala 1,04 y los vecinos se apartan un puesto con `Follow`). El pulsado de un icono de app (escala 0,94, §2.6) es un estado, no una transición.
 - Sin rebotes, sin escalonados, sin nada en bucle, con el movimiento de serie.
-- **Excepción elegida por el dueño: movimiento «Expresivo»** (`Prefs.motion`, `MotionStyle`; «Sereno» es el de serie y es la tabla de arriba). En Expresivo, `Standard` y `Screen` siguen siendo curvas sin rebote, algo más largas (280 y 380 ms); solo la posición y la escala de lo que entra usan `AlisioMotion.move`, un `spring(dampingRatio = 0.72f, stiffness = 380f)` con un rebote leve. Una alfa, un alto o un relleno con muelle tiemblan y pueden bajar de 0. Lo que entra sube 24 dp (`AlisioMotion.enterRise`). Al abrir una pantalla, su alfa espera 40 ms a que el Inicio se apague, y al cambiar de página lo viejo sale en 90 ms antes de que entre lo nuevo: así no se ven dos relojes ni dos títulos a la vez. El pulsado de un icono baja a 0,88 y vuelve con un rebote corto (`AlisioMotion.release`). `Fast`, `Exit` y `Follow` no cambian, y nada anima en bucle tampoco aquí. El estilo vive en `AlisioMotion.style`, que pone `AlisioTheme`: ninguna pantalla lo lee aparte. Se elige en Ajustes → Aspecto → Movimiento, con dos teselas: cada una dibuja su curva (posición en el tiempo) y una hoja. Tocar una la elige y repite solo su entrada a cámara lenta (2,4 s), con un punto que recorre la curva mientras la hoja sube el doble de su subida real. `MotionScheme.expressive()` de Material 3 no se usa: en la versión del BOM es interna.
+- **Excepción elegida por el dueño: movimiento «Expresivo»** (`Prefs.motion`, `MotionStyle`; «Sereno» es el de serie y es la tabla de arriba). En Expresivo, `Standard` y `Screen` siguen siendo curvas sin rebote, algo más largas (280 y 380 ms); solo la posición y la escala de lo que entra usan `AlisioMotion.move`, un `spring(dampingRatio = 0.72f, stiffness = 380f)` con un rebote leve. Una alfa, un alto o un relleno con muelle tiemblan y pueden bajar de 0. Lo que entra sube 24 dp (`AlisioMotion.enterRise`). Al abrir una pantalla, su alfa espera 40 ms a que el Inicio se apague, y al cambiar de página lo viejo sale en 90 ms antes de que entre lo nuevo: así no se ven dos relojes ni dos títulos a la vez. El pulsado de un icono baja a 0,88 y vuelve con un rebote corto (`AlisioMotion.release`). `Fast`, `Exit` y `Follow` no cambian, y nada anima en bucle tampoco aquí. El estilo vive en `AlisioMotion.style`, que pone `AlisioTheme`: ninguna pantalla lo lee aparte. Se elige en Ajustes → Aspecto → Movimiento. `MotionScheme.expressive()` de Material 3 no se usa: en la versión del BOM es interna.
 - La hora del Inicio puede fundir las cifras que cambian al pasar el minuto (`Prefs.clockAnimate`, apagado de serie; docs/IDEAS.md §3.3): la cifra vieja se va y la nueva aparece con `Standard` Sereno, sin desplazarse; las iguales no se mueven. Solo anima al cambiar el texto y nunca con las animaciones del sistema quitadas.
 - El acento se funde con `Screen` Sereno al cambiar (un muelle pasaría un instante por otro color) (elegir otro, el paso del color del día, entrar o salir de la calma de la escena Noche). Mientras se arrastra un color propio o el tono de la noche, sigue al dedo sin fundido.
 - Las hojas usan la animación de `ModalBottomSheet` para abrir y cerrar. El gesto atrás no: el de Material escala la hoja, y `AlisioSheet` lo sustituye por el de abajo.
@@ -154,41 +164,46 @@ Fuera de esos cuatro usos no hay acento: ni en iconos de fila, ni en etiquetas, 
 - Cuánto vibra Alisio lo decide `Prefs.haptics` (`HapticLevel`, en `AlisioHaptics.level`), siempre por debajo de la vibración táctil del sistema: «Apagada» no vibra nada; «Suave» solo `step`, `done`, `select` y `toggle`, y el paso con el tic más fino; «Normal» (la de serie) es todo lo de arriba; «Fuerte» cambia el tic de `step` y `select` por un clic firme (`VIRTUAL_KEY`), porque Android no deja subir la fuerza de una vibración táctil. Se elige en Ajustes → Gestos → Vibración: cada tesela vibra con su nivel al tocarla.
 - El rastro de dibujar una letra (`DrawTrail`) pasa por los puntos medios entre muestras con curvas cuadráticas y se afina y apaga hacia la cola (35 % del grosor y 25 % de la alfa en el primer punto); la punta, bajo el dedo, mide 3 dp en `Text` α 0,85 con su sombra. Sin acento: el dueño lo descartó (revisión E3), así que no es una señal viva de §2.5.
 - Atrás sigue al dedo (`FollowingBackHandler`, `ui/components/BackFollow.kt`): la capa que se va a cerrar baja hasta 12 dp y pierde alfa con el progreso (0,4 una pantalla; 0,1 una hoja, que es opaca); soltar antes la devuelve con `Follow` y acabar la cierra con `Exit`. Toda pantalla que tapa el Inicio va en un `BackFollowLayer`, y toda hoja es un `AlisioSheet`, que ya lo trae. Otro gesto que cierre una capa (deslizar la barra hacia abajo, §6.3) usa el mismo movimiento con `Modifier.followProgress`.
-- La hora grande va con `ClockText`: cifras tabulares (`tnum` en `AlisioTokens.Clock`) y la tinta de la primera cifra en el filo.
+- La hora del Inicio va con `ThreadClock`: la tinta de la primera cifra cae en el filo y, al cambiar el minuto, las cifras se funden si el dueño lo eligió.
+- El dedo lleva el paso a Hoy, a la búsqueda y a Zonas (`StageTrack`): sigue uno a uno y al soltar continúa con su velocidad. En la bienvenida, un gesto solo pasa de página si va claramente de lado (`core/gesture/PageSwipe.kt`): el desplazamiento vertical siempre gana y volver a la misma página no bloquea los toques.
 - Con las animaciones del sistema desactivadas, las duraciones son 0.
 
 ## 3. Legibilidad sobre cualquier fondo
 
 1. **Velo único.** `WallpaperVeil(dim, lightWallpaper)` en `ui/components`, sacado de `HomeScreen.kt`. Lo usan el Inicio y la vista previa de ajustes. Las paradas las calcula una función pura `veilStops(dim, lightWallpaper)` en `core/`, con tests.
-2. **Paradas.** Arriba `max(0,38 × dim, suelo)`; al 45 % de la altura `max(0,30 × dim, suelo × 0,6)`; abajo `(valor actual).coerceIn(0,66, 1)`.
-3. **Suelo según el fondo.** Se lee `WallpaperManager.getWallpaperColors(FLAG_SYSTEM)` y se escucha `addOnColorsChangedListener`. Con `HINT_SUPPORTS_DARK_TEXT`, `suelo = 0,50`; sin esa pista o con `null`, `suelo = 0`. «Poco», «Medio» y «Mucho» siguen graduando por encima del suelo.
+2. **Paradas.** Arriba `max(0,38 × dim, suelo)`; al 45 % de la altura `max(0,30 × dim, suelo × 0,9)`; abajo `(valor actual).coerceIn(0,66, 1)`.
+3. **Suelo según el fondo.** Se lee `WallpaperManager.getWallpaperColors(FLAG_SYSTEM)` y se escucha `addOnColorsChangedListener`. Con `HINT_SUPPORTS_DARK_TEXT`, `suelo = 0,60`; sin esa pista o con `null`, `suelo = 0`. «Poco», «Medio» y «Mucho» siguen graduando por encima del suelo.
 4. **Sombra única.** `OnWallpaperShadow` con `style.copy(shadow = …)` en reloj, fecha, `DockLabel` del dock, título y pista de Zonas y letras del índice. No se aplica dentro de placas ni sobre fondo opaco.
 5. **Placas.** `Plate` a 0,86 deja el secundario en torno a 4,6:1 sobre blanco puro (comprobar). No se baja para lucir el fondo: el fondo se ve en los dos tercios libres del Inicio. Excepción elegida por el dueño: las placas del pie pueden ser medias o translúcidas (Ajustes → Aspecto), y entonces su texto secundario se aclara para no bajar de 4,5:1.
 6. **Sin texto fantasma.** Con Zonas, Trazo o los ajustes abiertos, el contenido del Inicio (reloj, fecha, Ahora, reproductor, dock, píldora, índice) pasa a alfa 0 con `Standard`. El `drawBehind` del velo no se toca.
 7. **Sin brillo radial** en Inicio ni en Zonas.
-8. **Texto siempre claro.** No hay modo de texto oscuro: la pista describe el fondo entero, no la franja.
+8. **Texto claro, salvo con la línea oscura.** Alisio no lo cambia solo, porque la pista describe el fondo entero y no la franja: lo elige el dueño con el color de la línea (§2.4). Entonces lo alto del Inicio va en oscuro y sin velo, y el pie sigue claro sobre el suyo.
 
-Si con fondo blanco y «Poco» la fecha no se lee, se sube `suelo` a 0,57; no se añade otra capa.
+Medido en el S26 con dos fondos claros y «Medio»: la hora y el día quedan entre 4,3:1 y 4,8:1, y la fecha y las notas, entre 3,7:1 y 4,6:1, además de la sombra. Con el suelo anterior (0,50 y 0,30) las notas bajaban a 2,5:1.
 
 ## 4. Reglas de composición
 
 ### 4.1 Cuándo hay contenedor
 
-Solo existen estos contenedores:
+Casi nunca. Lo que antes era una caja es ahora:
 
-1. **Placa:** un grupo que flota sobre el fondo de pantalla.
-2. **Hoja:** una capa temporal (hoja inferior, barra de deshacer).
-3. **Control con forma propia:** campo, chip, botón, interruptor.
-4. **Tesela de vista previa:** la imagen de un resultado que se puede elegir.
-5. **Relleno del destino de Enter.**
-6. **Tesela de ejemplo** (`SettingsExample`, §4.10): el ejemplo de una opción en Ajustes.
+| Antes | Ahora |
+| --- | --- |
+| Píldora de búsqueda | Texto suelto sobre el final del hilo |
+| Placas de Ahora, Tu día y reproductor | Filas sueltas sobre el velo del pie |
+| Islas de Zonas | Nombre de la zona, un trazo del hilo y sus apps |
+| Tesela de opción con su anillo | Una palabra sobre el hilo (`WordChoices`, §4.5) |
+| Bloque tonal de Ajustes | Filas sobre la página, con aire entre grupos |
+| Hoja con esquinas y asa | El hilo de lado a lado, que cuelga en el centro (§4.6) |
+
+Quedan con forma propia: botones y chips, el campo de una hoja, la barra de deshacer, las teselas que son una imagen (icono, foto, portada, hueco de pila) y el relleno del destino de Enter.
 
 Normas:
 
-- Ningún contenedor dentro de otro, salvo un control dentro de una placa o de una hoja, y una placa del Inicio dentro de una tesela de ejemplo con fondo de Inicio (es la miniatura de ese sitio).
-- Ningún elemento lleva a la vez fondo y borde de contorno. Las placas que flotan sobre el fondo de pantalla añaden solo un micro-filo superior de `0,75 dp` (`Modifier.floatingPlate`, `PlateHighlight`). Los únicos trazos completos son el anillo de la tesela elegida y el aro del punto (o del contador) de no leído.
-- Un icono de app nunca va dentro de otra caja. Un vector de fila va suelto: 24 dp, `TextSecondary`, centrado en `IconSlot`.
-- Sobre fondo opaco no hay divisores. Excepción aprobada en Instrumento II: Ajustes usa bloques tonales (`SettingsBlock`, `Surface` sobre `Background`) para agrupar secciones sin cajas `Fill` anidadas.
+- Ningún contenedor dentro de otro.
+- Un icono de app nunca va dentro de otra caja. Un vector de fila va suelto (`RowGlyph`): 24 dp, centrado en `IconSlot`, también en Ahora, Tu día y Hoy.
+- Sin divisores: si hace falta separar, separa el hilo, que además dice algo (dónde empieza una zona o una sección).
+- Lo que se desplaza se funde en los bordes (`FadingEdges.kt`); nunca se corta contra una cabecera o una barra.
 
 ### 4.2 Grupos
 
@@ -202,7 +217,7 @@ Normas:
 - Ancho completo menos `Outset` por lado; relleno interior de 12 dp; alto mínimo `RowMinHeight`.
 - **Inicio de la fila**, uno de: icono de app de 44 dp (`icon`), `Avatar` circular de 44 dp (`avatarName`, con foto si la hay), o vector (`leadingIcon`). Se borra `leading: String`.
 - **Centro:** título en una línea; secundario opcional con `subtitleLines` (1 en la barra, 2 en hojas). En los interruptores de ajustes (`DependentSwitch` y filas con `checked`) el secundario no se corta nunca (`Int.MAX_VALUE`): es una sola frase de para qué, de 70 caracteres como mucho. Lo demás (privacidad, batería, cuándo trabaja) va en una `Note` bajo el ejemplo.
-- **Final**, exactamente uno o ninguno: `checked: Boolean?` (interruptor), `selected: Boolean?` (`ic_check`), `enterTarget` (`ic_keyboard_return`), una acción de texto (`trailing`, solo verbos: «Permitir», «Cambiar», «Elegir»), o hasta dos `RoundIconButton`.
+- **Final**, exactamente uno o ninguno: `checked: Boolean?` (interruptor), `selected: Boolean?` (`ic_check`), `enterTarget` (`ic_keyboard_return`), una acción de texto (`trailing`, solo para «Permitir» y lo que falta por elegir; «Cambiar» o «Abrir» van en `onClickLabel`, que la fila entera ya es el botón), o hasta dos `RoundIconButton`.
 - `onLongClick` opcional con `combinedClickable` y `onLongClickLabel`.
 - Los secundarios solo dicen un estado o un dato nuevo (dispositivo conectado, permiso que falta, aviso). Se borran los que repiten el título o lo que una vista previa ya enseña.
 
@@ -216,20 +231,19 @@ Normas:
 - Varios chips van en `FlowRow`, nunca en una fila con desplazamiento que corte el último. Excepción: dentro de una placa de Ahora, una sola fila de 48 dp que no salta de línea y en la que cada chip encoge con puntos suspensivos (la placa no cambia de alto).
 - **Acciones de Gemini sobre lo copiado** (`ClipTools`): siempre `Chip` con icono y verbo corto, el mismo en la barra, en la placa de Ahora y en el ejemplo de Ajustes: Resumir (`ic_summarize`), Corregir (`ic_spellcheck`), Traducir (`ic_translate`), Acortar (`ic_short_text`), Formal (`ic_work`), Describir (`ic_image_search`) y Sacar texto (`ic_document_scanner`). «Formal» es la única etiqueta que no es verbo: «Formalizar» dice otra cosa.
 
-### 4.5 Selector con vista previa (`PreviewChoice`)
+### 4.5 Opciones (`WordChoices`, y `PreviewChoice` solo para imágenes)
 
-Sale de `StackIconOption`, que desaparece.
-
-- Teselas con fondo `Fill`, `CardShape`, en fila de pesos iguales (2 o 3 opciones) o en fila horizontal con teselas de 104 dp (más de 3).
-- Dentro, un área de al menos 72 dp de alto con el resultado dibujado con los componentes reales a escala.
-- Debajo, el nombre en `bodyMedium`. Sin descripciones.
-- La elegida lleva `selectedTile`. Rol `RadioButton`.
-- Una opción con resultado visible nunca se elige con interruptor. El interruptor queda para lo que no tiene resultado que enseñar (gestos) y para lo que ya se ve en la vista previa del Inicio que hay encima.
+- `WordChoices` (`ui/components/WordChoices.kt`): los valores escritos en un renglón sobre el hilo, que se hunde bajo el elegido. Al elegir otro, el hundimiento viaja hasta él mientras una palabra mengua y la otra crece. Sin descripciones ni dibujos: el resultado se ve en la miniatura del Inicio de arriba.
+- Las palabras se reparten de filo a filo; si no caben, la fila se desplaza con la elegida a la vista. La geometría es pura y tiene tests (`core/thread/WordRail.kt`).
+- Una opción de letra se escribe con su propia letra. Un número suelto lleva `spoken` para TalkBack. Rol `RadioButton`.
+- Los colores se eligen tocando el color: `AccentGrid`, 5 por fila, con el propio al final.
+- `PreviewChoice` queda para elegir una imagen (el icono de una app o de una pila), donde la imagen es la opción.
 
 ### 4.6 Hoja inferior
 
-- `ModalBottomSheet` con `containerColor = Surface`, esquinas superiores `PillShape`, asa de 32 × 4 dp en `Handle` (`36 × 4 dp` en la hoja de `SettingsScreen`).
+- `AlisioSheet`: `ModalBottomSheet` en `Background`, sin esquinas. Su borde es el hilo de lado a lado (`AlisioTokens.Line`), que cuelga en el centro: ese seno es el asa. Al entrar, el hilo llega combado hacia arriba, como si tiraran de él, y cae a su sitio.
 - Título en `headlineSmall` en el filo; `TitleGap` de 20 dp; contenido en filas.
+- Las acciones de una hoja son filas (`ItemRow`); la fila entera es el botón y no repite el verbo escrito al final: lo dice TalkBack (`onClickLabel`).
 - Nunca una hoja sobre otra: un segundo paso cambia el contenido de la misma hoja y añade `RoundIconButton(ic_arrow_back)` junto al título.
 - **Barrera de scroll (`SheetScrollBarrier`):** el contenido desplazable nunca filtra `onPostScroll`/`onPostFling` al cierre de la hoja. En hojas con lista o campo solo cierran el asa, la cabecera, el velo o atrás (`HANDLE_AND_HEADER_ONLY`). En hojas cortas como el Interior principal (`CONTENT_FROM_TOP`), arrastrar hacia abajo desde el contenido solo cierra si el gesto empezó con la lista ya en el tope.
 - Lo destructivo va lo último, con deshacer.
@@ -244,7 +258,7 @@ Sale de `StackIconOption`, que desaparece.
 
 ### 4.8 Deshacer (`UndoBar`, único)
 
-- `SnackbarHost` de Material 3: `Surface` opaco, `PillShape`, texto `bodyLarge` y `TextAction` «Deshacer». Anclada sobre el dock o sobre el pie de la hoja.
+- `SnackbarHost` de Material 3: `Background` opaco, `PillShape` con el hilo como contorno, texto `bodyLarge` y `TextAction` «Deshacer». Anclada sobre el dock o sobre el pie de la hoja.
 - Se usa en: quitar pila, dejar vacío un hueco, descartar Ahora, quitar una app de la pausa, borrar isla y sustituir una app del dock.
 - No hay confirmaciones de dos toques.
 - También es el único aviso: la barra, el Inicio y Zonas no usan Toast. Sin nada que deshacer, `UndoState.inform` enseña la misma píldora sin acción y dura 4 s (6 s con acción; los dos se alargan con la accesibilidad). Una app que no se abre o no se desinstala avisa con la acción «Ficha», que abre su ficha del sistema (también un acceso directo del gesto de un icono, con la ficha de su app, y la música que no arranca). Un fallo tras desbloquear con la huella sale en la misma píldora sin «Ficha», porque esa petición solo sabe el nombre. Una nota guardada desde la barra avisa «Nota guardada · Deshacer». Copiar no avisa desde Android 13, que ya lo confirma el sistema. Única excepción: «No se ha podido abrir el editor de eventos…» sigue en Toast, porque tiene que verse encima del calendario que se acaba de abrir.
@@ -261,10 +275,9 @@ Sale de `StackIconOption`, que desaparece.
 
 Todo ejemplo de una opción de Ajustes tiene el mismo aspecto. Así no se confunde con un control ni con una opción apagada.
 
-- `SettingsExample(description, backdrop, content)` en `feature/settings/SettingsParts.kt`.
-- Margen horizontal `Outset`, el mismo de las filas (nunca doble). Forma `CardShape`.
-- Fondo según dónde vive la pieza: `BAR` → `Fill` (el de `PreviewChoice`); `HOME` → el fondo de muestra con `wallpaperVeil` de las teselas del velo.
-- Dentro, arriba a la izquierda, la etiqueta «Ejemplo» en `labelMedium` `TextSecondary` (en `HOME`, `Text` con `OnWallpaperShadow`); 12 dp arriba, 8 dp abajo.
+- `SettingsExample(description, content)` en `feature/settings/SettingsParts.kt`.
+- Sin caja: cuelga de un tramo de hilo que lo separa de las opciones, con el margen de las filas.
+- Dentro, arriba a la izquierda, la etiqueta «Ejemplo» en `labelMedium` `TextSecondary`; 12 dp arriba, 8 dp abajo.
 - Las piezas reales a escala 1 y α 1: sin `enterTarget`, sin `selected`, sin otro `Fill` dentro (la tarjeta de Gemini con `framed = false`). Única excepción: el ejemplo de «Ordenar con Gemini» copia la hoja de revisión de Zonas, que es una lista de casillas, y enseña sus apps marcadas (`selected` con `multiple`) como llegan a ella.
 - Sin toque ni ripple. TalkBack lee «Ejemplo: …» con `clearAndSetSemantics`.
 - Va siempre bajo su interruptor, encendido o apagado, y no cambia al encender: el interruptor dice el estado.
@@ -274,7 +287,7 @@ Todo ejemplo de una opción de Ajustes tiene el mismo aspecto. Así no se confun
 ## 5. Prohibido
 
 - Tarjetas dentro de tarjetas. Fondo más borde, o borde más sombra, para decir lo mismo.
-- Bordes de contorno, sombras de elevación, divisores.
+- Bordes de contorno, sombras de elevación, divisores. El hilo no es ninguno de los tres: siempre dice algo (qué está elegido, dónde empieza una sección, por dónde se cierra).
 - Caracteres como icono: «‹», «›», «✕», «+», «≡», «⋮», «•», flechas Unicode, emojis.
 - Etiquetas en mayúsculas, versalitas o con interletrado.
 - Acento como decoración. Degradados de color, brillos, desenfoque o vidrio. Excepciones (fase 7): la pista de `ColorSlider`, donde el degradado es lo que se elige, y la franja de 24 h del color del día, que es la vista previa de lo elegido. El anillo de progreso de la app que suena y el arco del temporizador en el dock son acento como señal viva (§2.5, uso 4).
@@ -448,20 +461,19 @@ Gestos asignables (decisión del dueño, diciembre de 2026): dos toques, desliza
 
 ### 6.7 Bienvenida
 
-- Cuatro pasos en un `HorizontalPager` (`feature/onboarding/WelcomeScreen.kt`): estilo en vivo (`STYLE`), apps principales (`APPS`), señales y permisos (`ACCESS`) e inicio (`HOME`). Arriba, «1 de 4» y «Saltar» en `TextSecondary`; abajo, los puntos y un `PrimaryButton` de ancho completo.
-- Fondo mate sereno (`WelcomeBackground.kt`): `Background` con un baño cenital sutil del acento elegido (sin manchas animadas en bucle).
-- El paso de estilo muestra arriba el reloj real en directo con la fecha de hoy. Debajo, seis muestras de acento con etiqueta visible debajo de cada círculo («Fondo», «Alisio», «Azul», «Ámbar», «Lila», «Sol»), los chips «Grafito» / «Negro puro» y el botón tonal «Cambiar el fondo».
-- El paso de apps ofrece Asistente de IA, App de música y App de reparto de comida en filas limpias sin cajas ni divisores.
-- El paso de permisos usa `AccessItem` y los interruptores de `GlanceItem`, activando cada pieza al conceder su acceso.
-- El último paso repasa lo elegido (`Recap`) en filas limpias tocables y ofrece «Hacer de Alisio mi inicio».
+- **El viaje del alisio** (`WelcomeVoyage.kt`, `core/welcome/`): una sola línea se dibuja sin levantar el trazo mientras el dedo pasa de paso en paso. Escribe el nombre, se hace mar y velero, palmera y cascos de música, y acaba escribiendo la hora real, de la que sale la línea del Inicio. Es dibujo vectorial, no vídeo: sigue al dedo en los dos sentidos y usa la línea y el acento elegidos.
+- El trazo va siempre por delante de la cámara (`ENTER`), y la línea entre el nombre y la hora no se parte nunca (`VoyageTest`). El viento (`Gust`) mueve lo dibujado y se funde de un tramo a otro.
+- Cuatro pasos: estilo en vivo (`STYLE`), apps principales (`APPS`), señales y permisos (`ACCESS`) e inicio (`HOME`). Arriba, «1 de 4» y «Saltar»; abajo, un `PrimaryButton` de ancho completo. Todo se puede cambiar al volver atrás.
+- El paso de estilo ofrece doce acentos en dos filas (el del fondo, el del sol, los nueve de la paleta y el propio, que abre su editor en una hoja), «Grafito» o «Negro puro» y «Cambiar el fondo».
+- Sin animaciones del sistema, cada dibujo aparece ya hecho.
 
 ### 6.7b Panel Hoy
 
-- Lámina editorial abierta sobre `ZonesVeil` (`feature/today/TodayScreen.kt`), accesible deslizando a la derecha desde Inicio con transición horizontal (`todayEnter()` / `todayExit()`), pista horizontal en Inicio y vibración de umbral (`AlisioHaptics.threshold`) al cruzar el cierre.
-- Cabecera alineada al filo de 24 dp con título «Hoy», fecha real opaca con sombra y botones de calendario y cierre.
-- **Música y contexto** usa `floatingPlate` con `ReadingTick` cuando hay reproducción o escena activa; los chips de estado de ánimo no repiten `ic_music_note`.
-- **Agenda:** cabecera con icono de calendario y `+`, recuento total antes de truncar y `+N más` al final; el próximo evento temporal se destaca en `floatingPlate` con `ReadingTick` y hora en `titleLarge` tabular (`tnum`); separador «Mañana» al cambiar de `LocalDate`; máximo un botón por fila (ruta en `Text`, edición con pulsación larga y TalkBack).
-- **Notas:** compositor `PillTextField` fijado abajo sobre la barra de navegación/teclado. Tanto en Inicio como en Hoy, tocar una nota la edita (y `ic_close` la tacha en un toque con `UndoBar`).
+- Se abre deslizando a la derecha desde el Inicio: las dos pantallas van pegadas al dedo y la línea pasa de un borde al otro (`ThreadStage`), con vibración de umbral al cruzar el cierre.
+- El hilo baja por el borde izquierdo y se abre en cada sección para dejar pasar su icono (personas, música, agenda, notas): ese icono es el título, no hay rótulos.
+- **Música:** la app con reproducir y «Con Gemini», y cuatro portadas dibujadas. Cada una lleva la onda de su ánimo (`core/today/MoodWave.kt`) sobre un tono hermano del acento (§2.4) y un triángulo de reproducir, para que se entienda que son listas.
+- **Agenda:** el próximo evento con su hora en grande y sin caja; `+N más` al final y «Mañana» al cambiar de día. Un botón por fila como mucho.
+- **Notas:** el campo va fijo abajo, sobre el final del hilo. Tocar una nota la edita e `ic_close` la tacha con `UndoBar`.
 
 ### 6.8 Aviso de accesibilidad
 
@@ -647,10 +659,10 @@ Lo que existe en el código tras el paso 1 (fundamentos). Antes de crear algo, s
 
 | Grupo | Nombres |
 | --- | --- |
-| Color | `Background`, `Surface` (con `Fill`, `Plate`, `ZonesVeil`, `Scrim` y `SearchVeil`, del tono elegido: `AlisioSurfaces`, `LocalSurfaces`), `OnAccent`, `Text`, `TextSecondary`, `TextTertiary`, `Fill`, `Handle`, `Plate`, `ZonesVeil`, `Scrim`, `SearchVeil`, `Accents`, `Accent`, `AccentSoft`, `DISABLED_ALPHA` (0,38). El pulsado de un icono de app es `MotionStyle.pressedScale` (0,94 en Sereno) |
-| Espaciado | `Edge` 24, `Outset` 12, `IconSlot` 44, `IconGap` 16, `RowMinHeight` 56, `GroupGap` 28, `LabelGap` 8, `SettingsGroupGap` 36, `SubGroupGap` 16, `TitleGap` 24, `SheetTitleGap` 20, `PlateGap` 12, `TightGap` 4, `IconLabelGap` 6, `InlineGap` 8, `MinTouch` 48, `ControlPadding` 8 (relleno pequeño de botones y de `PreviewChoice`), `PillPadding` 16 (a los lados de un botón secundario y de un chip), `InfoRow` 32 (renglones bajo la hora), `DockIconSize` 52, `GlanceIconSize` 18 (renglones en `bodyLarge`: notas), `GlancePieceIconSize` 16 (piezas de la línea, en `labelLarge`), `ClockTop` 40, `GlanceEventTitleMax` 140 |
+| Color | `Background`, `Surface` (con `Fill`, `Plate`, `ZonesVeil`, `Scrim` y `SearchVeil`, del tono elegido: `AlisioSurfaces`, `LocalSurfaces`), `OnAccent`, `Text`, `TextSecondary`, `TextTertiary`, `Fill`, `Line`, `Plate`, `ZonesVeil`, `Scrim`, `SearchVeil`, `Accents`, `Accent`, `AccentSoft`, `DISABLED_ALPHA` (0,38). El pulsado de un icono de app es `MotionStyle.pressedScale` (0,94 en Sereno) |
+| Espaciado | `Edge` 24, `Outset` 12, `IconSlot` 44, `IconGap` 16, `RowMinHeight` 56, `GroupGap` 28, `LabelGap` 8, `SettingsGroupGap` 36, `SubGroupGap` 16, `TitleGap` 24, `SheetTitleGap` 20, `PlateGap` 12, `TightGap` 4, `IconLabelGap` 6, `InlineGap` 8, `MinTouch` 48, `ControlPadding` 8 (relleno pequeño de botones y de `PreviewChoice`), `PillPadding` 16 (a los lados de un botón secundario y de un chip), `InfoRow` 32 (renglones bajo la hora), `DockIconSize` 52, `GlanceIconSize` 18 (renglones en `bodyLarge`: notas), `GlancePieceIconSize` 16 (piezas de la línea, en `labelLarge`), `ClockTop` 40, `GlanceEventTitleMax` 180 |
 | Placas del Inicio | `PlateMinHeight` 68, `PlatePadding` (12, con 4 al final), `PlatePaddingCompact` (8 arriba y abajo), `PlateIconSize` 20, `ChipRowInset` 8 |
-| Radios | `PillShape`, `CardShape`, `RowShape`, `SheetShape` (esquinas superiores de hoja); los iconos, `LocalIconShape` |
+| Radios | `PillShape`, `CardShape`, `RowShape`; los iconos, `LocalIconShape` |
 | Tipografía propia | `Clock`, `Numeral`, `SectionLabel`, `SubLabel`, `DockLabel`, `RailLetter`. Son propiedades `@Composable`: leen la familia elegida |
 
 - Ranuras de Material (`MaterialTheme.typography`): `headlineLarge` (título de pantalla), `headlineSmall` (título de hoja), `titleMedium` (título de fila), `bodyLarge`, `bodyMedium`, `labelLarge`, y `bodySmall` / `labelMedium` (pie pequeño).
@@ -677,16 +689,22 @@ Lo que existe en el código tras el paso 1 (fundamentos). Antes de crear algo, s
 | `PressScale.kt` | `Modifier.pressScale(interactions)`, `Modifier.pressScale(pressed)` | Pulsado de un icono de app sobre el fondo (§2.6): dock, Zonas y Trazo |
 | `DrawTrail.kt` | `DrawTrail(points)` | Rastro curvo y afinado del dedo al dibujar una letra (§2.7) |
 | `GeminiMark.kt` | `GeminiMark(size)` | La estrella de Gemini en acento, solo en la cabecera de una tarjeta o de la pieza de ofertas (§2.5) |
+| `Thread.kt` | `ThreadInk`, `ThreadLine`, `drawThread`, `clockTail` | Pintar el hilo: todas las líneas con una sola sombra, para que no se vean las uniones |
+| `WordChoices.kt` | `WordChoices` | Una opción entre varias, escrita sobre el hilo (§4.5) |
+| `ThreadSwitch.kt` | `ThreadSwitch` | El interruptor: un nudo en el hilo (§2.6) |
+| `FadingEdges.kt` | `fadingTop`, `fadingFoot`, `fadingEdges` | Fundir lo que se desplaza en sus bordes |
 | `Preview.kt` | `PreviewChoice`, `Modifier.selectedTile(selected, shape)`, `Modifier.selectedTileSegment(selected, top, bottom)` | Tesela de vista previa; anillo de elegido o de destino; el mismo anillo para una placa pintada por tramos (Resto) |
 | `AppPicker.kt` | `AppPicker`, `AppPickerSheet` | Selector de apps genérico (clave, nombre, icono), simple o `multiple`, con grupo fijo `pinned` |
 | `UndoBar.kt` | `UndoBar`, `rememberUndoState`, `LocalUndo`, `UndoState.show(message, onUndo)` | Deshacer. La actividad pone una sola barra; las pantallas usan `LocalUndo.current` |
-| `Tiles.kt` | `IconLabel(onWallpaper)`, `VectorTileIcon`, `SymbolTileIcon`, `SymbolTileField`, `FolderTileIcon` | Nombre bajo icono; placas con forma de icono (hueco vacío, símbolo y carpeta de pila); el símbolo mientras se escribe |
+| `Tiles.kt` | `IconLabel(onWallpaper)`, `RowGlyph`, `VectorTileIcon`, `SymbolTileIcon`, `SymbolTileField`, `FolderTileIcon` | Nombre bajo icono; placas con forma de icono (hueco vacío, símbolo y carpeta de pila); el símbolo mientras se escribe |
 | `Wallpaper.kt` | `Modifier.wallpaperVeil(dim, lightWallpaper)`, `rememberLightWallpaper()` | Velo único; usa `veilStops` de `core/wallpaper` |
 | `UnreadDot.kt`, `Time.kt`, `PinchGesture.kt` | sin cambios | |
 
 En `feature/appmenu`: `AppMenuSheet` es el único Interior de app y lo pinta siempre el Inicio (`HomeScreen(menuRequest)`), también el que piden Zonas y la barra. `DockPlacement` le da los huecos de «Poner en el dock». En `feature/zones`: `ZoneEditSheet(edit, viewModel, onDismiss)` es la hoja de una isla, con su `AppPicker` múltiple; la usan Zonas y los ajustes.
 
-En `feature/home`: `StackSlotIcon(stack, size)` y `DockSlotIcon(slot, size)` son `internal` y se escalan, para las vistas previas. `HomePreview` es el Inicio en miniatura de los ajustes: compone `NowCard`, `PlayerBar`, `DockRow` y `SearchPill` con la densidad reducida. La parte visual de un icono del dock es `DockIcon` (`ui/components/Tiles.kt`: icono, punto, marca de deslizar y nombre); `DockItem` solo le añade los gestos.
+El recorrido del hilo es geometría pura con tests en `core/thread` (`ThreadRoute`, `ThreadBend`, `WordRail`). En `feature/home`, `HomeThread` lo pinta en el Inicio, `ThreadStage` lo lleva de una pantalla a otra y `ClockBlock` coloca la hora y lo que la acompaña.
+
+En `feature/home`: `StackSlotIcon(stack, size)` y `DockSlotIcon(slot, size)` son `internal` y se escalan, para las vistas previas. `HomePreview` es el Inicio en miniatura de los ajustes: compone `NowCard`, `PlayerBar`, `DockRow` y `SearchPill` a tamaño real, y la ventana enseña lo que toca en cada página. La parte visual de un icono del dock es `DockIcon` (`ui/components/Tiles.kt`: icono, punto, marca de deslizar y nombre); `DockItem` solo le añade los gestos.
 
 En `feature/settings`: `SettingsScreen(page, …)` es el marco (ventana con la miniatura, cabecera fija y página); cada página está en su archivo. `DependentSwitch` y `RequirementRow` son la opción que depende de un acceso y la fila que lo pide (con «Permitir» o, si falta otra opción, «Abrir»); `SettingsExample` es el único ejemplo de una opción (§4.10) y `GeminiLink` la fila que abre el panel Gemini en una sección; `AppGrid` y `AppTile`, una rejilla de apps con el aspecto del dock. En `feature/appmenu`, `SwipeTargetSheet` es el selector de destino al deslizar en su propia hoja. `ItemRow` tiene además `titleMark`, `numeral` y `onClickLabel`; `PreviewChoice`, `enabled` y `backdrop`; `Modifier.wallpaperVeil`, `overHome`.
 

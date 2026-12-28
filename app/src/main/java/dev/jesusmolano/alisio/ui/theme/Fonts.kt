@@ -36,6 +36,17 @@ internal val SpaceGrotesk =
         FontWeight.Bold
     )
 
+// La letra de Alisio: sus palos de grosor parejo y terminales planos casan con el trazo del hilo.
+internal val HankenGrotesk =
+    variable(
+        R.font.hanken_grotesk,
+        FontWeight.Light,
+        FontWeight.Normal,
+        FontWeight.Medium,
+        FontWeight.SemiBold,
+        FontWeight.Bold
+    )
+
 /**
  * Las dos voces de la interfaz (docs/DISENO.md §1).
  *
@@ -47,7 +58,7 @@ class AlisioFonts(val display: FontFamily, val text: FontFamily)
 
 /** Las familias de una elección. Vale también para dibujar la vista previa de una que no es la activa. */
 fun fontsFor(choice: FontChoice): AlisioFonts = when (choice) {
-    FontChoice.PAIR -> AlisioFonts(display = SpaceGrotesk, text = Inter)
+    FontChoice.PAIR -> AlisioFonts(display = HankenGrotesk, text = HankenGrotesk)
     FontChoice.INTER -> AlisioFonts(display = Inter, text = Inter)
     FontChoice.GROTESK -> AlisioFonts(display = SpaceGrotesk, text = SpaceGrotesk)
     FontChoice.SYSTEM -> AlisioFonts(display = FontFamily.Default, text = FontFamily.Default)

@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
@@ -44,11 +46,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -61,6 +62,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -94,6 +96,7 @@ import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
 import dev.jesusmolano.alisio.ui.components.PillTextField
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
+import dev.jesusmolano.alisio.ui.components.fadingEdges
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import kotlinx.coroutines.channels.Channel
@@ -101,9 +104,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 
-// Alto de la ventana al Inicio en miniatura, sin contar la barra de estado, hasta que la miniatura
-// mide el suyo: compacto para dejar ver más opciones abajo desde el primer vistazo.
-private val PreviewHeight = 236.dp
+// Alto de la ventana al Inicio, sin contar la barra de estado: va a su tamaño, así que solo enseña la
+// parte que cambia cada página (previewAnchor).
+private val PreviewHeight = 292.dp
+
+// Lo que el Inicio tarda en fundirse con el fondo de los ajustes, dentro de la ventana.
+private val PreviewFade = 72.dp
 
 // El botón de volver se centra en la columna de los dibujos de las filas, y el título empieza
 // donde empieza el texto de las filas (el segundo filo).
@@ -117,10 +123,10 @@ private const val TITLE_STEP_SCALE = 0.05f
 // Aire al final de cada página: la barra de deshacer sale ahí y no debe tapar la última fila.
 private val PageBottom = 88.dp
 
-// Lo que queda de la miniatura bajo la barra de estado con el cuerpo subido del todo: la hora y la
-// primera línea bajo ella o, en las páginas ancladas abajo, al menos esto del pie con tope compacto.
-private val PreviewMinVisible = 96.dp
-private val PreviewFoldedMax = 128.dp
+// Lo que queda de la ventana bajo la barra de estado con el cuerpo subido del todo: la hora con su línea
+// o, en las páginas ancladas abajo, el dock y la búsqueda.
+private val PreviewMinVisible = 148.dp
+private val PreviewFoldedMax = 176.dp
 
 // Lo que revealPreview deja la miniatura desplegada antes de volver a plegarla.
 private const val REVEAL_HOLD_MILLIS = 1_500L
@@ -400,7 +406,7 @@ fun SettingsScreen(
     // Un alto o un relleno negativo cierra la app: el tope protege si la curva llegara a pasarse del destino.
     val showingPreview = page.hasPreview && !searchOpen
     val windowAnimated by animateDpAsState(
-        targetValue = if (showingPreview) statusBar + (measured ?: PreviewHeight) else 0.dp,
+        targetValue = if (showingPreview) statusBar + minOf(measured ?: PreviewHeight, PreviewHeight) else 0.dp,
         animationSpec = AlisioMotion.standard(),
         label = "settings-window"
     )
@@ -418,7 +424,14 @@ fun SettingsScreen(
         } else {
             PreviewMinVisible
         }
-    val contentPx = with(density) { (window - statusBar).coerceAtLeast(0.dp).toPx() }
+    val contentPx = with(density) { (measured ?: PreviewHeight).toPx() }
+    val windowPx = with(density) { (window - statusBar).coerceAtLeast(0.dp).toPx() }
+    // De una página a otra la vista recorre el Inicio, del reloj al pie, en vez de cambiar de golpe.
+    val anchorShown by animateFloatAsState(
+        targetValue = if (anchor == PreviewAnchor.BOTTOM) 1f else 0f,
+        animationSpec = AlisioMotion.line(),
+        label = "settings-anchor"
+    )
     val maxCollapse =
         with(density) { (window - statusBar - foldedVisible).coerceAtLeast(0.dp).toPx() }
     val collapse = remember { mutableFloatStateOf(0f) }
@@ -494,10 +507,7 @@ fun SettingsScreen(
                 sampleApp = sampleApp,
                 notificationsGranted = access.notifications,
                 glance = glance,
-                // Sigue bajo la hoja el radio de sus esquinas: en la curva se ve la miniatura y no el
-                // Inicio de detrás, que lleva otro velo y dejaba una franja de otro tono.
-                modifier = Modifier.fillMaxWidth().height(window + AlisioTokens.SheetCorner),
-                bleed = AlisioTokens.SheetCorner,
+                modifier = Modifier.fillMaxWidth().height(window),
                 notes = notes,
                 onContentHeight = { content, bottom ->
                     measured = content
@@ -506,7 +516,9 @@ fun SettingsScreen(
                 musicLabel = musicApp?.label,
                 musicIcon = musicApp?.icon,
                 // Se lee al dibujar: el pliegue cambia en cada evento del dedo.
-                contentOffset = { previewOffset(contentPx, contentPx - maxCollapse, anchor, collapse.floatValue) },
+                contentOffset = {
+                    previewOffset(contentPx, windowPx - collapse.floatValue.coerceAtMost(maxCollapse), anchorShown)
+                },
                 scene = previewScene.takeIf { page == SettingsDestination.SCENES },
                 carDock = carDock,
                 nightDock = nightDock,
@@ -515,28 +527,39 @@ fun SettingsScreen(
                 footerWithNow = page == SettingsDestination.NOW || page == SettingsDestination.SCENES
             )
         }
+        // El Inicio se funde con la página en vez de cortarse contra una hoja.
+        val ground = AlisioTokens.Background
+        if (window > 0.dp) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .offset {
+                        IntOffset(
+                            0,
+                            (window - PreviewFade - collapse.floatValue.coerceAtMost(maxCollapse).toDp()).roundToPx()
+                        )
+                    }
+                    .height(PreviewFade)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to ground.copy(alpha = 0f),
+                            0.45f to ground.copy(alpha = 0.36f),
+                            0.8f to ground.copy(alpha = 0.88f),
+                            1f to ground
+                        )
+                    )
+            )
+        }
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(top = (window - shown).coerceAtLeast(0.dp))
-                .clip(if (window > 0.dp) AlisioTokens.SheetShape else RectangleShape)
                 .background(AlisioTokens.Background)
                 .navigationBarsPadding()
                 // Con el teclado abierto al escribir, el final de la página sigue siendo alcanzable.
                 .imePadding()
                 .nestedScroll(bodyScroll)
         ) {
-            if (window > 0.dp) {
-                Spacer(
-                    Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(top = 8.dp)
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(AlisioTokens.PillShape)
-                        .background(AlisioTokens.Handle)
-                )
-            }
             // Sin ventana, el cuerpo llega arriba del todo y deja libre la barra de estado.
             Spacer(Modifier.height((statusBar - window).coerceAtLeast(0.dp)))
             AnimatedContent(
@@ -606,6 +629,7 @@ fun SettingsScreen(
                                     Column(
                                         Modifier
                                             .fillMaxSize()
+                                            .fadingEdges(searchScroll, ground)
                                             .verticalScroll(searchScroll)
                                             .padding(horizontal = AlisioTokens.Outset)
                                             .padding(bottom = PageBottom)
@@ -641,6 +665,7 @@ fun SettingsScreen(
                                     Column(
                                         Modifier
                                             .fillMaxSize()
+                                            .fadingEdges(scroll, ground)
                                             .verticalScroll(scroll)
                                             .padding(horizontal = AlisioTokens.Outset)
                                             .padding(bottom = PageBottom)

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +38,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
@@ -54,6 +57,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.media.trackProgress
@@ -70,10 +74,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private val PlayerMinHeight = 68.dp
-private val CoverSize = 68.dp
-private val CompactCoverSize = 52.dp
+private val CompactCoverSize = 36.dp
+private val CoverShape = RoundedCornerShape(10.dp)
 private val PlayerIconSize = 26.dp
-private val ProgressHeight = 2.5.dp
+private val ProgressHeight = 2.dp
 private const val PROGRESS_TICK_MS = 1_000L
 
 // Recorrido en horizontal a partir del cual soltar aparta el reproductor.
@@ -118,7 +122,7 @@ internal fun PlayerBar(
     }
     val compact = LocalHomePlate.current.compact
     val vertical = if (compact) AlisioTokens.TightGap else AlisioTokens.ControlPadding
-    val coverWidth = if (compact) CompactCoverSize else CoverSize
+    val coverSize = if (compact) CompactCoverSize else AlisioTokens.IconSlot
     val minHeight = if (compact) AlisioTokens.PlateMinHeightCompact else PlayerMinHeight
     val density = LocalDensity.current
     val config = LocalViewConfiguration.current
@@ -235,8 +239,10 @@ internal fun PlayerBar(
                 },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Carátula a sangre a toda la altura de la placa: aporta color real sin teñir el texto.
-        Cover(player.art, appIcon, coverWidth)
+        // En el filo y del tamaño de los iconos de las otras filas: las tres se leen como una lista.
+        Spacer(Modifier.width(AlisioTokens.Outset))
+        Cover(player.art, appIcon, coverSize)
+        Spacer(Modifier.width(AlisioTokens.IconGap - AlisioTokens.Outset))
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(
                 Modifier
@@ -283,7 +289,7 @@ internal fun PlayerBar(
                     )
                 }
             }
-            // La pista arranca tras la carátula para no chocar con el radio de 22 dp de la esquina izquierda.
+            // La pista empieza donde el título: es la línea en la que se apoya la canción.
             if (hasProgress) {
                 Box(
                     Modifier
@@ -345,7 +351,7 @@ private sealed interface CoverArt {
 }
 
 @Composable
-private fun Cover(art: Bitmap?, appIcon: Bitmap?, width: androidx.compose.ui.unit.Dp) {
+private fun Cover(art: Bitmap?, appIcon: Bitmap?, size: Dp) {
     val cover =
         when {
             art != null -> CoverArt.Art(art)
@@ -355,12 +361,12 @@ private fun Cover(art: Bitmap?, appIcon: Bitmap?, width: androidx.compose.ui.uni
     Crossfade(
         targetState = cover,
         animationSpec = AlisioMotion.fast(),
-        modifier = Modifier.width(width).fillMaxHeight(),
+        modifier = Modifier.size(size).clip(CoverShape),
         label = "player-cover"
     ) { current ->
         when (current) {
             is CoverArt.Art ->
-                Box(Modifier.width(width).fillMaxHeight()) {
+                Box(Modifier.size(size)) {
                     Image(
                         bitmap = remember(current.bitmap) { current.bitmap.asImageBitmap() },
                         contentDescription = null,
@@ -371,13 +377,13 @@ private fun Cover(art: Bitmap?, appIcon: Bitmap?, width: androidx.compose.ui.uni
 
             is CoverArt.Icon ->
                 Box(
-                    Modifier.width(width).fillMaxHeight().background(AlisioTokens.Fill),
+                    Modifier.size(size),
                     contentAlignment = Alignment.Center
-                ) { AppIcon(current.bitmap, AlisioTokens.IconSlot) }
+                ) { AppIcon(current.bitmap, size) }
 
             CoverArt.None ->
                 Box(
-                    Modifier.width(width).fillMaxHeight().background(AlisioTokens.Fill),
+                    Modifier.size(size).background(AlisioTokens.Fill),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

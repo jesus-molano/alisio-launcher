@@ -69,6 +69,7 @@ import dev.jesusmolano.alisio.feature.search.searchWeb
 import dev.jesusmolano.alisio.ui.components.formatShortTime
 import dev.jesusmolano.alisio.ui.components.selectedTile
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalWallpaperInk
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import java.time.ZoneId
 import kotlin.math.roundToInt
@@ -76,7 +77,7 @@ import kotlin.math.roundToInt
 private const val TAG = "Glance"
 
 // Las piezas caben en dos renglones como mucho: un tercero ya compite con la hora.
-private const val GLANCE_MAX_LINES = 2
+internal const val GLANCE_MAX_LINES = 2
 
 // Lo que separa una pieza de la siguiente, repartido a sus dos lados: así el toque de cada una
 // llega hasta la mitad del hueco y la primera cae donde empieza la fecha.
@@ -348,12 +349,13 @@ private fun screenPiece(data: GlanceData, sample: Boolean, context: Context): Gl
 /**
  * La línea de piezas bajo la fecha: un dibujo pequeño y el dato justo, sin caja (docs/DISENO.md
  * §6.1). Más pequeña que la fecha para que se lea como un renglón de datos y no como un listado. Pasa
- * al renglón siguiente si no cabe, hasta dos; lo que no cabe se queda fuera, nunca se encoge.
+ * al renglón siguiente si no cabe, hasta [maxLines]; lo que no cabe se queda fuera, nunca se encoge.
  *
  * @param interactive en la miniatura de los ajustes es un dibujo: ni toques ni nada que leer.
  * @param centered con la seña centrada (`Prefs.clockAlign`) cada renglón va centrado.
  * @param highlight la pieza que lleva el halo de acento: la de la opción recién tocada en la miniatura.
  * @param animate las piezas se deslizan a su sitio nuevo al cambiar el orden o al entrar otra.
+ * @param oneEach una pieza por renglón mientras quepan todas (al lado de la hora, donde el ancho es poco).
  */
 @Composable
 internal fun GlanceLine(
@@ -362,7 +364,9 @@ internal fun GlanceLine(
     interactive: Boolean = true,
     centered: Boolean = false,
     highlight: GlanceItem? = null,
-    animate: Boolean = false
+    animate: Boolean = false,
+    maxLines: Int = GLANCE_MAX_LINES,
+    oneEach: Boolean = false
 ) {
     val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium).onWallpaper()
     val noRipple = remember { MutableInteractionSource() }
@@ -375,13 +379,24 @@ internal fun GlanceLine(
         val row = maxOf(AlisioTokens.InfoRow, line, AlisioTokens.GlancePieceIconSize)
         val lines =
             if (constraints.hasBoundedHeight) {
-                glanceLinesThatFit(maxHeight.value, row.value, GLANCE_MAX_LINES)
+                glanceLinesThatFit(maxHeight.value, row.value, maxLines)
             } else {
-                GLANCE_MAX_LINES
+                maxLines
             }
         if (lines > 0) {
+            val inRow = if (oneEach && pieces.size <= lines) 1 else Int.MAX_VALUE
             LookaheadScope {
-                GlanceRows(pieces, lines, style, noRipple, interactive, centered, highlight, this.takeIf { animate })
+                GlanceRows(
+                    pieces,
+                    lines,
+                    inRow,
+                    style,
+                    noRipple,
+                    interactive,
+                    centered,
+                    highlight,
+                    this.takeIf { animate }
+                )
             }
         }
     }
@@ -396,6 +411,7 @@ internal fun GlanceLine(
 private fun GlanceRows(
     pieces: List<GlancePiece>,
     lines: Int,
+    inRow: Int,
     style: TextStyle,
     noRipple: MutableInteractionSource,
     interactive: Boolean,
@@ -404,11 +420,12 @@ private fun GlanceRows(
     moves: LookaheadScope?
 ) {
     // Cada pieza lleva su media separación delante: la línea se adelanta eso para que la tinta de la
-    // primera caiga en el filo, como la de la hora (ClockText). Centrada, cada pieza lleva más aire
+    // primera caiga en el filo, como la de la hora (ThreadClock). Centrada, cada pieza lleva más aire
     // detrás que delante: la línea se mueve la mitad de la diferencia para que la tinta quede en medio.
     FlowRow(
         Modifier.offset(x = if (centered) (PieceEnd - PieceStart) / 2 else -PieceStart),
         horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start,
+        maxItemsInEachRow = inRow,
         maxLines = lines
     ) {
         // La clave sigue a cada pieza al cambiar de puesto: sin ella se animaría el sitio, no la pieza.
@@ -456,7 +473,7 @@ private fun GlancePieceRow(
         Icon(
             painter = painterResource(piece.icon),
             contentDescription = null,
-            tint = AlisioTokens.Text,
+            tint = LocalWallpaperInk.current.text,
             modifier = Modifier.size(AlisioTokens.GlancePieceIconSize)
         )
         Spacer(Modifier.width(AlisioTokens.TightGap))
@@ -468,7 +485,7 @@ private fun GlancePieceRow(
             modifier = if (piece.detail !=
                 null
             ) {
-                Modifier.widthIn(max = AlisioTokens.GlanceEventTitleMax)
+                Modifier.weight(1f, fill = false).widthIn(max = AlisioTokens.GlanceEventTitleMax)
             } else {
                 Modifier
             }

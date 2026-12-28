@@ -45,20 +45,6 @@ import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 private val TargetBadgeSize = 24.dp
 private val TargetBadgeOffset = 6.dp
 
-// Los iconos de muestra de los puntos y de deslizar: tres, de 40 dp; el punto en los dos primeros.
-private const val SAMPLE_DOCK_ICONS = 3
-private const val UNREAD_SAMPLE_DOTS = 2
-private val SampleDockIcon = 40.dp
-private val SampleDockGap = 6.dp
-
-// Deslizar encendido: el tirador sobre el primer icono, la flecha y el destino saliendo de él.
-private val SwipeSampleHeight = 112.dp
-private val SwipeHandleWidth = 20.dp
-private val SwipeHandleHeight = 4.dp
-private val SwipeHandleGap = 4.dp
-private val SwipeArrow = 16.dp
-private val SwipeTargetSample = 24.dp
-
 /**
  * Dock: todo lo del dock en un sitio (cuántos huecos, su fondo y cómo se ordenan, sus nombres, sus
  * puntos y deslizar sobre él). Antes estaba repartido entre Inicio, Iconos y Gestos. La miniatura va anclada
@@ -76,7 +62,7 @@ internal fun DockPage(context: SettingsContext, home: HomeViewModel) {
     // Sin huecos no hay dock en la miniatura: el resto de grupos se elegiría sin ver el resultado.
     val noDock = prefs.dockSlots == 0
     SettingsGroup(stringResource(R.string.settings_dock_group_slots), first = true, id = "dock.slots") {
-        SettingAnchor("dock.slot_count") { DockSlotChoices(context, allSlots.orEmpty()) }
+        SettingAnchor("dock.slot_count") { DockSlotChoices(context) }
         ItemRow(
             title = AnnotatedString(stringResource(R.string.settings_home_search_pill)),
             leadingIcon = R.drawable.ic_search,

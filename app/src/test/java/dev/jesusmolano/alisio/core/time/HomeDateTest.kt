@@ -14,6 +14,13 @@ class HomeDateTest {
     }
 
     @Test
+    fun `la fecha en dos renglones dice lo mismo que en uno`() {
+        DateStyle.entries.forEach { style ->
+            assertEquals(dateSkeleton(style), datePartSkeletons(style)?.let { (weekday, day) -> weekday + day })
+        }
+    }
+
+    @Test
     fun parseFallsBackToCurrentLook() {
         assertEquals(DateStyle.LONG, DateStyle.parse(null))
         assertEquals(DateStyle.LONG, DateStyle.parse("other"))

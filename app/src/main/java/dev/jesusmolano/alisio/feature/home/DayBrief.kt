@@ -10,7 +10,7 @@ import dev.jesusmolano.alisio.core.day.DayBriefParts
 import dev.jesusmolano.alisio.core.day.DayEvent
 import dev.jesusmolano.alisio.core.time.ClockFormat
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
-import dev.jesusmolano.alisio.ui.components.VectorTileIcon
+import dev.jesusmolano.alisio.ui.components.RowGlyph
 import dev.jesusmolano.alisio.ui.components.formatShortTime
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.LocalHomePlate
@@ -43,7 +43,7 @@ internal fun DayBriefCard(
     val text = line ?: dayBriefText(parts, clockFormat)
     NowTextPlate(
         icon = {
-            VectorTileIcon(parts.weather?.kind?.icon(day = true) ?: R.drawable.ic_event, size = AlisioTokens.IconSlot)
+            RowGlyph(parts.weather?.kind?.icon(day = true) ?: R.drawable.ic_event)
         },
         text = text,
         spoken = stringResource(R.string.day_brief_spoken, text),

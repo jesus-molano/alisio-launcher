@@ -1,6 +1,6 @@
 package dev.jesusmolano.alisio.feature.settings
 
-import android.graphics.Bitmap
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,16 +17,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -36,7 +35,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
-import dev.jesusmolano.alisio.core.icons.APP_ICON_DP
 import dev.jesusmolano.alisio.core.icons.IconStyle
 import dev.jesusmolano.alisio.core.settings.STYLE_DEFAULTS
 import dev.jesusmolano.alisio.core.settings.STYLE_KEYS
@@ -48,28 +46,24 @@ import dev.jesusmolano.alisio.core.settings.defaultsKeys
 import dev.jesusmolano.alisio.core.settings.nextStyleName
 import dev.jesusmolano.alisio.core.settings.styleName
 import dev.jesusmolano.alisio.core.theme.MonoTint
+import dev.jesusmolano.alisio.core.theme.isDarkLine
+import dev.jesusmolano.alisio.core.theme.lineColor
 import dev.jesusmolano.alisio.core.time.ClockAlign
-import dev.jesusmolano.alisio.core.time.ClockLayout
-import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.settings.AlisioSettings
 import dev.jesusmolano.alisio.data.settings.PageDefaults
 import dev.jesusmolano.alisio.data.settings.Prefs
-import dev.jesusmolano.alisio.feature.home.HomeViewModel
-import dev.jesusmolano.alisio.feature.home.STACKED_CLOCK_SCALE
-import dev.jesusmolano.alisio.feature.home.STACKED_LINE_HEIGHT_RATIO
-import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.ui.components.AlisioSheetHost
-import dev.jesusmolano.alisio.ui.components.AppIcon
-import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.Note
-import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
+import dev.jesusmolano.alisio.ui.components.ThreadClock
 import dev.jesusmolano.alisio.ui.components.TitleTextField
+import dev.jesusmolano.alisio.ui.components.WordChoices
+import dev.jesusmolano.alisio.ui.components.clockLook
 import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.formatClockParts
 import dev.jesusmolano.alisio.ui.components.rememberAccentColor
@@ -77,14 +71,11 @@ import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioSurfaces
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.IconOutlineShape
-import dev.jesusmolano.alisio.ui.theme.LocalSurfaces
-import dev.jesusmolano.alisio.ui.theme.fontsFor
-import dev.jesusmolano.alisio.ui.theme.mattePlate
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-// La tesela de un estilo: la hora y tres iconos sobre su superficie.
+// La muestra de un aspecto: la hora y tres iconos sobre su superficie.
 private val StylePreviewHeight = 72.dp
 private val StyleIconBase = 18.dp
 private val StyleIconGap = 6.dp
@@ -152,11 +143,9 @@ private fun DefaultsContent(
         // Antes y después solo cuando la muestra cambia: en Ahora o en Búsqueda serían iguales.
         if (LookSample.of(defaults.before) != LookSample.of(defaults.after)) {
             Spacer(Modifier.height(AlisioTokens.LabelGap))
-            ChoiceRow(2) { tile ->
-                listOf(
-                    R.string.settings_defaults_before to defaults.before,
-                    R.string.settings_defaults_after to defaults.after
-                ).forEach { (label, look) -> StyleCompare(stringResource(label), look, tile) }
+            Row(horizontalArrangement = Arrangement.spacedBy(AlisioTokens.Outset)) {
+                StyleCompare(stringResource(R.string.settings_defaults_before), defaults.before, Modifier.weight(1f))
+                StyleCompare(stringResource(R.string.settings_defaults_after), defaults.after, Modifier.weight(1f))
             }
         }
         SubLabel(pluralStringResource(R.plurals.settings_defaults_changes, titles.size, titles.size))
@@ -183,11 +172,14 @@ private fun DefaultsContent(
 
 /** El nombre de un estilo: el de la interfaz para los de serie y el suyo para los propios. */
 @Composable
-private fun styleLabel(style: SavedStyle): String = when (style.id) {
-    STYLE_DEFAULTS -> stringResource(R.string.style_defaults)
-    STYLE_PURE_BLACK -> stringResource(R.string.style_pure_black)
-    STYLE_LARGE -> stringResource(R.string.style_large)
-    else -> style.name
+private fun styleLabel(style: SavedStyle): String = builtInStyleName(style.id)?.let { stringResource(it) } ?: style.name
+
+@StringRes
+private fun builtInStyleName(id: String): Int? = when (id) {
+    STYLE_DEFAULTS -> R.string.style_defaults
+    STYLE_PURE_BLACK -> R.string.style_pure_black
+    STYLE_LARGE -> R.string.style_large
+    else -> null
 }
 
 /**
@@ -214,18 +206,13 @@ internal fun CoverStyleRow(settings: AlisioSettings) {
 }
 
 /**
- * Aspecto › Mis estilos: una tesela por estilo (los tres de serie y los propios), con su aspecto
- * dibujado. Tocar una lo aplica con Deshacer; mantener una propia la renombra o la borra. Debajo,
- * «Guardar este aspecto».
+ * Aspecto › Mis estilos: los tres de serie y los propios, por su nombre. Tocar uno lo aplica, la
+ * miniatura lo enseña y se puede deshacer; con uno propio puesto sale cómo cambiarle el nombre o
+ * borrarlo. Debajo, «Guardar este aspecto».
  */
 @Composable
-internal fun MyStyles(context: SettingsContext, home: HomeViewModel) {
+internal fun MyStyles(context: SettingsContext) {
     val settings = context.settings
-    // Las mismas apps en todas las teselas: así solo cambia lo que cambia el estilo.
-    val sampleApps =
-        remember(context.apps, context.dock) {
-            (context.dock.dockApps() + context.apps).distinctBy { it.key }.take(STYLE_SAMPLE_ICONS)
-        }
     val choices by settings.styles.collectAsStateWithLifecycle()
     val undo = LocalUndo.current
     val resources = LocalResources.current
@@ -235,31 +222,31 @@ internal fun MyStyles(context: SettingsContext, home: HomeViewModel) {
     val options = choices?.options.orEmpty()
     val current = choices?.current
     SettingAnchor("look.my_styles") {
-        val chosen = options.indexOfFirst { it.first.id == current?.id }.coerceAtLeast(0)
-        ChoiceRow(options.size, shown = chosen) { tile ->
-            options.forEach { (style, look) ->
-                val label = styleLabel(style)
-                val applied = stringResource(R.string.undo_style_applied, label)
-                StyleTile(
-                    label = label,
-                    look = look,
-                    sampleApps = sampleApps,
-                    home = home,
-                    selected = style.id == current?.id,
-                    onClick = {
-                        if (style.id != current?.id) {
-                            scope.launch {
-                                val before = settings.applyStyle(style) ?: return@launch
-                                undo.show(applied) { settings.restoreKeys(STYLE_KEYS, before) }
-                            }
+        WordChoices(
+            options = options.map { it.first },
+            selected = options.firstOrNull { it.first.id == current?.id }?.first,
+            onSelect = { style ->
+                if (style != null && style.id != current?.id) {
+                    scope.launch {
+                        val before = settings.applyStyle(style) ?: return@launch
+                        val name = builtInStyleName(style.id)?.let(resources::getString) ?: style.name
+                        undo.show(resources.getString(R.string.undo_style_applied, name)) {
+                            settings.restoreKeys(STYLE_KEYS, before)
                         }
-                    },
-                    modifier = tile,
-                    onLongClick = { editing = style }.takeUnless { style.builtIn },
-                    onLongClickLabel = stringResource(R.string.settings_style_edit)
-                )
+                    }
+                }
             }
-        }
+        ) { style -> style?.let { styleLabel(it) }.orEmpty() }
+    }
+    var ownStyle by remember { mutableStateOf<SavedStyle?>(null) }
+    val own = current?.takeUnless { it.builtIn }
+    if (own != null) ownStyle = own
+    SettingReveal(visible = own != null) {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.settings_style_edit)),
+            leadingIcon = R.drawable.ic_edit,
+            onClick = { editing = ownStyle }
+        )
     }
     ItemRow(
         title = AnnotatedString(stringResource(R.string.settings_save_style)),
@@ -375,6 +362,9 @@ private data class LookSample(val values: List<Any?>) {
                 prefs.clockFormat,
                 prefs.clockAlign,
                 prefs.clockLayout,
+                prefs.lineTint,
+                prefs.lineCustom,
+                prefs.lineWidth,
                 prefs.showSearchPill,
                 prefs.iconStyle,
                 prefs.monoTint,
@@ -384,158 +374,6 @@ private data class LookSample(val values: List<Any?>) {
         )
     }
 }
-
-/**
- * Una tesela con el pie del Inicio de [look] reducido: su superficie de fondo, la hora con su letra,
- * tamaño y grosor, tres apps reales ([sampleApps]) dibujadas con su estilo, forma y tamaño, y la
- * píldora con su placa. Bajo el nombre, lo que el estilo cambia frente a lo de serie. TalkBack lee
- * solo [label] y ese resumen.
- */
-@Composable
-private fun StyleTile(
-    label: String,
-    look: Prefs,
-    sampleApps: List<AppEntry>,
-    home: HomeViewModel,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null,
-    onLongClickLabel: String? = null
-) {
-    val accent = rememberAccentColor(look.accent, look.customAccent)
-    val surfaces = remember(look.surfaceTone, look.surfaceTint, accent) {
-        AlisioSurfaces.of(look.surfaceTone, accent.takeIf { look.surfaceTint })
-    }
-    val icons by produceState(
-        emptyList<Bitmap>(),
-        look.iconStyle,
-        look.iconShape,
-        sampleApps,
-        look.packFallback,
-        look.monoTint
-    ) {
-        value = home.previewIcons(look.iconStyle, look.iconShape, sampleApps, look.packFallback, look.monoTint)
-    }
-    PreviewChoice(
-        label = label,
-        selected = selected,
-        onClick = onClick,
-        modifier = modifier,
-        previewHeight = StyleFooterHeight,
-        backdrop = Modifier.background(surfaces.background),
-        onLongClick = onLongClick,
-        onLongClickLabel = onLongClickLabel,
-        caption = styleChanges(look),
-        previewAlignment = Alignment.BottomCenter
-    ) {
-        CompositionLocalProvider(LocalSurfaces provides surfaces) { StyleFooter(look, icons) }
-    }
-}
-
-// El pie reducido de una tesela de estilo: la hora, los iconos a la mitad de su lado y la píldora.
-private val StyleFooterHeight = 112.dp
-private const val STYLE_ICON_FACTOR = 0.5f
-private val StylePillHeight = 18.dp
-
-/** El pie de [look] a escala, con las superficies de [LocalSurfaces]: la hora, [icons] y la píldora. */
-@Composable
-private fun StyleFooter(look: Prefs, icons: List<Bitmap>) {
-    val fonts = remember(look.font) { fontsFor(look.font) }
-    val now = rememberNow()
-    val headline = MaterialTheme.typography.headlineSmall
-    val center = look.clockAlign == ClockAlign.CENTER
-    val iconSize = (look.iconScale.sizeDp(APP_ICON_DP) * STYLE_ICON_FACTOR).dp
-    val clockStyle =
-        headline.copy(
-            fontFamily = fonts.display,
-            fontWeight = AlisioTokens.clockWeight(look.clockWeight),
-            fontSize = headline.fontSize * AlisioTokens.clockScale(look.clockSize)
-        )
-    Column(
-        Modifier.fillMaxWidth().clearAndSetSemantics {},
-        horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(StyleIconGap)
-    ) {
-        SampleMiniClock(now, look, clockStyle, center)
-        // Solo los iconos que caben enteros: con Grande el tercero salía encogido al borde de la tesela.
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val fits = ((maxWidth + StyleIconGap) / (iconSize + StyleIconGap)).toInt().coerceAtLeast(1)
-            Row(horizontalArrangement = Arrangement.spacedBy(StyleIconGap)) {
-                icons.take(fits).forEach { AppIcon(it, iconSize) }
-            }
-        }
-        if (look.showSearchPill) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(StylePillHeight)
-                    .mattePlate(
-                        AlisioTokens.PillShape,
-                        AlisioTokens.homePlate(look.plateOpacity, look.plateDensity).fill
-                    )
-            )
-        }
-    }
-}
-
-@Composable
-private fun SampleMiniClock(
-    now: java.time.ZonedDateTime,
-    look: Prefs,
-    base: androidx.compose.ui.text.TextStyle,
-    center: Boolean
-) {
-    if (look.clockLayout == ClockLayout.STACKED) {
-        val (hourWeight, minuteWeight) = AlisioTokens.stackedWeights(look.clockWeight)
-        val stackedSize = base.fontSize * STACKED_CLOCK_SCALE
-        val stacked = base.copy(fontSize = stackedSize, lineHeight = stackedSize * STACKED_LINE_HEIGHT_RATIO)
-        val (hour, minute) = formatClockParts(now, look.clockFormat)
-        Column(horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start) {
-            Text(text = hour, style = stacked.copy(fontWeight = hourWeight), color = AlisioTokens.Text, maxLines = 1)
-            Text(
-                text = minute,
-                style = stacked.copy(fontWeight = minuteWeight),
-                color = AlisioTokens.Text,
-                maxLines = 1
-            )
-        }
-    } else {
-        Text(
-            text = formatClock(now, look.clockFormat),
-            style = base,
-            color = AlisioTokens.Text,
-            maxLines = 1
-        )
-    }
-}
-
-/**
- * Lo que [look] cambia frente a lo de serie y más se nota en el pie: el tono, el estilo y el tamaño de
- * los iconos y la placa («Negro · Mono · Placa 25 %»). `null` si no cambia nada de eso.
- */
-@Composable
-private fun styleChanges(look: Prefs): String? {
-    val defaults = Prefs()
-    val parts =
-        buildList {
-            if (look.surfaceTone != defaults.surfaceTone) add(stringResource(R.string.settings_surface_black))
-            when (look.iconStyle) {
-                IconStyle.Monochrome -> add(stringResource(R.string.icons_mono))
-                IconStyle.System -> add(stringResource(R.string.icons_system))
-                else -> Unit
-            }
-            if (look.iconScale != defaults.iconScale) {
-                add(stringResource(R.string.settings_style_icons, look.iconScale.sizeDp(APP_ICON_DP)))
-            }
-            if (look.plateOpacity != defaults.plateOpacity) {
-                add(stringResource(R.string.settings_style_plate, (look.plateOpacity.fillAlpha * PERCENT).roundToInt()))
-            }
-        }
-    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
-}
-
-private const val PERCENT = 100
 
 /** Como [StyleTile], pero solo para mirar: el antes y el después de la hoja de «De serie». */
 @Composable
@@ -558,11 +396,10 @@ private fun StyleCompare(label: String, look: Prefs, modifier: Modifier) {
     }
 }
 
+/** La hora de [look] con su hilo y tres iconos con su forma, su tamaño y su color. */
 @Composable
 private fun StyleSample(look: Prefs, accent: Color) {
-    val fonts = remember(look.font) { fontsFor(look.font) }
     val now = rememberNow()
-    val headline = MaterialTheme.typography.headlineSmall
     val center = look.clockAlign == ClockAlign.CENTER
     val iconColors =
         when {
@@ -575,20 +412,30 @@ private fun StyleSample(look: Prefs, accent: Color) {
         }
     val iconSize = (StyleIconBase.value * look.iconScale.factor).roundToInt().dp
     val shape = IconOutlineShape.of(look.iconShape)
-    val clockStyle =
-        headline.copy(
-            fontFamily = fonts.display,
-            fontWeight = AlisioTokens.clockWeight(look.clockWeight),
-            fontSize = headline.fontSize * AlisioTokens.clockScale(look.clockSize)
-        )
+    val (hour, minute) = formatClockParts(now, look.clockFormat)
+    val white = AlisioTokens.Text.toArgb()
+    val line = lineColor(look.lineTint, look.lineCustom, white, dark = white, accent = accent.toArgb())
     Column(
         Modifier.fillMaxWidth().clearAndSetSemantics {},
         horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(StyleIconGap)
     ) {
-        SampleMiniClock(now, look, clockStyle, center)
-        // Como en StyleFooter: solo los iconos que caben enteros.
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        ThreadClock(
+            hour = hour,
+            minute = minute,
+            spoken = formatClock(now, look.clockFormat),
+            look = look.clockLook(),
+            scale = STYLE_CLOCK_SCALE,
+            center = if (center) ({ width -> width / 2 }) else null,
+            animate = false,
+            // La muestra va sobre un tono oscuro: una línea para fondos claros se pinta clara.
+            color = if (isDarkLine(line)) AlisioTokens.Text else Color(line)
+        )
+        // Solo los iconos que caben enteros: con Grande el tercero salía encogido al borde.
+        BoxWithConstraints(
+            Modifier.fillMaxWidth(),
+            contentAlignment = if (center) Alignment.Center else Alignment.CenterStart
+        ) {
             val fits = ((maxWidth + StyleIconGap) / (iconSize + StyleIconGap)).toInt().coerceAtLeast(1)
             Row(horizontalArrangement = Arrangement.spacedBy(StyleIconGap)) {
                 iconColors.take(fits).forEach { color -> Box(Modifier.size(iconSize).background(color, shape)) }
@@ -596,3 +443,6 @@ private fun StyleSample(look: Prefs, accent: Color) {
         }
     }
 }
+
+// La hora de la muestra, frente a la del Inicio: también la grande y la apilada caben en su alto.
+private const val STYLE_CLOCK_SCALE = 0.3f

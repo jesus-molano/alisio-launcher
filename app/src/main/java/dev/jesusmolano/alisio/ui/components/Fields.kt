@@ -43,6 +43,9 @@ import dev.jesusmolano.alisio.ui.theme.mattePlate
 
 private val FieldMinHeight = 56.dp
 private val FieldIconSize = 20.dp
+
+// Del último botón al final de la línea, como en la búsqueda del Inicio: deja sitio a la esquina.
+private val OnLineEnd = 16.dp
 private val TitleEditIconSize = 18.dp
 
 /**
@@ -80,10 +83,11 @@ private fun rememberFieldValue(
 }
 
 /**
- * Campo de texto en píldora: la barra de búsqueda y los campos de las hojas. Lleva el material
- * Cristal Oscuro con un brillo cenital discreto; con texto muestra el botón para borrarlo y crece
- * si el texto no cabe en su alto mínimo.
+ * Campo de texto: en píldora dentro de las hojas y los ajustes, y sin ella donde ya lo subraya la línea
+ * ([onLine]): la búsqueda y las notas de Hoy. Con texto muestra el botón para borrarlo y crece si el
+ * texto no cabe en su alto mínimo.
  *
+ * @param onLine sin placa y con las medidas de la búsqueda del Inicio, a la que releva en su sitio.
  * @param leadingIcon dibujo al principio, como la lupa de un buscador.
  * @param maxLines más de una línea para textos largos, como una dirección.
  * @param onEnter lo que hace la tecla de acción del teclado; `null` la deja como «hecho».
@@ -101,6 +105,7 @@ fun PillTextField(
     modifier: Modifier = Modifier,
     @DrawableRes leadingIcon: Int? = null,
     maxLines: Int = 1,
+    onLine: Boolean = false,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
     onEnter: (() -> Unit)? = null,
     enterLabel: String? = null,
@@ -143,8 +148,15 @@ fun PillTextField(
             Row(
                 Modifier
                     .heightIn(min = FieldMinHeight)
-                    .mattePlate(AlisioTokens.PillShape, AlisioTokens.Fill)
-                    .padding(start = 20.dp, end = 4.dp),
+                    .then(
+                        if (onLine) {
+                            Modifier.padding(start = AlisioTokens.Outset, end = OnLineEnd)
+                        } else {
+                            Modifier
+                                .mattePlate(AlisioTokens.PillShape, AlisioTokens.Fill)
+                                .padding(start = 20.dp, end = 4.dp)
+                        }
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (leadingIcon != null) {
@@ -161,7 +173,7 @@ fun PillTextField(
                         Text(
                             text = placeholder,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = AlisioTokens.TextTertiary,
+                            color = if (onLine) AlisioTokens.TextSecondary else AlisioTokens.TextTertiary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

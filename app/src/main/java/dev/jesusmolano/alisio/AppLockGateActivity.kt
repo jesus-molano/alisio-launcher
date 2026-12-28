@@ -90,7 +90,10 @@ class AppLockGateActivity : ComponentActivity() {
                 surfaceTone = prefs.surfaceTone,
                 surfaceTint = prefs.surfaceTint,
                 motion = prefs.motion,
-                haptics = prefs.haptics
+                haptics = prefs.haptics,
+                lineTint = prefs.lineTint,
+                lineCustom = prefs.lineCustom,
+                lineWidth = prefs.lineWidth
             ) {
                 Box(
                     Modifier

@@ -1,25 +1,13 @@
 package dev.jesusmolano.alisio.feature.settings
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.dp
 import dev.jesusmolano.alisio.R
 import dev.jesusmolano.alisio.core.search.AppCategory
 import dev.jesusmolano.alisio.core.settings.GeminiSection
@@ -35,13 +23,11 @@ import dev.jesusmolano.alisio.feature.zones.IslandDecision
 import dev.jesusmolano.alisio.feature.zones.NewIslandCard
 import dev.jesusmolano.alisio.feature.zones.NewIslandMember
 import dev.jesusmolano.alisio.feature.zones.zoneName
-import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
-import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.SubLabel
+import dev.jesusmolano.alisio.ui.components.WordChoices
 import dev.jesusmolano.alisio.ui.components.rememberNow
-import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 
 /**
  * El panel de Gemini Nano (docs/PLAN.md §8): todo lo que usa Gemini, en secciones según la parte de
@@ -106,7 +92,7 @@ internal fun GeminiPage(context: SettingsContext, gemini: GeminiNano) {
             subtitle = stringResource(R.string.settings_note_actions_gemini_hint),
             modifier = Modifier.settingAnchor("gemini.note_actions")
         )
-        NoteGeminiExample(context)
+        NoteGeminiExample()
     }
 
     GeminiGroup(GeminiSection.ZONES, R.string.settings_gemini_section_zones) {
@@ -130,44 +116,20 @@ internal fun GeminiPage(context: SettingsContext, gemini: GeminiNano) {
 /** Qué apps ordena Gemini en Zonas: solo las de Resto o también las colocadas a mano. */
 @Composable
 private fun ZonesScopeChoices(context: SettingsContext) {
-    val prefs = context.prefs
-    val settings = context.settings
     SubLabel(stringResource(R.string.settings_zones_gemini_scope))
-    ChoiceRow(2) { tile ->
-        PreviewChoice(
-            stringResource(R.string.settings_zones_gemini_scope_rest),
-            !prefs.zonesGeminiManual,
-            { settings.setZonesGeminiManual(false) },
-            tile
-        ) { ScopeSample(manual = false) }
-        PreviewChoice(
-            stringResource(R.string.settings_zones_gemini_scope_manual),
-            prefs.zonesGeminiManual,
-            { settings.setZonesGeminiManual(true) },
-            tile
-        ) { ScopeSample(manual = true) }
+    WordChoices(listOf(false, true), context.prefs.zonesGeminiManual, context.settings::setZonesGeminiManual) {
+        stringResource(
+            if (it) R.string.settings_zones_gemini_scope_manual else R.string.settings_zones_gemini_scope_rest
+        )
     }
 }
 
 /** Si Gemini solo mueve apps entre islas o también crea islas nuevas. */
 @Composable
 private fun ZonesNewChoices(context: SettingsContext) {
-    val prefs = context.prefs
-    val settings = context.settings
     SubLabel(stringResource(R.string.settings_zones_gemini_new))
-    ChoiceRow(2) { tile ->
-        PreviewChoice(
-            stringResource(R.string.settings_zones_gemini_new_off),
-            !prefs.zonesGeminiNew,
-            { settings.setZonesGeminiNew(false) },
-            tile
-        ) { NewIslandsSample(create = false) }
-        PreviewChoice(
-            stringResource(R.string.settings_zones_gemini_new_on),
-            prefs.zonesGeminiNew,
-            { settings.setZonesGeminiNew(true) },
-            tile
-        ) { NewIslandsSample(create = true) }
+    WordChoices(listOf(false, true), context.prefs.zonesGeminiNew, context.settings::setZonesGeminiNew) {
+        stringResource(if (it) R.string.settings_zones_gemini_new_on else R.string.settings_zones_gemini_new_off)
     }
 }
 
@@ -223,7 +185,7 @@ private fun DayBriefExample(context: SettingsContext) {
     val now = rememberNow().toInstant().toEpochMilli()
     val sample = sampleDayBrief(prefs, now)
     val line = sampleDayLine(sample, prefs.clockFormat).orEmpty()
-    SettingsExample(line, backdrop = ExampleBackdrop.HOME, dim = prefs.wallpaperDim) {
+    SettingsExample(line) {
         DayBriefCard(
             parts = sample,
             clockFormat = prefs.clockFormat,
@@ -237,10 +199,10 @@ private fun DayBriefExample(context: SettingsContext) {
 
 /** Una nota de muestra que el lector no entiende, con su estrella, como en las notas del Inicio. */
 @Composable
-private fun NoteGeminiExample(context: SettingsContext) {
+private fun NoteGeminiExample() {
     val text = stringResource(R.string.settings_preview_note_gemini)
     val written = remember { System.currentTimeMillis() }
-    SettingsExample(text, backdrop = ExampleBackdrop.HOME, dim = context.prefs.wallpaperDim) {
+    SettingsExample(text) {
         NotesLine(
             notes = listOf(HomeNote(id = -1, text = text, createdAt = written)),
             onStrike = {},
@@ -342,70 +304,6 @@ private fun ZonesSortPreview(apps: List<AppEntry>, restName: String?) {
             selected = true,
             multiple = true,
             onClick = {}
-        )
-    }
-}
-
-/**
- * Lo que trae cada opción de «Islas nuevas»: con «Solo mover», una app con la flecha a una isla que ya
- * existe; con «También crear», además una isla nueva con sus apps, como su tarjeta en la revisión.
- */
-@Composable
-private fun NewIslandsSample(create: Boolean) {
-    val money = stringResource(R.string.zones_kind_money)
-    val travel = stringResource(R.string.zones_kind_travel)
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            stringResource(R.string.zones_gemini_move, "Revolut", money),
-            style = MaterialTheme.typography.bodySmall,
-            color = AlisioTokens.Text
-        )
-        if (create) {
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_add),
-                    contentDescription = null,
-                    tint = AlisioTokens.Accent,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    "$travel · ${pluralStringResource(R.plurals.zones_gemini_apps, 3, 3)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AlisioTokens.Text
-                )
-            }
-        }
-    }
-}
-
-/**
- * Lo que manda cada alcance: una app de Resto, marcada; con «También las que coloqué», además una app
- * colocada a mano, que entra sin marcar.
- */
-@Composable
-private fun ScopeSample(manual: Boolean) {
-    Column {
-        SampleLine("Revolut", checked = true)
-        if (manual) SampleLine("Termux", checked = false)
-    }
-}
-
-@Composable
-private fun SampleLine(name: String, checked: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            painter = painterResource(R.drawable.ic_check),
-            contentDescription = null,
-            tint = AlisioTokens.Accent,
-            modifier = Modifier.size(16.dp).alpha(if (checked) 1f else 0f)
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            name,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (checked) AlisioTokens.Text else AlisioTokens.TextSecondary
         )
     }
 }

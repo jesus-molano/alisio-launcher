@@ -24,8 +24,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -364,7 +362,7 @@ fun ItemRow(
                 checked != null -> {
                     Spacer(Modifier.width(12.dp))
                     // Sin acción propia: el interruptor es de toda la fila.
-                    Switch(checked = checked, onCheckedChange = null, colors = switchColors())
+                    ThreadSwitch(checked)
                 }
 
                 selected != null -> TrailingMark(R.drawable.ic_check, Modifier.graphicsLayer { alpha = checkAlpha })
@@ -393,12 +391,3 @@ private fun TrailingMark(@DrawableRes icon: Int, modifier: Modifier = Modifier) 
     )
     Spacer(Modifier.width(AlisioTokens.TightGap))
 }
-
-@Composable
-private fun switchColors() = SwitchDefaults.colors(
-    checkedTrackColor = AlisioTokens.Accent,
-    checkedThumbColor = AlisioTokens.OnAccent,
-    uncheckedTrackColor = AlisioTokens.Fill,
-    uncheckedThumbColor = AlisioTokens.TextSecondary,
-    uncheckedBorderColor = Color.Transparent
-)

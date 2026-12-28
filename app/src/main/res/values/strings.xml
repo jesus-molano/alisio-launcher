@@ -14,8 +14,8 @@
     <string name="trace_more_apps">+%1$d more</string>
     <string name="trace_close">Close</string>
     <plurals name="trace_pinned_label">
-        <item quantity="one">%1$s · %2$d app</item>
-        <item quantity="other">%1$s · %2$d apps</item>
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
     </plurals>
     <string name="settings_trace">Trace</string>
     <string name="settings_trace_always">Always</string>
@@ -270,6 +270,11 @@
     <string name="accent_blue">Blue</string>
     <string name="accent_amber">Amber</string>
     <string name="accent_lilac">Lilac</string>
+    <string name="accent_coral">Coral</string>
+    <string name="accent_rose">Pink</string>
+    <string name="accent_lime">Lime</string>
+    <string name="accent_yellow">Yellow</string>
+    <string name="accent_sand">Sand</string>
     <string name="settings_wallpaper_dim">Dim the wallpaper</string>
     <string name="settings_dim_light">Light</string>
     <string name="settings_dim_medium">Medium</string>
@@ -277,26 +282,28 @@
     <string name="settings_surfaces">Surfaces</string>
     <string name="settings_surface_graphite">Graphite</string>
     <string name="settings_surface_black">Black</string>
-    <string name="settings_surface_sheet">Sheet</string>
     <string name="settings_surface_tint">Tint with the accent</string>
     <string name="settings_surface_tint_hint">Sheets, settings, the bar and the plates take a touch of your accent.</string>
     <string name="settings_surface_tint_black">The background stays black</string>
-    <string name="settings_surface_black_caption">#000 · pixels off</string>
     <string name="settings_dim_same_as_medium">Same as Medium with this wallpaper</string>
-    <string name="settings_percent">%1$d %%</string>
     <string name="settings_dp">%1$d dp</string>
-    <string name="settings_font_role_clock">Clock</string>
-    <string name="settings_font_role_text">Text</string>
-    <string name="settings_font_system_fallback" translatable="false">One UI</string>
     <string name="icons_system_same">Same as Color on this phone</string>
-    <string name="accent_source_no_color">No color: %1$s</string>
-    <string name="settings_style_icons">Icons %1$d dp</string>
-    <string name="settings_style_plate">Plate %1$d %%</string>
-    <string name="settings_plate_opacity">Bar and Now background</string>
+    <string name="settings_line">Line</string>
+    <string name="settings_line_tint">Line color</string>
+    <string name="settings_line_white">White</string>
+    <string name="settings_line_dark">Dark</string>
+    <string name="settings_line_accent">Accent</string>
+    <string name="settings_line_custom">Custom</string>
+    <string name="settings_line_dark_note">For light wallpapers. The date, the notes and the clock go dark with it.</string>
+    <string name="settings_line_width">Line thickness</string>
+    <string name="settings_line_fine">Thin</string>
+    <string name="settings_line_medium">Regular</string>
+    <string name="settings_line_thick">Thick</string>
+    <string name="settings_plate_opacity">Footer shade</string>
     <string name="settings_plate_solid">Solid</string>
     <string name="settings_plate_medium">Medium</string>
     <string name="settings_plate_low">Light</string>
-    <string name="settings_plates_summary">Bar background: %1$s</string>
+    <string name="settings_plates_summary">Footer shade: %1$s</string>
     <string name="settings_font">Font</string>
     <string name="font_pair">Original</string>
     <string name="font_inter" translatable="false">Inter</string>
@@ -333,15 +340,12 @@
         <item quantity="other">%1$d under the clock</item>
     </plurals>
     <string name="settings_night_hours">Hours</string>
-    <string name="settings_plate_opacity_hint">How much of the wallpaper shows through the bar, Now and the player.</string>
+    <string name="settings_plate_opacity_hint">How dark the wallpaper gets behind Now, the dock and the search line.</string>
     <string name="settings_wallpaper_rotating">Changes by itself every day: see Rotating wallpapers, below.</string>
     <string name="settings_contacts">Contacts</string>
     <string name="settings_contacts_on">People show up in search</string>
     <string name="settings_photos_on">Photo</string>
     <string name="settings_photos_off">Initials</string>
-    <string name="settings_photos_sample">Laura Hill</string>
-    <string name="settings_photos_sample_2">Daniel Ross</string>
-    <string name="settings_photos_sample_3">Marta Gil</string>
     <string name="settings_allow">Allow</string>
     <string name="settings_open">Open</string>
     <string name="settings_example">Example</string>
@@ -440,7 +444,7 @@
     <string name="search_keyboard_scroll_stay">Stays</string>
     <string name="search_keyboard_scroll_hide">Hides</string>
     <string name="settings_search_backdrop">Behind the bar</string>
-    <string name="settings_home_search_pill">Home pill</string>
+    <string name="settings_home_search_pill">Search line</string>
     <string name="settings_home_search_pill_hidden">Hidden</string>
     <string name="settings_home_search_pill_visible">Visible</string>
     <string name="search_backdrop_opaque">Opaque</string>
@@ -541,7 +545,7 @@
     <string name="zone_name_default">Use the default name, %1$s</string>
     <string name="zones_drop_dock">Apps go into the dock from their options</string>
     <string name="zones_drop_dock_action">Options</string>
-    <string name="settings_zones_plate">Island background</string>
+    <string name="settings_zones_plate">Backdrop shade</string>
     <string name="settings_zones_plate_home">Like Home</string>
     <string name="settings_zones_icon_size">Icon size</string>
     <string name="settings_zones_icon_size_same">Like Icons</string>
@@ -809,9 +813,6 @@
     <string name="accent_brightness">Brightness</string>
     <string name="accent_degrees">%1$d°</string>
     <string name="accent_percent">%1$d%%</string>
-    <string name="accent_sample">Open</string>
-    <string name="accent_sample_chip">Chosen</string>
-    <string name="accent_sample_switch">Switched on</string>
     <string name="accent_code">%1$s · contrast %2$.1f:1</string>
     <string name="accent_from_wallpaper">From your wallpaper</string>
     <string name="accent_proposal">Wallpaper color %1$s</string>
@@ -1002,7 +1003,7 @@
     <string name="settings_motion_expressive">Expressive</string>
     <string name="settings_clock_animate">When the minute changes</string>
     <string name="settings_clock_animate_off">Jumps</string>
-    <string name="settings_clock_animate_on">Fades</string>
+    <string name="settings_clock_animate_on">Rewrites itself</string>
     <string name="settings_haptics">Vibration</string>
     <string name="settings_haptics_hint">Tap a tile to feel it. The phone\'s touch vibration setting still applies.</string>
     <string name="settings_haptics_off">Off</string>
@@ -1202,31 +1203,29 @@
     <string name="search_music_in">Search in %1$s</string>
     <string name="welcome_step">%1$d of %2$d</string>
     <string name="welcome_skip">Skip</string>
+    <string name="welcome_hurry">Skip the scene</string>
     <string name="welcome_next">Next</string>
     <string name="welcome_style_title">Alisio, tailored to you</string>
-    <string name="welcome_style_body">Pick your accent color and dark surface tone. Your wallpaper stays clean behind a matte veil.</string>
-    <string name="welcome_accent_wallpaper_short">Wallpaper</string>
-    <string name="welcome_accent_teal_short">Alisio</string>
-    <string name="welcome_accent_sun_short">Sun</string>
+    <string name="welcome_style_body">Pick a color and a dark tone. Your wallpaper does the rest.</string>
     <string name="welcome_surface_graphite">Graphite</string>
     <string name="welcome_surface_black">Pure black</string>
     <string name="welcome_change_wallpaper">Change wallpaper</string>
     <string name="welcome_apps_title">Your core apps</string>
-    <string name="welcome_apps_body">Swipe up to search and ask AI, or swipe right for Today. Choose which apps take priority.</string>
+    <string name="welcome_apps_body">Swipe up to search or ask your AI. Choose which one, and what plays your music.</string>
     <string name="welcome_today_food_title">Delivery app for mealtime on Home</string>
     <string name="welcome_music_none">We couldn\'t find a music app. You can pick one later in Settings.</string>
     <string name="welcome_assistant_none">We couldn\'t find a known AI assistant. You can pick any app later in Settings → Search.</string>
     <string name="welcome_access_title">Only what makes Alisio smarter</string>
-    <string name="welcome_access_body">Everything stays on your phone. Allow only the signals you want for Today, Now cards, and audio context.</string>
+    <string name="welcome_access_body">Everything stays on your phone. Turn on only what you want.</string>
     <string name="welcome_access_notifications_why">The player, what\'s ongoing, pending messages and the dots on apps</string>
     <string name="welcome_access_contacts_why">Your Close circle in Today and people in search</string>
     <string name="welcome_access_calendar_why">Your agenda and routes under the clock and in Today</string>
     <string name="welcome_access_location_why">Weather, sunset and nearby places</string>
     <string name="welcome_access_bluetooth_why">Detect car &amp; headphones automatically</string>
     <string name="welcome_home_title">Make Alisio your home</string>
-    <string name="welcome_home_body">That way it opens every time you go home. If you ever want your old one back, you can switch in your phone\'s settings. Below is what you chose: tap a line to change it.</string>
+    <string name="welcome_home_body">It opens every time you go home, and you can change it whenever you like. This is what you chose:</string>
     <string name="welcome_home_ready_title">Alisio is already your home</string>
-    <string name="welcome_home_ready_body">This is what you chose. Tap a line to change it; everything else is in Settings, whenever you like.</string>
+    <string name="welcome_home_ready_body">This is what you chose. Tap a line to change it.</string>
     <string name="welcome_make_home">Make Alisio my home</string>
     <string name="welcome_home_ready">Start using Alisio</string>
     <string name="welcome_later">Not now</string>
@@ -1610,6 +1609,12 @@
         <item>AMOLED</item>
         <item>dark</item>
     </string-array>
+    <string-array name="settings_syn_look_line_tint">
+        <item>thread</item>
+        <item>clock color</item>
+        <item>stroke</item>
+        <item>light wallpaper</item>
+    </string-array>
     <string-array name="settings_syn_look_plate_opacity">
         <item>opacity</item>
         <item>transparency</item>
@@ -1931,16 +1936,12 @@
     <string name="today_context_headphones_day">Headphones</string>
     <string name="today_context_music">Music &amp; mood</string>
     <string name="today_youtube">YouTube</string>
-    <string name="today_youtube_night_hint">Watch videos</string>
-    <string name="today_music_night_hint">Night chill</string>
     <string name="today_music_fallback">Music</string>
     <string name="today_music_playing">Playing now</string>
-    <string name="today_music_resume">Resume or pick a mix</string>
     <string name="today_route_action">Route</string>
     <string name="today_agenda">Agenda</string>
     <string name="today_agenda_allow_hint">Allow calendar access to view and edit upcoming events</string>
     <string name="today_agenda_clear">No upcoming events today</string>
-    <string name="today_agenda_count">%1$d upcoming events</string>
     <string name="today_event_open">Open event</string>
     <string name="today_event_edit">Edit event</string>
     <string name="today_all_day">All day</string>

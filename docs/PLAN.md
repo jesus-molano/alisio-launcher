@@ -1513,6 +1513,19 @@ Empezada el 15 de noviembre de 2026. Se entrega por partes: primero Ahora; despu
 - **Hoy, Notas, Personas y Bienvenida.** Próximo evento protagonista con `floatingPlate`, `ReadingTick`, `tnum`, separador «Mañana», contador real antes de truncar y `+N más`, compositor de notas fijado abajo, toque en nota edita en Inicio y en Hoy (con `ic_close` para tachar), `FavoritesRow` muerto eliminado, `ic_push_pin` / `ic_contacts` unificados en personas y `LiveClockPreview` fiel a `clockLayout` sin minutos en acento.
 - **Por probar en el S26 (release):** diez tirones hasta el tope en cada hoja sin cierre accidental; reordenar dos veces la misma app en una pila; Trazo con el pulgar (tocar letra, fijar y recorrer M→A); Zonas sobre fondos blanco, negro y foto cargada (Grafito y Negro, tres opacidades, letra a 1,3×); barra de búsqueda de Ajustes con teclado abierto; reproductor con carátula a sangre y pausa consciente; TalkBack y gesto atrás en cada capa.
 
+#### «Un solo hilo»: rediseño visual completo (28 de diciembre de 2026)
+
+Petición del dueño: rediseñar todo el launcher y la forma de elegir en Ajustes, con ideas propias y sin tocar la lógica. Eligió la dirección «Un solo hilo»: una línea escribe la hora, baja por el borde como Trazo y acaba subrayando la búsqueda. La forma está en `docs/DISENO.md` §1 a §4; aquí va lo que se aprendió.
+
+- **La hora deja de ser letra.** Las cifras son trazos (`ClockShape`), porque la línea tiene que salir de la última sin que se vea la unión. Se pintan todos con una sola sombra difuminada de una pasada: con una sombra por trazo, la de la línea oscurecía la cifra en el cruce.
+- **Un fondo claro pide más velo del que había.** Las notas cuelgan ahora bajo el reloj, a la altura en que el velo aflojaba: medían 2,5:1. El suelo sube de 0,50/0,30 a 0,60/0,54. Quien quiera su fondo claro intacto tiene la línea oscura, que quita el velo de arriba y oscurece ese texto.
+- **Opciones nuevas:** color y grosor de la línea (`Prefs.lineTint`, `lineCustom`, `lineWidth`), cinco acentos más y el color propio también en la bienvenida. Los acentos se guardan por índice: los nuevos van al final de la lista y el orden en que se ven es otra (`AccentOrder`).
+- **Ajustes sin muestras dibujadas.** Los valores se escriben sobre el hilo (`WordChoices`) y el efecto se ve en la miniatura. Se borran las teselas de ejemplo, que era lo que el dueño veía confuso.
+- **Bienvenida dibujada, no vídeo.** Es la misma línea en vectorial: pesa unos KB, sigue al dedo y respeta el acento. Dos reglas que costaron: el trazo va siempre por delante de la cámara (si no, se veía el papel vacío) y el viento se funde de un tramo a otro como seno y coseno (con frecuencias distintas aparecían rizos en las uniones).
+- **Las portadas de Hoy** salen del acento, a ±12° de matiz. Con ±24° el azul llegaba al violeta y dejaban de parecer familia.
+- **Texto repetido fuera.** En las hojas, «Cambiar», «Elegir» o «Abrir» al final de la fila pasan a `onClickLabel`: la fila entera ya es el botón y TalkBack lo sigue diciendo.
+- **Probado en el S26** con una copia de la app (`dev.jesusmolano.alisio.hilo`, solo para pruebas y fuera del repositorio), porque la instalada está firmada con la clave de otro ordenador: fondos oscuro, claro, blanco, cargado y atardecer; línea blanca, oscura, del acento y propia en los tres grosores; reloj apilado y en línea, a la izquierda y centrado; las tres escenas; Tu día, reproductor y notas a la vez; letra al 150 %; Grafito y Negro con tinte; Sereno y Expresivo.
+
 ## 12. Referencias
 
 - [LauncherApps](https://developer.android.com/reference/android/content/pm/LauncherApps): quién puede leer los accesos directos de otras apps.

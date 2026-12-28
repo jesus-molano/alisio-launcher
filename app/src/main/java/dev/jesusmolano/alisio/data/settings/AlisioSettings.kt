@@ -76,6 +76,8 @@ import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.DEFAULT_NIGHT_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.HapticLevel
+import dev.jesusmolano.alisio.core.theme.LineTint
+import dev.jesusmolano.alisio.core.theme.LineWidth
 import dev.jesusmolano.alisio.core.theme.MonoTint
 import dev.jesusmolano.alisio.core.theme.MotionStyle
 import dev.jesusmolano.alisio.core.theme.PlateDensity
@@ -124,6 +126,8 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   viejo, como mucho [RECENT_ACCENTS_LIMIT].
  * @param font familias de letra de toda la interfaz.
  * @param plateOpacity cuánto tapan el fondo las placas del pie del Inicio.
+ * @param lineTint el color de la línea del Inicio, con [lineCustom] (ARGB) para el propio, que se
+ *   recuerda aunque se elija otro; [lineWidth] su grosor.
  * @param assistantPackage app de IA a la que la barra manda las preguntas.
  * @param webSearchPackage app que hace la búsqueda web; `null` es la que elija el sistema.
  * @param nowEnabled si el Inicio enseña la sugerencia de Ahora.
@@ -137,7 +141,7 @@ private val Context.dataStore by preferencesDataStore("settings")
  *   mantener, pellizcar). De serie, lo de siempre: bloquear, notificaciones, ajustes y Zonas. Bloquear
  *   y notificaciones solo tienen efecto con el servicio de accesibilidad activado.
  * @param zonesLabels si Zonas enseña el nombre debajo de cada icono.
- * @param zonesPlate la opacidad de las islas de Zonas; `null` sigue a la de las placas del Inicio
+ * @param zonesPlate cuánto se oscurece el fondo en Zonas; `null` sigue a la sombra del pie del Inicio
  *   ([plateOpacity]). De serie, sólida, como siempre.
  * @param zonesIconScale el tamaño de los iconos en Zonas; `null` es el de [iconScale].
  * @param zonesOrder cómo se ordenan las apps dentro de cada isla: por uso (de serie) o de la A a la Z.
@@ -300,6 +304,9 @@ data class Prefs(
     val font: FontChoice = FontChoice.PAIR,
     val wallpaperDim: WallpaperDim = WallpaperDim.MEDIUM,
     val plateOpacity: PlateOpacity = PlateOpacity.SOLID,
+    val lineTint: LineTint = LineTint.WHITE,
+    val lineCustom: Int? = null,
+    val lineWidth: LineWidth = LineWidth.MEDIUM,
     val assistantPackage: String = DEFAULT_ASSISTANT,
     val webSearchPackage: String? = null,
     val nowEnabled: Boolean = true,
@@ -571,6 +578,9 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
                 WallpaperDim.MEDIUM
             },
         plateOpacity = PlateOpacity.entries.getOrElse(stored[PLATE_OPACITY] ?: 0) { PlateOpacity.SOLID },
+        lineTint = LineTint.parse(stored[LINE_TINT]),
+        lineCustom = stored[LINE_CUSTOM],
+        lineWidth = LineWidth.parse(stored[LINE_WIDTH]),
         assistantPackage = stored[ASSISTANT] ?: DEFAULT_ASSISTANT,
         webSearchPackage = stored[WEB_SEARCH],
         nowEnabled = stored[NOW_ENABLED] ?: true,
@@ -814,6 +824,13 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         it[ACCENT] = CUSTOM_ACCENT
     }
 
+    /** Como [setCustomAccent], y apaga el del día ([chooseFixedAccent]). */
+    fun chooseCustomAccent(argb: Int) = write {
+        it[CUSTOM_ACCENT_COLOR] = argb
+        it[ACCENT] = CUSTOM_ACCENT
+        it[DAY_ACCENT] = false
+    }
+
     /** Pone [argb] el primero de los colores recientes del editor del acento. */
     fun rememberAccent(argb: Int) = write {
         it[RECENT_ACCENTS] = formatRecentAccents(rememberRecentAccent(parseRecentAccents(it[RECENT_ACCENTS]), argb))
@@ -933,7 +950,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
 
     fun toggleZonesLabels() = write { it[ZONES_LABELS] = !(it[ZONES_LABELS] ?: true) }
 
-    /** La opacidad de las islas; `null` las hace seguir a las placas del Inicio. */
+    /** Cuánto se oscurece el fondo en Zonas; `null` sigue a la sombra del pie del Inicio. */
     fun setZonesPlate(opacity: PlateOpacity?) = write { it[ZONES_PLATE] = opacity?.ordinal ?: FOLLOW_HOME_PLATE }
 
     /** El tamaño de los iconos en Zonas; `null` vuelve al de todos. */
@@ -963,6 +980,16 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
     fun setWallpaperDim(dim: WallpaperDim) = write { it[WALLPAPER_DIM] = dim.ordinal }
 
     fun setPlateOpacity(opacity: PlateOpacity) = write { it[PLATE_OPACITY] = opacity.ordinal }
+
+    fun setLineTint(tint: LineTint) = write { it[LINE_TINT] = tint.id }
+
+    /** Guarda el color propio de la línea y lo elige. */
+    fun setLineCustom(argb: Int) = write {
+        it[LINE_CUSTOM] = argb
+        it[LINE_TINT] = LineTint.CUSTOM.id
+    }
+
+    fun setLineWidth(width: LineWidth) = write { it[LINE_WIDTH] = width.id }
 
     fun toggleNow() = write { it[NOW_ENABLED] = !(it[NOW_ENABLED] ?: true) }
 
@@ -1505,6 +1532,9 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         val DOCK_LABELS = bool("dock_labels")
         val WALLPAPER_DIM = whole("wallpaper_dim")
         val PLATE_OPACITY = whole("plate_opacity")
+        val LINE_TINT = text("line_tint")
+        val LINE_CUSTOM = whole("line_custom")
+        val LINE_WIDTH = text("line_width")
         val ASSISTANT = text("assistant")
         val WEB_SEARCH = text("web_search")
         val NOW_ENABLED = bool("now_enabled")
@@ -1523,7 +1553,7 @@ class AlisioSettings(context: Context, private val scope: CoroutineScope) {
         private val ZONE_NAME_SYSTEM = text("zone_name_system")
         private val ZONE_NAME_REST = text("zone_name_rest")
 
-        // Lo que guarda ZONES_PLATE cuando las islas siguen a las placas del Inicio.
+        // Lo que guarda ZONES_PLATE cuando Zonas sigue a la sombra del pie del Inicio.
         private const val FOLLOW_HOME_PLATE = -1
 
         /** La clave del nombre propio de una isla fija; solo se llama con una de `RENAMABLE_ZONES`. */

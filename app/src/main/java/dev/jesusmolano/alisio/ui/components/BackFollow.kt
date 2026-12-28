@@ -138,6 +138,16 @@ fun AnimatedVisibilityScope.BackFollowLayer(back: BackFollow, layer: Any, conten
     Box(Modifier.followBack(back, layer), propagateMinConstraints = true) { content() }
 }
 
+/** Ningún toque mientras [blocked]: se consulta en cada uno, así que cambiarlo no corta el que esté en curso. */
+fun Modifier.blockInputWhile(blocked: () -> Boolean): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (blocked()) event.changes.forEach { it.consume() }
+        }
+    }
+}
+
 /**
  * Ni toques ni TalkBack para una capa mientras se desvanece o espera invisible: consume cada dedo en
  * la pasada Initial, antes que sus hijos, y limpia su semántica.

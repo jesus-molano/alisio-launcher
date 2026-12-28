@@ -1,33 +1,24 @@
 package dev.jesusmolano.alisio.feature.search
 
-import android.content.res.Resources
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import android.widget.Toast
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
@@ -35,15 +26,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -58,7 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -70,12 +58,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -96,7 +79,6 @@ import dev.jesusmolano.alisio.core.extras.ClockCommand
 import dev.jesusmolano.alisio.core.lock.decodeLockTargets
 import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.people.MAX_FAVORITES
-import dev.jesusmolano.alisio.core.people.initials
 import dev.jesusmolano.alisio.core.people.personKey
 import dev.jesusmolano.alisio.core.search.AppVerb
 import dev.jesusmolano.alisio.core.search.FallbackTarget
@@ -108,6 +90,12 @@ import dev.jesusmolano.alisio.data.apps.ownedBy
 import dev.jesusmolano.alisio.data.contacts.Person
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.data.system.PhoneResult
+import dev.jesusmolano.alisio.feature.home.FooterBottom
+import dev.jesusmolano.alisio.feature.home.SEARCH_FROM
+import dev.jesusmolano.alisio.feature.home.SEARCH_LIST_FROM
+import dev.jesusmolano.alisio.feature.home.ThreadStage
+import dev.jesusmolano.alisio.feature.home.after
+import dev.jesusmolano.alisio.feature.home.underlinedAt
 import dev.jesusmolano.alisio.feature.people.PersonCard
 import dev.jesusmolano.alisio.feature.people.RecentPersonSheet
 import dev.jesusmolano.alisio.feature.people.WHATSAPP_PACKAGE
@@ -123,8 +111,6 @@ import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.PillTextField
 import dev.jesusmolano.alisio.ui.components.RetainedSheet
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
-import dev.jesusmolano.alisio.ui.components.followProgress
-import dev.jesusmolano.alisio.ui.components.formatClock
 import dev.jesusmolano.alisio.ui.components.rememberBackFollow
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.rememberVoiceDictation
@@ -156,6 +142,8 @@ private const val GEMINI_PACKAGE = "com.google.android.apps.bard"
  * Barra de §5.3: resultados apilados desde abajo, junto al teclado, con el mejor pegado a la barra.
  * Enter abre ese resultado; si no hay ninguno, pregunta a Claude (o busca en la web si no está).
  *
+ * @param stage la línea del Inicio, que sube hasta el campo y lo subraya.
+ * @param pulled donde se deja cuánto se ha tirado hacia abajo para cerrarla, de 0 a 1.
  * @param onClose se llama tras abrir algo; quien la muestra decide cómo cerrarla.
  * @param onOpenSettings abre los ajustes de Alisio, que también salen como resultado, en una página y,
  *   si el resultado es una opción o un grupo, con él a la vista y resaltado.
@@ -166,7 +154,9 @@ private const val GEMINI_PACKAGE = "com.google.android.apps.bard"
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchScreen(
+internal fun SearchScreen(
+    stage: ThreadStage,
+    pulled: MutableState<() -> Float>,
     viewModel: SearchViewModel,
     onClose: () -> Unit,
     onOpenSettings: (page: SettingsDestination, focus: String?) -> Unit,
@@ -808,6 +798,7 @@ fun SearchScreen(
         onClose()
     }
     val pull = remember(closeDragPx, view, scope) { PullToClose(closeDragPx, view, scope) { currentOnClose() } }
+    SideEffect { pulled.value = { pull.progress } }
     val hideKeyboardPx = with(LocalDensity.current) { HideKeyboardDrag.toPx() }
     val hidesKeyboard by rememberUpdatedState(prefs.searchHideKeyboardOnScroll)
     // Deslizar hacia abajo cierra la barra, igual que deslizar hacia arriba la abre. Sobre la lista
@@ -847,11 +838,6 @@ fun SearchScreen(
     Column(
         modifier
             .fillMaxSize()
-            // Antes del fondo: la barra entera baja con el dedo, como con el gesto atrás.
-            .followProgress { pull.progress }
-            // Con el velo se ve el fondo de pantalla: el Inicio se desvanece con la barra abierta
-            // (HomeScreen, contentAlpha), así que detrás no asoman ni el reloj ni el dock.
-            .background(if (prefs.searchVeil) AlisioTokens.SearchVeil else AlisioTokens.Background)
             .nestedScroll(closeOnPullDown)
             // Fuera de la lista. De paso, la barra se queda los toques: no llegan al Inicio de debajo.
             .pointerInput(pull) {
@@ -869,7 +855,13 @@ fun SearchScreen(
             targetState = card,
             contentKey = { it?.lookupKey },
             transitionSpec = { AlisioMotion.pageChange(rise) },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier =
+                Modifier.weight(1f).fillMaxWidth().graphicsLayer {
+                    val shown = stage.search.after(SEARCH_LIST_FROM)
+                    alpha = shown
+                    // Los resultados suben con la línea, que es de donde salen.
+                    translationY = (1f - shown) * ListRise.toPx()
+                },
             label = "search-body"
         ) { shownCard ->
             if (shownCard != null) {
@@ -1110,6 +1102,7 @@ fun SearchScreen(
             )
         }
         PillTextField(
+            onLine = true,
             // `query` y no `state.query`: el resultado llega después de la tecla y, si el campo leyera
             // ese valor atrasado, rehará el texto a lo de antes, perdería letras y movería el cursor.
             value = query,
@@ -1124,7 +1117,15 @@ fun SearchScreen(
             enterLabel = stringResource(R.string.search_do_enter).takeIf { enterActs },
             modifier =
                 Modifier
-                    .padding(start = AlisioTokens.Outset, end = AlisioTokens.Outset, bottom = 12.dp)
+                    .padding(bottom = FooterBottom)
+                    .underlinedAt { stage.fieldLine = it }
+                    // El campo va siempre sobre la línea, también mientras sube desde el pie del Inicio.
+                    .graphicsLayer {
+                        val from = stage.homeLine()
+                        translationY = (from - stage.fieldLine) * (1f - stage.search.shown)
+                        alpha = (stage.search.after(SEARCH_FROM) * FIELD_FADE).coerceAtMost(1f)
+                    }
+                    .padding(horizontal = AlisioTokens.Outset)
                     .focusRequester(focusRequester),
             trailingAction = {
                 RoundIconButton(
@@ -1159,6 +1160,12 @@ fun SearchScreen(
         )
     }
 }
+
+// Lo que suben los resultados al salir.
+private val ListRise = 20.dp
+
+// El campo ya está entero al principio del camino: releva al texto del Inicio, que dice lo mismo.
+private const val FIELD_FADE = 4f
 
 private const val PLAY_STORE_PACKAGE = "com.android.vending"
 private const val MAPS_PACKAGE = "com.google.android.apps.maps"
