@@ -54,6 +54,8 @@ import dev.jesusmolano.alisio.feature.settings.BackupMissingSheet
 import dev.jesusmolano.alisio.feature.settings.SettingsScreen
 import dev.jesusmolano.alisio.feature.settings.ZoneSettings
 import dev.jesusmolano.alisio.feature.today.TodayScreen
+import dev.jesusmolano.alisio.feature.wallpaper.WallpaperFrameScreen
+import dev.jesusmolano.alisio.feature.wallpaper.WallpaperFrameStep
 import dev.jesusmolano.alisio.feature.zones.ZonesScreen
 import dev.jesusmolano.alisio.ui.components.BackFollowLayer
 import dev.jesusmolano.alisio.ui.components.FollowingBackHandler
@@ -61,6 +63,7 @@ import dev.jesusmolano.alisio.ui.components.LocalPickImage
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.RetainedSheet
 import dev.jesusmolano.alisio.ui.components.UndoBar
+import dev.jesusmolano.alisio.ui.components.blockInput
 import dev.jesusmolano.alisio.ui.components.rememberBackFollow
 import dev.jesusmolano.alisio.ui.components.rememberUndoState
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
@@ -189,12 +192,21 @@ internal fun MainActivity.MainContent() {
                 onBack = { layer ->
                     when (layer) {
                         Layer.PAUSE -> container.appPause.dismiss()
+
                         Layer.NOTICE -> layers.accessibilityNoticeOpen = false
+
                         is SettingsDestination -> layers.backSettings()
+
                         Layer.SETTINGS -> layers.settingsOpen = false
+
                         Layer.SEARCH -> layers.closeSearch()
+
                         Layer.TODAY -> layers.todayOpen = false
+
                         Layer.ZONES -> layers.zonesOpen = false
+
+                        // Lleva su propio Atrás, porque también sale sobre la bienvenida.
+                        Layer.WALLPAPER -> Unit
                     }
                 }
             )
@@ -220,8 +232,11 @@ internal fun MainActivity.MainContent() {
             // los ajustes. Acabarla cuenta como el «Ahora no» de antes.
             val welcomeEnter = AlisioMotion.screenEnter()
             val welcomeExit = AlisioMotion.screenExit()
+            val framing by wallpaperViewModel.state.collectAsStateWithLifecycle()
             AnimatedContent(
                 targetState = prefs.welcomeDone,
+                // Lo tapado por el encuadre tampoco existe para TalkBack, ni antes de abrirse la foto.
+                modifier = if (framing != null) Modifier.blockInput() else Modifier,
                 transitionSpec = { welcomeEnter togetherWith welcomeExit },
                 label = "welcome-root"
             ) { welcomeDone ->
@@ -559,6 +574,26 @@ internal fun MainActivity.MainContent() {
                         }
                     )
                 }
+            }
+            AnimatedVisibility(
+                visible = framing != null,
+                enter = AlisioMotion.screenEnter(),
+                exit = AlisioMotion.screenExit()
+            ) {
+                // Dentro de la capa: al acabar de cerrarse se suelta la foto, que son decenas de MB.
+                var shown by remember { mutableStateOf(framing) }
+                framing?.let { shown = it }
+                BackFollowLayer(back, Layer.WALLPAPER) {
+                    shown?.let { WallpaperFrameScreen(it, prefs, wallpaperViewModel) }
+                }
+                // Mientras se pone ya no hay vuelta atrás: el gesto no mueve ni cierra nada.
+                val busy = framing?.step == WallpaperFrameStep.SETTING
+                FollowingBackHandler(
+                    back,
+                    enabled = framing != null,
+                    layer = { Layer.WALLPAPER.takeUnless { busy } },
+                    onBack = { if (it != null) wallpaperViewModel.close() }
+                )
             }
         }
     }

@@ -186,12 +186,7 @@ internal class SystemPickers(private val activity: MainActivity) {
     private suspend fun onImageChosen(target: ImageTarget, uri: Uri, then: (() -> Unit)?) {
         val container = (activity.application as AlisioApp).container
         if (target is ImageTarget.Wallpaper) {
-            // Fuera del ámbito de la actividad: poner el fondo la rehace, y eso no debe cortarlo.
-            container.launchDetached {
-                if (!container.wallpaperRotation.set(uri)) {
-                    activity.pendingNotice = activity.getString(R.string.wallpaper_failed)
-                }
-            }
+            activity.wallpaperViewModel.open(uri)
             then?.invoke()
             return
         }
@@ -244,7 +239,7 @@ internal class SystemPickers(private val activity: MainActivity) {
         }
     }
 
-    /** Una foto como fondo del Inicio: la pone Alisio, sin pasar por otra app. */
+    /** Una foto como fondo del Inicio: se encuadra y la pone Alisio, sin pasar por otra app. */
     fun pickWallpaper() = pickImage(ImageTarget.Wallpaper) {}
 
     /**
