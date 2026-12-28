@@ -112,11 +112,9 @@ import dev.jesusmolano.alisio.data.apps.OTHER_SECTION
 import dev.jesusmolano.alisio.data.apps.sectionLetter
 import dev.jesusmolano.alisio.data.apps.toSections
 import dev.jesusmolano.alisio.data.settings.Prefs
-import dev.jesusmolano.alisio.feature.home.FooterBottom
 import dev.jesusmolano.alisio.feature.home.FooterVeil
 import dev.jesusmolano.alisio.feature.home.RailLineGap
 import dev.jesusmolano.alisio.feature.home.SearchPill
-import dev.jesusmolano.alisio.feature.home.ThreadCorner
 import dev.jesusmolano.alisio.feature.home.ThreadStage
 import dev.jesusmolano.alisio.feature.home.Trace
 import dev.jesusmolano.alisio.feature.home.TraceRailWidth
@@ -125,10 +123,12 @@ import dev.jesusmolano.alisio.feature.home.after
 import dev.jesusmolano.alisio.feature.home.stageRule
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.DockIcon
+import dev.jesusmolano.alisio.ui.components.FooterBottom
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.RetainedSheet
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
+import dev.jesusmolano.alisio.ui.components.ThreadCorner
 import dev.jesusmolano.alisio.ui.components.blockInput
 import dev.jesusmolano.alisio.ui.components.fadingFoot
 import dev.jesusmolano.alisio.ui.components.fadingTop

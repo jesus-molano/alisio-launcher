@@ -90,7 +90,6 @@ import dev.jesusmolano.alisio.data.apps.ownedBy
 import dev.jesusmolano.alisio.data.contacts.Person
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.data.system.PhoneResult
-import dev.jesusmolano.alisio.feature.home.FooterBottom
 import dev.jesusmolano.alisio.feature.home.SEARCH_FROM
 import dev.jesusmolano.alisio.feature.home.SEARCH_LIST_FROM
 import dev.jesusmolano.alisio.feature.home.ThreadStage
@@ -106,6 +105,7 @@ import dev.jesusmolano.alisio.feature.people.shareContact
 import dev.jesusmolano.alisio.feature.settings.icon
 import dev.jesusmolano.alisio.ui.components.BackFollowLayer
 import dev.jesusmolano.alisio.ui.components.FollowingBackHandler
+import dev.jesusmolano.alisio.ui.components.FooterBottom
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.PillTextField

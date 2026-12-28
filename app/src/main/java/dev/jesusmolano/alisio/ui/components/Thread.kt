@@ -1,8 +1,14 @@
 package dev.jesusmolano.alisio.ui.components
 
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
@@ -14,10 +20,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toIntSize
 import androidx.compose.ui.util.lerp
 import dev.jesusmolano.alisio.core.thread.ThreadRoute
+import dev.jesusmolano.alisio.core.thread.UndoThreadDock
 import dev.jesusmolano.alisio.core.time.ClockShape
 import dev.jesusmolano.alisio.core.time.ClockStroke
 import kotlin.math.hypot
@@ -25,6 +33,38 @@ import kotlin.math.min
 
 /** Grosor del hilo en los controles. El de la línea del Inicio lo elige el dueño (`AlisioTokens.lineWidth`). */
 val ThreadWidth = 2.dp
+
+/** Del borde de la pantalla al hilo. El índice de Trazo va justo por dentro. */
+val ThreadEdge = 14.dp
+
+/** Brazo de la curva cuadrática del hilo en cada esquina. */
+val ThreadCorner = 26.dp
+
+/** De la línea de la búsqueda (y del lazo de deshacer) a la barra de navegación del sistema. */
+val FooterBottom = 16.dp
+
+/** Estado instantáneo de cómo se acopla la barra de deshacer al hilo compartido en este fotograma. */
+data class UndoThreadContext(
+    val dock: UndoThreadDock,
+    val hasRail: Boolean = false,
+    val lineColor: Color? = null,
+    val lineWidth: Dp? = null
+) {
+    companion object {
+        val Standalone = UndoThreadContext(UndoThreadDock.STANDALONE)
+    }
+}
+
+/** Puente sin recomposición entre `UndoBar` y `ThreadStage` para coordinar posición, apertura y recorte del hilo. */
+@Stable
+class UndoThreadBridge {
+    var progress: () -> Float = { 0f }
+    var placed by mutableStateOf(false)
+    var top by mutableFloatStateOf(0f)
+    var bottom by mutableFloatStateOf(0f)
+    var corner by mutableFloatStateOf(0f)
+    var query: () -> UndoThreadContext = { UndoThreadContext.Standalone }
+}
 
 // La sombra del hilo sobre el fondo de pantalla: un poco más ancha que él y muy difuminada, para que se
 // note en el contraste y no se vea como un contorno.

@@ -34,6 +34,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import dev.jesusmolano.alisio.core.thread.UndoThreadDock
+import dev.jesusmolano.alisio.core.thread.undoThreadDock
+import dev.jesusmolano.alisio.ui.components.ThreadCorner
+import dev.jesusmolano.alisio.ui.components.UndoThreadBridge
+import dev.jesusmolano.alisio.ui.components.UndoThreadContext
 import dev.jesusmolano.alisio.ui.components.blockInputWhile
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import kotlinx.coroutines.CoroutineScope
@@ -141,6 +146,12 @@ internal class ThreadStage(scope: CoroutineScope) {
     /** Trazo es de una pantalla u otra, nunca de dos a la vez: la curva que hace también es la misma. */
     val trace = TraceThread(scope)
 
+    /** La barra de deshacer cuando se acopla al hilo compartido. */
+    val undo = UndoThreadBridge()
+
+    /** Alto del área visible del Inicio, usado para saber si la línea sigue fuera de pantalla. */
+    var viewportHeight by mutableFloatStateOf(0f)
+
     /** La línea de la búsqueda en reposo, con lo que la suba el dedo antes de abrirla. */
     var homeLine: () -> Float = { 0f }
 
@@ -169,6 +180,47 @@ internal class ThreadStage(scope: CoroutineScope) {
 
     /** La que subraya la primera zona, y cuánto se ve de 0 a 1: se recoge al salir por arriba. */
     var firstZone: () -> Pair<Float, Float> = { 0f to 1f }
+
+    /** Altura de la línea horizontal inferior (o más allá de la pantalla) según la capa activa y sus transiciones. */
+    internal fun resolvedBottom(homeBottom: Float, viewportHeight: Float, beyond: Float): Float {
+        var bottom = lerp(homeBottom, noteLine ?: (viewportHeight + beyond), today.shown)
+        bottom = lerp(bottom, footLine, zones.shown)
+        if (fieldLine > 0f) bottom = lerp(bottom, fieldLine, search.shown)
+        return lerp(bottom, viewportHeight + beyond, trace.open.value)
+    }
+
+    /** Contexto de acople de la barra de deshacer calculado en vivo sin depender de que `HomeThread` haya pintado. */
+    internal fun undoContext(density: Density): UndoThreadContext {
+        if (!undo.placed || viewportHeight <= 0f || alpha() < 0.99f) return UndoThreadContext.Standalone
+        val lineInk = ink ?: return UndoThreadContext.Standalone
+        val dock =
+            with(density) {
+                val beyond = ThreadCorner.toPx() + lineInk.width.toPx() * 2f
+                val threadBottom = resolvedBottom(homeLine(), viewportHeight, beyond)
+                undoThreadDock(
+                    threadVisible = true,
+                    today = today.shown,
+                    zones = zones.shown,
+                    search = search.shown,
+                    traceOpen = trace.open.value,
+                    tracePull = trace.pull.value,
+                    threadBottom = threadBottom,
+                    undoBottom = undo.bottom,
+                    viewportHeight = viewportHeight,
+                    tolerance = 2.dp.toPx()
+                )
+            }
+        return if (dock == UndoThreadDock.STANDALONE) {
+            UndoThreadContext.Standalone
+        } else {
+            UndoThreadContext(
+                dock = dock,
+                hasRail = search.shown < 0.999f,
+                lineColor = lineInk.lineOverVeil,
+                lineWidth = lineInk.width
+            )
+        }
+    }
 
     /**
      * Cuánto queda del contenido del Inicio al ir a Zonas o a la búsqueda: nada cuando empieza a verse lo

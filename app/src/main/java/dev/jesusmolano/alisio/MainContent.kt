@@ -10,10 +10,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -28,7 +31,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.core.notify.unreadShown
 import dev.jesusmolano.alisio.core.scene.SceneKind
@@ -66,6 +68,7 @@ import dev.jesusmolano.alisio.ui.components.UndoBar
 import dev.jesusmolano.alisio.ui.components.blockInput
 import dev.jesusmolano.alisio.ui.components.rememberBackFollow
 import dev.jesusmolano.alisio.ui.components.rememberUndoState
+import dev.jesusmolano.alisio.ui.components.stableSystemBars
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTheme
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
@@ -545,14 +548,15 @@ internal fun MainActivity.MainContent() {
                                 onHidden = onHidden
                             )
                         }
-                        // Encima de todo y en el sitio de la píldora: junto al pulgar, sin tapar el dock.
+                        // Encima de todo y sobre el propio recorrido del hilo: se integra sin duplicarlo.
                         UndoBar(
                             undo,
                             Modifier
                                 .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .imePadding()
-                                .padding(bottom = 16.dp)
+                                .windowInsetsPadding(
+                                    stableSystemBars().only(WindowInsetsSides.Bottom).union(WindowInsets.ime)
+                                ),
+                            thread = stage.undo
                         )
                     }
                 } else {
