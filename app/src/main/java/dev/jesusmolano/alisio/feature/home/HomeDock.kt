@@ -15,14 +15,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,13 +33,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -94,6 +92,10 @@ private val DockHeight = 86.dp
 private val SwipeOpenDrag = 40.dp
 private val SwipeFlingMinDrag = 24.dp
 private val SwipeMaxLift = 14.dp
+
+// El micrófono, separado del tramo del hilo que baja por el borde.
+private val VoiceInset = 16.dp
+
 private const val SWIPE_LIFT_RATIO = 0.5f
 private val SwipePeekSize = 36.dp
 private val SwipePeekOffset = 52.dp
@@ -103,7 +105,7 @@ private val SwipePeekOffset = 52.dp
  * píldora no salte. Los huecos se reparten de filo a filo: el primer icono empieza donde empiezan el
  * reloj y la fecha.
  *
- * @param plate el dock va sobre la placa del Inicio (`LocalHomePlate`, `CardShape`), con `Outset` a
+ * @param plate el dock va sobre una placa ([AlisioTokens.Plate], `CardShape`), con `Outset` a
  *   cada lado como la píldora. Los iconos no se mueven de lado: el relleno de dentro descuenta ese margen.
  */
 @Composable
@@ -126,7 +128,7 @@ internal fun DockRow(modifier: Modifier = Modifier, plate: Boolean = false, cont
             .padding(horizontal = AlisioTokens.Outset)
     ) {
         // La placa va como fondo hermano para no recortar el icono que asoma al deslizar hacia arriba.
-        Box(Modifier.matchParentSize().floatingPlate(AlisioTokens.CardShape, LocalHomePlate.current.fill))
+        Box(Modifier.matchParentSize().floatingPlate(AlisioTokens.CardShape, AlisioTokens.Plate))
         Row(
             Modifier
                 .fillMaxWidth()
@@ -503,7 +505,7 @@ internal fun SwipeTargetIcon(target: SwipeTarget, size: Dp, modifier: Modifier =
     }
 }
 
-/** La píldora del pie del Inicio: tiene el aspecto del campo de la barra y la abre al tocarla. */
+/** La búsqueda del pie del Inicio: el texto sobre el final del hilo ([HomeThread]), que la subraya. */
 @Composable
 internal fun SearchPill(
     hint: String,
@@ -511,29 +513,16 @@ internal fun SearchPill(
     modifier: Modifier = Modifier,
     onVoiceClick: (() -> Unit)? = null
 ) {
-    val shape = AlisioTokens.PillShape
     val compact = LocalHomePlate.current.compact
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = if (compact) AlisioTokens.PlateMinHeightCompact else PillMinHeight)
-            .floatingPlate(shape, LocalHomePlate.current.fill)
+            .clip(AlisioTokens.CardShape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(
-                start = 20.dp,
-                end = if (onVoiceClick != null) 6.dp else 20.dp,
-                top = if (compact) 0.dp else 4.dp,
-                bottom = if (compact) 0.dp else 4.dp
-            ),
+            .padding(start = AlisioTokens.Outset, end = if (onVoiceClick != null) VoiceInset else AlisioTokens.Outset),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_search),
-            contentDescription = null,
-            tint = LocalHomePlate.current.secondary,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(Modifier.width(12.dp))
         Text(
             text = hint,
             style = MaterialTheme.typography.bodyLarge,

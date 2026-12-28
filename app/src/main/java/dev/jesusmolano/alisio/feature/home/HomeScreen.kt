@@ -2,29 +2,25 @@ package dev.jesusmolano.alisio.feature.home
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.os.Process
 import android.provider.Settings
-import android.util.Log
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -32,24 +28,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -59,7 +43,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -67,14 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
@@ -86,17 +63,12 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -138,13 +110,9 @@ import dev.jesusmolano.alisio.core.people.Channel
 import dev.jesusmolano.alisio.core.scene.NightNow
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.scene.withoutRedundantAlarm
-import dev.jesusmolano.alisio.core.search.filterByName
-import dev.jesusmolano.alisio.core.text.takeGraphemes
-import dev.jesusmolano.alisio.core.time.ClockAlign
 import dev.jesusmolano.alisio.core.today.foodDeliveryAppFor
 import dev.jesusmolano.alisio.core.today.isExpensesApp
 import dev.jesusmolano.alisio.data.apps.AppEntry
-import dev.jesusmolano.alisio.data.apps.ShortcutEntry
 import dev.jesusmolano.alisio.data.apps.toSections
 import dev.jesusmolano.alisio.data.contacts.Person
 import dev.jesusmolano.alisio.data.db.HomeNote
@@ -172,27 +140,15 @@ import dev.jesusmolano.alisio.feature.zones.ZonesViewModel
 import dev.jesusmolano.alisio.feature.zones.zoneMove
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
-import dev.jesusmolano.alisio.ui.components.AppPicker
-import dev.jesusmolano.alisio.ui.components.Avatar
 import dev.jesusmolano.alisio.ui.components.Chip
-import dev.jesusmolano.alisio.ui.components.IconLabel
+import dev.jesusmolano.alisio.ui.components.ClockFigure
+import dev.jesusmolano.alisio.ui.components.DarkStatusIcons
 import dev.jesusmolano.alisio.ui.components.ImageTarget
-import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalPickImage
 import dev.jesusmolano.alisio.ui.components.LocalUndo
-import dev.jesusmolano.alisio.ui.components.Note
-import dev.jesusmolano.alisio.ui.components.PillTextField
-import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.RetainedSheet
-import dev.jesusmolano.alisio.ui.components.RoundIconButton
-import dev.jesusmolano.alisio.ui.components.SectionLabel
 import dev.jesusmolano.alisio.ui.components.SheetHeaderContent
 import dev.jesusmolano.alisio.ui.components.SheetStepContent
-import dev.jesusmolano.alisio.ui.components.SheetTitle
-import dev.jesusmolano.alisio.ui.components.SymbolTileField
-import dev.jesusmolano.alisio.ui.components.TextAction
-import dev.jesusmolano.alisio.ui.components.TitleTextField
-import dev.jesusmolano.alisio.ui.components.UnreadDot
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
 import dev.jesusmolano.alisio.ui.components.blockInput
 import dev.jesusmolano.alisio.ui.components.liveLookFor
@@ -203,6 +159,7 @@ import dev.jesusmolano.alisio.ui.components.wallpaperVeil
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAccent
 import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 import dev.jesusmolano.alisio.ui.theme.LocalCalm
 import dev.jesusmolano.alisio.ui.theme.LocalHomeNightDim
@@ -211,10 +168,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-
-// Lo que la hora, la fecha y su línea dejan libre a la derecha, además del filo: el ancho que toca
-// el índice de Trazo, centrado a 24 dp del borde.
-private val RailClearance = 28.dp
 
 /**
  * Rutas que comparten un solo [AlisioSheet] en Inicio para que pasar de una pila a su editor o al
@@ -275,16 +228,20 @@ data class AppMenuRequest(val key: String, val toZone: Boolean = false, val from
  *   app); [onMenuRequestTaken] avisa de que ya se ha atendido.
  * @param searchOpen con la barra encima, Trazo se retira: su índice seguiría recibiendo toques y
  *   quitándole al sistema el gesto atrás del borde derecho.
+ * @param stage la línea que el Inicio comparte con Hoy, Zonas y la búsqueda; aquí se dice cómo se pinta.
+ * @param covered si lo que hay encima no usa la línea (los ajustes, una pausa): se va con el Inicio.
+ * @param beside si lo de encima es solo Hoy: el Inicio no se desvanece, queda a su lado.
  * @param onOpenSceneSettings abre los ajustes de Alisio en Escenas, desde la hoja de una escena.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreen(
+internal fun HomeScreen(
     viewModel: HomeViewModel,
     zones: ZonesViewModel,
     onOpenZones: () -> Unit,
     homePresses: Int,
     searchOpen: Boolean,
+    stage: ThreadStage,
     prefs: Prefs,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -293,6 +250,8 @@ fun HomeScreen(
     onLockScreen: (() -> Unit)?,
     onShowNotifications: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    covered: Boolean = false,
+    beside: Boolean = false,
     menuRequest: AppMenuRequest? = null,
     onMenuRequestTaken: () -> Unit = {},
     onOpenToday: () -> Unit = {},
@@ -441,6 +400,7 @@ fun HomeScreen(
             }
         }
     }
+    val homeInk = rememberHomeInk(prefs, LocalAccent.current)
     val lightWallpaper = rememberLightWallpaper()
     // Alto real del pie (Ahora, reproductor, dock y píldora): el índice de Trazo acaba donde empieza.
     // Se mide en vez de sumar constantes porque el pie crece con la letra del sistema.
@@ -448,12 +408,20 @@ fun HomeScreen(
     // Con algo encima (Zonas, los ajustes, un trazo) el contenido del Inicio se retira: los velos de
     // esas pantallas dejan ver el fondo de pantalla, y el reloj y el dock asomarían detrás.
     var tracing by remember { mutableStateOf(false) }
+    DarkStatusIcons(on = homeInk.isDark && !searchOpen && !tracing)
+    val coverAlpha by animateFloatAsState(
+        targetValue = if (covered) 0f else 1f,
+        animationSpec = if (covered) AlisioMotion.exit() else AlisioMotion.standard(),
+        label = "home-line-cover"
+    )
     val searchOpenNow by rememberUpdatedState(searchOpen)
+    // Al ir a Hoy el Inicio no se desvanece: se corre a un lado con el dedo.
+    val hidden = (searchOpen && !beside) || tracing
     val contentAlpha by animateFloatAsState(
-        targetValue = if (searchOpen || tracing) 0f else 1f,
+        targetValue = if (hidden) 0f else 1f,
         // Se va con la salida rápida: la pantalla que entra (screenEnter) espera a que casi no se vea.
         // Con Standard las dos se veían a la vez y la hora salía doble al abrir los ajustes.
-        animationSpec = if (searchOpen || tracing) AlisioMotion.exit() else AlisioMotion.standard(),
+        animationSpec = if (hidden) AlisioMotion.exit() else AlisioMotion.standard(),
         label = "home-content"
     )
     // Hoja única para huecos, pilas y menú Interior: evita parpadeos del velo al saltar entre ellas.
@@ -680,7 +648,7 @@ fun HomeScreen(
         arbiter.thresholds = gestureThresholds
     }
     val gestureScope = rememberCoroutineScope()
-    val feedback = remember { GestureFeedback(gestureScope) }
+    val feedback = remember { GestureFeedback(gestureScope, stage) }
     val fingers = remember { HomeFingers() }
     val systemGestures = WindowInsets.systemGestures
     // La franja de arriba es del sistema también con la barra oculta: deslizar ahí la hace asomar.
@@ -689,7 +657,7 @@ fun HomeScreen(
     Box(
         modifier
             .fillMaxSize()
-            .wallpaperVeil(prefs.wallpaperDim.factor, lightWallpaper)
+            .wallpaperVeil(prefs.wallpaperDim.factor, lightWallpaper, clear = { homeInk.darkness })
             .nightDim(nightDimAlpha)
             .onSizeChanged { homeSize = it }
             // Buscar, notificaciones, mantener, dos toques y pellizcar comparten el centro: un solo
@@ -741,8 +709,56 @@ fun HomeScreen(
         val playerShown = player != null
         // Recordado por lo mismo: la app elegida para la hora, la fecha y el tiempo se abre como un icono.
         val appOpener = remember(apps) { HomeAppOpener(apps.orEmpty()) { viewModel.launch(it) } }
+        val clockFigure = remember { ClockFigure() }
+        val clockTop = bars.calculateTopPadding() + AlisioTokens.ClockTop
+        // El pie crece y mengua con lo que tenga Ahora: su velo lo sigue sin dar un salto.
+        val veilHeight = remember { Animatable(0.dp, Dp.VectorConverter) }
+        LaunchedEffect(footerHeight) {
+            if (veilHeight.value ==
+                0.dp
+            ) {
+                veilHeight.snapTo(footerHeight)
+            } else {
+                veilHeight.animateTo(footerHeight, AlisioMotion.standard())
+            }
+        }
+        val footerTop = { with(density) { homeSize.height - veilHeight.value.toPx() } }
+        // Sin píldora la línea no acaba en el aire: sigue por debajo de la pantalla.
+        val footLift = bars.calculateBottomPadding() + FooterBottom
+        val threadLift by animateDpAsState(
+            targetValue = if (prefs.showSearchPill) footLift else -ThreadBeyond,
+            animationSpec = AlisioMotion.line(),
+            label = "thread-lift"
+        )
+        // Los mismos desplazamientos llevan la hora, la búsqueda y la línea mientras dura un gesto.
+        val clockOrigin by rememberUpdatedState {
+            with(density) {
+                val drop = feedback.of(Candidate.NOTIFICATIONS) * AlisioMotion.Rise.toPx()
+                Offset(AlisioTokens.Edge.toPx(), clockTop.toPx() + drop)
+            }
+        }
+        val restLine by rememberUpdatedState { with(density) { homeSize.height - threadLift.toPx() } }
+        val searchLift by rememberUpdatedState { with(density) { AlisioMotion.Rise.toPx() } }
+        val footerLine by rememberUpdatedState(footerTop)
+        val searchY = {
+            val held = restLine() - feedback.of(Candidate.SEARCH) * searchLift()
+            if (stage.fieldLine > 0f) lerp(held, stage.fieldLine, stage.search.shown) else held
+        }
+        val pan = { stage.today.shown * homeSize.width }
+        LaunchedEffect(homeSize, footLift, density) {
+            stage.footLine = with(density) { homeSize.height - footLift.toPx() }
+        }
+        FooterVeil(
+            top = footerTop,
+            color = AlisioTokens.footerVeil(prefs.plateOpacity),
+            modifier =
+                Modifier.graphicsLayer {
+                    alpha = contentAlpha * feedback.homeAlpha() * stage.homeLeft() * (1f - stage.today.shown)
+                }
+        )
         ClockAndDate(
             prefs = prefs,
+            ink = homeInk,
             glance = glanceData,
             opener = appOpener,
             scene = scene?.kind,
@@ -764,6 +780,7 @@ fun HomeScreen(
                 },
             onEditNote = if (prefs.homeNotes) ({ homeNoteSheet = HomeNoteSheet.Edit(it) }) else null,
             onAddNote = if (prefs.homeNotes) ({ homeNoteSheet = HomeNoteSheet.New }) else null,
+            figure = clockFigure,
             modifier =
                 Modifier
                     .align(Alignment.TopStart)
@@ -785,20 +802,14 @@ fun HomeScreen(
                         }
                     )
                     .graphicsLayer {
-                        alpha = contentAlpha * feedback.homeAlpha()
-                        translationX = feedback.of(Candidate.TODAY) * AlisioMotion.Rise.toPx()
+                        alpha = contentAlpha * feedback.homeAlpha() * stage.homeLeft()
+                        translationX = pan()
                         // La hora baja un poco con la persiana: soltar ya baja las notificaciones.
                         translationY = feedback.of(Candidate.NOTIFICATIONS) * AlisioMotion.Rise.toPx()
                     }
                     .padding(
-                        top = bars.calculateTopPadding() + AlisioTokens.ClockTop,
-                        // Centrada, el mismo margen a los dos lados: si no, el centro caería a la izquierda.
-                        start =
-                            if (prefs.clockAlign == ClockAlign.CENTER) {
-                                AlisioTokens.Edge + RailClearance
-                            } else {
-                                AlisioTokens.Edge
-                            },
+                        top = clockTop,
+                        start = AlisioTokens.Edge,
                         // La línea bajo la hora no llega al índice de Trazo: sus toques serían de él.
                         end = AlisioTokens.Edge + RailClearance
                     )
@@ -808,11 +819,11 @@ fun HomeScreen(
             Modifier
                 .align(Alignment.BottomCenter)
                 .graphicsLayer {
-                    alpha = contentAlpha * feedback.homeAlpha()
-                    translationX = feedback.of(Candidate.TODAY) * AlisioMotion.Rise.toPx()
+                    alpha = contentAlpha * feedback.homeAlpha() * stage.homeLeft()
+                    translationX = pan()
                 }
                 .onSizeChanged { footerHeight = with(density) { it.height.toDp() } }
-                .padding(bottom = bars.calculateBottomPadding() + 16.dp)
+                .padding(bottom = bars.calculateBottomPadding() + FooterBottom)
         ) {
             // Ahora (o lo que está en curso) y el reproductor: con el coche o los auriculares el
             // reproductor va antes (playerFirst); al acabar la escena vuelve el orden de siempre.
@@ -1562,8 +1573,9 @@ fun HomeScreen(
                     onOpenSearch,
                     Modifier
                         .padding(horizontal = AlisioTokens.Outset)
-                        // La píldora sube con el dedo hasta el umbral: soltar ya abre la barra.
-                        .graphicsLayer { translationY = -feedback.of(Candidate.SEARCH) * AlisioMotion.Rise.toPx() },
+                        // El texto va siempre sobre su línea: con el dedo hasta el umbral y, al soltar, hasta
+                        // el campo de la búsqueda, que lo releva en el mismo sitio.
+                        .graphicsLayer { translationY = searchY() - restLine() },
                     onVoiceClick = onOpenVoiceSearch
                 )
             }
@@ -1571,19 +1583,31 @@ fun HomeScreen(
 
         // Una app oculta no sale en Trazo: solo se llega a ella buscando su nombre.
         val sections = remember(apps) { apps.orEmpty().filterNot { it.hidden }.toSections { it.label } }
+        // El índice no pasa de la esquina donde la línea de la hora empieza a bajar: con el pie alto
+        // las letras se juntan en vez de cruzarla.
+        val railTop by remember(clockTop, density) {
+            derivedStateOf { clockTop + with(density) { clockFigure.baseline.toDp() } + ThreadCorner + RailLineGap }
+        }
         // Al abrir la barra el índice se desvanece con el resto del Inicio en vez de quitarse de golpe,
         // y sale de la composición al acabar. Mientras tanto los toques son de la barra, que va encima.
         val traceAlpha by animateFloatAsState(
-            targetValue = if (searchOpen) 0f else 1f,
-            animationSpec = if (searchOpen) AlisioMotion.exit() else AlisioMotion.standard(),
+            targetValue = if (searchOpen && !beside) 0f else 1f,
+            animationSpec = if (searchOpen && !beside) AlisioMotion.exit() else AlisioMotion.standard(),
             label = "trace-rail"
         )
-        if (!searchOpen || traceAlpha > 0f) {
-            Box(Modifier.matchParentSize().graphicsLayer { alpha = traceAlpha }) {
+        // Con Hoy al lado se va andando con el Inicio, y sale de la composición cuando ya no se ve.
+        val arriving by remember(stage) { derivedStateOf { stage.today.value < 1f } }
+        if (!searchOpen || (if (beside) arriving else traceAlpha > 0f)) {
+            Box(
+                Modifier.matchParentSize().graphicsLayer {
+                    alpha = traceAlpha
+                    translationX = pan()
+                }
+            ) {
                 Trace(
                     sections = sections,
                     mode = prefs.traceRail,
-                    railTop = bars.calculateTopPadding() + 16.dp,
+                    railTop = railTop,
                     // El índice en reposo acaba donde empieza el pie; durante el trazo baja sobre él.
                     railBottom = footerHeight + AlisioTokens.PlateGap,
                     onLaunch = ::launch,
@@ -1605,9 +1629,36 @@ fun HomeScreen(
                     leaving = searchOpen,
                     unread = dockUnread,
                     unreadNumber = unreadNumber,
-                    closeSignal = homePresses
+                    closeSignal = homePresses,
+                    thread = stage.trace,
+                    ink = homeInk
                 )
             }
+        }
+        // Los velos de Hoy, Zonas y la búsqueda van aquí, bajo la línea y sobre un Inicio que se va.
+        val searchGround = if (prefs.searchVeil) AlisioTokens.SearchVeil else AlisioTokens.Background
+        StageVeil(
+            stage,
+            today = AlisioTokens.ZonesVeil,
+            zones = AlisioTokens.zonesGround(prefs.zonesPlateOpacity()),
+            ground = searchGround
+        )
+        val scene =
+            remember(stage, homeInk, clockFigure) {
+                HomeThreadScene(
+                    figure = clockFigure,
+                    ink = homeInk,
+                    clockOrigin = { clockOrigin() },
+                    searchY = { restLine() - feedback.of(Candidate.SEARCH) * searchLift() },
+                    footerTop = { footerLine() },
+                    stage = stage
+                )
+            }
+        SideEffect {
+            stage.alpha = { coverAlpha * feedback.homeAlpha() }
+            stage.homeLine = scene.searchY
+            stage.ink = homeInk
+            stage.painter = { shadow -> drawHomeThread(scene, shadow) }
         }
         // La persiana propia: la de verdad es del sistema y no se puede enseñar a medias.
         NotificationsShade(progress = { if (swipeShowsShade) feedback.of(Candidate.NOTIFICATIONS) else 0f })

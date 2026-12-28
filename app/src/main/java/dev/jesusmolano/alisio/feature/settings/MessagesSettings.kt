@@ -79,7 +79,7 @@ private fun ExcludedApps(context: SettingsContext) {
                 excluded.joinToString(stringResource(R.string.list_separator)) { it.label }
             },
         subtitleLines = Int.MAX_VALUE,
-        trailing = stringResource(R.string.settings_change),
+        onClickLabel = stringResource(R.string.settings_change),
         onClick = { picking = true }
     )
     Note(stringResource(R.string.settings_ai_excluded_note))

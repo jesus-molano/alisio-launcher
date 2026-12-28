@@ -2,16 +2,18 @@ package dev.jesusmolano.alisio.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -30,7 +32,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -46,15 +53,18 @@ import dev.jesusmolano.alisio.core.ui.SheetDismissPolicy
 import dev.jesusmolano.alisio.core.ui.SheetDragGate
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-private val HandleTop = 12.dp
-private val HandleBottom = 16.dp
-private val HandleWidth = 32.dp
-private val HandleHeight = 4.dp
+// El hilo que hace de borde: el aire que deja encima, para combarse hacia arriba al entrar, lo que cuelga en
+// el centro y a lo ancho de cuánto.
+private val EdgeTop = 12.dp
+private val EdgeSag = 9.dp
+private val EdgeSagWidth = 104.dp
+private val EdgeHeight = 40.dp
 
 /**
  * Impide que el sobrante de scroll o fling de una lista dentro de una hoja cierre `ModalBottomSheet`
@@ -93,9 +103,9 @@ fun Modifier.sheetScrollBarrier(policy: SheetDismissPolicy = SheetDismissPolicy.
 }
 
 /**
- * La hoja inferior de la app (docs/DISENO.md §4.6): una sola superficie, un asa discreta y el
- * contenido en filas. Nunca se abre una hoja sobre otra: un segundo paso cambia el contenido de la
- * misma y pone [SheetTitle] con su botón de volver.
+ * La hoja inferior de la app (docs/DISENO.md §4.6): el hilo cruza la pantalla de lado a lado, cuelga un
+ * poco en el centro, que es el asa, y debajo va el contenido en filas. Nunca se abre una hoja sobre otra:
+ * un segundo paso cambia el contenido de la misma y pone [SheetTitle] con su botón de volver.
  *
  * El gesto atrás sigue al dedo como en la barra y en Zonas ([FollowingBackHandler]): la hoja baja
  * y pierde alfa, en lugar de encogerse como hace por su cuenta la de Material (DISENO §2.7).
@@ -168,16 +178,11 @@ fun AlisioSheet(
         modifier = Modifier.followBack(back, SheetLayer, SHEET_BACK_FADE),
         // El atrás propio de Material escala la hoja: lo sustituye el de abajo, que la baja.
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
-        shape = AlisioTokens.SheetShape,
-        containerColor = AlisioTokens.Surface,
-        dragHandle = {
-            Box(
-                Modifier
-                    .padding(top = HandleTop, bottom = HandleBottom)
-                    .size(width = HandleWidth, height = HandleHeight)
-                    .background(AlisioTokens.Handle, CircleShape)
-            )
-        }
+        // El fondo lo pinta [SheetEdge], que sabe por dónde va el hilo.
+        shape = RectangleShape,
+        containerColor = Color.Transparent,
+        contentColor = AlisioTokens.Text,
+        dragHandle = { SheetEdge() }
     ) {
         // Dentro de la hoja: así escucha el atrás de su ventana, que es la que tiene el foco.
         FollowingBackHandler(back, enabled = interactive, layer = { SheetLayer }) {
@@ -219,6 +224,47 @@ fun AlisioSheet(
         )
     }
 }
+
+/**
+ * El borde de una hoja: el hilo de lado a lado, que cuelga en el centro, y el fondo de debajo. Al entrar, la
+ * hoja sube tirada por el centro: el hilo llega combado hacia arriba y cae a su sitio.
+ */
+@Composable
+private fun SheetEdge() {
+    val animations = LocalAnimationsOn.current
+    val sag = remember { Animatable(if (animations) -1f else 1f) }
+    LaunchedEffect(Unit) { sag.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessLow)) }
+    val fill = AlisioTokens.Background
+    val line = AlisioTokens.Line
+    Box(
+        Modifier.fillMaxWidth().height(EdgeHeight).drawBehind {
+            val y = EdgeTop.toPx()
+            val low = y + EdgeSag.toPx() * sag.value
+            val middle = size.width / 2
+            val half = EdgeSagWidth.toPx() / 2
+            val edge =
+                Path().apply {
+                    moveTo(0f, y)
+                    lineTo(middle - half, y)
+                    cubicTo(middle - half / 2, y, middle - half / 2, low, middle, low)
+                    cubicTo(middle + half / 2, low, middle + half / 2, y, middle + half, y)
+                    lineTo(size.width, y)
+                }
+            val body =
+                Path().apply {
+                    addPath(edge)
+                    // Hasta el final de la hoja, que la recorta: el contenido va encima.
+                    lineTo(size.width, SHEET_DEPTH)
+                    lineTo(0f, SHEET_DEPTH)
+                    close()
+                }
+            drawPath(body, fill)
+            drawPath(edge, line.color, style = Stroke(line.width.toPx()))
+        }
+    )
+}
+
+private const val SHEET_DEPTH = 20_000f
 
 /**
  * Anfitrión único de una hoja inferior ligada a un estado anulable [value]: retiene el último valor

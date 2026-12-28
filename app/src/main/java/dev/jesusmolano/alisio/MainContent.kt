@@ -21,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -41,6 +40,11 @@ import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.home.AppMenuRequest
 import dev.jesusmolano.alisio.feature.home.HomeScreen
 import dev.jesusmolano.alisio.feature.home.MindfulPauseOverlay
+import dev.jesusmolano.alisio.feature.home.SEARCH_FROM
+import dev.jesusmolano.alisio.feature.home.StageLayer
+import dev.jesusmolano.alisio.feature.home.StageThread
+import dev.jesusmolano.alisio.feature.home.ZONES_FROM
+import dev.jesusmolano.alisio.feature.home.rememberThreadStage
 import dev.jesusmolano.alisio.feature.onboarding.WelcomeScreen
 import dev.jesusmolano.alisio.feature.search.LocalNanoQuotaUntil
 import dev.jesusmolano.alisio.feature.search.LocalOpenGeminiSettings
@@ -107,7 +111,10 @@ internal fun MainActivity.MainContent() {
         surfaceTone = prefs.surfaceTone,
         surfaceTint = prefs.surfaceTint,
         motion = prefs.motion,
-        haptics = prefs.haptics
+        haptics = prefs.haptics,
+        lineTint = prefs.lineTint,
+        lineCustom = prefs.lineCustom,
+        lineWidth = prefs.lineWidth
     ) {
         // Una sola barra de deshacer para toda la actividad: la usan el Inicio, Zonas y los ajustes.
         val undo = rememberUndoState()
@@ -220,6 +227,12 @@ internal fun MainActivity.MainContent() {
             ) { welcomeDone ->
                 if (welcomeDone) {
                     Box(Modifier.fillMaxSize()) {
+                        val stage = rememberThreadStage()
+                        // Lo que se ha tirado de la búsqueda hacia abajo para cerrarla: la línea baja con el dedo.
+                        val searchPull = remember { mutableStateOf<() -> Float>({ 0f }) }
+                        // Lo que se pone encima sin usar la línea del Inicio.
+                        val covered =
+                            layers.settingsOpen || pauseRequest != null || layers.accessibilityNoticeOpen
                         HomeScreen(
                             menuRequest = menuRequest,
                             onMenuRequestTaken = { menuRequest = null },
@@ -227,6 +240,9 @@ internal fun MainActivity.MainContent() {
                             zones = zonesViewModel,
                             onOpenZones = { layers.zonesOpen = true },
                             homePresses = layers.homePresses,
+                            stage = stage,
+                            covered = covered,
+                            beside = layers.todayOpen && !layers.zonesOpen && !layers.searchOpen && !covered,
                             // Con algo encima, Trazo y el contenido de Inicio se retiran.
                             searchOpen =
                                 layers.searchOpen ||
@@ -274,51 +290,57 @@ internal fun MainActivity.MainContent() {
                                 }
                             }
                         )
-                        // Velo puente entre capas opacas: nunca bajo Ajustes, cuya miniatura es transparente.
-                        val bridgeVisible =
-                            !layers.settingsOpen &&
-                                (
-                                    layers.todayOpen ||
-                                        layers.zonesOpen ||
-                                        layers.searchOpen ||
-                                        pauseRequest != null ||
-                                        layers.accessibilityNoticeOpen
-                                    )
+                        // La pausa y el aviso no llevan fondo propio que tape el Inicio mientras entran.
                         AnimatedVisibility(
-                            visible = bridgeVisible,
+                            visible = !layers.settingsOpen &&
+                                (pauseRequest != null || layers.accessibilityNoticeOpen),
                             enter = fadeIn(AlisioMotion.standard()),
                             exit = fadeOut(AlisioMotion.exit())
                         ) {
                             Box(Modifier.fillMaxSize().background(AlisioTokens.ZonesVeil))
                         }
-                        // Hoy sigue montado bajo Búsqueda y solo se retira ante Ajustes o Zonas.
-                        AnimatedVisibility(
-                            visible = layers.todayOpen && !layers.settingsOpen && !layers.zonesOpen,
-                            enter = AlisioMotion.todayEnter(),
-                            exit = AlisioMotion.todayExit()
+                        LaunchedEffect(layers.todayOpen) { if (layers.todayOpen) back.forget(Layer.TODAY) }
+                        LaunchedEffect(layers.zonesOpen) { if (layers.zonesOpen) back.forget(Layer.ZONES) }
+                        LaunchedEffect(layers.searchOpen) { if (layers.searchOpen) back.forget(Layer.SEARCH) }
+                        // Con la búsqueda o Zonas encima, Hoy se va a su lado y vuelve al cerrarlas.
+                        StageLayer(
+                            track = stage.today,
+                            open = layers.todayOpen && !layers.zonesOpen && !layers.searchOpen,
+                            covered = covered,
+                            spec = { AlisioMotion.pan() },
+                            held = { back.progressOf(Layer.TODAY) },
+                            place = { translationX = (stage.today.shown - 1f) * size.width }
                         ) {
-                            BackFollowLayer(back, Layer.TODAY) {
+                            Box {
                                 stateHolder.SaveableStateProvider("today") {
-                                    TodayScreen(
-                                        viewModel = homeViewModel,
-                                        prefs = prefs,
-                                        onClose = { layers.todayOpen = false },
-                                        onOpenSettings = { layers.openSettings(SettingsDestination.TODAY) },
-                                        onAskMicrophone = permissions::askMicrophone,
-                                        onAskContacts = permissions::askContacts,
-                                        onAskCalendar = {
-                                            permissions.askGlancePermission(Manifest.permission.READ_CALENDAR)
-                                        }
-                                    )
+                                    CompositionLocalProvider(
+                                        LocalHomePlate provides AlisioTokens.zonesPlate()
+                                    ) {
+                                        TodayScreen(
+                                            stage = stage,
+                                            viewModel = homeViewModel,
+                                            prefs = prefs,
+                                            onClose = { layers.todayOpen = false },
+                                            onOpenSettings = { layers.openSettings(SettingsDestination.TODAY) },
+                                            onAskMicrophone = permissions::askMicrophone,
+                                            onAskContacts = permissions::askContacts,
+                                            onAskCalendar = {
+                                                permissions.askGlancePermission(Manifest.permission.READ_CALENDAR)
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
-                        AnimatedVisibility(
-                            visible = layers.zonesOpen && !layers.settingsOpen,
-                            enter = AlisioMotion.screenEnter(),
-                            exit = AlisioMotion.screenExit()
+                        StageLayer(
+                            track = stage.zones,
+                            open = layers.zonesOpen,
+                            covered = covered,
+                            spec = { AlisioMotion.line() },
+                            held = { back.progressOf(Layer.ZONES) },
+                            gone = ZONES_FROM
                         ) {
-                            BackFollowLayer(back, Layer.ZONES) {
+                            Box {
                                 // Los mismos avisos que el dock (HomeScreen): Zonas marca las mismas apps,
                                 // y de noche los quita igual si así se eligió.
                                 val unread by homeViewModel.unread.collectAsStateWithLifecycle()
@@ -329,6 +351,7 @@ internal fun MainActivity.MainContent() {
                                     }
                                 stateHolder.SaveableStateProvider("zones") {
                                     ZonesScreen(
+                                        stage = stage,
                                         viewModel = zonesViewModel,
                                         prefs = prefs,
                                         onClose = { layers.zonesOpen = false },
@@ -351,14 +374,19 @@ internal fun MainActivity.MainContent() {
                             }
                         }
                         // One UI no anima el gesto atrás en apps de terceros (§9): la barra trae su animación.
-                        AnimatedVisibility(
-                            visible = layers.searchOpen,
-                            enter = AlisioMotion.screenEnter(),
-                            exit = AlisioMotion.screenExit()
+                        StageLayer(
+                            track = stage.search,
+                            open = layers.searchOpen,
+                            covered = covered && !layers.searchOpen,
+                            spec = { AlisioMotion.screen() },
+                            held = { maxOf(back.progressOf(Layer.SEARCH), searchPull.value()) },
+                            gone = SEARCH_FROM
                         ) {
                             key(shownSearchSession) {
-                                BackFollowLayer(back, Layer.SEARCH) {
+                                Box {
                                     SearchScreen(
+                                        stage = stage,
+                                        pulled = searchPull,
                                         viewModel = searchViewModel,
                                         onAskContacts = permissions::askContacts,
                                         onAskMicrophone = permissions::askMicrophone,
@@ -386,6 +414,7 @@ internal fun MainActivity.MainContent() {
                                 }
                             }
                         }
+                        StageThread(stage)
                         AnimatedVisibility(
                             visible = layers.settingsOpen,
                             enter = AlisioMotion.screenEnter(),

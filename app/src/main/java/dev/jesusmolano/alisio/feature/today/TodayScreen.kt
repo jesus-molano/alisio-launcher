@@ -1,19 +1,18 @@
 package dev.jesusmolano.alisio.feature.today
 
 import android.os.Process
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -28,7 +27,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -39,6 +37,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
@@ -58,7 +57,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,9 +67,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -81,14 +84,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -117,10 +120,14 @@ import dev.jesusmolano.alisio.data.contacts.Person
 import dev.jesusmolano.alisio.data.db.HomeNote
 import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.feature.home.FavoriteChannelsSheet
+import dev.jesusmolano.alisio.feature.home.FooterBottom
 import dev.jesusmolano.alisio.feature.home.HomeAppOpener
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.NoteAgendaSheet
 import dev.jesusmolano.alisio.feature.home.SystemCancel
+import dev.jesusmolano.alisio.feature.home.ThreadEdge
+import dev.jesusmolano.alisio.feature.home.ThreadStage
+import dev.jesusmolano.alisio.feature.home.ThreadStop
 import dev.jesusmolano.alisio.feature.home.favoritePeople
 import dev.jesusmolano.alisio.feature.home.formatHomeDate
 import dev.jesusmolano.alisio.feature.home.openCalendarApp
@@ -128,6 +135,8 @@ import dev.jesusmolano.alisio.feature.home.openClockApp
 import dev.jesusmolano.alisio.feature.home.openEvent
 import dev.jesusmolano.alisio.feature.home.openNoteLink
 import dev.jesusmolano.alisio.feature.home.runNoteAgendaCommand
+import dev.jesusmolano.alisio.feature.home.stageKnot
+import dev.jesusmolano.alisio.feature.home.underlinedAt
 import dev.jesusmolano.alisio.feature.people.channelGlyph
 import dev.jesusmolano.alisio.feature.people.contact
 import dev.jesusmolano.alisio.feature.people.openContact
@@ -142,18 +151,18 @@ import dev.jesusmolano.alisio.feature.search.supportsPlayFromSearch
 import dev.jesusmolano.alisio.ui.components.AlisioSheet
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.Avatar
-import dev.jesusmolano.alisio.ui.components.Chip
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.PillTextField
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
-import dev.jesusmolano.alisio.ui.components.ReadingTick
 import dev.jesusmolano.alisio.ui.components.RetainedSheet
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
+import dev.jesusmolano.alisio.ui.components.RowGlyph
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.TonalButton
-import dev.jesusmolano.alisio.ui.components.VectorTileIcon
+import dev.jesusmolano.alisio.ui.components.fadingFoot
+import dev.jesusmolano.alisio.ui.components.fadingTop
 import dev.jesusmolano.alisio.ui.components.formatShortTime
 import dev.jesusmolano.alisio.ui.components.pressScale
 import dev.jesusmolano.alisio.ui.components.rememberNow
@@ -168,24 +177,42 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.math.abs
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private val CloseSwipeDrag = 80.dp
 private const val CLOSE_SWIPE_RATIO = 1.5f
 private const val MAX_TIMELINE_EVENTS = 5
-private val CloseCircleAvatar = 48.dp
+
+// De la cabecera a la línea que la subraya, y lo que el contenido tarda en fundirse bajo ella.
+private val HeaderLift = 8.dp
+private val TopFade = 20.dp
+
+// El contenido empieza a la derecha de la línea del tiempo, que va a [ThreadEdge] del borde.
+private val TimelineStart = AlisioTokens.Outset + ThreadEdge
+private val EventKnot = 2.5.dp
+private val NextKnot = 5.dp
+private val StopIcon = 18.dp
+
+// Más aire que GroupGap: las secciones no llevan título, las separan el hueco y su icono en la línea.
+private val SectionGap = 40.dp
+
+// Cuánto antes de llegar a los bordes se cierra la línea sobre el icono de una sección.
+
+// La primera fila de una sección, con botones: su centro es el del icono.
+private val HeadRow = 48.dp
 private val ChannelBadgeSize = 18.dp
 private val ChannelBadgeIcon = 11.dp
 
 /**
- * Lámina editorial «Hoy» en Alisio Instrumento (accesible deslizando a la derecha desde Inicio).
- * Secciones abiertas sobre el velo con aire tipográfico, y una sola placa mate para la música y el
- * contexto activo (Coche / Auriculares).
+ * Hoy, a la izquierda del Inicio. Se llega y se vuelve andando por la línea con el dedo: viene del pie del
+ * Inicio, subraya el campo de notas, sube por el borde izquierdo como línea del tiempo, con un nudo por
+ * evento, y acaba bajo la cabecera. Cada sección es un icono sobre la línea y, a su derecha, su contenido
+ * sin título: caras, carátulas, horas y notas ya se distinguen por la forma.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TodayScreen(
+internal fun TodayScreen(
+    stage: ThreadStage,
     viewModel: HomeViewModel,
     prefs: Prefs,
     onClose: () -> Unit,
@@ -337,20 +364,13 @@ fun TodayScreen(
             onUnavailable = { undo.inform(resources.getString(R.string.voice_unavailable)) }
         )
 
-    // Deslizar a la izquierda cierra el panel «Hoy» suavemente siguiendo el dedo.
-    var slidePx by remember { mutableFloatStateOf(0f) }
-    var slideJob by remember { mutableStateOf<Job?>(null) }
+    DisposableEffect(prefs.todayNotes) { onDispose { stage.noteLine = null } }
     val bars = WindowInsets.systemBarsIgnoringVisibility.asPaddingValues()
     val scroll = rememberScrollState()
 
     Column(
         modifier
             .fillMaxSize()
-            .graphicsLayer {
-                translationX = slidePx
-                alpha = (1f + slidePx / (2.5f * with(density) { CloseSwipeDrag.toPx() })).coerceIn(0.6f, 1f)
-            }
-            .background(AlisioTokens.ZonesVeil)
             // union evita sumar barra de navegación + teclado cuando el IME está abierto.
             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
             .pointerInput(config, density) {
@@ -365,11 +385,12 @@ fun TodayScreen(
                         if (moved.x >= 0f || abs(moved.x) < CLOSE_SWIPE_RATIO * abs(moved.y)) {
                             return@awaitEachGesture
                         }
-                        slideJob?.cancel()
                         change.consume()
                         break
                     }
-                    var offset = slidePx
+                    // Deslizar a la izquierda vuelve al Inicio por donde se vino, uno a uno con el dedo.
+                    val width = size.width.toFloat()
+                    var offset = (stage.today.value - 1f) * width
                     var crossed = offset <= closeAt
                     var finished = false
                     var closed = false
@@ -378,7 +399,7 @@ fun TodayScreen(
                             horizontalDrag(down.id) { change ->
                                 val next = (offset + change.positionChange().x).coerceAtMost(0f)
                                 offset = next
-                                slidePx = next
+                                stage.today.follow(1f + next / width, change.uptimeMillis)
                                 val nowCrossed = next <= closeAt
                                 if (nowCrossed != crossed) {
                                     crossed = nowCrossed
@@ -391,40 +412,46 @@ fun TodayScreen(
                             onClose()
                         }
                     } finally {
-                        if (!closed) {
-                            slideJob?.cancel()
-                            slideJob =
-                                scope.launch {
-                                    animate(slidePx, 0f, animationSpec = AlisioMotion.follow()) { v, _ -> slidePx = v }
-                                }
-                        }
+                        if (!closed) stage.today.settle(1f, AlisioMotion.pan())
                     }
                 }
             }
     ) {
+        TodayHeader(
+            date = formatHomeDate(now) ?: "",
+            onOpenCalendar = {
+                if (!context.openCalendarApp(opener, prefs.calendarApp)) {
+                    launchFailed(resources.getString(R.string.search_calendar_app))
+                }
+            },
+            onOpenSettings = onOpenSettings,
+            onClose = onClose,
+            modifier =
+                Modifier
+                    .underlinedAt { stage.todayHeader = it }
+                    .padding(
+                        top = bars.calculateTopPadding() + 16.dp,
+                        start = AlisioTokens.Outset,
+                        end = AlisioTokens.Outset,
+                        bottom = HeaderLift
+                    )
+        )
         Column(
             Modifier
                 .weight(1f)
+                .underlinedAt { stage.todayFoot = it }
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .fadingTop(TopFade)
+                .fadingFoot(TopFade, 0.dp)
                 .verticalScroll(scroll)
                 .padding(
-                    top = bars.calculateTopPadding() + 16.dp,
+                    top = TopFade,
                     bottom = if (prefs.todayNotes) 16.dp else 28.dp,
-                    start = AlisioTokens.Outset,
+                    start = TimelineStart,
                     end = AlisioTokens.Outset
                 ),
-            verticalArrangement = Arrangement.spacedBy(AlisioTokens.GroupGap)
+            verticalArrangement = Arrangement.spacedBy(SectionGap)
         ) {
-            TodayHeader(
-                date = formatHomeDate(now) ?: "",
-                onOpenCalendar = {
-                    if (!context.openCalendarApp(opener, prefs.calendarApp)) {
-                        launchFailed(resources.getString(R.string.search_calendar_app))
-                    }
-                },
-                onOpenSettings = onOpenSettings,
-                onClose = onClose
-            )
-
             val anySection = prefs.todayCloseCircle || prefs.todayMusic || prefs.todayAgenda || prefs.todayNotes
             AnimatedVisibility(
                 visible = !anySection,
@@ -451,6 +478,7 @@ fun TodayScreen(
 
             if (prefs.todayCloseCircle) {
                 CloseCircleSection(
+                    stage = stage,
                     favorites = favorites,
                     photos = photos,
                     contactsGranted = contactsGranted,
@@ -467,6 +495,7 @@ fun TodayScreen(
                 val nanoReady = prefs.todayMusicNano() && nanoStatus.availability == NanoAvailability.AVAILABLE
                 val playlists = nanoPlaylists?.takeIf { prefs.todayMusicNano() }
                 TodayContextSection(
+                    stage = stage,
                     mode = audioMode,
                     hour = now.hour,
                     recentArtist = recentArtist,
@@ -516,6 +545,7 @@ fun TodayScreen(
                 // Si Tu día ya sale en el Inicio con Ahora, Hoy evita repetir la frase y va directo al recuento.
                 val shownOnHome = prefs.nowEnabled && prefs.dayBrief && dayBrief != null
                 TodayAgendaSection(
+                    stage = stage,
                     calendarGranted = calendarGranted,
                     dayLine = dayBrief?.line?.takeIf { prefs.dayBriefNano() && !shownOnHome },
                     events = glance.events,
@@ -554,8 +584,8 @@ fun TodayScreen(
 
             if (prefs.todayNotes) {
                 TodayNotesSection(
+                    stage = stage,
                     notes = notes,
-                    clockFormat = prefs.clockFormat,
                     nanoAvailable = prefs.noteGemini() && nanoStatus.availability == NanoAvailability.AVAILABLE,
                     onEditNote = { note -> editingNote = note },
                     onStrikeNote = { note ->
@@ -588,19 +618,16 @@ fun TodayScreen(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .padding(
-                        start = AlisioTokens.Outset,
-                        end = AlisioTokens.Outset,
-                        top = 8.dp,
-                        bottom = 12.dp
-                    )
+                    .padding(bottom = FooterBottom)
+                    .underlinedAt { stage.noteLine = it }
+                    .padding(start = TimelineStart, end = AlisioTokens.Outset, top = 8.dp)
             ) {
                 PillTextField(
+                    onLine = true,
                     value = noteDraft,
                     onValueChange = { noteDraft = it },
                     placeholder =
                         stringResource(if (voice.listening) R.string.voice_listening else R.string.today_note_hint),
-                    leadingIcon = R.drawable.ic_note,
                     capitalization = KeyboardCapitalization.Sentences,
                     onEnter = onAddNote,
                     enterLabel = stringResource(R.string.today_note_add),
@@ -712,9 +739,15 @@ fun TodayScreen(
 }
 
 @Composable
-private fun TodayHeader(date: String, onOpenCalendar: () -> Unit, onOpenSettings: () -> Unit, onClose: () -> Unit) {
+private fun TodayHeader(
+    date: String,
+    onOpenCalendar: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Row(
-        Modifier.fillMaxWidth().padding(start = AlisioTokens.Outset),
+        modifier.fillMaxWidth().padding(start = AlisioTokens.Outset),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
@@ -749,6 +782,7 @@ private fun TodayHeader(date: String, onOpenCalendar: () -> Unit, onOpenSettings
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CloseCircleSection(
+    stage: ThreadStage,
     favorites: List<Person>,
     photos: ContactPhotos?,
     contactsGranted: Boolean,
@@ -779,19 +813,21 @@ private fun CloseCircleSection(
                 leadingIcon = R.drawable.ic_person,
                 subtitle = stringResource(R.string.today_close_circle_empty_hint),
                 subtitleLines = 3,
-                trailing = stringResource(R.string.settings_open),
+                onClickLabel = stringResource(R.string.settings_open),
                 onClick = onOpenSettings
             )
         }
         return
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(AlisioTokens.LabelGap)) {
-        Text(
-            text = stringResource(R.string.today_close_circle),
-            style = AlisioTokens.SectionLabel.onWallpaper(),
-            modifier = Modifier.padding(horizontal = AlisioTokens.Outset).semantics { heading() }
-        )
+    val faces = closeCircleFaces(favorites.size)
+    SectionHead(
+        stage = stage,
+        icon = R.drawable.ic_person,
+        label = stringResource(R.string.today_close_circle),
+        // A la altura de las caras, sin contar los nombres.
+        at = if (carMode) CarPerson / 2 else faces / 2
+    ) {
         AnimatedContent(
             targetState = carMode,
             transitionSpec = { AlisioMotion.contentChange() },
@@ -807,8 +843,8 @@ private fun CloseCircleSection(
                                 Row(
                                     Modifier
                                         .weight(1f)
-                                        .heightIn(min = 64.dp)
-                                        .floatingPlate(AlisioTokens.CardShape, LocalHomePlate.current.fill)
+                                        .heightIn(min = CarPerson)
+                                        .clip(AlisioTokens.RowShape)
                                         .combinedClickable(
                                             role = Role.Button,
                                             onClickLabel = person.name,
@@ -819,10 +855,10 @@ private fun CloseCircleSection(
                                             onClick = { onTap(person) },
                                             onLongClick = { onLongPress(person) }
                                         )
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        .padding(end = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Avatar(person.name, 40.dp, photo = photo)
+                                    Avatar(person.name, 52.dp, photo = photo, onWallpaper = true)
                                     Spacer(Modifier.width(10.dp))
                                     Text(
                                         text = person.name.substringBefore(' '),
@@ -848,9 +884,8 @@ private fun CloseCircleSection(
                 }
             } else {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Outset, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(if (favorites.size > 4) 12.dp else 16.dp)
                 ) {
                     favorites.forEach { person ->
                         val photo = rememberContactPhoto(person, photos)
@@ -859,8 +894,7 @@ private fun CloseCircleSection(
                         Column(
                             modifier =
                                 Modifier
-                                    .weight(1f)
-                                    .heightIn(min = AlisioTokens.MinTouch)
+                                    .width(faces)
                                     .combinedClickable(
                                         interactionSource = interactions,
                                         indication = null,
@@ -869,12 +903,11 @@ private fun CloseCircleSection(
                                         onLongClickLabel = stringResource(R.string.today_person_actions, person.name),
                                         onClick = { onTap(person) },
                                         onLongClick = { onLongPress(person) }
-                                    )
-                                    .padding(horizontal = 2.dp),
+                                    ),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Box(Modifier.pressScale(interactions), contentAlignment = Alignment.BottomEnd) {
-                                Avatar(person.name, CloseCircleAvatar, photo = photo, onWallpaper = true)
+                                Avatar(person.name, faces, photo = photo, onWallpaper = true)
                                 if (channel != null) {
                                     Box(
                                         Modifier
@@ -906,8 +939,76 @@ private fun CloseCircleSection(
     }
 }
 
+// En el coche, cada persona es una fila ancha.
+private val CarPerson = 64.dp
+
+/** El lado de cada cara: cuantas menos hay, más grandes. Las cinco que caben ([MAX_FAVORITES]) llenan el ancho. */
+private fun closeCircleFaces(count: Int): Dp = when {
+    count <= 3 -> 72.dp
+    count == 4 -> 62.dp
+    else -> 50.dp
+}
+
+/**
+ * Una sección de Hoy: su icono sobre la línea, que se abre alrededor, y su primera fila al lado. El icono
+ * es también el encabezado que lee TalkBack, porque la sección no lleva título.
+ *
+ * @param at a qué altura de [content] va el icono; `null`, en medio.
+ * @param visible al dejar de verse, la línea se cierra.
+ */
+@Composable
+private fun SectionHead(
+    stage: ThreadStage,
+    @DrawableRes icon: Int,
+    label: String,
+    modifier: Modifier = Modifier,
+    at: Dp? = null,
+    visible: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    val grown = remember { Animatable(0f) }
+    LaunchedEffect(visible) { grown.animateTo(if (visible) 1f else 0f, AlisioMotion.standard()) }
+    val stop = remember { ThreadStop { grown.value } }
+    DisposableEffect(stage, stop) {
+        stage.todayStops += stop
+        onDispose { stage.todayStops -= stop }
+    }
+    Box(modifier.fillMaxWidth()) {
+        Crossfade(
+            targetState = icon,
+            animationSpec = AlisioMotion.standard(),
+            modifier =
+                Modifier
+                    .align(if (at == null) Alignment.CenterStart else Alignment.TopStart)
+                    .offset(
+                        x = ThreadEdge - TimelineStart - StopIcon / 2,
+                        y = if (at ==
+                            null
+                        ) {
+                            0.dp
+                        } else {
+                            at - StopIcon / 2
+                        }
+                    )
+                    .size(StopIcon)
+                    .onGloballyPositioned {
+                        stop.y = it.positionInRoot().y + it.size.height / 2f
+                        stop.placed = true
+                    }
+                    .graphicsLayer { alpha = stage.shown(stop, this) }
+                    .semantics {
+                        heading()
+                        contentDescription = label
+                    },
+            label = "today-stop"
+        ) { shown -> Icon(painterResource(shown), contentDescription = null, tint = AlisioTokens.Text) }
+        Box(Modifier.fillMaxWidth().padding(start = AlisioTokens.Outset)) { content() }
+    }
+}
+
 @Composable
 private fun TodayContextSection(
+    stage: ThreadStage,
     mode: TodayAudioMode,
     hour: Int,
     recentArtist: String?,
@@ -927,265 +1028,218 @@ private fun TodayContextSection(
 ) {
     val moods =
         customMoods ?: remember(mode, hour, recentArtist) { moodPlaylistsFor(mode, hour, recentArtist) }
-    Column(verticalArrangement = Arrangement.spacedBy(AlisioTokens.LabelGap)) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = AlisioTokens.Outset),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text =
-                    stringResource(
-                        when (mode) {
-                            TodayAudioMode.CAR -> R.string.today_context_car
-                            TodayAudioMode.HEADPHONES_NIGHT -> R.string.today_context_headphones_night
-                            TodayAudioMode.HEADPHONES_DAY -> R.string.today_context_headphones_day
-                            TodayAudioMode.DEFAULT -> R.string.today_context_music
-                        }
-                    ),
-                style = AlisioTokens.SectionLabel.onWallpaper(),
-                modifier = Modifier.weight(1f).semantics { heading() }
-            )
-            AnimatedVisibility(
-                visible = showNanoRefresh,
-                enter = fadeIn(AlisioMotion.fast()) + scaleIn(AlisioMotion.fast(), initialScale = 0.85f),
-                exit = fadeOut(AlisioMotion.exit())
-            ) {
-                RoundIconButton(
-                    icon = R.drawable.ic_auto_awesome,
-                    description = stringResource(R.string.today_playlists_refresh),
-                    tint = if (nanoBusy) AlisioTokens.TextSecondary else AlisioTokens.Text,
-                    enabled = !nanoBusy,
-                    onClick = onRefreshMoods,
-                    iconSize = 18.dp
-                )
-            }
-        }
-
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        var heldRouteEvent by remember { mutableStateOf(routeEvent) }
+        if (routeEvent != null) heldRouteEvent = routeEvent
         AnimatedVisibility(
-            visible = mode == TodayAudioMode.HEADPHONES_NIGHT,
+            visible = mode == TodayAudioMode.CAR && routeEvent != null,
             enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
             exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.exit())
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AlisioTokens.PlateGap)) {
-                ContextActionTile(
-                    title = youtubeApp?.label ?: stringResource(R.string.today_youtube),
-                    subtitle = stringResource(R.string.today_youtube_night_hint),
-                    appIcon = youtubeApp?.icon,
-                    fallbackIcon = R.drawable.ic_play,
-                    onClick = onOpenYoutube,
-                    modifier = Modifier.weight(1f)
-                )
-                ContextActionTile(
-                    title = musicApp?.label ?: stringResource(R.string.today_music_fallback),
-                    subtitle = stringResource(R.string.today_music_night_hint),
-                    appIcon = musicApp?.icon,
-                    fallbackIcon = R.drawable.ic_music_note,
-                    onClick = onPlayMusic,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .floatingPlate(AlisioTokens.CardShape, LocalHomePlate.current.fill)
-                .padding(AlisioTokens.Outset),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            var heldRouteEvent by remember { mutableStateOf(routeEvent) }
-            if (routeEvent != null) heldRouteEvent = routeEvent
-            AnimatedVisibility(
-                visible = mode == TodayAudioMode.CAR && routeEvent != null,
-                enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
-                exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.exit())
-            ) {
-                heldRouteEvent?.let { shownRoute ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = AlisioTokens.MinTouch)
-                            .clickable(
-                                role = Role.Button,
-                                onClickLabel = stringResource(R.string.today_route_action)
-                            ) { onOpenRoute(shownRoute.location) }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ReadingTick(Modifier.padding(end = 10.dp))
-                        VectorTileIcon(R.drawable.ic_car, size = 36.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = shownRoute.title.ifBlank { stringResource(R.string.glance_event_untitled) },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = AlisioTokens.Text,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = stringResource(R.string.now_route_reason, shownRoute.location),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = AlisioTokens.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        // Píldora visual sin toque propio: la fila entera ya abre la ruta en TalkBack y pulsado.
-                        Row(
-                            Modifier
-                                .clearAndSetSemantics {}
-                                .heightIn(min = 34.dp)
-                                .clip(AlisioTokens.PillShape)
-                                .background(AlisioTokens.Fill, AlisioTokens.PillShape)
-                                .padding(start = AlisioTokens.Outset, end = AlisioTokens.PillPadding),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_place),
-                                contentDescription = null,
-                                tint = AlisioTokens.Text,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.today_route_action),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = AlisioTokens.Text,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-
-            AnimatedVisibility(
-                visible = mode != TodayAudioMode.HEADPHONES_NIGHT,
-                enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
-                exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.exit())
-            ) {
-                val tickAlpha by animateFloatAsState(
-                    targetValue = if (playing || mode != TodayAudioMode.DEFAULT) 1f else 0f,
-                    animationSpec = AlisioMotion.fast(),
-                    label = "today-music-tick"
-                )
+            heldRouteEvent?.let { shownRoute ->
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = AlisioTokens.MinTouch)
                         .clickable(
                             role = Role.Button,
-                            onClickLabel =
-                                stringResource(if (playing) R.string.player_pause else R.string.player_play),
-                            onClick = if (playing) onTogglePlayback else onPlayMusic
-                        ),
+                            onClickLabel = stringResource(R.string.today_route_action)
+                        ) { onOpenRoute(shownRoute.location) }
+                        .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Reserva el hueco de ReadingTick para evitar saltos horizontales al iniciar reproducción.
-                    ReadingTick(Modifier.padding(end = 10.dp).graphicsLayer { alpha = tickAlpha })
-                    if (musicApp != null) {
-                        AppIcon(musicApp.icon, 36.dp)
-                    } else {
-                        VectorTileIcon(R.drawable.ic_music_note, size = 36.dp)
-                    }
+                    RowGlyph(R.drawable.ic_car)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = musicApp?.label ?: stringResource(R.string.today_music_fallback),
+                            text = shownRoute.title.ifBlank { stringResource(R.string.glance_event_untitled) },
                             style = MaterialTheme.typography.titleMedium,
                             color = AlisioTokens.Text,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Crossfade(
-                            targetState = playing,
-                            animationSpec = AlisioMotion.fast(),
-                            label = "today-music-state"
-                        ) { isPlaying ->
-                            Text(
-                                text =
-                                    stringResource(
-                                        if (isPlaying) R.string.today_music_playing else R.string.today_music_resume
-                                    ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = AlisioTokens.TextSecondary
-                            )
-                        }
-                    }
-                    Crossfade(
-                        targetState = playing,
-                        animationSpec = AlisioMotion.fast(),
-                        label = "today-music-toggle"
-                    ) { isPlaying ->
-                        RoundIconButton(
-                            icon = if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
-                            description =
-                                stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
-                            tint = AlisioTokens.Accent,
-                            onClick = if (isPlaying) onTogglePlayback else onPlayMusic
+                        Text(
+                            text = stringResource(R.string.now_route_reason, shownRoute.location),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AlisioTokens.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+                    // La fila entera ya abre la ruta: el icono solo lo dice.
+                    Icon(
+                        painter = painterResource(R.drawable.ic_place),
+                        contentDescription = null,
+                        tint = AlisioTokens.Text,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(14.dp))
                 }
             }
-
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                moods.forEach { mood ->
-                    val label =
-                        when {
-                            mood.directLabel && mood.customLabel != null -> mood.customLabel
-
-                            mood.customLabel != null -> stringResource(
-                                R.string.mood_artist_mix,
-                                mood.customLabel
+        }
+        SectionHead(
+            stage = stage,
+            icon =
+                when (mode) {
+                    TodayAudioMode.CAR -> R.drawable.ic_car
+                    TodayAudioMode.HEADPHONES_NIGHT, TodayAudioMode.HEADPHONES_DAY -> R.drawable.ic_headphones
+                    TodayAudioMode.DEFAULT -> R.drawable.ic_music_note
+                },
+            label =
+                stringResource(
+                    when (mode) {
+                        TodayAudioMode.CAR -> R.string.today_context_car
+                        TodayAudioMode.HEADPHONES_NIGHT -> R.string.today_context_headphones_night
+                        TodayAudioMode.HEADPHONES_DAY -> R.string.today_context_headphones_day
+                        TodayAudioMode.DEFAULT -> R.string.today_context_music
+                    }
+                )
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AnimatedContent(
+                    targetState = mode == TodayAudioMode.HEADPHONES_NIGHT,
+                    transitionSpec = { AlisioMotion.contentChange() },
+                    modifier = Modifier.weight(1f),
+                    label = "today-music-mode"
+                ) { night ->
+                    if (night) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            AudioApp(
+                                label = youtubeApp?.label ?: stringResource(R.string.today_youtube),
+                                app = youtubeApp,
+                                fallbackIcon = R.drawable.ic_play,
+                                onClick = onOpenYoutube,
+                                modifier = Modifier.weight(1f)
                             )
-
-                            else -> stringResource(moodLabelRes(mood.id))
+                            AudioApp(
+                                label = musicApp?.label ?: stringResource(R.string.today_music_fallback),
+                                app = musicApp,
+                                fallbackIcon = R.drawable.ic_music_note,
+                                onClick = onPlayMusic,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
-                    Chip(label = label) { onPickMood(mood) }
+                    } else {
+                        val toggle = if (playing) onTogglePlayback else onPlayMusic
+                        val action = stringResource(if (playing) R.string.player_pause else R.string.player_play)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AudioApp(
+                                label = musicApp?.label ?: stringResource(R.string.today_music_fallback),
+                                app = musicApp,
+                                fallbackIcon = R.drawable.ic_music_note,
+                                onClick = toggle,
+                                modifier = Modifier.weight(1f),
+                                onClickLabel = action,
+                                note = stringResource(R.string.today_music_playing).takeIf { playing }
+                            )
+                            Crossfade(playing, animationSpec = AlisioMotion.fast(), label = "today-music-toggle") {
+                                RoundIconButton(
+                                    icon = if (it) R.drawable.ic_pause else R.drawable.ic_play,
+                                    description = action,
+                                    tint = AlisioTokens.Text,
+                                    onClick = toggle
+                                )
+                            }
+                        }
+                    }
                 }
+                AnimatedVisibility(
+                    visible = showNanoRefresh,
+                    enter = fadeIn(AlisioMotion.standard()) + expandHorizontally(AlisioMotion.standard()),
+                    exit = fadeOut(AlisioMotion.exit()) + shrinkHorizontally(AlisioMotion.exit())
+                ) {
+                    RoundIconButton(
+                        icon = R.drawable.ic_auto_awesome,
+                        description = stringResource(R.string.today_playlists_refresh),
+                        tint = if (nanoBusy) AlisioTokens.TextSecondary else AlisioTokens.Text,
+                        enabled = !nanoBusy,
+                        onClick = onRefreshMoods,
+                        iconSize = 20.dp
+                    )
+                }
+            }
+        }
+        // Al renovarlas, o al cambiar la hora, unas carátulas se funden con las otras.
+        Crossfade(moods, animationSpec = AlisioMotion.standard(), label = "today-moods") { shown ->
+            MoodCovers(
+                moods = shown,
+                label = { mood ->
+                    when {
+                        mood.directLabel && mood.customLabel != null -> mood.customLabel
+                        mood.customLabel != null -> stringResource(R.string.mood_artist_mix, mood.customLabel)
+                        else -> stringResource(moodLabelRes(mood.id))
+                    }
+                },
+                onPick = onPickMood,
+                modifier = Modifier.padding(start = AlisioTokens.Outset, end = AlisioTokens.Outset)
+            )
+        }
+    }
+}
+
+/** La app con la que suena algo. [note], lo que está haciendo ahora. */
+@Composable
+private fun AudioApp(
+    label: String,
+    app: AppEntry?,
+    @DrawableRes fallbackIcon: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onClickLabel: String? = null,
+    note: String? = null
+) {
+    Row(
+        modifier
+            .heightIn(min = HeadRow)
+            .clip(AlisioTokens.RowShape)
+            .clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (app != null) AppIcon(app.icon, 40.dp) else RowGlyph(fallbackIcon)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium.onWallpaper(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            var heldNote by remember { mutableStateOf(note) }
+            if (note != null) heldNote = note
+            AnimatedVisibility(
+                visible = note != null,
+                enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
+                exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.exit())
+            ) {
+                Text(
+                    text = heldNote.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium.onWallpaper(),
+                    color = LocalHomePlate.current.secondary
+                )
             }
         }
     }
 }
 
+/** Una acción corta escrita como texto, con su raya: lo que en una ficha sería el borde. */
 @Composable
-private fun ContextActionTile(
-    title: String,
-    subtitle: String,
-    appIcon: android.graphics.Bitmap?,
-    fallbackIcon: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+private fun RuledAction(label: String, icon: Int? = null, onClick: () -> Unit) {
+    val rule = AlisioTokens.Line.color.copy(alpha = 0.4f)
     Row(
-        modifier
-            .floatingPlate(AlisioTokens.CardShape, LocalHomePlate.current.fill)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(AlisioTokens.Outset),
+        Modifier.heightIn(min = AlisioTokens.MinTouch).clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (appIcon != null) AppIcon(appIcon, 36.dp) else VectorTileIcon(fallbackIcon, size = 36.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = AlisioTokens.Text,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = AlisioTokens.TextSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+        Row(
+            Modifier
+                .drawBehind { drawLine(rule, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+                .padding(bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(painterResource(icon), null, Modifier.size(16.dp), tint = AlisioTokens.Text)
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(label, style = MaterialTheme.typography.labelLarge.onWallpaper(), maxLines = 1)
         }
     }
 }
@@ -1193,6 +1247,7 @@ private fun ContextActionTile(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TodayAgendaSection(
+    stage: ThreadStage,
     calendarGranted: Boolean,
     dayLine: String?,
     events: List<CalendarEvent>,
@@ -1224,79 +1279,56 @@ private fun TodayAgendaSection(
     val upcoming = remember(allUpcoming) { allUpcoming.take(MAX_TIMELINE_EVENTS) }
     val nextIndex = remember(upcoming, nowMillis) { upcoming.indexOfFirst { !it.allDay && it.end >= nowMillis } }
     val extraCount = (allUpcoming.size - upcoming.size).coerceAtLeast(0)
-    val editLabel = stringResource(R.string.today_event_edit)
-    Column(verticalArrangement = Arrangement.spacedBy(AlisioTokens.LabelGap)) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = AlisioTokens.Outset),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.today_agenda),
-                style = AlisioTokens.SectionLabel.onWallpaper(),
-                modifier = Modifier.weight(1f).semantics { heading() }
-            )
-            RoundIconButton(
-                icon = R.drawable.ic_event,
-                description = stringResource(R.string.home_open_calendar),
-                tint = AlisioTokens.Text,
-                onClick = onOpenCalendar,
-                iconSize = 20.dp
-            )
-            RoundIconButton(
-                icon = R.drawable.ic_add,
-                description = stringResource(R.string.today_agenda_add),
-                tint = AlisioTokens.Text,
-                onClick = onAddEvent,
-                iconSize = 20.dp
-            )
-        }
-        if (!calendarGranted) {
-            Box(Modifier.floatingPlate(AlisioTokens.CardShape, LocalHomePlate.current.fill)) {
-                ItemRow(
-                    title = AnnotatedString(stringResource(R.string.today_agenda)),
-                    leadingIcon = R.drawable.ic_event,
-                    subtitle = stringResource(R.string.today_agenda_allow_hint),
-                    subtitleLines = 3,
-                    trailing = stringResource(R.string.settings_allow),
-                    onClick = onAskCalendar
-                )
-            }
-            return
-        }
-        Column(
-            Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = AlisioTokens.Outset),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text =
-                        dayLine
-                            ?: if (allUpcoming.isEmpty()) {
-                                stringResource(R.string.today_agenda_clear)
-                            } else {
-                                stringResource(R.string.today_agenda_count, allUpcoming.size)
-                            },
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium).onWallpaper(),
-                    modifier = Modifier.weight(1f).heightIn(min = 32.dp).wrapContentHeight()
-                )
-                if (alarmAt != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Chip(
-                        label = formatShortTime(alarmAt, clockFormat),
-                        icon = R.drawable.ic_alarm,
-                        onClick = onOpenAlarm
-                    )
+    if (!calendarGranted) {
+        ItemRow(
+            title = AnnotatedString(stringResource(R.string.today_agenda)),
+            leadingIcon = R.drawable.ic_event,
+            subtitle = stringResource(R.string.today_agenda_allow_hint),
+            subtitleLines = 3,
+            trailing = stringResource(R.string.settings_allow),
+            onClick = onAskCalendar
+        )
+        return
+    }
+    val dates = remember(upcoming) { upcoming.map { Instant.ofEpochMilli(it.begin).atZone(zone).toLocalDate() } }
+    val tomorrowFirst = dates.firstOrNull()?.isAfter(today) == true
+    val opening =
+        dayLine
+            ?: stringResource(R.string.today_agenda_clear).takeIf { upcoming.isEmpty() }
+            ?: stringResource(R.string.today_tomorrow).takeIf { tomorrowFirst }
+    // Sin nada que decir antes, el icono de la sección va en el primer evento y hace de nudo.
+    val headless = opening == null && alarmAt == null
+    // El centro de la hora del siguiente evento, que es lo que va a la altura de su nudo.
+    val timeCenter =
+        with(LocalDensity.current) { MaterialTheme.typography.headlineSmall.lineHeight.toDp() } / 2 + EventRowPad
+    Row {
+        Column(Modifier.weight(1f)) {
+            if (!headless) {
+                SectionHead(stage, R.drawable.ic_event, stringResource(R.string.today_agenda)) {
+                    Row(Modifier.heightIn(min = HeadRow), verticalAlignment = Alignment.CenterVertically) {
+                        if (opening != null) {
+                            Text(
+                                text = opening,
+                                style = MaterialTheme.typography.titleMedium.onWallpaper(),
+                                modifier = Modifier.weight(1f, fill = false).padding(end = 16.dp)
+                            )
+                        }
+                        if (alarmAt != null) {
+                            RuledAction(
+                                formatShortTime(alarmAt, clockFormat),
+                                icon = R.drawable.ic_alarm,
+                                onClick = onOpenAlarm
+                            )
+                        }
+                    }
                 }
             }
-            var tomorrowShown = false
             upcoming.forEachIndexed { index, event ->
-                val eventDate = Instant.ofEpochMilli(event.begin).atZone(zone).toLocalDate()
-                if (eventDate.isAfter(today) && !tomorrowShown) {
-                    tomorrowShown = true
-                    SubLabel(stringResource(R.string.today_tomorrow))
+                if (dates[index].isAfter(today) && (index == 0 || !dates[index - 1].isAfter(today))) {
+                    // Con la agenda de hoy vacía, «Mañana» ya abre la sección.
+                    if (opening == null || dayLine != null || index > 0) {
+                        SubLabel(stringResource(R.string.today_tomorrow))
+                    }
                 }
                 val title = event.title.ifBlank { stringResource(R.string.glance_event_untitled) }
                 val isNext = index == nextIndex
@@ -1306,93 +1338,41 @@ private fun TodayAgendaSection(
                     } else {
                         formatShortTime(event.begin, clockFormat)
                     }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (isNext) {
-                                Modifier
-                                    .floatingPlate(AlisioTokens.CardShape, LocalHomePlate.current.fill)
-                                    .padding(horizontal = AlisioTokens.Outset, vertical = 10.dp)
-                            } else {
-                                Modifier
-                                    .clip(AlisioTokens.RowShape)
-                                    .padding(start = AlisioTokens.Outset, top = 2.dp, bottom = 2.dp)
-                            }
-                        )
-                        .heightIn(min = AlisioTokens.MinTouch)
-                        .combinedClickable(
-                            role = Role.Button,
-                            onClickLabel = stringResource(R.string.today_event_open),
-                            onLongClickLabel = editLabel,
-                            onClick = { onOpenEvent(event) },
-                            onLongClick = { onEditEvent(event) }
-                        )
-                        .semantics {
-                            customActions =
-                                listOf(
-                                    CustomAccessibilityAction(editLabel) {
-                                        onEditEvent(event)
-                                        true
-                                    }
-                                )
-                        },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (isNext) {
-                        ReadingTick(Modifier.padding(end = 10.dp), height = 28.dp)
-                    }
-                    Text(
-                        text = timeText,
-                        style =
-                            (if (isNext) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge)
-                                .copy(fontFeatureSettings = "tnum")
-                                .let { if (isNext) it else it.onWallpaper() },
-                        color = AlisioTokens.Text,
-                        modifier = Modifier.widthIn(min = if (isNext) 68.dp else 60.dp).padding(end = 10.dp)
+                val asHead = headless && index == 0
+                val row: @Composable () -> Unit = {
+                    AgendaEvent(
+                        event = event,
+                        title = title,
+                        time = timeText,
+                        next = isNext,
+                        onOpen = { onOpenEvent(event) },
+                        onEdit = { onEditEvent(event) },
+                        onOpenRoute = onOpenRoute
                     )
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style =
-                                if (isNext) {
-                                    MaterialTheme.typography.titleMedium
-                                } else {
-                                    MaterialTheme.typography.titleMedium.onWallpaper()
-                                },
-                            color = AlisioTokens.Text,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (event.location.isNotBlank()) {
-                            Text(
-                                text = event.location,
-                                style =
-                                    if (isNext) {
-                                        MaterialTheme.typography.bodyMedium
-                                    } else {
-                                        MaterialTheme.typography.bodyMedium.onWallpaper()
-                                    },
-                                color =
-                                    if (isNext) {
-                                        LocalHomePlate.current.secondary
-                                    } else {
-                                        AlisioTokens.TextSecondary
-                                    },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                }
+                if (asHead) {
+                    // Baja el evento lo justo para que su hora quede a la altura del botón de añadir.
+                    val lift = if (isNext) (HeadRow / 2 - timeCenter).coerceAtLeast(0.dp) else 0.dp
+                    SectionHead(
+                        stage = stage,
+                        icon = R.drawable.ic_event,
+                        label = stringResource(R.string.today_agenda),
+                        modifier = Modifier.padding(top = lift),
+                        at = if (isNext) timeCenter else null,
+                        content = row
+                    )
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .stageKnot(
+                                stage = stage,
+                                x = ThreadEdge - TimelineStart,
+                                radius = if (isNext) NextKnot else EventKnot,
+                                y = timeCenter.takeIf { isNext }
                             )
-                        }
-                    }
-                    if (event.location.isNotBlank()) {
-                        RoundIconButton(
-                            icon = R.drawable.ic_place,
-                            description = stringResource(R.string.today_route_action),
-                            tint = AlisioTokens.Text,
-                            onClick = { onOpenRoute(event.location) },
-                            iconSize = 18.dp
-                        )
-                    }
+                            .padding(start = AlisioTokens.Outset)
+                    ) { row() }
                 }
             }
             if (extraCount > 0) {
@@ -1412,13 +1392,105 @@ private fun TodayAgendaSection(
                 )
             }
         }
+        RoundIconButton(
+            icon = R.drawable.ic_add,
+            description = stringResource(R.string.today_agenda_add),
+            tint = AlisioTokens.Text,
+            onClick = onAddEvent,
+            iconSize = 22.dp
+        )
+    }
+}
+
+private val EventRowPad = 4.dp
+
+/** Un evento de la línea del tiempo. El siguiente enseña la hora en grande y lo suyo debajo. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AgendaEvent(
+    event: CalendarEvent,
+    title: String,
+    time: String,
+    next: Boolean,
+    onOpen: () -> Unit,
+    onEdit: () -> Unit,
+    onOpenRoute: (String) -> Unit
+) {
+    val editLabel = stringResource(R.string.today_event_edit)
+    val details: @Composable () -> Unit = {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.onWallpaper(),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (event.location.isNotBlank()) {
+            Text(
+                text = event.location,
+                style = MaterialTheme.typography.bodyMedium.onWallpaper(),
+                color = LocalHomePlate.current.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = AlisioTokens.MinTouch)
+            .clip(AlisioTokens.RowShape)
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.today_event_open),
+                onLongClickLabel = editLabel,
+                onClick = onOpen,
+                onLongClick = onEdit
+            )
+            .semantics {
+                customActions =
+                    listOf(
+                        CustomAccessibilityAction(editLabel) {
+                            onEdit()
+                            true
+                        }
+                    )
+            }
+            .padding(vertical = EventRowPad),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (next) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = time,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum").onWallpaper(),
+                    maxLines = 1
+                )
+                details()
+            }
+        } else {
+            Text(
+                text = time,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum").onWallpaper(),
+                modifier = Modifier.widthIn(min = 60.dp).padding(end = 10.dp)
+            )
+            Column(Modifier.weight(1f)) { details() }
+        }
+        if (event.location.isNotBlank()) {
+            RoundIconButton(
+                icon = R.drawable.ic_place,
+                description = stringResource(R.string.today_route_action),
+                tint = AlisioTokens.Text,
+                onClick = { onOpenRoute(event.location) },
+                iconSize = 18.dp
+            )
+        }
     }
 }
 
 @Composable
 private fun TodayNotesSection(
+    stage: ThreadStage,
     notes: List<HomeNote>,
-    clockFormat: ClockFormat,
     nanoAvailable: Boolean,
     onEditNote: (HomeNote) -> Unit,
     onStrikeNote: (HomeNote) -> Unit,
@@ -1438,22 +1510,20 @@ private fun TodayNotesSection(
         }
     }
     val strikeDelayMs = AlisioMotion.screenMs().toLong()
-    Column(verticalArrangement = Arrangement.spacedBy(AlisioTokens.LabelGap)) {
-        Text(
-            text = stringResource(R.string.settings_section_notes),
-            style = AlisioTokens.SectionLabel.onWallpaper(),
-            modifier = Modifier.padding(horizontal = AlisioTokens.Outset).semantics { heading() }
-        )
-        AnimatedVisibility(
-            visible = notes.isNotEmpty(),
-            enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
-            exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.exit())
+    AnimatedVisibility(
+        visible = notes.isNotEmpty(),
+        enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
+        exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.exit())
+    ) {
+        SectionHead(
+            stage = stage,
+            icon = R.drawable.ic_note,
+            label = stringResource(R.string.settings_section_notes),
+            at = HeadRow / 2,
+            visible = notes.isNotEmpty()
         ) {
             Column(
-                Modifier
-                    .fillMaxWidth()
-                    .animateContentSize(AlisioMotion.standard())
-                    .padding(horizontal = AlisioTokens.Outset),
+                Modifier.fillMaxWidth().animateContentSize(AlisioMotion.standard()),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 notes.forEach { note ->
@@ -1502,10 +1572,6 @@ private fun TodayNotesSection(
                                         ),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = formatShortTime(note.createdAt, clockFormat),
-                                    style = MaterialTheme.typography.bodySmall.onWallpaper()
                                 )
                             }
                             if (note.text != display) {

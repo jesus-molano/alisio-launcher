@@ -92,22 +92,22 @@ internal fun ZonesPage(
         }
         SettingAnchor("zones.plate") {
             SubLabel(stringResource(R.string.settings_zones_plate))
-            ZonesPlateChoices(context, zones)
+            ZonesPlateChoices(context)
         }
         SettingAnchor("zones.icon_size") {
             SubLabel(stringResource(R.string.settings_zones_icon_size))
-            ZonesIconSizeChoices(context, zones)
+            ZonesIconSizeChoices(context)
         }
     }
 
     SettingsGroup(stringResource(R.string.settings_zones_group_order), id = "zones.order") {
         SettingAnchor("zones.island_order") {
             SubLabel(stringResource(R.string.settings_zones_order), first = true)
-            ZonesOrderChoices(context, zones)
+            ZonesOrderChoices(context)
         }
         SettingAnchor("zones.empty_dev") {
             SubLabel(stringResource(R.string.settings_zones_empty_dev))
-            ZonesEmptyDevChoices(context, zones)
+            ZonesEmptyDevChoices(context)
         }
     }
 

@@ -31,15 +31,15 @@ class VeilTest {
     @Test
     fun `con fondo claro y poco velo manda el suelo`() {
         val stops = veilStops(dim = 0.45f, lightWallpaper = true)
-        assertEquals(0.50f, stops.top, tolerance)
-        assertEquals(0.30f, stops.middle, tolerance)
+        assertEquals(0.60f, stops.top, tolerance)
+        assertEquals(0.54f, stops.middle, tolerance)
     }
 
     @Test
     fun `con fondo claro las opciones siguen graduando por encima del suelo`() {
         val medium = veilStops(dim = 1f, lightWallpaper = true)
         val strong = veilStops(dim = 2.0f, lightWallpaper = true)
-        assertEquals(0.50f, medium.top, tolerance)
+        assertEquals(0.60f, medium.top, tolerance)
         assertTrue(strong.top > medium.top)
         assertTrue(strong.middle > medium.middle)
     }

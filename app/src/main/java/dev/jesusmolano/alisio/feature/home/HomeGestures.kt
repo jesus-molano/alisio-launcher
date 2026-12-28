@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,7 +93,7 @@ internal object SystemCancel {
  * (una «N» empieza subiendo la píldora): nada desaparece de golpe.
  */
 @Stable
-internal class GestureFeedback(private val scope: CoroutineScope) {
+internal class GestureFeedback(private val scope: CoroutineScope, private val stage: ThreadStage) {
     private val shown = Candidate.entries.associateWith { mutableFloatStateOf(0f) }
 
     /** Una animación en curso de un gesto y adónde va: 0 es recogerse. */
@@ -108,12 +107,38 @@ internal class GestureFeedback(private val scope: CoroutineScope) {
     fun of(candidate: Candidate): Float = shown.getValue(candidate).floatValue
 
     /**
-     * Alfa del contenido del Inicio: pellizcar, mantener o tirar hacia Hoy lo atenúan, porque lo que
-     * va a salir lo tapa entero. DISENO §2 solo deja animar alfa y 12 dp.
+     * Alfa del contenido del Inicio: pellizcar o mantener lo atenúan, porque lo que va a salir lo tapa
+     * entero.
      */
-    fun homeAlpha(): Float = 1f - HOME_DIM * maxOf(of(Candidate.ZONES), of(Candidate.SETTINGS), of(Candidate.TODAY))
+    fun homeAlpha(): Float = 1f - HOME_DIM * maxOf(of(Candidate.ZONES), of(Candidate.SETTINGS))
 
-    fun show(verdict: GestureVerdict) {
+    /**
+     * Hoy está al lado y se llega a él andando: el Inicio sigue al dedo uno a uno, y al soltar continúa
+     * o vuelve con la velocidad que llevase.
+     *
+     * @param width lo que hay que andar, en píxeles.
+     */
+    private fun pan(verdict: GestureVerdict, uptimeMillis: Long, width: Float) {
+        if (verdict.leader == Candidate.TODAY && width > 0f) {
+            panning = true
+            stage.today.follow(verdict.travel / width, uptimeMillis)
+        } else if (verdict.fire == Candidate.TODAY) {
+            // Se abre: sigue hacia delante quien la abre, con la velocidad que ya lleva.
+            panning = false
+        } else if (panning) {
+            stopPan()
+        }
+    }
+
+    private var panning = false
+
+    private fun stopPan() {
+        panning = false
+        stage.today.settle(0f, AlisioMotion.pan())
+    }
+
+    fun show(verdict: GestureVerdict, uptimeMillis: Long, width: Float) {
+        pan(verdict, uptimeMillis, width)
         val next = verdict.leader
         Candidate.entries.forEach { if (it != next) retire(it) }
         if (next == null) {
@@ -138,6 +163,7 @@ internal class GestureFeedback(private val scope: CoroutineScope) {
 
     /** Vuelve a reposo: lo insinuado se recoge con `Follow` en vez de desaparecer de golpe. */
     fun settle() {
+        if (panning) stopPan()
         leader = null
         committed = false
         Candidate.entries.forEach(::retire)
@@ -243,7 +269,7 @@ internal fun Modifier.homeGestures(
                 )
             }
             previous = verdict
-            feedback.show(verdict)
+            feedback.show(verdict, lastTime, size.width.toFloat())
         }
 
         apply(arbiter.down(last, area))

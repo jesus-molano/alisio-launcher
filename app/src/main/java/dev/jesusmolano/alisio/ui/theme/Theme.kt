@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -48,6 +47,8 @@ import dev.jesusmolano.alisio.core.theme.CUSTOM_ACCENT
 import dev.jesusmolano.alisio.core.theme.FontChoice
 import dev.jesusmolano.alisio.core.theme.GRAPHITE_BACKGROUND
 import dev.jesusmolano.alisio.core.theme.HapticLevel
+import dev.jesusmolano.alisio.core.theme.LineTint
+import dev.jesusmolano.alisio.core.theme.LineWidth
 import dev.jesusmolano.alisio.core.theme.MotionStyle
 import dev.jesusmolano.alisio.core.theme.PlateDensity
 import dev.jesusmolano.alisio.core.theme.PlateOpacity
@@ -57,6 +58,8 @@ import dev.jesusmolano.alisio.core.theme.WALLPAPER_ACCENT
 import dev.jesusmolano.alisio.core.theme.chosenAccent
 import dev.jesusmolano.alisio.core.theme.dayAccent
 import dev.jesusmolano.alisio.core.theme.daylight
+import dev.jesusmolano.alisio.core.theme.isDarkLine
+import dev.jesusmolano.alisio.core.theme.lineColor
 import dev.jesusmolano.alisio.core.theme.nightAccent
 import dev.jesusmolano.alisio.core.theme.sunMinutes
 import dev.jesusmolano.alisio.core.theme.surfaceColors
@@ -152,6 +155,12 @@ val LocalHomeNightDim = staticCompositionLocalOf<() -> Float> { { 0f } }
  */
 val LocalAccent = compositionLocalOf { AlisioTokens.Accents.first() }
 
+/** La línea que eligió el dueño, fuera del Inicio ([AlisioTokens.Line]). */
+@Immutable
+data class LineStyle(val color: Color, val width: Dp)
+
+val LocalLine = compositionLocalOf { LineStyle(AlisioTokens.Text, AlisioTokens.lineWidth(LineWidth.MEDIUM)) }
+
 /**
  * Tokens de docs/DISENO.md §2 que Material 3 no tiene con ese nombre. Ninguna pantalla define
  * colores, alfas, márgenes, radios ni tamaños de letra propios: se cambian aquí.
@@ -190,12 +199,6 @@ object AlisioTokens {
         @Composable @ReadOnlyComposable
         get() = LocalSurfaces.current.fill
 
-    /**
-     * Asa de una hoja. No es [Fill]: sobre [Surface] ese relleno queda a 1,15:1 y el asa, que dice
-     * que la hoja se arrastra, casi no se veía; así queda en torno a 2:1, sin pasar a borde.
-     */
-    val Handle = TextSecondary.copy(alpha = 0.4f)
-
     /** Todo lo que flota sobre el fondo de pantalla: píldora, Ahora, reproductor, islas, pila y hueco vacío. */
     val Plate: Color
         @Composable @ReadOnlyComposable
@@ -205,13 +208,35 @@ object AlisioTokens {
     val PlateHighlight = Text.copy(alpha = 0.10f)
 
     /**
-     * Las placas del Inicio con la opacidad elegida. Medias y translúcidas llevan el texto secundario
+     * Las filas del pie del Inicio con la densidad elegida. No llevan placa: se leen por el velo que
+     * oscurece el pie ([footerVeil]), y por eso la opacidad elegida solo cambia aquí su texto secundario.
+     */
+    @Composable
+    @ReadOnlyComposable
+    fun homePlate(opacity: PlateOpacity, density: PlateDensity = PlateDensity.NORMAL): HomePlate =
+        filledPlate(opacity, density).copy(fill = Color.Transparent)
+
+    /** El color del velo del pie del Inicio en su parte más oscura, con la opacidad elegida. */
+    @Composable
+    @ReadOnlyComposable
+    fun footerVeil(opacity: PlateOpacity): Color = Background.copy(
+        alpha =
+            when (opacity) {
+                PlateOpacity.SOLID -> 0.92f
+                PlateOpacity.MEDIUM -> 0.74f
+                PlateOpacity.LOW -> 0.5f
+            }
+    )
+
+    /**
+     * Las placas con relleno de lo que flota sobre el fondo fuera del Inicio (Hoy). Medias y
+     * translúcidas llevan el texto secundario
      * en [Text] al 80 %: sobre una zona blanca del fondo con el velo «Poco», el gris quedaría cerca de
      * 2,5:1 y este pasa de 4,5:1. Por debajo de [PlateOpacity.LOW] ni el texto principal se leería.
      */
     @Composable
     @ReadOnlyComposable
-    fun homePlate(opacity: PlateOpacity, density: PlateDensity = PlateDensity.NORMAL): HomePlate {
+    fun filledPlate(opacity: PlateOpacity, density: PlateDensity = PlateDensity.NORMAL): HomePlate {
         val plate =
             when (opacity) {
                 PlateOpacity.SOLID -> HomePlate(Plate, TextSecondary)
@@ -227,17 +252,20 @@ object AlisioTokens {
         }
     }
 
+    /** Las zonas van sin placa sobre el fondo de Zonas ([zonesGround]); de aquí sale su gris secundario. */
+    @Composable
+    @ReadOnlyComposable
+    fun zonesPlate(): HomePlate = HomePlate(Color.Transparent, Text.copy(alpha = 0.8f))
+
     /**
-     * Las islas de Zonas con la opacidad elegida: como [homePlate], pero con los alfas de Zonas
-     * ([PlateOpacity.zonesFillAlpha]), que van sobre su velo ([ZonesVeil]).
+     * El fondo de Zonas con la opacidad elegida: su velo ([ZonesVeil]) más lo que taparía una isla
+     * ([PlateOpacity.zonesFillAlpha]), así que el texto se lee igual que dentro de ella.
      */
     @Composable
     @ReadOnlyComposable
-    fun zonesPlate(opacity: PlateOpacity): HomePlate = when (opacity) {
-        PlateOpacity.SOLID -> homePlate(opacity)
-
-        PlateOpacity.MEDIUM, PlateOpacity.LOW ->
-            HomePlate(Surface.copy(alpha = opacity.zonesFillAlpha), Text.copy(alpha = 0.8f))
+    fun zonesGround(opacity: PlateOpacity): Color {
+        val veil = ZonesVeil
+        return veil.copy(alpha = 1f - (1f - veil.alpha) * (1f - opacity.zonesFillAlpha))
     }
 
     /** Velo uniforme de Zonas y Hoy sobre el fondo de pantalla. */
@@ -258,8 +286,22 @@ object AlisioTokens {
     /** Contenido de una opción a la que le falta un requisito y de un destino de arrastre imposible. */
     const val DISABLED_ALPHA = 0.38f
 
-    /** Acentos; el primero es el de por defecto. */
-    val Accents = listOf(Color(0xFF62D8C9), Color(0xFF8AB4FF), Color(0xFFF2B468), Color(0xFFC8A6FF))
+    /** Acentos; el primero es el de por defecto. Se guardan por su índice: los nuevos van al final. */
+    val Accents =
+        listOf(
+            Color(0xFF62D8C9),
+            Color(0xFF8AB4FF),
+            Color(0xFFF2B468),
+            Color(0xFFC8A6FF),
+            Color(0xFFFF917C),
+            Color(0xFFFF9CC2),
+            Color(0xFFB4DB74),
+            Color(0xFFF1D65E),
+            Color(0xFFD9D1C3)
+        )
+
+    /** En qué orden se enseñan [Accents]: seguidos por su tono. */
+    val AccentOrder = listOf(0, 6, 7, 2, 4, 5, 3, 1, 8)
 
     /**
      * Acento de la actividad, ya fundido: lo da [AlisioTheme] por [LocalAccent], así que solo se lee
@@ -269,6 +311,14 @@ object AlisioTokens {
     val Accent: Color
         @Composable @ReadOnlyComposable
         get() = LocalAccent.current
+
+    /**
+     * La línea elegida, donde no está sobre el fondo de pantalla: el borde de una hoja, el hilo de unas
+     * opciones, la bienvenida. Una línea para fondos claros aquí va clara, o no se vería.
+     */
+    val Line: LineStyle
+        @Composable @ReadOnlyComposable
+        get() = LocalLine.current
 
     /** Relleno del destino de Enter y del chip elegido. */
     val AccentSoft: Color
@@ -395,39 +445,37 @@ object AlisioTokens {
      */
     val GlancePieceIconSize = 16.dp
 
-    /** Lo que mide la hora del Inicio en cada tamaño, como fracción de [Clock]. */
+    /** Alto de las cifras de la hora del Inicio en el tamaño Grande. En sp: sigue la letra del sistema si cabe. */
+    val ClockHeight = 104.sp
+
+    /**
+     * Grosor del trazo de las horas y de los minutos. Apilada, las horas pesan más que los minutos: sin
+     * los dos puntos en medio es lo que las separa. Con una [line] gruesa engordan lo mismo que ella: la
+     * hora nunca queda más fina que la línea que sale de su última cifra.
+     */
+    fun clockStrokes(weight: ClockWeight, stacked: Boolean, line: LineWidth): Pair<Dp, Dp> {
+        val (hour, minute) =
+            when (weight) {
+                ClockWeight.LIGHT -> if (stacked) 3.5.dp to 2.dp else 2.25.dp to 2.25.dp
+                ClockWeight.REGULAR -> if (stacked) 6.dp to 3.dp else 4.5.dp to 4.5.dp
+                ClockWeight.BOLD -> if (stacked) 9.dp to 5.dp else 8.dp to 8.dp
+            }
+        val extra = (lineWidth(line) - lineWidth(LineWidth.MEDIUM)).coerceAtLeast(0.dp)
+        return hour + extra to minute + extra
+    }
+
+    /** Lo que mide la línea del Inicio con cada grosor. */
+    fun lineWidth(width: LineWidth): Dp = when (width) {
+        LineWidth.FINE -> 1.25.dp
+        LineWidth.MEDIUM -> 2.dp
+        LineWidth.THICK -> 3.5.dp
+    }
+
+    /** Lo que mide la hora del Inicio en cada tamaño, como fracción de [ClockHeight]. */
     fun clockScale(size: ClockSize): Float = when (size) {
         ClockSize.SMALL -> 0.6f
         ClockSize.MEDIUM -> 0.8f
         ClockSize.LARGE -> 1f
-    }
-
-    /**
-     * El peso de letra de la hora del Inicio en cada grosor. Gruesa usa SemiBold en vez de Bold: con
-     * este interletrado en Space Grotesk las cifras en Bold casi se tocan (DISENO §2.1).
-     */
-    fun clockWeight(weight: ClockWeight): FontWeight = when (weight) {
-        ClockWeight.LIGHT -> FontWeight.Light
-        ClockWeight.REGULAR -> FontWeight.Medium
-        ClockWeight.BOLD -> FontWeight.SemiBold
-    }
-
-    /**
-     * Contraste de peso entre horas y minutos en la hora apilada, sin bajar la opacidad sobre el fondo.
-     */
-    fun stackedWeights(weight: ClockWeight): Pair<FontWeight, FontWeight> = when (weight) {
-        ClockWeight.LIGHT -> FontWeight.Medium to FontWeight.Light
-        ClockWeight.REGULAR -> FontWeight.SemiBold to FontWeight.Light
-        ClockWeight.BOLD -> FontWeight.SemiBold to FontWeight.Normal
-    }
-
-    /**
-     * El interletrado de la hora en cada grosor: el de [Clock] salvo en Gruesa, donde a 112 sp las cifras
-     * en SemiBold con −0,045 em quedan demasiado juntas.
-     */
-    fun clockLetterSpacing(weight: ClockWeight): TextUnit = when (weight) {
-        ClockWeight.BOLD -> (-0.025).em
-        else -> (-0.045).em
     }
 
     // Radios (§2.3). No hay un quinto: los avatares van en círculo. Los iconos de app siguen la forma
@@ -435,12 +483,6 @@ object AlisioTokens {
     val PillShape = RoundedCornerShape(28.dp)
     val CardShape = RoundedCornerShape(22.dp)
     val RowShape = RoundedCornerShape(20.dp)
-
-    /** El radio de [SheetShape]: lo que asoma de detrás en cada esquina de arriba. */
-    val SheetCorner = 28.dp
-
-    /** Esquinas superiores de una hoja y del cuerpo de los ajustes. */
-    val SheetShape = RoundedCornerShape(topStart = SheetCorner, topEnd = SheetCorner)
 
     // Tipografía (§2.1) que no cabe en las ranuras de Material. Las familias salen de la elección
     // de los ajustes, por eso cada estilo se lee al componer.
@@ -483,7 +525,7 @@ object AlisioTokens {
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
-                color = TextSecondary
+                color = Text
             )
 
     /**
@@ -524,19 +566,31 @@ object AlisioTokens {
             )
 }
 
-private val OnWallpaperShadowColor = Color.Black.copy(alpha = 0.45f)
+private const val ON_WALLPAPER_SHADOW = 0.45f
 private val OnWallpaperShadowBlur = 10.dp
 
+/** El color de lo que va directo sobre el fondo de pantalla, y el de la sombra que lo separa de él. */
+@Immutable
+data class WallpaperInk(val text: Color, val shadow: Color) {
+    companion object {
+        val Light = WallpaperInk(AlisioTokens.Text, Color.Black.copy(alpha = ON_WALLPAPER_SHADOW))
+        val Dark = WallpaperInk(AlisioTokens.OnAccent, Color.White.copy(alpha = ON_WALLPAPER_SHADOW))
+    }
+}
+
+/** Claro salvo en lo de arriba del Inicio, que sigue a la línea si el dueño la elige oscura (`Prefs.lineTint`). */
+val LocalWallpaperInk = compositionLocalOf { WallpaperInk.Light }
+
 /**
- * El estilo para un texto que va directo sobre el fondo de pantalla: siempre claro y opaco, con una
- * sombra sin desplazamiento que lo separa de un fondo claro (§3). No se usa dentro de una placa ni
- * sobre fondo opaco.
+ * El estilo para un texto que va directo sobre el fondo de pantalla: opaco, con el color de
+ * [LocalWallpaperInk] y una sombra sin desplazamiento que lo separa del fondo (§3). No se usa dentro de
+ * una placa ni sobre fondo opaco.
  */
 @Composable
 @ReadOnlyComposable
-fun TextStyle.onWallpaper(): TextStyle {
+fun TextStyle.onWallpaper(ink: WallpaperInk = LocalWallpaperInk.current): TextStyle {
     val blur = with(LocalDensity.current) { OnWallpaperShadowBlur.toPx() }
-    return copy(color = AlisioTokens.Text, shadow = Shadow(OnWallpaperShadowColor, Offset.Zero, blur))
+    return copy(color = ink.text, shadow = Shadow(ink.shadow, Offset.Zero, blur))
 }
 
 /**
@@ -548,38 +602,43 @@ fun Modifier.mattePlate(shape: Shape = AlisioTokens.CardShape, fill: Color): Mod
 /**
  * Placa flotante de «Alisio Instrumento II»: mismo relleno mate con un micro-filo superior sutil
  * (0,75 dp, degradado hacia los lados) que separa la placa del fondo de pantalla sin bordes duros
- * ni sombras. Usar solo sobre el wallpaper (nunca en campos, chips ni contenedores opacos).
+ * ni sombras. Usar solo sobre el wallpaper (nunca en campos, chips ni contenedores opacos). Con un
+ * relleno transparente (el pie del Inicio) solo recorta, para que el toque respete la forma.
  */
 fun Modifier.floatingPlate(
     shape: Shape = AlisioTokens.CardShape,
     fill: Color,
     highlight: Color = AlisioTokens.PlateHighlight
-): Modifier = clip(shape)
-    .background(fill, shape)
-    .drawWithCache {
-        val stroke = 0.75.dp.toPx()
-        val insetX = (size.height * 0.28f).coerceAtMost(24.dp.toPx())
-        val brush =
-            Brush.horizontalGradient(
-                0f to Color.Transparent,
-                0.18f to highlight,
-                0.82f to highlight,
-                1f to Color.Transparent,
-                startX = insetX,
-                endX = (size.width - insetX).coerceAtLeast(insetX + 1f)
-            )
-        onDrawWithContent {
-            drawContent()
-            if (size.width > insetX * 2f) {
-                drawLine(
-                    brush = brush,
-                    start = Offset(insetX, stroke / 2f),
-                    end = Offset(size.width - insetX, stroke / 2f),
-                    strokeWidth = stroke
+): Modifier = if (fill.alpha == 0f) {
+    clip(shape)
+} else {
+    clip(shape)
+        .background(fill, shape)
+        .drawWithCache {
+            val stroke = 0.75.dp.toPx()
+            val insetX = (size.height * 0.28f).coerceAtMost(24.dp.toPx())
+            val brush =
+                Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    0.18f to highlight,
+                    0.82f to highlight,
+                    1f to Color.Transparent,
+                    startX = insetX,
+                    endX = (size.width - insetX).coerceAtLeast(insetX + 1f)
                 )
+            onDrawWithContent {
+                drawContent()
+                if (size.width > insetX * 2f) {
+                    drawLine(
+                        brush = brush,
+                        start = Offset(insetX, stroke / 2f),
+                        end = Offset(size.width - insetX, stroke / 2f),
+                        strokeWidth = stroke
+                    )
+                }
             }
         }
-    }
+}
 
 private fun colorScheme(accent: Color, surfaces: AlisioSurfaces): androidx.compose.material3.ColorScheme {
     // Lo que Material pinta como contenedor o contorno usa el único relleno de la guía.
@@ -737,6 +796,9 @@ fun AlisioTheme(
     surfaceTint: Boolean = false,
     motion: MotionStyle = MotionStyle.SERENE,
     haptics: HapticLevel = HapticLevel.NORMAL,
+    lineTint: LineTint = LineTint.WHITE,
+    lineCustom: Int? = null,
+    lineWidth: LineWidth = LineWidth.MEDIUM,
     content: @Composable () -> Unit
 ) {
     // Tras componer y no durante: escribir un estado que esta misma composición lee la repetiría.
@@ -754,6 +816,13 @@ fun AlisioTheme(
         animationSpec = if (instantAccent) snap() else AlisioMotion.screen(MotionStyle.SERENE),
         label = "accent"
     )
+    val white = AlisioTokens.Text.toArgb()
+    val chosenLine = lineColor(lineTint, lineCustom, white, dark = white, accent = accent.toArgb())
+    val line by animateColorAsState(
+        targetValue = if (isDarkLine(chosenLine)) AlisioTokens.Text else Color(chosenLine),
+        animationSpec = if (instantAccent) snap() else AlisioMotion.screen(MotionStyle.SERENE),
+        label = "line"
+    )
     val fonts = remember(font) { fontsFor(font) }
     // Se lee una vez por actividad: cada lectura de animationsOn registra su propio observador.
     val animationsOn = AlisioMotion.animationsOn()
@@ -766,6 +835,7 @@ fun AlisioTheme(
     ) {
         CompositionLocalProvider(
             LocalAccent provides shown,
+            LocalLine provides LineStyle(line, AlisioTokens.lineWidth(lineWidth)),
             LocalSurfaces provides surfaces,
             LocalAlisioFonts provides fonts,
             LocalRippleConfiguration provides Pressed,

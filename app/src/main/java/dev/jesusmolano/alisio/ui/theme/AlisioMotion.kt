@@ -17,9 +17,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -57,6 +55,9 @@ object AlisioMotion {
     private val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     private val Leave = CubicBezierEasing(0.3f, 0f, 1f, 1f)
 
+    // Una línea que cambia de forma arranca despacio: con [Emphasized] el primer fotograma ya daba un salto.
+    private val Reshape = CubicBezierEasing(0.45f, 0f, 0.1f, 1f)
+
     // Expresivo: el muelle solo mueve la posición y la escala de lo que entra ([move]). Amortiguado a
     // 0,72 rebasa un 4 % y se asienta en unos 0,4 s. Con 0,6 en fundidos y alturas, las hojas
     // temblaban y las alturas botaban (visto en el S26).
@@ -68,6 +69,8 @@ object AlisioMotion {
     private const val EXPRESSIVE_STANDARD_MS = 280
     private const val SERENE_SCREEN_MS = 260
     private const val EXPRESSIVE_SCREEN_MS = 380
+    private const val SERENE_LINE_MS = 460
+    private const val EXPRESSIVE_LINE_MS = 620
 
     // Lo que espera la alfa de una pantalla que entra para no encimarse con el Inicio que sale.
     private const val SCREEN_FADE_DELAY_MS = 40
@@ -119,11 +122,24 @@ object AlisioMotion {
     fun <T> move(style: MotionStyle): FiniteAnimationSpec<T> =
         if (style == MotionStyle.EXPRESSIVE) expressive() else screen(style)
 
+    /**
+     * El hilo al cambiar de forma: una cifra que pasa a otra, la hora que cambia de sitio o la curva que
+     * viaja de una palabra a otra. Más lento que el resto porque lo que se mira es el recorrido.
+     */
+    fun <T> line(): FiniteAnimationSpec<T> =
+        tween(if (style == MotionStyle.EXPRESSIVE) EXPRESSIVE_LINE_MS else SERENE_LINE_MS, easing = Reshape)
+
     /** Toda salida. */
     fun <T> exit(): FiniteAnimationSpec<T> = tween(140, easing = Leave)
 
     /** Lo que sigue al dedo y vuelve a su sitio al soltar. */
     fun <T> follow(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.92f, stiffness = 650f)
+
+    /**
+     * Recorrer la línea de una pantalla a la de al lado, con el dedo o al soltarlo: sigue a la velocidad
+     * que llevaba. Sin rebote, que enseñaría lo que hay más allá del borde.
+     */
+    fun <T> pan(): FiniteAnimationSpec<T> = spring(dampingRatio = 1f, stiffness = 340f)
 
     /** Un icono pulsado que vuelve a su tamaño: [follow] en Sereno y un rebote corto en Expresivo. */
     fun <T> release(): FiniteAnimationSpec<T> = if (style == MotionStyle.EXPRESSIVE) {
@@ -190,21 +206,6 @@ object AlisioMotion {
 
     /** Salida de cualquier pantalla: solo se desvanece. */
     fun screenExit(): ExitTransition = fadeOut(exit())
-
-    /** Entrada horizontal de «Hoy» desde el borde izquierdo, a juego con el gesto lateral desde Inicio. */
-    @Composable
-    fun todayEnter(): EnterTransition {
-        val rise = with(LocalDensity.current) { enterRise.roundToPx() }
-        val fade = tween<Float>(screenMs(), delayMillis = SCREEN_FADE_DELAY_MS, easing = Emphasized)
-        return fadeIn(fade) + slideInHorizontally(move()) { -rise } + enterGrow()
-    }
-
-    /** Salida horizontal de «Hoy» hacia el borde izquierdo. */
-    @Composable
-    fun todayExit(): ExitTransition {
-        val shift = with(LocalDensity.current) { Rise.roundToPx() }
-        return fadeOut(exit()) + slideOutHorizontally(exit()) { -shift }
-    }
 
     /** Cambio de contenido en el mismo hueco (sin desplazamiento vertical). */
     fun contentChange(): ContentTransform = fadeIn(standard()) togetherWith fadeOut(exit())

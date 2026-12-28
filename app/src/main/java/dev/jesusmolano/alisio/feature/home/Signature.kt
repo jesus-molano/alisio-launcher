@@ -4,9 +4,13 @@ import android.content.Context
 import android.content.Intent
 import android.provider.AlarmClock
 import android.util.Log
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
@@ -49,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,6 +98,7 @@ import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.components.rememberTicker
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
+import dev.jesusmolano.alisio.ui.theme.LocalWallpaperInk
 import dev.jesusmolano.alisio.ui.theme.onWallpaper
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -103,8 +110,9 @@ import kotlinx.coroutines.withContext
 
 private const val TAG = "Signature"
 
-// Lo que tarda en irse una nota tachada: lo justo para ver la raya antes de que desaparezca.
+// Tachar una nota: lo que se ve la raya antes de plegar su renglón, y lo que este tarda en plegarse.
 private const val STRIKE_MILLIS = 260L
+private const val FOLD_MILLIS = 300L
 
 // Con todas las notas abiertas, cuántas caben antes de que la lista compita con la hora.
 private const val EXPANDED_NOTES = 6
@@ -124,9 +132,9 @@ private val NoteIconGap = 6.dp
  * @param interactive en la miniatura de los ajustes solo se dibuja.
  * @param gemini si una nota que el lector no entiende pero parece llevar fecha ([needsGemini]) lleva
  *   la estrella de «Entender con Gemini» ([onGemini]). Quien llama ya ha mirado el interruptor y el modelo.
- * @param centered con la seña centrada (`Prefs.clockAlign`) cada nota va centrada en su renglón.
+ * @param centered con la seña centrada (`Prefs.clockAlign`) quien llama centra el bloque entero, no cada
+ *   renglón; aquí solo decide dónde va el «+» cuando no hay notas.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NotesLine(
     notes: List<HomeNote>,
@@ -153,6 +161,9 @@ internal fun NotesLine(
     // Mapa independiente: tachar una segunda nota antes de 260 ms ya no cancela la primera y
     // vaciar al salir evita perder borrados si el Inicio se desmonta antes del retardo.
     val strikingNotes = remember { mutableStateMapOf<Long, HomeNote>() }
+    // Las ya tachadas que se están plegando: no cuentan al repartir el sitio, así la que estaba oculta
+    // entra a la vez que ellas salen.
+    val folding = remember { mutableStateMapOf<Long, Unit>() }
     DisposableEffect(Unit) {
         onDispose {
             strikingNotes.values.toList().forEach(currentOnStrike)
@@ -164,14 +175,15 @@ internal fun NotesLine(
         strikingNotes[note.id] = note
         strikeScope.launch {
             delay(STRIKE_MILLIS)
+            folding[note.id] = Unit
+            delay(FOLD_MILLIS)
             val pending = strikingNotes.remove(note.id) ?: return@launch
             currentNotes.firstOrNull { it.id == pending.id }?.let(currentOnStrike)
         }
     }
+    // Una nota borrada y devuelta con «Deshacer» trae el mismo id: no puede seguir plegada.
+    LaunchedEffect(notes) { folding.keys.filter { id -> id !in strikingNotes }.forEach(folding::remove) }
     val style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium).onWallpaper()
-    val strikeLabel = stringResource(R.string.note_strike)
-    val openLabel = stringResource(R.string.note_open_link)
-    val editLabel = stringResource(R.string.note_edit_action)
     val noRipple = remember { MutableInteractionSource() }
     val density = LocalDensity.current
     // El alto que queda bajo la hora lo pone quien llama (en el Inicio, hasta las placas del pie): las
@@ -182,134 +194,46 @@ internal fun NotesLine(
         val row = maxOf(AlisioTokens.InfoRow, line)
         val moreRow = maxOf(AlisioTokens.InfoRow, line + MoreTopGap)
         val bounded = constraints.hasBoundedHeight
+        val staying = notes.filter { it.id !in folding }
         val fitting =
-            if (bounded) notesThatFit(notes.size, wanted, maxHeight.value, row.value, moreRow.value) else wanted
-        val visible = visibleNotes(notes, fitting)
+            if (bounded) notesThatFit(staying.size, wanted, maxHeight.value, row.value, moreRow.value) else wanted
+        val visible = visibleNotes(staying, fitting)
+        val shownIds = visible.shown.map { it.id }.toSet()
         val moreFits = !bounded || row * visible.shown.size + moreRow <= maxHeight
         // «+N» solo se toca si abrirlas sacaría más; con poco sitio bajo la hora queda como recuento.
         val canGrow =
             !expanded &&
                 (
                     !bounded ||
-                        notesCanGrow(notes.size, fitting, EXPANDED_NOTES, maxHeight.value, row.value, moreRow.value)
+                        notesCanGrow(staying.size, fitting, EXPANDED_NOTES, maxHeight.value, row.value, moreRow.value)
                     )
-        Column(
-            modifier = Modifier.animateContentSize(AlisioMotion.standard()),
-            horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
-        ) {
-            visible.shown.forEach { note ->
+        // Lo que ya estaba al abrir el Inicio sale puesto; lo que llega después se despliega.
+        var settled by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { settled = true }
+        Column(Modifier.width(IntrinsicSize.Max)) {
+            notes.take(maxOf(EXPANDED_NOTES, fitting) + folding.size).forEach { note ->
                 androidx.compose.runtime.key(note.id) {
-                    val link = remember(note.text) { noteLink(note.text) }
-                    val text = remember(note.text) { noteDisplay(note.text) }
-                    val command =
-                        remember(note.text, note.createdAt, now, agenda) {
-                            if (!agenda) {
-                                null
-                            } else {
-                                val written = Instant.ofEpochMilli(note.createdAt).atZone(now.zone)
-                                noteAgenda(note.text, written, now)
-                            }
-                        }
-                    // Solo decide si sale la estrella: Nano no corre hasta que se toca.
-                    val asksGemini =
-                        remember(note.text, note.createdAt, gemini) {
-                            val written = Instant.ofEpochMilli(note.createdAt).atZone(now.zone)
-                            gemini && needsGemini(note.text, written)
-                        }
-                    val struck = note.id in strikingNotes
-                    Row(
-                        Modifier
-                            // Renglón junto, por debajo del toque mínimo a elección del dueño (AlisioTokens.InfoRow).
-                            .heightIn(min = AlisioTokens.InfoRow)
-                            .then(
-                                if (!interactive) {
-                                    Modifier
-                                } else if (link == null && onEditNote == null) {
-                                    Modifier.clickable(noRipple, null, onClickLabel = strikeLabel, role = Role.Button) {
-                                        strikeNote(note)
-                                    }
-                                } else if (link == null) {
-                                    Modifier
-                                        .combinedClickable(
-                                            interactionSource = noRipple,
-                                            indication = null,
-                                            role = Role.Button,
-                                            onClickLabel = editLabel,
-                                            onClick = { onEditNote?.invoke(note) },
-                                            onLongClickLabel = strikeLabel,
-                                            onLongClick = { strikeNote(note) }
-                                        )
-                                        .semantics {
-                                            customActions = listOf(
-                                                CustomAccessibilityAction(strikeLabel) {
-                                                    strikeNote(note)
-                                                    true
-                                                }
-                                            )
-                                        }
-                                } else {
-                                    Modifier
-                                        .combinedClickable(
-                                            interactionSource = noRipple,
-                                            indication = null,
-                                            role = Role.Button,
-                                            onClickLabel = openLabel,
-                                            onClick = { onOpenLink(link) },
-                                            onLongClickLabel = editLabel,
-                                            onLongClick = { onEditNote?.invoke(note) ?: strikeNote(note) }
-                                        )
-                                        .semantics {
-                                            customActions = listOfNotNull(
-                                                onEditNote?.let { edit ->
-                                                    CustomAccessibilityAction(editLabel) {
-                                                        edit(note)
-                                                        true
-                                                    }
-                                                },
-                                                CustomAccessibilityAction(strikeLabel) {
-                                                    strikeNote(note)
-                                                    true
-                                                }
-                                            )
-                                        }
-                                }
-                            ),
-                        verticalAlignment = Alignment.CenterVertically
+                    val present = remember { MutableTransitionState(!settled) }
+                    present.targetState = note.id in shownIds
+                    AnimatedVisibility(
+                        visibleState = present,
+                        enter = fadeIn(AlisioMotion.standard()) + expandVertically(AlisioMotion.standard()),
+                        exit = fadeOut(AlisioMotion.exit()) + shrinkVertically(AlisioMotion.standard())
                     ) {
-                        Icon(
-                            painter = painterResource(if (link == null) R.drawable.ic_note else R.drawable.ic_link),
-                            contentDescription = null,
-                            tint = AlisioTokens.Text,
-                            modifier = Modifier.size(AlisioTokens.GlanceIconSize)
+                        NoteRow(
+                            note = note,
+                            struck = note.id in strikingNotes,
+                            style = style,
+                            now = now,
+                            interactive = interactive,
+                            agenda = agenda,
+                            gemini = gemini,
+                            onStrike = { strikeNote(note) },
+                            onOpenLink = onOpenLink,
+                            onAgenda = onAgenda,
+                            onGemini = onGemini,
+                            onEditNote = onEditNote
                         )
-                        Spacer(Modifier.width(NoteIconGap))
-                        Text(
-                            text = text,
-                            style = style.copy(textDecoration = if (struck) TextDecoration.LineThrough else null),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            // Sin llenar: el icono de la agenda va pegado al texto y un texto largo se corta antes que él.
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (command != null) {
-                            NoteAgendaIcon(command, now, interactive, noRipple) { onAgenda(note, command) }
-                        } else if (asksGemini) {
-                            // Con el texto de la nota: TalkBack diría lo mismo en cada estrella.
-                            val understand = stringResource(R.string.note_understand, text)
-                            NoteTrailingIcon(R.drawable.ic_auto_awesome, understand, interactive, noRipple) {
-                                onGemini(note)
-                            }
-                        }
-                        if (interactive) {
-                            NoteTrailingIcon(
-                                R.drawable.ic_close,
-                                stringResource(R.string.note_strike_named, text),
-                                true,
-                                noRipple
-                            ) {
-                                strikeNote(note)
-                            }
-                        }
                     }
                 }
             }
@@ -354,17 +278,154 @@ internal fun NotesLine(
                                     role = Role.Button,
                                     onClick = onAddNote
                                 ),
+                            // Sin notas, el «+» es todo el bloque: centrado, va en medio de su toque.
+                            horizontalArrangement =
+                                if (centered && notes.isEmpty()) Arrangement.Center else Arrangement.Start,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_add),
                                 contentDescription = stringResource(R.string.home_note_add),
-                                tint = AlisioTokens.Text,
+                                tint = LocalWallpaperInk.current.text,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Un renglón de [NotesLine]: ocupa el ancho del bloque, así las cruces de todas quedan en columna. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun NoteRow(
+    note: HomeNote,
+    struck: Boolean,
+    style: TextStyle,
+    now: ZonedDateTime,
+    interactive: Boolean,
+    agenda: Boolean,
+    gemini: Boolean,
+    onStrike: () -> Unit,
+    onOpenLink: (String) -> Unit,
+    onAgenda: (HomeNote, AgendaCommand) -> Unit,
+    onGemini: (HomeNote) -> Unit,
+    onEditNote: ((HomeNote) -> Unit)?
+) {
+    val strikeLabel = stringResource(R.string.note_strike)
+    val openLabel = stringResource(R.string.note_open_link)
+    val editLabel = stringResource(R.string.note_edit_action)
+    val noRipple = remember { MutableInteractionSource() }
+    val link = remember(note.text) { noteLink(note.text) }
+    val text = remember(note.text) { noteDisplay(note.text) }
+    val command =
+        remember(note.text, note.createdAt, now, agenda) {
+            if (!agenda) {
+                null
+            } else {
+                val written = Instant.ofEpochMilli(note.createdAt).atZone(now.zone)
+                noteAgenda(note.text, written, now)
+            }
+        }
+    // Solo decide si sale la estrella: Nano no corre hasta que se toca.
+    val asksGemini =
+        remember(note.text, note.createdAt, gemini) {
+            val written = Instant.ofEpochMilli(note.createdAt).atZone(now.zone)
+            gemini && needsGemini(note.text, written)
+        }
+    Row(
+        Modifier
+            // Renglón junto, por debajo del toque mínimo a elección del dueño (AlisioTokens.InfoRow).
+            .heightIn(min = AlisioTokens.InfoRow)
+            .then(
+                if (!interactive) {
+                    Modifier
+                } else if (link == null && onEditNote == null) {
+                    Modifier.clickable(noRipple, null, onClickLabel = strikeLabel, role = Role.Button) {
+                        onStrike()
+                    }
+                } else if (link == null) {
+                    Modifier
+                        .combinedClickable(
+                            interactionSource = noRipple,
+                            indication = null,
+                            role = Role.Button,
+                            onClickLabel = editLabel,
+                            onClick = { onEditNote?.invoke(note) },
+                            onLongClickLabel = strikeLabel,
+                            onLongClick = { onStrike() }
+                        )
+                        .semantics {
+                            customActions = listOf(
+                                CustomAccessibilityAction(strikeLabel) {
+                                    onStrike()
+                                    true
+                                }
+                            )
+                        }
+                } else {
+                    Modifier
+                        .combinedClickable(
+                            interactionSource = noRipple,
+                            indication = null,
+                            role = Role.Button,
+                            onClickLabel = openLabel,
+                            onClick = { onOpenLink(link) },
+                            onLongClickLabel = editLabel,
+                            onLongClick = { onEditNote?.invoke(note) ?: onStrike() }
+                        )
+                        .semantics {
+                            customActions = listOfNotNull(
+                                onEditNote?.let { edit ->
+                                    CustomAccessibilityAction(editLabel) {
+                                        edit(note)
+                                        true
+                                    }
+                                },
+                                CustomAccessibilityAction(strikeLabel) {
+                                    onStrike()
+                                    true
+                                }
+                            )
+                        }
+                }
+            ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(if (link == null) R.drawable.ic_note else R.drawable.ic_link),
+            contentDescription = null,
+            tint = LocalWallpaperInk.current.text,
+            modifier = Modifier.size(AlisioTokens.GlanceIconSize)
+        )
+        Spacer(Modifier.width(NoteIconGap))
+        Text(
+            text = text,
+            style = style.copy(textDecoration = if (struck) TextDecoration.LineThrough else null),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            // Sin llenar: el icono de la agenda va pegado al texto y un texto largo se corta antes que él.
+            modifier = Modifier.weight(1f, fill = true)
+        )
+        if (command != null) {
+            NoteAgendaIcon(command, now, interactive, noRipple) { onAgenda(note, command) }
+        } else if (asksGemini) {
+            // Con el texto de la nota: TalkBack diría lo mismo en cada estrella.
+            val understand = stringResource(R.string.note_understand, text)
+            NoteTrailingIcon(R.drawable.ic_auto_awesome, understand, interactive, noRipple) {
+                onGemini(note)
+            }
+        }
+        if (interactive) {
+            NoteTrailingIcon(
+                R.drawable.ic_close,
+                stringResource(R.string.note_strike_named, text),
+                true,
+                noRipple
+            ) {
+                onStrike()
             }
         }
     }
@@ -434,7 +495,7 @@ private fun NoteTrailingIcon(
         Icon(
             painter = painterResource(icon),
             contentDescription = description.takeIf { interactive },
-            tint = AlisioTokens.Text,
+            tint = LocalWallpaperInk.current.text,
             modifier = Modifier.size(AlisioTokens.GlanceIconSize)
         )
     }

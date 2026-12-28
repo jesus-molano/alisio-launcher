@@ -123,7 +123,7 @@ internal fun LookRows(app: AppEntry, onIcon: () -> Unit, onName: () -> Unit, zon
                     is CustomIcon.Image -> R.string.icon_source_image
                 }
             ),
-        trailing = stringResource(R.string.settings_change),
+        onClickLabel = stringResource(R.string.settings_change),
         onClick = onIcon
     )
     ItemRow(
@@ -131,7 +131,7 @@ internal fun LookRows(app: AppEntry, onIcon: () -> Unit, onName: () -> Unit, zon
         leadingIcon = R.drawable.ic_edit,
         // Sin renombrar, el secundario repetiría el nombre de la cabecera.
         subtitle = if (app.renamed) stringResource(R.string.name_original, app.originalLabel) else null,
-        trailing = stringResource(R.string.settings_change),
+        onClickLabel = stringResource(R.string.settings_change),
         onClick = onName
     )
     if (zone != null && zone.choices.size > 1) {
@@ -139,7 +139,7 @@ internal fun LookRows(app: AppEntry, onIcon: () -> Unit, onName: () -> Unit, zon
             title = AnnotatedString(stringResource(R.string.appmenu_zone)),
             leadingIcon = R.drawable.ic_zones,
             subtitle = zone.choices.firstOrNull { it.id == zone.current }?.name,
-            trailing = stringResource(R.string.settings_change),
+            onClickLabel = stringResource(R.string.settings_change),
             onClick = onZone
         )
     }

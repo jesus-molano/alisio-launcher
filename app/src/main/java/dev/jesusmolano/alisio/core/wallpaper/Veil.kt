@@ -17,8 +17,10 @@ private const val BOTTOM_BASE = 0.82f
 private const val BOTTOM_FLOOR = 0.66f
 
 // Con un fondo claro el texto blanco necesita este mínimo arriba aunque se elija «Poco».
-private const val LIGHT_FLOOR = 0.50f
-private const val LIGHT_MIDDLE_RATIO = 0.6f
+private const val LIGHT_FLOOR = 0.60f
+
+// Las notas cuelgan bajo el reloj, cerca de la altura en que el velo afloja: ahí tampoco puede ceder.
+private const val LIGHT_MIDDLE_RATIO = 0.9f
 
 /**
  * Opacidades del velo del Inicio.
@@ -26,12 +28,14 @@ private const val LIGHT_MIDDLE_RATIO = 0.6f
  * @param dim cuánto oscurece la opción elegida («Poco», «Medio», «Mucho»): multiplica la base.
  * @param lightWallpaper el sistema dice que el fondo es claro (admite texto oscuro). El texto de
  *   Alisio es siempre claro, así que entonces el velo no baja de un suelo, se elija lo que se elija.
+ * @param clear con 1, sin velo arriba: la línea oscura (`Prefs.lineTint`) lleva texto oscuro, y
+ *   oscurecer el fondo lo haría ilegible. Abajo sigue, que el dock es siempre claro.
  */
-fun veilStops(dim: Float, lightWallpaper: Boolean): VeilStops {
+fun veilStops(dim: Float, lightWallpaper: Boolean, clear: Float = 0f): VeilStops {
     val floor = if (lightWallpaper) LIGHT_FLOOR else 0f
     return VeilStops(
-        top = (TOP_BASE * dim).coerceIn(floor, 1f),
-        middle = (MIDDLE_BASE * dim).coerceIn(floor * LIGHT_MIDDLE_RATIO, 1f),
+        top = (TOP_BASE * dim).coerceIn(floor, 1f) * (1f - clear),
+        middle = (MIDDLE_BASE * dim).coerceIn(floor * LIGHT_MIDDLE_RATIO, 1f) * (1f - clear),
         bottom = (BOTTOM_BASE * dim).coerceIn(BOTTOM_FLOOR, 1f)
     )
 }
@@ -41,8 +45,8 @@ fun veilStops(dim: Float, lightWallpaper: Boolean): VeilStops {
  * pantalla y debajo sigue el velo del Inicio real, que ahí tiene su opacidad de arriba: cada parada
  * es lo que falta por encima de esa capa para que la suma oscurezca como [veilStops].
  */
-fun previewVeilStops(dim: Float, lightWallpaper: Boolean): VeilStops {
-    val full = veilStops(dim, lightWallpaper)
+fun previewVeilStops(dim: Float, lightWallpaper: Boolean, clear: Float = 0f): VeilStops {
+    val full = veilStops(dim, lightWallpaper, clear)
     return VeilStops(
         top = 0f,
         middle = veilOver(full.middle, under = full.top),

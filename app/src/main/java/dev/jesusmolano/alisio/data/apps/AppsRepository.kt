@@ -45,7 +45,6 @@ import dev.jesusmolano.alisio.core.theme.hexOf
 import dev.jesusmolano.alisio.core.theme.monoColors
 import dev.jesusmolano.alisio.data.db.AppCustom
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -128,9 +127,6 @@ class AppsRepository(
     // Lo último publicado: si solo cambian los accesos directos, las apps siguen siendo la misma lista
     // y nada que dependa de ella (un Trazo en curso) se reinicia.
     private var applied: Triple<List<AppEntry>, Map<String, AppCustom>, List<AppEntry>>? = null
-
-    // Iconos de las vistas previas de estilo, por estilo y app. Se leen y se escriben desde varios hilos.
-    private val previewIcons = ConcurrentHashMap<String, Bitmap>()
 
     private var reloadJob: Job? = null
     private var shortcutsJob: Job? = null
@@ -218,8 +214,6 @@ class AppsRepository(
                         val apps = loadApps()
                         apps to loadShortcuts(apps)
                     }
-                // Una app actualizada puede traer otro icono: las vistas previas se vuelven a dibujar.
-                previewIcons.clear()
                 read.value = loaded
             }
     }
@@ -517,50 +511,6 @@ class AppsRepository(
     }
 
     /**
-     * Los iconos de [apps] dibujados con [style] y [shape], sin cambiar lo elegido: es lo que enseña
-     * cada opción de estilo, de forma y de tamaño en los ajustes. Son pocos iconos y se guardan en
-     * memoria hasta la próxima recarga de apps; una app que ya no está se queda con el icono que tenía.
-     * Se dibujan al lado mayor: la muestra del tamaño grande los enseña así sin emborronarse. [mono]
-     * es el color del Monocromo que se enseña; `null`, el elegido.
-     */
-    suspend fun previewIcons(
-        style: IconStyle,
-        shape: IconShape,
-        apps: List<AppEntry>,
-        fallback: PackFallback,
-        mono: MonoTint? = null
-    ): List<Bitmap> = withContext(Dispatchers.IO) {
-        val sizePx = largestIconSizePx(appContext)
-        // El paquete solo se lee si algún icono no está ya dibujado.
-        val pack by lazy { (style as? IconStyle.Pack)?.let { packs.pack(it.packageName) } }
-        val fallbackId = if (style is IconStyle.Pack) fallback.id else ""
-        val colors = currentMono(mono ?: monoTint.value)
-        val monoId = if (style == IconStyle.Monochrome) hexOf(colors.tint) else ""
-        apps.map { app ->
-            previewIcons.getOrPut(style.id + monoId + "|" + fallbackId + "|" + shape.id + "|" + app.key) {
-                val info =
-                    try {
-                        launcherApps
-                            .getActivityList(app.component.packageName, app.user)
-                            .firstOrNull { it.componentName == app.component }
-                    } catch (e: RuntimeException) {
-                        // Perfil bloqueado o app desinstalada mientras se pedía.
-                        Log.w(TAG, "No se ha podido leer ${app.key} para su vista previa", e)
-                        null
-                    }
-                if (info == null) {
-                    app.icon
-                } else {
-                    val (packIcon, packLayers) = packDrawables(pack, app.component, fallback)
-                    safeIcon(info.getIcon(0), packIcon, style, shape, sizePx, colors, packLayers)
-                        ?.let { badged(it, app.user) }
-                        ?: createBitmap(sizePx, sizePx)
-                }
-            }
-        }
-    }
-
-    /**
      * Hasta [limit] apps de [apps] que el paquete [style] no trae, para enseñar cómo quedan con cada
      * opción de «Apps fuera del paquete». Vacío si el paquete no se deja leer, las trae todas o no
      * trae capas para vestirlas: entonces las dos opciones dibujarían lo mismo y el grupo no sale.
@@ -592,19 +542,6 @@ class AppsRepository(
                 .take(limit)
                 .map { it.first }
         }
-
-    /** Las [limit] primeras apps de [apps] con capa monocroma propia (Android 13 y siguientes). */
-    suspend fun monochromeLayerApps(apps: List<AppEntry>, limit: Int): List<AppEntry> = withContext(Dispatchers.IO) {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
-            return@withContext emptyList()
-        }
-        apps
-            .asSequence()
-            .filter { app ->
-                (iconDrawable(app) as? android.graphics.drawable.AdaptiveIconDrawable)?.monochrome != null
-            }.take(limit)
-            .toList()
-    }
 
     /** El dibujo del sistema para [app], o `null` si ya no está o su perfil está bloqueado. */
     private fun iconDrawable(app: AppEntry): Drawable? = try {

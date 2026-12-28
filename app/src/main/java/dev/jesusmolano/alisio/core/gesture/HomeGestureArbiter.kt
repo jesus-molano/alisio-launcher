@@ -84,6 +84,8 @@ data class GestureThresholds(
  * @property committed si [leader] ya se ha comprometido: los demás están fuera.
  * @property fire el gesto que hay que ejecutar ahora; solo al soltar.
  * @property claim si el Inicio se queda el gesto: consumirlo cancela la pulsación de los hijos.
+ * @property travel lo que ha recorrido el dedo en la dirección de [leader] desde que cuenta como gesto,
+ *   en píxeles y sin tope: para lo que lo sigue uno a uno.
  */
 data class GestureVerdict(
     val leader: Candidate? = null,
@@ -91,7 +93,8 @@ data class GestureVerdict(
     val committed: Boolean = false,
     val fire: Candidate? = null,
     val haptic: Haptic = Haptic.NONE,
-    val claim: Boolean = false
+    val claim: Boolean = false,
+    val travel: Float = 0f
 ) {
     companion object {
         val IDLE = GestureVerdict()
@@ -341,7 +344,15 @@ class HomeGestureArbiter(var options: GestureOptions, var thresholds: GestureThr
         }
         val leader = committed ?: direction?.takeIf { it in alive }
         val progress = if (leader == null) 0f else axisProgress(leader, metrics) / thresholds.commit
-        return GestureVerdict(leader, progress, committed = committed != null, haptic = haptic, claim = true).clamped()
+        val travel = if (leader == null) 0f else (axisProgress(leader, metrics) - thresholds.slop).coerceAtLeast(0f)
+        return GestureVerdict(
+            leader,
+            progress,
+            committed = committed != null,
+            haptic = haptic,
+            claim = true,
+            travel = travel
+        ).clamped()
     }
 
     private fun isDirectional(candidate: Candidate?): Boolean =

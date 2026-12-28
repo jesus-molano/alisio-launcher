@@ -1,73 +1,31 @@
 package dev.jesusmolano.alisio.feature.settings
 
-import android.graphics.Bitmap
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.core.graphics.drawable.toBitmap
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.jesusmolano.alisio.R
-import dev.jesusmolano.alisio.core.search.FallbackTarget
 import dev.jesusmolano.alisio.core.search.SearchOutputs
 import dev.jesusmolano.alisio.core.search.SearchRecents
-import dev.jesusmolano.alisio.core.search.visibleOutputs
 import dev.jesusmolano.alisio.core.settings.GeminiFeature
 import dev.jesusmolano.alisio.core.settings.GeminiSection
 import dev.jesusmolano.alisio.data.ai.GeminiNano
-import dev.jesusmolano.alisio.data.apps.AppEntry
 import dev.jesusmolano.alisio.data.contacts.ContactsRepository
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.SearchPill
-import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
 import dev.jesusmolano.alisio.feature.search.appLabel
 import dev.jesusmolano.alisio.feature.search.webSearchApps
-import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPickerSheet
-import dev.jesusmolano.alisio.ui.components.Avatar
-import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
-import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.SubLabel
-import dev.jesusmolano.alisio.ui.theme.AlisioTokens
-import dev.jesusmolano.alisio.ui.theme.mattePlate
-
-// Tres caben en media tesela, con hueco entre ellas.
-private val PhotoPreviewSize = 36.dp
+import dev.jesusmolano.alisio.ui.components.WordChoices
 
 /** Las hojas que abre la página para elegir una app. */
 private enum class SearchChoice { ASSISTANT, WEB_SEARCH }
@@ -124,12 +82,7 @@ internal fun SearchPage(
         }
         SettingAnchor("search.recents") {
             SubLabel(stringResource(R.string.settings_search_recents))
-            RecentsChoices(
-                current = prefs.searchRecents,
-                apps = rememberSampleApps(context).take(MINI_ROWS),
-                names = rememberSampleNames(contacts),
-                onChoose = settings::setSearchRecents
-            )
+            RecentsChoices(prefs.searchRecents, settings::setSearchRecents)
         }
         ItemRow(
             modifier = Modifier.settingAnchor("search.recents_skip_dock"),
@@ -152,7 +105,7 @@ internal fun SearchPage(
             leadingIcon = R.drawable.ic_help,
             subtitle = assistantName ?: stringResource(R.string.settings_assistant_missing),
             subtitleLines = Int.MAX_VALUE,
-            trailing = stringResource(R.string.settings_change),
+            onClickLabel = stringResource(R.string.settings_change),
             onClick = { picking = SearchChoice.ASSISTANT }
         )
         ItemRow(
@@ -163,7 +116,7 @@ internal fun SearchPage(
             subtitle =
                 prefs.webSearchPackage?.let { android.appLabel(it) }
                     ?: stringResource(R.string.settings_web_search_system),
-            trailing = stringResource(R.string.settings_change),
+            onClickLabel = stringResource(R.string.settings_change),
             onClick = { picking = SearchChoice.WEB_SEARCH }
         )
         SettingAnchor("search.outputs") {
@@ -224,7 +177,6 @@ internal fun SearchPage(
             ContactPhotoChoices(
                 photos = prefs.contactPhotos,
                 enabled = access.contacts,
-                contacts = contacts,
                 onToggle = { settings.toggleContactPhotos() }
             )
         }
@@ -297,474 +249,68 @@ internal fun SearchPage(
     }
 }
 
-private val OutputsPreviewHeight = 64.dp
-private val MiniFieldHeight = 12.dp
-private val MiniChipHeight = 8.dp
-private val MiniChipIcon = 6.dp
-private val MiniRowHeight = 14.dp
-private val MiniResultHeight = 10.dp
-private val MiniGap = 3.dp
-private val MiniRowShape = RoundedCornerShape(3.dp)
-private val MiniAvatarSize = 14.dp
-private val MiniAppIconSize = 12.dp
-
-// El campo en miniatura: la píldora del pie del Inicio (`SearchPill`) a escala, en gris claro para
-// que destaque sobre el fondo de la barra.
-private val MiniFieldColor = AlisioTokens.TextSecondary.copy(alpha = 0.25f)
-
-// La fila de un resultado en miniatura: el acento del destino de Enter, más fuerte que AccentSoft
-// para que se vea a esta escala.
-private const val MINI_RESULT_ALPHA = 0.35f
-
-// La fila de respaldo en miniatura: gris para que no se confunda con un resultado ni con las salidas.
-private val MiniFallbackColor = AlisioTokens.TextTertiary.copy(alpha = 0.4f)
-
-/** Los casos que dibujan las teselas de [OutputsChoices], con el icono que llevan encima. */
-private enum class MiniCase(val blank: Boolean, val fallback: Boolean, val icon: Int) {
-    EMPTY(blank = true, fallback = false, icon = R.drawable.ic_search),
-    FOUND(blank = false, fallback = false, icon = R.drawable.ic_apps),
-    NOT_FOUND(blank = false, fallback = true, icon = R.drawable.ic_help)
-}
-
-// Las salidas en el orden en que salen: el asistente, la web, Maps y Play Store.
-private val OutputIcons =
-    listOf(R.drawable.ic_auto_awesome, R.drawable.ic_search, R.drawable.ic_place, R.drawable.ic_play)
-
-/**
- * Cuándo salen las salidas de la barra. Cada tesela dibuja la barra a escala dos veces: vacía (∅) y
- * con algo escrito, que encuentra un resultado (a) o, en «Sin resultados», no encuentra nada (?). Las
- * salidas, en acento y con su icono, salen solo donde esta opción las enseña. Así las tres teselas se
- * distinguen sin leer.
- */
+/** Cuándo salen las salidas de la barra: al escribir, siempre o solo si no se encuentra nada. */
 @Composable
 private fun OutputsChoices(current: SearchOutputs, onChoose: (SearchOutputs) -> Unit) {
-    ChoiceRow(SearchOutputs.entries.size, shown = current.ordinal) { tile ->
-        SearchOutputs.entries.forEach { mode ->
-            PreviewChoice(
-                label =
-                    stringResource(
-                        when (mode) {
-                            SearchOutputs.WHILE_TYPING -> R.string.search_outputs_typing
-                            SearchOutputs.ALWAYS -> R.string.search_outputs_always
-                            SearchOutputs.NO_RESULTS -> R.string.search_outputs_none
-                        }
-                    ),
-                selected = mode == current,
-                onClick = { onChoose(mode) },
-                modifier = tile,
-                previewHeight = OutputsPreviewHeight,
-                // El fondo de la barra: sobre él, el campo y las salidas llevan su relleno de verdad.
-                backdrop = Modifier.background(AlisioTokens.Background)
-            ) {
-                // «Sin resultados» solo se distingue cuando no se encuentra nada: su segundo caso es ese.
-                val typed = if (mode == SearchOutputs.NO_RESULTS) MiniCase.NOT_FOUND else MiniCase.FOUND
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(MiniCase.EMPTY, typed).forEach { case ->
-                        val outputs = visibleOutputs(mode, case.blank, FallbackTarget.ASSISTANT, case.fallback)
-                        val shown = listOf(outputs.assistant, outputs.web, outputs.maps, outputs.play)
-                        MiniBar(case, shown, Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * La barra en miniatura bajo el rótulo de su caso: la fila de Enter si hay algo escrito (un resultado
- * en acento o la fila de respaldo, en gris), las salidas que se ven ([shown], en el orden de
- * [OutputIcons]) y el campo.
- */
-@Composable
-private fun MiniBar(case: MiniCase, shown: List<Boolean>, modifier: Modifier = Modifier) {
-    val typed = !case.blank
-    val accent = AlisioTokens.Accent
-    Column(
-        modifier.height(OutputsPreviewHeight),
-        verticalArrangement = Arrangement.spacedBy(MiniGap, Alignment.Bottom)
-    ) {
-        Icon(
-            painter = painterResource(case.icon),
-            contentDescription = null,
-            tint = AlisioTokens.TextSecondary,
-            modifier = Modifier.align(Alignment.CenterHorizontally).size(10.dp)
-        )
-        Spacer(Modifier.weight(1f))
-        if (typed) {
-            val row = if (case.fallback) MiniFallbackColor else accent.copy(alpha = MINI_RESULT_ALPHA)
-            Box(Modifier.fillMaxWidth().height(MiniResultHeight).background(row, MiniRowShape))
-        }
-        if (shown.any { it }) {
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                // El hueco de las que no salen se queda vacío: los botones se ven como círculos compactos.
-                shown.forEachIndexed { index, visible ->
-                    if (!visible) {
-                        Spacer(Modifier.size(MiniChipHeight))
-                        return@forEachIndexed
-                    }
-                    Box(
-                        Modifier.size(MiniChipHeight).background(accent, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(OutputIcons[index]),
-                            contentDescription = null,
-                            tint = AlisioTokens.OnAccent,
-                            modifier = Modifier.size(MiniChipIcon)
-                        )
-                    }
-                }
-            }
-        }
-        MiniField(typed = typed)
-    }
-}
-
-private val RecentsPreviewHeight = 80.dp
-
-// El teclado ocupa media tesela, como en el teléfono ocupa media pantalla.
-private val MiniKeyboardHeight = RecentsPreviewHeight / 2
-private const val MINI_ROWS = 2
-private const val MINI_KEY_ROWS = 4
-private const val MINI_KEYS = 6
-private const val MINI_KEYBOARD_ALPHA = 0.18f
-private const val MINI_KEY_ALPHA = 0.35f
-
-// El teclado que se va: a medias y desvaído bajo la flecha.
-private const val MINI_HIDING_ALPHA = 0.3f
-private val MiniArrowSize = 16.dp
-private val MiniTouchSize = 6.dp
-private val MiniCursorHeight = 7.dp
-
-/**
- * Qué enseña la barra con el campo vacío. Cada tesela la dibuja a escala, de arriba abajo como sale
- * (la lista va anclada al campo): personas con sus iniciales, apps con su icono real y el campo. Con
- * «Nada» solo queda el campo, con el cursor esperando.
- *
- * @param apps las apps de muestra (`rememberSampleApps`); [names], las personas.
- */
-@Composable
-private fun RecentsChoices(
-    current: SearchRecents,
-    apps: List<AppEntry>,
-    names: List<String>,
-    onChoose: (SearchRecents) -> Unit
-) {
-    ChoiceRow(SearchRecents.entries.size, shown = current.ordinal) { tile ->
-        SearchRecents.entries.forEach { mode ->
-            PreviewChoice(
-                label =
-                    stringResource(
-                        when (mode) {
-                            SearchRecents.APPS -> R.string.recents_apps
-                            SearchRecents.APPS_AND_PEOPLE -> R.string.recents_apps_people
-                            SearchRecents.PEOPLE -> R.string.recents_people
-                            SearchRecents.NONE -> R.string.recents_none
-                        }
-                    ),
-                selected = mode == current,
-                onClick = { onChoose(mode) },
-                modifier = tile,
-                previewHeight = RecentsPreviewHeight,
-                backdrop = Modifier.background(AlisioTokens.Background)
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().height(RecentsPreviewHeight),
-                    verticalArrangement = Arrangement.spacedBy(MiniGap, Alignment.Bottom)
-                ) {
-                    if (mode.showsPeople) names.take(MINI_ROWS).forEach { MiniRecentRow { MiniAvatar(it) } }
-                    if (mode.showsApps) apps.forEach { MiniAppRow(it) }
-                    MiniField(cursor = mode == SearchRecents.NONE)
-                }
-            }
-        }
-    }
-}
-
-/** Una fila de Recientes en miniatura: [icon] y un trazo donde iría el nombre. */
-@Composable
-private fun MiniRecentRow(icon: @Composable () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(MiniRowHeight).padding(horizontal = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        icon()
-        Box(Modifier.fillMaxWidth(0.6f).height(2.dp).background(AlisioTokens.TextSecondary))
-    }
-}
-
-/** Una app de Recientes en miniatura, con su icono real. */
-@Composable
-private fun MiniAppRow(app: AppEntry) {
-    MiniRecentRow { AppIcon(app.icon, MiniAppIconSize) }
-}
-
-/**
- * Las iniciales de una persona con el [Avatar] de verdad, dibujado a su tamaño de fila y reducido:
- * a [MiniAvatarSize] el texto del avatar no cabría en el círculo.
- */
-@Composable
-private fun MiniAvatar(name: String) {
-    Box(Modifier.size(MiniAvatarSize), contentAlignment = Alignment.Center) {
-        Avatar(
-            name,
-            AlisioTokens.IconSlot,
-            Modifier.requiredSize(AlisioTokens.IconSlot).graphicsLayer {
-                val scale = MiniAvatarSize / AlisioTokens.IconSlot
-                scaleX = scale
-                scaleY = scale
+    WordChoices(SearchOutputs.entries, current, onChoose) { mode ->
+        stringResource(
+            when (mode) {
+                SearchOutputs.WHILE_TYPING -> R.string.search_outputs_typing
+                SearchOutputs.ALWAYS -> R.string.search_outputs_always
+                SearchOutputs.NO_RESULTS -> R.string.search_outputs_none
             }
         )
     }
 }
 
-/**
- * El campo de la barra en miniatura, como la píldora del Inicio (`SearchPill`): la lupa y, si hay
- * algo escrito ([typed]), un trazo donde iría el texto; con [cursor], el cursor en acento esperando.
- * [touch] marca en acento el punto donde se toca para sacar el teclado.
- */
+/** Qué enseña la barra con el campo vacío. */
 @Composable
-private fun MiniField(typed: Boolean = false, cursor: Boolean = false, touch: Boolean = false) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(MiniFieldHeight)
-            .mattePlate(AlisioTokens.PillShape, MiniFieldColor)
-            .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_search),
-            contentDescription = null,
-            tint = AlisioTokens.TextSecondary,
-            modifier = Modifier.size(MiniChipIcon)
+private fun RecentsChoices(current: SearchRecents, onChoose: (SearchRecents) -> Unit) {
+    WordChoices(SearchRecents.entries, current, onChoose) { mode ->
+        stringResource(
+            when (mode) {
+                SearchRecents.APPS -> R.string.recents_apps
+                SearchRecents.APPS_AND_PEOPLE -> R.string.recents_apps_people
+                SearchRecents.PEOPLE -> R.string.recents_people
+                SearchRecents.NONE -> R.string.recents_none
+            }
         )
-        if (typed) Box(Modifier.fillMaxWidth(0.4f).height(2.dp).background(AlisioTokens.Text))
-        if (cursor) Box(Modifier.size(1.5.dp, MiniCursorHeight).background(AlisioTokens.Accent))
-        if (touch) {
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.size(MiniTouchSize).background(AlisioTokens.Accent, CircleShape))
-            Spacer(Modifier.weight(1f))
-        }
     }
 }
 
-/**
- * Las personas de muestra para las miniaturas de la barra: las primeras de la agenda o, sin ella, los
- * nombres de ejemplo.
- */
-@Composable
-private fun rememberSampleNames(contacts: ContactsRepository): List<String> {
-    val people by contacts.people.collectAsStateWithLifecycle()
-    val samples =
-        listOf(
-            stringResource(R.string.settings_photos_sample),
-            stringResource(R.string.settings_photos_sample_2),
-            stringResource(R.string.settings_photos_sample_3)
-        )
-    return remember(people, samples) { (people.map { it.name } + samples).take(samples.size) }
-}
-
-/**
- * Si la barra saca el teclado al abrirse. Las dos teselas dibujan la barra vacía a escala: con el
- * cursor en el campo y el teclado ocupando media pantalla, o sin teclado y con el punto donde se toca
- * el campo para sacarlo.
- */
+/** Si la barra saca el teclado al abrirse o espera a que se toque el campo. */
 @Composable
 private fun KeyboardChoices(current: Boolean, onChoose: (Boolean) -> Unit) {
-    ChoiceRow(2) { tile ->
-        listOf(true, false).forEach { show ->
-            PreviewChoice(
-                label =
-                    stringResource(if (show) R.string.search_keyboard_open else R.string.search_keyboard_tap),
-                selected = show == current,
-                onClick = { onChoose(show) },
-                modifier = tile,
-                previewHeight = RecentsPreviewHeight,
-                backdrop = Modifier.background(AlisioTokens.Background)
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().height(RecentsPreviewHeight),
-                    verticalArrangement = Arrangement.spacedBy(MiniGap, Alignment.Bottom)
-                ) {
-                    MiniResults(if (show) 1 else MINI_ROWS + 1)
-                    MiniField(cursor = show, touch = !show)
-                    if (show) MiniKeyboard()
-                }
-            }
-        }
+    WordChoices(listOf(true, false), current, onChoose) {
+        stringResource(if (it) R.string.search_keyboard_open else R.string.search_keyboard_tap)
     }
 }
 
-/** [count] filas de resultados en miniatura: un trazo largo cada una, sin icono que distraiga. */
-@Composable
-private fun MiniResults(count: Int, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(MiniGap)) {
-        repeat(count) {
-            MiniRecentRow { Box(Modifier.size(MiniAppIconSize).background(MiniFieldColor, MiniRowShape)) }
-        }
-    }
-}
-
-/**
- * Si desplazar los resultados esconde el teclado. Las teselas dibujan la barra con resultados y una
- * flecha sobre la lista, que es el gesto: con el teclado que se queda debajo, o con medio teclado
- * desvaído que se va bajo la flecha.
- */
+/** Si desplazar los resultados esconde el teclado. */
 @Composable
 private fun ScrollKeyboardChoices(current: Boolean, onChoose: (Boolean) -> Unit) {
-    ChoiceRow(2) { tile ->
-        listOf(false, true).forEach { hide ->
-            PreviewChoice(
-                label =
-                    stringResource(
-                        if (hide) R.string.search_keyboard_scroll_hide else R.string.search_keyboard_scroll_stay
-                    ),
-                selected = hide == current,
-                onClick = { onChoose(hide) },
-                modifier = tile,
-                previewHeight = RecentsPreviewHeight,
-                backdrop = Modifier.background(AlisioTokens.Background)
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().height(RecentsPreviewHeight),
-                    verticalArrangement = Arrangement.spacedBy(MiniGap, Alignment.Bottom)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        // Sin teclado caben más filas: es lo que se gana al esconderlo.
-                        MiniResults(if (hide) MINI_ROWS else 1, Modifier.fillMaxWidth())
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_downward),
-                            contentDescription = null,
-                            tint = AlisioTokens.TextSecondary,
-                            modifier = Modifier.size(MiniArrowSize)
-                        )
-                    }
-                    MiniField(typed = true)
-                    if (hide) {
-                        MiniKeyboard(Modifier.alpha(MINI_HIDING_ALPHA), height = MiniKeyboardHeight / 2)
-                    } else {
-                        MiniKeyboard()
-                    }
-                }
-            }
-        }
+    WordChoices(listOf(false, true), current, onChoose) {
+        stringResource(if (it) R.string.search_keyboard_scroll_hide else R.string.search_keyboard_scroll_stay)
     }
 }
 
-/**
- * El fondo de la barra: opaco o con velo. Las dos teselas dibujan la barra vacía a escala sobre
- * franjas de los acentos, de color vivo para que se vea cuánto deja pasar cada una: pintar el fondo
- * real pediría un permiso. El velo mate las atenúa, como hace la barra sobre el fondo de pantalla
- * (`SearchVeil` en SearchScreen); el opaco las tapa por completo.
- */
+/** El fondo de la barra: opaco o con velo sobre el fondo de pantalla. */
 @Composable
 private fun BackdropChoices(current: Boolean, onChoose: (Boolean) -> Unit) {
-    val stripes = AlisioTokens.Accents
-    ChoiceRow(2) { tile ->
-        listOf(false, true).forEach { veil ->
-            PreviewChoice(
-                label = stringResource(if (veil) R.string.search_backdrop_veil else R.string.search_backdrop_opaque),
-                selected = veil == current,
-                onClick = { onChoose(veil) },
-                modifier = tile,
-                previewHeight = RecentsPreviewHeight,
-                backdrop =
-                    Modifier
-                        .colorStripes(stripes)
-                        .background(if (veil) AlisioTokens.SearchVeil else AlisioTokens.Background)
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().height(RecentsPreviewHeight),
-                    verticalArrangement = Arrangement.spacedBy(MiniGap, Alignment.Bottom)
-                ) {
-                    MiniResults(MINI_ROWS)
-                    MiniField()
-                }
-            }
-        }
+    WordChoices(listOf(false, true), current, onChoose) {
+        stringResource(if (it) R.string.search_backdrop_veil else R.string.search_backdrop_opaque)
     }
 }
 
-/**
- * Las franjas de muestra en nitidez plana para enseñar cuánto deja pasar el velo mate encima.
- */
-private fun Modifier.colorStripes(colors: List<Color>): Modifier = drawBehind {
-    val step = size.width / colors.size
-    colors.forEachIndexed { index, color ->
-        drawRect(color, topLeft = Offset(index * step, 0f), size = Size(step + 1f, size.height))
-    }
-}
-
-/**
- * El teclado en miniatura: un bloque gris con filas de teclas, del alto [height].
- */
+/** El avatar de una persona: su foto de la agenda o sus iniciales. Sin contactos no hay qué elegir. */
 @Composable
-private fun MiniKeyboard(modifier: Modifier = Modifier, height: Dp = MiniKeyboardHeight) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .height(height)
-            .background(AlisioTokens.TextSecondary.copy(alpha = MINI_KEYBOARD_ALPHA), MiniRowShape)
-            .padding(3.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        val key = AlisioTokens.TextSecondary.copy(alpha = MINI_KEY_ALPHA)
-        repeat(MINI_KEY_ROWS) {
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                repeat(MINI_KEYS) {
-                    Box(Modifier.weight(1f).fillMaxHeight().background(key, MiniRowShape))
-                }
-            }
-        }
-    }
-}
-
-/**
- * El avatar de una persona: su foto de la agenda o sus iniciales. Las teselas, sobre el fondo de la
- * barra para que se vea el círculo, enseñan tres personas: primero las que tienen foto. A quien no
- * la tiene, la tesela «Foto» le pone el retrato de muestra, para que se vea qué cambia. Sin el
- * permiso de contactos no hay fotos que leer y las dos teselas se atenúan.
- */
-@Composable
-private fun ContactPhotoChoices(photos: Boolean, enabled: Boolean, contacts: ContactsRepository, onToggle: () -> Unit) {
-    val people by contacts.people.collectAsStateWithLifecycle()
-    val sample = remember(people) { people.sortedBy { it.photoUri == null }.take(PHOTO_SAMPLES) }
-    val names = rememberSampleNames(contacts)
-    val portrait = rememberSamplePortrait()
-    // Las fotos se leen aquí, una vez por persona, para las dos teselas.
-    val shown = sample.map { it.name to rememberContactPhoto(it, contacts.photos) }
-    val rows = (shown + names.drop(shown.size).map { it to null }).take(PHOTO_SAMPLES)
-    ChoiceRow(2) { tile ->
-        listOf(true, false).forEach { on ->
-            PreviewChoice(
-                label = stringResource(if (on) R.string.settings_photos_on else R.string.settings_photos_off),
-                selected = photos == on,
-                onClick = { if (photos != on) onToggle() },
-                modifier = tile,
-                enabled = enabled,
-                backdrop = Modifier.background(AlisioTokens.Background)
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    rows.forEach { (name, photo) ->
-                        Avatar(name, PhotoPreviewSize, photo = if (on) photo ?: portrait else null)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private const val PHOTO_SAMPLES = 3
-
-/** El retrato de muestra (`R.drawable.sample_portrait`) como imagen, para ponerlo en un [Avatar]. */
-@Composable
-private fun rememberSamplePortrait(): Bitmap? {
-    val android = LocalContext.current
-    val side = with(LocalDensity.current) { PhotoPreviewSize.roundToPx() }
-    return remember(side) { ContextCompat.getDrawable(android, R.drawable.sample_portrait)?.toBitmap(side, side) }
+private fun ContactPhotoChoices(photos: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+    WordChoices(
+        options = listOf(true, false),
+        selected = photos,
+        onSelect = { if (it != photos) onToggle() },
+        enabled = enabled
+    ) { stringResource(if (it) R.string.settings_photos_on else R.string.settings_photos_off) }
 }
 
 /** Acciones y accesos directos de apps en la barra. */

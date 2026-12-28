@@ -55,12 +55,6 @@ private val MutedIcon = 24.dp
 private val MutedIconGap = 8.dp
 private val MutedIconsInset = AlisioTokens.Outset + AlisioTokens.IconSlot + AlisioTokens.IconGap
 
-// Las tres placas de Tu día a lo largo del día, a escala para que quepan juntas.
-private const val DAY_SAMPLE_SCALE = 0.45f
-private const val DAY_SAMPLE_SOON_MILLIS = 20 * 60_000L
-private const val DAY_SAMPLE_EVENT_HOUR = 9
-private const val DAY_SAMPLE_ALARM_HOUR = 7
-
 /**
  * Ahora: la placa del Inicio que sugiere, contesta y avisa. Sale de Inicio, que con sus reglas pasaba
  * de diez grupos (docs/AJUSTES.md §3.5). Todo se ve en la miniatura de arriba: cada opción tocada
@@ -275,7 +269,7 @@ internal fun FoodDeliveryAppOption(context: SettingsContext, enabled: Boolean = 
         leadingIcon = R.drawable.ic_place.takeIf { current == null },
         subtitle = stringResource(R.string.settings_food_delivery_hint, modeLabel),
         subtitleLines = Int.MAX_VALUE,
-        trailing = stringResource(R.string.settings_change),
+        onClickLabel = stringResource(R.string.settings_change),
         enabled = enabled,
         onClick = { choosing = true }
     )
@@ -474,7 +468,7 @@ private fun LiveMutedApps(context: SettingsContext) {
         leadingIcon = R.drawable.ic_visibility_off,
         subtitle = stringResource(R.string.settings_live_muted_hint).takeIf { muted.isEmpty() },
         subtitleLines = Int.MAX_VALUE,
-        trailing = stringResource(R.string.settings_change),
+        onClickLabel = stringResource(R.string.settings_change),
         onClick = { picking = true }
     )
     // Los iconos de las calladas en lugar de sus nombres: se reconocen de un vistazo.

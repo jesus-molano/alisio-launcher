@@ -6,14 +6,12 @@ import android.os.UserHandle
 import dev.jesusmolano.alisio.core.icons.CustomIcon
 import dev.jesusmolano.alisio.core.icons.IconShape
 import dev.jesusmolano.alisio.core.icons.IconStyle
-import dev.jesusmolano.alisio.core.icons.PackFallback
 import dev.jesusmolano.alisio.core.icons.customLabel
 import dev.jesusmolano.alisio.core.lock.LockAction
 import dev.jesusmolano.alisio.core.lock.LockTarget
 import dev.jesusmolano.alisio.core.lock.encodeLockTarget
 import dev.jesusmolano.alisio.core.now.NowSuggestion
 import dev.jesusmolano.alisio.core.people.Channel
-import dev.jesusmolano.alisio.core.theme.MonoTint
 import dev.jesusmolano.alisio.core.time.Clock
 import dev.jesusmolano.alisio.data.apps.AppCustomRepository
 import dev.jesusmolano.alisio.data.apps.AppEntry
@@ -102,22 +100,10 @@ interface HomeAppActions {
 
     suspend fun shortcutIcon(shortcut: ShortcutEntry): Bitmap?
 
-    /** Los iconos de [apps] en otro estilo o forma, para la vista previa de cada opción en los ajustes. */
-    suspend fun previewIcons(
-        style: IconStyle,
-        shape: IconShape,
-        apps: List<AppEntry>,
-        fallback: PackFallback,
-        mono: MonoTint? = null
-    ): List<Bitmap>
-
     suspend fun uncoveredApps(style: IconStyle.Pack, apps: List<AppEntry>, limit: Int): List<AppEntry>
 
     /** Las apps cuyo icono del sistema más cambia frente al de color: la muestra de «Del sistema». */
     suspend fun systemSampleApps(apps: List<AppEntry>, shape: IconShape, limit: Int): List<AppEntry>
-
-    /** Las apps con capa monocroma propia: la muestra del color del Monocromo. */
-    suspend fun monochromeLayerApps(apps: List<AppEntry>, limit: Int): List<AppEntry>
 
     fun togglePlayback()
 
@@ -323,22 +309,11 @@ internal class HomeAppActionsImpl(
 
     override suspend fun shortcutIcon(shortcut: ShortcutEntry): Bitmap? = appsRepository.shortcutIcon(shortcut)
 
-    override suspend fun previewIcons(
-        style: IconStyle,
-        shape: IconShape,
-        apps: List<AppEntry>,
-        fallback: PackFallback,
-        mono: MonoTint?
-    ): List<Bitmap> = appsRepository.previewIcons(style, shape, apps, fallback, mono)
-
     override suspend fun uncoveredApps(style: IconStyle.Pack, apps: List<AppEntry>, limit: Int): List<AppEntry> =
         appsRepository.uncoveredApps(style, apps, limit)
 
     override suspend fun systemSampleApps(apps: List<AppEntry>, shape: IconShape, limit: Int): List<AppEntry> =
         appsRepository.systemSampleApps(apps, shape, limit)
-
-    override suspend fun monochromeLayerApps(apps: List<AppEntry>, limit: Int): List<AppEntry> =
-        appsRepository.monochromeLayerApps(apps, limit)
 
     override fun togglePlayback() = mediaSessions.toggle()
 

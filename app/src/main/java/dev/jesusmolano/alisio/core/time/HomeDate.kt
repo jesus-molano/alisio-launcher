@@ -38,3 +38,10 @@ fun dateSkeleton(style: DateStyle): String? = when (style) {
     DateStyle.SHORT -> "EEEdMMM"
     DateStyle.HIDDEN -> null
 }
+
+/** Los esqueletos de la fecha en dos renglones, el día de la semana y el del mes; `null` si va oculta. */
+fun datePartSkeletons(style: DateStyle): Pair<String, String>? = when (style) {
+    DateStyle.LONG -> "EEEE" to "dMMMM"
+    DateStyle.SHORT -> "EEE" to "dMMM"
+    DateStyle.HIDDEN -> null
+}

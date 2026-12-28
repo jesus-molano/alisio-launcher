@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -158,7 +159,7 @@ val LocalUndo = staticCompositionLocalOf<UndoState> { error("Falta un UndoState:
 
 /**
  * Donde aparece la barra de deshacer: una sola por actividad, anclada abajo, encima de lo que haya.
- * Una superficie opaca en píldora con el texto de lo que se ha hecho y «Deshacer».
+ * El hilo cerrado en un lazo alrededor del texto de lo que se ha hecho y «Deshacer».
  */
 @Composable
 fun UndoBar(state: UndoState, modifier: Modifier = Modifier) {
@@ -178,7 +179,8 @@ fun UndoBar(state: UndoState, modifier: Modifier = Modifier) {
                 .padding(horizontal = AlisioTokens.Outset)
                 .fillMaxWidth()
                 .heightIn(min = UndoBarHeight)
-                .background(AlisioTokens.Surface, AlisioTokens.PillShape)
+                .background(AlisioTokens.Background, AlisioTokens.PillShape)
+                .border(AlisioTokens.Line.width, AlisioTokens.Line.color, AlisioTokens.PillShape)
                 .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically

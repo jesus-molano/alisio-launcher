@@ -11,11 +11,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,7 +30,6 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -44,12 +41,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.onSizeChanged
@@ -78,7 +73,6 @@ import dev.jesusmolano.alisio.core.scene.NIGHT_DIM_MAX
 import dev.jesusmolano.alisio.core.scene.NIGHT_DIM_STEP
 import dev.jesusmolano.alisio.core.scene.NIGHT_DOCK_MAX
 import dev.jesusmolano.alisio.core.scene.NightIcons
-import dev.jesusmolano.alisio.core.scene.NightLook
 import dev.jesusmolano.alisio.core.scene.SceneKind
 import dev.jesusmolano.alisio.core.scene.hideableAtNight
 import dev.jesusmolano.alisio.core.search.moved
@@ -91,107 +85,30 @@ import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.data.settings.WallpaperDim
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
 import dev.jesusmolano.alisio.feature.home.PreviewHint
-import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.feature.home.minuteText
 import dev.jesusmolano.alisio.feature.home.nightEffectsText
-import dev.jesusmolano.alisio.feature.home.playerFirst
 import dev.jesusmolano.alisio.feature.zones.zoneName
 import dev.jesusmolano.alisio.ui.components.AlisioSheetHost
 import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPicker
 import dev.jesusmolano.alisio.ui.components.Chip
-import dev.jesusmolano.alisio.ui.components.ChoiceRow
 import dev.jesusmolano.alisio.ui.components.ColorSlider
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.Note
-import dev.jesusmolano.alisio.ui.components.PreviewChoice
 import dev.jesusmolano.alisio.ui.components.PrimaryButton
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.VectorTileIcon
+import dev.jesusmolano.alisio.ui.components.WordChoices
 import dev.jesusmolano.alisio.ui.components.rememberLightWallpaper
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioMotion
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.GraphiteSurfaces
 import dev.jesusmolano.alisio.ui.theme.LocalAnimationsOn
-import dev.jesusmolano.alisio.ui.theme.LocalCalm
 import dev.jesusmolano.alisio.ui.theme.nightAccentColor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-
-// El pie en pequeño de cada tesela de escena: tres iconos del dock y las placas de Ahora y del reproductor.
-private const val FOOT_APPS = 3
-private val FootIcon = 22.dp
-private val FootGap = 4.dp
-private val FootNowHeight = 10.dp
-private val FootPlayerHeight = 16.dp
-private val FootPlayerDot = 8.dp
-private val FootTrackHeight = 3.dp
-private const val FOOT_NOW_WIDTH = 0.75f
-private const val FOOT_PROGRESS = 0.4f
-
-/**
- * El pie del Inicio de una escena en pequeño, de arriba abajo como en el Inicio: la placa de Ahora y
- * el reproductor (este primero con la escena que lo adelanta, `playerFirst`) y el dock de la escena.
- * Con [look] (la Noche) los iconos llevan su filtro (`AppIcon` lee [LocalCalm]).
- */
-@Composable
-private fun SceneFoot(kind: SceneKind?, dock: List<AppEntry>, accent: Color, look: NightLook?) {
-    val plate = AlisioTokens.Plate
-    CompositionLocalProvider(LocalCalm provides look) {
-        Column(
-            Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(FootGap),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            val now: @Composable () -> Unit = {
-                Box(
-                    Modifier
-                        .fillMaxWidth(FOOT_NOW_WIDTH)
-                        .height(FootNowHeight)
-                        .background(plate, AlisioTokens.PillShape)
-                )
-            }
-            val player: @Composable () -> Unit = {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(FootPlayerHeight)
-                        .background(plate, AlisioTokens.PillShape)
-                        .padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.size(FootPlayerDot).background(accent, CircleShape))
-                    Spacer(Modifier.width(4.dp))
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(FootTrackHeight)
-                            .background(AlisioTokens.Handle, AlisioTokens.PillShape)
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth(FOOT_PROGRESS)
-                                .height(FootTrackHeight)
-                                .background(accent, AlisioTokens.PillShape)
-                        )
-                    }
-                }
-            }
-            if (kind.playerFirst()) {
-                player()
-                now()
-            } else {
-                now()
-                player()
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                dock.take(FOOT_APPS).forEach { AppIcon(it.icon, FootIcon) }
-            }
-        }
-    }
-}
 
 /**
  * Las escenas encendidas, por su nombre (recursos de texto): el resumen de la portada. El Coche sin
@@ -206,7 +123,7 @@ internal fun sceneNames(prefs: Prefs): List<Int> = listOfNotNull(
 
 /**
  * Escenas: el Inicio se adapta al coche, la noche o los auriculares al volver a él (`core/scene`). Todas vienen apagadas y cada
- * una dice qué usa. Arriba, las teselas cambian solo lo que enseña la miniatura: así se ve cada
+ * una dice qué usa. Arriba, las palabras cambian solo lo que enseña la miniatura: así se ve cada
  * escena sin esperar a que ocurra.
  *
  * @param preview la escena que enseña la miniatura; `null` es el Inicio de siempre.
@@ -230,45 +147,17 @@ internal fun ScenesPage(
     val audio by home.sceneAudio.collectAsStateWithLifecycle()
     LaunchedEffect(audio) { home.refreshScene() }
 
-    // El preámbulo, sin título: qué son las escenas y las teselas que eligen qué enseña la miniatura.
+    // El preámbulo, sin título: qué son las escenas y las palabras que eligen qué enseña la miniatura.
     SettingsGroup(null, first = true, id = "scenes.top") {
         Note(stringResource(R.string.settings_scenes_hint))
         Spacer(Modifier.height(8.dp))
         val kinds = listOf(null, SceneKind.CAR, SceneKind.NIGHT, SceneKind.HEADPHONES)
-        val carDock by home.carDock.collectAsStateWithLifecycle()
-        val nightDock by home.nightDock.collectAsStateWithLifecycle()
-        val usualDock = remember(context.dock) { context.dock.dockApps() }
-        val backdrop = Modifier.exampleHomeBackdrop(prefs.wallpaperDim)
-        val nightAccent = nightAccentColor(prefs.nightAccent, prefs.customNightAccent)
-        ChoiceRow(count = kinds.size, shown = kinds.indexOf(preview).coerceAtLeast(0)) { tile ->
-            kinds.forEach { kind ->
-                // El pie de cada escena con su dock, el orden de sus piezas y, de noche, su aspecto:
-                // lo mismo que cambia la miniatura, para compararlas sin elegirlas una a una.
-                val dock =
-                    when {
-                        kind == SceneKind.CAR -> carDock
-                        kind == SceneKind.NIGHT && prefs.nightDock -> nightDock
-                        else -> emptyList()
-                    }.ifEmpty { usualDock }
-                val look = if (kind == SceneKind.NIGHT) prefs.nightLook() else null
-                val accent =
-                    when {
-                        look == null -> AlisioTokens.Accent
-                        look.softAccent -> Color(calmAccent(nightAccent.toArgb(), AlisioTokens.OnAccent.toArgb()))
-                        else -> nightAccent
-                    }
-                PreviewChoice(
-                    label = stringResource(kind?.title() ?: R.string.settings_scene_preview_normal),
-                    selected = preview == kind,
-                    onClick = { onPreview(kind) },
-                    modifier = tile,
-                    backdrop = backdrop
-                ) { SceneFoot(kind, dock, accent, look) }
-            }
+        WordChoices(kinds, preview, onPreview) { kind ->
+            stringResource(kind?.title() ?: R.string.settings_scene_preview_normal)
         }
     }
 
-    // Las teselas de arriba actúan como selector de escena; con «Normal» salen las tres.
+    // Las palabras de arriba actúan como selector de escena; con «Normal» salen las tres.
     SettingReveal(visible = preview == null || preview == SceneKind.CAR) {
         SettingsGroup(stringResource(R.string.settings_scene_car), id = "scenes.car") {
             var choosingCar by remember { mutableStateOf(false) }
@@ -552,49 +441,19 @@ private fun NightTimeContent(initial: Int, format: ClockFormat, onPick: (Int) ->
 
 private val NightLabelWidth = 64.dp
 
-// Los iconos de muestra de cada tesela de «Iconos de noche», en una fila.
-private const val NIGHT_SAMPLE_APPS = 3
-private val NightSampleIcon = 36.dp
-private val NightSampleGap = 2.dp
-
-/**
- * «Iconos de noche»: una tesela por aspecto con apps reales (las del dock primero) pintadas con él,
- * con el mismo filtro que el Inicio (`AppIcon` lee [LocalCalm]), sobre el fondo de muestra del Inicio.
- */
+/** «Iconos de noche»: su aspecto. Al elegir, la miniatura pasa a la Noche para enseñarlo. */
 @Composable
 private fun NightIconChoices(context: SettingsContext, onChosen: () -> Unit) {
     val prefs = context.prefs
-    val sample =
-        remember(context.apps, context.dock) {
-            (context.dock.dockApps() + context.apps).distinctBy { it.key }.take(NIGHT_SAMPLE_APPS)
-        }
-    val backdrop = Modifier.exampleHomeBackdrop(prefs.wallpaperDim)
     SubLabel(stringResource(R.string.settings_night_icons))
-    ChoiceRow(count = NightIcons.entries.size, shown = prefs.nightIcons.ordinal) { tile ->
-        NightIcons.entries.forEach { icons ->
-            PreviewChoice(
-                label = stringResource(icons.label()),
-                selected = prefs.nightIcons == icons,
-                onClick = {
-                    onChosen()
-                    context.settings.setNightIcons(icons)
-                },
-                modifier = tile,
-                backdrop = backdrop
-            ) {
-                CompositionLocalProvider(LocalCalm provides NightLook(icons = icons)) {
-                    // 36 dp si caben los tres; en una pantalla estrecha, lo que quepa.
-                    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        val fit = (maxWidth - NightSampleGap * (NIGHT_SAMPLE_APPS - 1)) / NIGHT_SAMPLE_APPS
-                        val size = minOf(NightSampleIcon, fit)
-                        Row(horizontalArrangement = Arrangement.spacedBy(NightSampleGap)) {
-                            sample.forEach { AppIcon(it.icon, size) }
-                        }
-                    }
-                }
-            }
+    WordChoices(
+        options = NightIcons.entries,
+        selected = prefs.nightIcons,
+        onSelect = {
+            onChosen()
+            context.settings.setNightIcons(it)
         }
-    }
+    ) { stringResource(it.label()) }
     // Los monocromos ya son grises: los tres aspectos casi no se distinguen.
     if (prefs.iconStyle == IconStyle.Monochrome) Note(stringResource(R.string.settings_night_icons_mono_note))
 }
@@ -607,9 +466,9 @@ private fun NightIcons.label(): Int = when (this) {
 }
 
 /**
- * «Atenuar el Inicio», de 0 a [NIGHT_DIM_MAX] en pasos de [NIGHT_DIM_STEP]. La pista va del fondo de
- * muestra del Inicio (el de `exampleHomeBackdrop`) sin velo de noche al más oscuro, y el pulgar lleva
- * el de ahora. Mientras se arrastra, la miniatura enseña cada paso con la pista
+ * «Atenuar el Inicio», de 0 a [NIGHT_DIM_MAX] en pasos de [NIGHT_DIM_STEP]. La pista va del Inicio sin
+ * velo de noche ([exampleHomeColor]) al más oscuro, y el pulgar lleva el de ahora. Mientras se
+ * arrastra, la miniatura enseña cada paso con la pista
  * [PreviewHint.NightDimDraft]; se guarda al soltar: escribir en cada paso del dedo haría una
  * escritura por fotograma.
  */
@@ -651,7 +510,7 @@ private fun NightDimSlider(context: SettingsContext, onChosen: () -> Unit) {
 }
 
 /**
- * El color del fondo de muestra del Inicio (`exampleHomeBackdrop`) a media altura, como un solo color:
+ * El color de un fondo de pantalla gris con el velo del Inicio a media altura, como un solo color:
  * el deslizador pinta su pista con un degradado, no con un modificador.
  */
 @Composable
@@ -689,11 +548,6 @@ private fun NightIslands(context: SettingsContext, zones: ZoneSettings) {
         }
     }
 }
-
-// Los iconos de cada tesela de «Dock de noche».
-private const val NIGHT_DOCK_SAMPLE = 4
-private val NightDockIcon = 30.dp
-private val NightDockGap = 4.dp
 
 /** Dock propio de la escena Noche. */
 @Composable
@@ -1008,16 +862,10 @@ private fun SceneApps(
 
     SubLabel(stringResource(texts.title))
     Note(pluralStringResource(texts.hint, max, max))
-    // Sobre el fondo de muestra del Inicio, donde vive el dock: se ve como quedará.
     @OptIn(ExperimentalSharedTransitionApi::class)
     LookaheadScope {
         AppGrid(
-            Modifier
-                .padding(top = 8.dp)
-                .padding(horizontal = AlisioTokens.Outset)
-                .clip(AlisioTokens.CardShape)
-                .exampleHomeBackdrop(context.prefs.wallpaperDim)
-                .padding(vertical = 4.dp)
+            Modifier.padding(top = 8.dp)
         ) {
             chosen.forEach { app ->
                 val appKey = app.key.toString()

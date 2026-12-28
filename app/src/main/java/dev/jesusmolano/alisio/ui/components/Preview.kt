@@ -29,12 +29,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -247,35 +245,6 @@ fun PreviewChoice(
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-private const val REFERENCE_ALPHA = 0.4f
-private val ReferenceStroke = 1.dp
-private val ReferenceDash = 3.dp
-
-/**
- * El contorno discontinuo del tamaño Normal, centrado detrás de una muestra de tamaño (Iconos, Zonas,
- * Densidad): sin una medida fija al lado, un icono algo mayor o menor no se distingue. No ocupa sitio
- * en el diseño: se dibuja detrás del contenido y puede salirse de él.
- *
- * @param size el lado del tamaño Normal, a la escala de la muestra.
- */
-@Composable
-fun Modifier.referenceOutline(size: Dp, shape: Shape = AlisioTokens.CardShape): Modifier {
-    val color = AlisioTokens.TextSecondary.copy(alpha = REFERENCE_ALPHA)
-    return drawBehind {
-        val side = size.toPx()
-        val stroke = ReferenceStroke.toPx()
-        val dash = ReferenceDash.toPx()
-        val outline = shape.createOutline(Size(side, side), layoutDirection, this)
-        translate(left = (this.size.width - side) / 2, top = (this.size.height - side) / 2) {
-            drawOutline(
-                outline = outline,
-                color = color,
-                style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash)))
             )
         }
     }

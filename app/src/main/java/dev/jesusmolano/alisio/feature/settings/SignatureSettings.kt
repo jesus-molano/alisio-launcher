@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -61,44 +60,32 @@ import dev.jesusmolano.alisio.data.settings.Prefs
 import dev.jesusmolano.alisio.data.wallpaper.FolderImage
 import dev.jesusmolano.alisio.data.wallpaper.WallpaperRotation
 import dev.jesusmolano.alisio.feature.home.HomeViewModel
-import dev.jesusmolano.alisio.feature.home.dockApps
 import dev.jesusmolano.alisio.feature.home.favoritePeople
-import dev.jesusmolano.alisio.feature.home.rememberLiveApps
 import dev.jesusmolano.alisio.feature.people.rememberContactPhoto
 import dev.jesusmolano.alisio.ui.components.AlisioSheetHost
-import dev.jesusmolano.alisio.ui.components.AppIcon
 import dev.jesusmolano.alisio.ui.components.AppPicker
-import dev.jesusmolano.alisio.ui.components.CalendarLiveIcon
-import dev.jesusmolano.alisio.ui.components.ChoiceRow
-import dev.jesusmolano.alisio.ui.components.ClockLiveIcon
 import dev.jesusmolano.alisio.ui.components.ItemRow
 import dev.jesusmolano.alisio.ui.components.LocalUndo
 import dev.jesusmolano.alisio.ui.components.Note
-import dev.jesusmolano.alisio.ui.components.PreviewChoice
-import dev.jesusmolano.alisio.ui.components.ProgressOutline
 import dev.jesusmolano.alisio.ui.components.RoundIconButton
 import dev.jesusmolano.alisio.ui.components.SheetTitle
 import dev.jesusmolano.alisio.ui.components.SubLabel
 import dev.jesusmolano.alisio.ui.components.TextAction
-import dev.jesusmolano.alisio.ui.components.VectorTileIcon
+import dev.jesusmolano.alisio.ui.components.WordChoices
 import dev.jesusmolano.alisio.ui.components.formatHourMark
 import dev.jesusmolano.alisio.ui.components.formatShortTime
-import dev.jesusmolano.alisio.ui.components.liveLookFor
 import dev.jesusmolano.alisio.ui.components.rememberAccentColor
 import dev.jesusmolano.alisio.ui.components.rememberNow
 import dev.jesusmolano.alisio.ui.theme.AlisioHaptics
 import dev.jesusmolano.alisio.ui.theme.AlisioTokens
 import dev.jesusmolano.alisio.ui.theme.nightAccentColor
 import java.time.ZoneId
-import java.time.format.TextStyle as DateTextStyle
 
-private val SampleIconSize = 40.dp
 private val SampleGap = 12.dp
 private val StripHeight = 28.dp
 private val StripMarkWidth = 2.dp
 private val WallpaperThumbWidth = 72.dp
 private val WallpaperThumbHeight = 128.dp
-private val FavoriteTileSize = 44.dp
 
 // Un tramo de la franja del color del día cada diez minutos: el paso se ve suave, no a saltos.
 private const val STRIP_STEP_MINUTES = 10
@@ -109,11 +96,6 @@ private const val HOURS_PER_DAY = 24
 
 // Fondos que se enseñan por delante: el de hoy y los dos siguientes.
 private const val WALLPAPER_PREVIEW = 3
-
-// Muestra de lo que suena para la tesela de iconos vivos: tres cuartos, con un anillo más grueso que
-// el del dock para que se vea a primera vista.
-private const val SAMPLE_PROGRESS = 0.75f
-private val SampleRingWidth = 3.dp
 
 /**
  * Lo que la página Aspecto necesita para los fondos que rotan: elegir la carpeta (lo lanza la
@@ -236,7 +218,7 @@ internal fun FavoritesOptions(context: SettingsContext, home: HomeViewModel) {
         title = AnnotatedString(stringResource(R.string.settings_favorites_pick)),
         leadingIcon = R.drawable.ic_person,
         subtitle = stringResource(R.string.settings_favorites_count, chosen.size, MAX_FAVORITES),
-        trailing = stringResource(R.string.settings_choose),
+        onClickLabel = stringResource(R.string.settings_choose),
         onClick = { picking = true }
     )
     AlisioSheetHost(
@@ -264,61 +246,11 @@ internal fun FavoritesOptions(context: SettingsContext, home: HomeViewModel) {
     }
 }
 
-/**
- * Iconos vivos: dos teselas con el calendario y el reloj del dock como quedarían (con el día de hoy
- * y la hora de ahora, en el estilo de iconos elegido) y como son.
- */
+/** Iconos vivos: el calendario con el día, el reloj con la hora y lo que suena con su avance, o como son. */
 @Composable
 internal fun LiveIconChoices(context: SettingsContext) {
-    val prefs = context.prefs
-    val live = rememberLiveApps(context.apps, enabled = true)
-    val look = liveLookFor(prefs.iconStyle)
-    val calendarApp = remember(context.apps, live) {
-        context.apps.firstOrNull {
-            it.component.packageName in
-                live.calendar
-        }
-    }
-    val clockApp = remember(context.apps, live) { context.apps.firstOrNull { it.component.packageName in live.clock } }
-    val now = rememberNow()
-    val locale = LocalConfiguration.current.locales[0]
-    val weekday =
-        remember(now.dayOfWeek, locale) {
-            now.dayOfWeek.getDisplayName(DateTextStyle.SHORT, locale).trimEnd('.').replaceFirstChar {
-                it.titlecase(locale)
-            }
-        }
-    ChoiceRow(2) { tile ->
-        listOf(true, false).forEach { on ->
-            PreviewChoice(
-                label = stringResource(if (on) R.string.settings_live_icons_on else R.string.settings_live_icons_off),
-                selected = prefs.liveIcons == on,
-                onClick = { context.settings.setLiveIcons(on) },
-                modifier = tile
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(SampleGap)) {
-                    // «Como son» sin la app instalada: un icono fijo genérico, nunca el vivo, para que
-                    // las dos teselas no salgan iguales.
-                    when {
-                        on -> CalendarLiveIcon(now.dayOfMonth, weekday, SampleIconSize, look)
-                        calendarApp != null -> AppIcon(calendarApp.icon, SampleIconSize)
-                        else -> VectorTileIcon(R.drawable.ic_event, size = SampleIconSize)
-                    }
-                    when {
-                        on -> ClockLiveIcon(now.hour, now.minute, SampleIconSize, look)
-                        clockApp != null -> AppIcon(clockApp.icon, SampleIconSize)
-                        else -> VectorTileIcon(R.drawable.ic_schedule, size = SampleIconSize)
-                    }
-                    // Lo que suena, con su anillo: la primera app del dock hace de muestra.
-                    (context.dock.dockApps().firstOrNull() ?: context.apps.firstOrNull())?.let { app ->
-                        Box(Modifier.size(SampleIconSize)) {
-                            AppIcon(app.icon, SampleIconSize)
-                            if (on) ProgressOutline(SAMPLE_PROGRESS, SampleIconSize, ringWidth = SampleRingWidth)
-                        }
-                    }
-                }
-            }
-        }
+    WordChoices(listOf(true, false), context.prefs.liveIcons, context.settings::setLiveIcons) {
+        stringResource(if (it) R.string.settings_live_icons_on else R.string.settings_live_icons_off)
     }
 }
 
@@ -346,8 +278,9 @@ internal fun NightToneChooser(context: SettingsContext, day: Color, night: Color
     DisposableEffect(Unit) { onDispose { context.settings.nightDraft.value = null } }
     // El tono de la paleta puesto en elección: al cerrarse el editor propio no se borra.
     var paletteDraft by remember { mutableStateOf<Int?>(null) }
-    Row(Modifier.padding(horizontal = AlisioTokens.Outset - (AlisioTokens.MinTouch - AccentSwatchSize) / 2)) {
-        AlisioTokens.Accents.forEachIndexed { index, color ->
+    AccentGrid {
+        AlisioTokens.AccentOrder.forEach { index ->
+            val color = AlisioTokens.Accents[index]
             // El mismo tono que el de día no tendría nada que cambiar: se ve apagado y lo dice.
             val distinct = accentsDiffer(color.toArgb(), day.toArgb())
             val name = stringResource(accentName(index))
@@ -397,7 +330,7 @@ internal fun NightToneChooser(context: SettingsContext, day: Color, night: Color
 }
 
 /**
- * El acento de noche: el interruptor «Cambiar con el sol» y el tono de la noche (los cuatro de la
+ * El acento de noche: el interruptor «Cambiar con el sol» y el tono de la noche (los de la
  * paleta o uno propio, con el mismo editor que el acento: [CustomAccentEditor]). El tono se ve siempre,
  * porque también lo usa la escena Noche y este es su único sitio (docs/AJUSTES.md §6). Debajo, la
  * franja de las 24 horas con el acento de cada tramo, la hora de ahora marcada y la escala de horas,
@@ -531,7 +464,7 @@ internal fun WallpaperRotationOptions(context: SettingsContext, wallpaper: Wallp
         title = AnnotatedString(stringResource(R.string.settings_wallpaper_folder)),
         leadingIcon = R.drawable.ic_folder,
         subtitle = if (folder == null) stringResource(R.string.settings_wallpaper_folder_none) else name,
-        trailing = stringResource(if (folder == null) R.string.settings_choose else R.string.settings_change),
+        onClickLabel = stringResource(if (folder == null) R.string.settings_choose else R.string.settings_change),
         onClick = wallpaper.pickFolder
     )
     if (folder == null) return

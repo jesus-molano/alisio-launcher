@@ -98,7 +98,10 @@ class PinShortcutActivity : ComponentActivity() {
                 surfaceTone = loaded.surfaceTone,
                 surfaceTint = loaded.surfaceTint,
                 motion = loaded.motion,
-                haptics = loaded.haptics
+                haptics = loaded.haptics,
+                lineTint = loaded.lineTint,
+                lineCustom = loaded.lineCustom,
+                lineWidth = loaded.lineWidth
             ) {
                 PinSheet(
                     label = (shortcut.shortLabel ?: shortcut.longLabel)?.toString().orEmpty(),
